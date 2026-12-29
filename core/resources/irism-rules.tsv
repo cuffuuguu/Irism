@@ -1,0 +1,200 @@
+# domain<TAB>match<TAB>replace<TAB>required context<TAB>excluded context<TAB>priority
+scene	低垂著頭	低頭
+scene	低垂着头	低頭
+scene	低著腦袋	低頭
+scene	垂下了頭	低頭
+scene	垂下頭	低頭
+scene	垂首	低頭
+scene	俯首	低頭
+scene	垂眸	低頭
+scene	うなだれる	俯く
+scene	うなだれて	俯く
+scene	うつむき加減	俯く
+scene	head hanging	looking down
+scene	head bowed	looking down
+scene	chin tucked	looking down
+scene	抬起下巴	抬頭
+scene	抬起頭	抬頭
+scene	昂首	抬頭
+scene	仰望	抬頭
+scene	熱可可	熱飲
+scene	熱咖啡	熱飲
+scene	熱奶茶	熱飲
+scene	熱騰騰的咖啡	熱飲
+scene	ホットココア	温かい飲み物
+scene	hot cocoa	hot drink
+scene	hot chocolate	hot drink
+scene	熱拿鐵	熱飲
+scene	相向而立	面對面站立
+scene	相對而坐	面對面坐
+scene	並肩而立	並排站立
+scene	並肩坐著	並排坐
+scene	肩を並べて	並んで
+scene	shoulder to shoulder	side by side
+scene	向かい合い	向かい合って
+scene	孑然一身	獨自
+scene	形單影隻	獨自 孤獨
+scene	隻身一人	獨自
+scene	隻身	獨自
+scene	獨坐	獨自坐
+scene	相偎而坐	並排坐
+scene	雙手交叉在胸前	抱臂
+scene	雙臂環抱胸前	抱胸
+scene	兩手插腰	叉腰
+scene	右手打招呼	右手揮
+scene	左手打招呼	左手揮
+scene	公車候車亭	候車亭
+scene	巴士站亭	候車亭
+scene	公車站牌	候車亭
+scene	站亭	候車亭	公車
+scene	バスの停留所	バス停
+scene	停留所	バス停	バス
+scene	bus stop shelter	bus shelter
+scene	bus station shelter	bus shelter
+scene	長凳	長椅
+scene	靠背長椅	長椅
+scene	パークベンチ	ベンチ
+scene	wooden seat	bench
+scene	入夜後	夜晚
+scene	夜幕低垂	夜晚
+scene	夜深人靜	夜晚 寧靜
+scene	暮色	黃昏
+scene	夕暮れ時	夕方
+scene	after dark	night
+scene	sundown	sunset
+scene	瓢潑大雨	下雨
+scene	細雨綿綿	下雨
+scene	陰雨綿綿	下雨 陰天
+scene	下著毛毛雨	下雨
+scene	overhead shot	俯視
+scene	worm's eye view	仰視
+scene	bird's eye view	俯視
+scene	電影邊光	輪廓光
+scene	勾邊光	輪廓光
+scene	背後打光	逆光
+scene	背面打光	逆光
+scene	光從背後照過來	逆光
+scene	光從左側照過來	左側光
+scene	光從右側照過來	右側光
+scene	ヒーローアングル	あおり
+scene	back lighting	backlight
+scene	身體往前傾	前傾
+scene	雙膝著地	跪
+scene	蹲下身子	蹲
+scene	大步向前走	行走
+scene	邁開步伐	行走
+scene	向前衝刺	奔跑
+scene	單腳承重	單腿承重
+scene	arms akimbo	hands on hips
+scene	folding their arms	arms folded
+scene	hurried stride	walking
+scene	跪坐	跪		坐在椅子上
+scene	低機位	仰視
+scene	高機位	俯視
+scene	由下往上看	仰視
+scene	由上往下看	俯視
+scene	由上往下拍	俯視
+scene	從下往上拍	仰視
+scene	兩位主角	兩位角色
+scene	窓ぎわ	窓
+scene	木漏れ日	木陰
+scene	膝の上で本を開く	読書
+scene	under a parasol	holding an umbrella
+scene	an open book in hand	reading
+scene	眼神朝下	低頭
+scene	低下頭	低頭
+scene	頭を垂れ	俯く
+scene	視線を落とし	俯く
+scene	eyes downcast	looking down
+scene	with her head lowered	looking down
+scene	with his head lowered	looking down
+scene	with their head lowered	looking down
+scene	drops her gaze	looking down
+scene	lifts her chin	looking up
+scene	仰起頭	抬頭
+scene	見上げている	上を向く
+scene	站在左邊	左邊站立
+scene	站在右邊	右邊站立
+scene	坐在左邊	左邊坐
+scene	坐在右邊	右邊坐
+scene	左一人	左邊
+scene	右一人	右邊
+scene	畫面左方	左邊
+scene	畫面右方	右邊
+scene	画面左の人物	左の人
+scene	画面右の人物	右の人
+scene	左端の人	左の人
+scene	右端の人	右の人
+scene	left-hand figure	left figure
+scene	right-hand figure	right figure
+scene	the left one	left person
+scene	the right one	right person
+scene	the middle one	middle person
+scene	standing on the left	on the left standing
+scene	standing on the right	on the right standing
+scene	seated on the left	on the left seated
+scene	seated on the right	on the right seated
+scene	雙手環抱	抱胸
+scene	雙臂抱胸	抱胸
+scene	舉手示意	揮手
+scene	舉起兩隻手	舉起雙手
+scene	揮動左手	揮左手
+scene	揮動右手	揮右手
+scene	雙手捧著馬克杯	雙手捧杯
+scene	雙手握著馬克杯	雙手捧杯
+scene	捧著一杯熱咖啡	捧杯
+scene	手にした本を読む	読書
+scene	本を開いている	読書
+scene	両手を高く上げる	両手を上げる
+scene	温かい飲みもの	温かい飲み物
+scene	waving her left hand	wave left
+scene	waving his left hand	wave left
+scene	waving their left hand	wave left
+scene	waving her right hand	wave right
+scene	waving his right hand	wave right
+scene	waving their right hand	wave right
+scene	with folded arms	arms folded
+scene	with crossed arms	arms crossed
+scene	cradles a mug	holds a mug
+scene	cradling a hot drink	holding a hot drink
+scene	cradling a warm drink	holding a hot drink
+scene	細雨中	下雨
+scene	雨が降る夜	雨の夜
+scene	雨の降る夜	雨の夜
+scene	night in the rain	rainy night
+scene	late at night	night
+scene	夜色中	夜晚
+scene	最後一班公車	末班車
+scene	最後一班巴士	末班車
+scene	最終のバス	最終バス
+scene	the final bus	the last bus
+scene	最後一班車	末班車
+scene	漫長的等待	等待
+scene	朝向彼此	面對面
+scene	背靠著背	背對背
+scene	背靠背	背對背
+scene	facing one another	facing each other
+scene	standing opposite each other	standing facing each other
+scene	並肩站著	並排站立
+scene	一左一右	並排
+scene	一前一後	前排，後排
+scene	肩を並べる	並んで
+scene	胸に手を組む	腕を組む
+scene	強烈的壓迫感	壓迫
+scene	像要窒息	令人窒息
+scene	彷彿時間停下	時間彷彿靜止
+scene	時が止まったかのよう	時が止まったよう
+scene	as if time stood still	time stands still
+scene	quietly comforting	comforting
+scene	有種家的感覺	像回到家一樣
+scene	ほっとする温もり	ぬくもり
+scene	帶著暖意	溫暖
+scene	暖意十足	溫暖
+scene	warm and inviting	cozy
+scene	gentle warmth	warmth
+brush	乾澀的邊	粗糙 乾刷
+brush	霧濛濛	柔和 噴槍
+brush	蓬鬆的毛髮	毛髮 紋理
+brush	ザラザラ	テクスチャ
+brush	velvety	soft shading
+brush	wispy	fine hair

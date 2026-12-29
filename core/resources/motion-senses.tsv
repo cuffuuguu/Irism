@@ -1,0 +1,32 @@
+# motion<TAB>intent<TAB>surface forms, separated by |
+# Explicit mechanics may have many meanings. Purpose is never the only key.
+wave	greet	揮手致意|揮手打招呼|舉手打招呼|抬手打招呼|向人招手|向朋友招手|打招呼|招手|挥手致意|手を振って挨拶|手を振りながら挨拶|wave hello|waving hello|waving to a friend|wave to a friend|wave a greeting|손을 흔들어 인사|손 흔들며 인사
+wave	goodbye	揮手告別|揮手道別|揮手說再見|招手道別|擺手道別|挥手告别|挥手道别|手を振って別れ|手を振って見送る|wave goodbye|waving goodbye|waving farewell|wave farewell|wave bye|손을 흔들며 작별|손을 흔들어 배웅
+wave	question	舉手發問|舉手提問|舉手回答|舉手搶答|舉手答題|舉手示意|舉起一隻手|舉起單手|單手高舉|举手发问|举手提问|举手回答|片手を上げる|手を挙げて質問|挙手する|raises a hand to ask a question|raising a hand to ask a question|raises one hand|raise one hand|one hand raised|raising one hand|raise a hand|raising a hand|한 손을 들고 질문|질문하려고 손을 들다
+wave	hail	招手攔車|揮手攔車|舉手攔車|攔計程車|叫住計程車|揮手攔計程車|招手攔計程車|招手叫車|攔出租車|拦出租车|招手打车|タクシーを止める|タクシーに手を上げる|hailing a cab|hail a cab|hailing a taxi|hail a taxi|flag down a taxi|flagging down a cab|택시를 세우려고 손을 들다
+wave	signal	舉起右手|右手高舉|高舉右手|右手舉起|抬起右手|舉右手|右手招手|右手示意|右手向上舉|右手揮動|举起右手|右手を上げる|右手を挙げる|raises the right hand|raises her right hand|raises his right hand|right hand raised|raise right hand|raising the right hand|오른손을 들어
+wave_left	signal	舉起左手|左手高舉|高舉左手|左手舉起|抬起左手|舉左手|左手招手|左手示意|左手向上舉|左手揮動|举起左手|左手を上げる|左手を挙げる|raises the left hand|raises her left hand|raises his left hand|left hand raised|raise left hand|raising the left hand|왼손을 들어
+raise	surrender	舉雙手投降|雙手舉高投降|舉起雙手投降|雙手舉起投降|雙手高舉投降|双手举高投降|両手を上げて降参|surrendering with hands raised|hands up in surrender|raises both hands in surrender|두 손 들고 항복
+raise	cheer	雙手歡呼|雙手高舉歡呼|高舉雙臂慶祝|振臂歡呼|雙臂高舉|雙手向上伸|兩手向上舉|高舉雙手|伸高雙手|雙手過頭|雙手揮舞|双手高举欢呼|双臂高举|両腕を上げて喜ぶ|両手を高く掲げる|バンザイ|万歳する|both arms overhead|cheering with both arms up|arms raised in celebration|arms raised overhead|both arms raised|양손을 높이 들고 환호
+open	welcome	張開手臂迎接|伸開雙臂|手臂平舉|雙手向左右伸開|展臂擁抱|展開雙手|兩手向外攤開|大字站姿|伸开双臂|双臂平举|両腕を開く|両手を広げる|spreading both arms|arms wide open|arms open wide|open arms|양팔을 활짝 벌린
+fold	wait	交叉手臂|環抱雙臂|雙臂環胸|雙手環胸|手臂交疊|雙手交叉在胸前|雙臂交疊在胸前|兩手抱在胸前|雙手抱在胸前|雙臂抱在胸前|双手抱在胸前|双臂交叉在胸前|抱着胳膊|腕組み|腕を組んで待つ|folded across the chest|arms folded across the chest|arms crossed over chest|crossing her arms|crossing his arms|팔짱을 끼고
+fold	guard	抱著胳膊取暖|摟著自己的雙臂|抱緊雙臂|雙手環抱自己|抱紧双臂|抱着胳膊取暖|両腕を抱える|hugging herself|hugging himself|holding their own arms|팔을 감싸 안은
+hips	akimbo	手撐腰|双手撑腰|雙手撐在腰間|兩手插腰|雙手插腰|手插腰|雙手放在腰上|兩手叉著腰|手を腰に当てる|両手を腰にあてる|with her hands on her hips|with his hands on his hips|both hands on waist|hands at the waist|허리에 양손을 얹고
+reach	reach	把手伸向鏡頭|朝鏡頭伸手|向鏡頭伸出手|伸出右手|伸出手去觸碰|手向前伸|右手伸向前方|右手指向前方|對著鏡頭伸手|向前探手|向镜头伸手|把手伸向镜头|カメラに手を伸ばす|手を差し出す|指をさす|reaches toward the camera|reaching toward the viewer|extends a hand|reaches out|reach out|points ahead|pointing forward|앞으로 손을 내밀어
+cup	drink	端著熱茶|捧著茶杯|捧著咖啡|拿著一杯咖啡|端著咖啡杯|雙手握著馬克杯|雙手捧著馬克杯|雙手捧著熱可可|雙手捧著咖啡|喝著熱茶|正喝咖啡|喝咖啡|喝茶|双手捧着马克杯|手捧咖啡|マグを両手で持つ|両手でマグを包む|コーヒーカップを持つ|holding coffee|cradles a mug|sipping tea|drinking coffee|drinking tea|머그잔을 두 손으로 들고
+read	study	閱讀書籍|捧著書看|捧著一本書|捧著書|翻開一本書|翻看書本|翻著書|翻閱書本|翻書|翻阅书本|捧着书|翻书|本を開く|ページをめくる|本をめくる|flips through a book|leafing through a book|reads from a book|reading a novel|looking at an open book|책장을 넘기며
+umbrella	shelter	撐開雨傘|打著雨傘|撐著雨傘|舉著雨傘|高舉雨傘|撐起陽傘|撐著陽傘|撐起一把傘|拿著雨傘|撑开雨伞|打着雨伞|日傘を差す|雨傘をさす|holding a parasol|carrying an open umbrella|holds an open umbrella|우산을 펼쳐 든
+stand	wait	在原地等候|停下腳步|駐足|佇立|站定|挺直站好|直立不動|站在原地|驻足|伫立|立ち止まる|佇む|立ち尽くす|comes to a stop|stands still|standing still|standing at ease|가만히 서 있는
+balance	rest	重心在一條腿上|單腳承重|重心移到一邊|重心放在一隻腳上|重心落在一條腿上|重心偏向一側|重心在一只脚上|单腿承重|片脚に体重をかける|片足に体重を乗せて|weight shifted onto one leg|leaning on one leg|resting on one leg|짝다리를 짚고
+walk	stroll	信步|漫步前行|緩步前進|緩緩前行|慢慢走著|踱步|邊走邊|徒步前進|向前邁步|悠閒地走|缓步前进|悠闲地走|ぶらぶら歩く|歩いている|散策する|taking a stroll|taking a walk|goes for a walk|walks slowly|taking a step|산책 중|천천히 걷는
+run	hurry	趕公車|追公車|跑去趕車|追著公車跑|衝向終點|奔向終點|疾步奔跑|快步奔跑|奮力奔跑|加速奔跑|飞奔向前|冲向终点|急いで走る|バスを追いかける|ゴールへ走る|sprinting to the finish|running for the bus|running late for a bus|dashing forward|dashes ahead|결승선으로 달려
+run	escape	拔腿就跑|逃跑|奔逃|落荒而逃|奪路而逃|拼命跑開|迅速跑開|飞奔逃离|走って逃げる|逃げ出す|running away|fleeing on foot|runs away|bolting away|도망치는 중
+sit	rest	坐著休息|坐下休息|坐著等人|坐着休息|ひと休みで座る|taking a seat|sits down|is seated|sitting down|taking a break seated|걸터앉아
+kneel	kneel	跪在一隻膝蓋上|單膝著地|單膝點地|跪在地上|半跪|單膝下跪|单膝着地|半跪着|片膝をついて|片膝を立てる|down on one knee|drops to one knee|kneels down|한쪽 무릎을 꿇고
+squat	crouch	蹲低身子|蹲低|蹲伏|蹲著休息|蹲下身子|蹲坐|屈膝蹲下|蹲下身|半蹲|压低身子蹲下|しゃがみ込む|身をかがめてしゃがむ|crouched down|crouches down|in a squat|low crouch|쪼그려 앉은
+lean	bow	鞠躬|彎下腰|俯下身|上身向前傾|身體向前傾|身子前傾|弯下腰|上身前倾|お辞儀|おじぎ|深く頭を下げる|bows at the waist|bowing at the waist|leaning forward|bending forward|허리 숙여 인사
+leap	jump	縱身一躍|跳到半空|雙腳離地|騰空而起|一躍而起|飛身躍起|向上跳起|跳躍起來|腾空而起|双脚离地|空中に跳び上がる|宙に舞う|leaps into the air|mid jump|midair leap|jumping into the air|점프하는 중
+stretch	stretch	側邊伸展|拉伸身體|伸展側腰|伸個懶腰|伸懶腰|伸个懒腰|体を横に伸ばす|伸びをする|side stretch|stretching to the side|stretching the body|기지개를 켜는
+recline	rest	仰躺|平躺|躺平|躺下休息|四肢平躺|仰面朝天|臉朝上躺著|平躺着|仰向けに寝る|lying flat|lying on the back|lying on her back|lying on his back|reclining on the ground|누워 쉬는
+draw	iaido	拔刀出鞘|拔刀橫斬|拔刀一閃|居合一閃|居合拔刀斬|刀剛離鞘|拔出武士刀|出鞘斬|拔刀横斩|刀を抜く瞬間|sword unsheathing|unsheathing a sword|quick draw slash|unsheath a sword|검을 뽑는 순간
+strike	punch	直拳出擊|出右拳|揮出右拳|右手出拳|挥出右拳|右ストレート|throws a punch|throwing a punch|throws a right punch|펀치를 날리며

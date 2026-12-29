@@ -1,0 +1,2005 @@
+無法辨識筆刷資料，請檢查檔案。	Could not read brush data. Check the file.	无法辨识画笔数据，请检查文件。	브러시 데이터를 읽을 수 없습니다. 파일을 확인하세요.
+支援 SUT、ABR、BRUSH、BRUSHSET 及 PNG。	Choose a SUT, ABR, BRUSH, BRUSHSET or PNG file.	支持 SUT、ABR、BRUSH、BRUSHSET 及 PNG。	SUT, ABR, BRUSH, BRUSHSET 또는 PNG 파일을 선택하세요.
+缺少可讀取的筆尖圖像。請在原軟體中將筆尖另存為透明 PNG 再匯入。	No readable brush tip. Export the tip as a transparent PNG from the original app and import that file.	缺少可读取的笔尖图像。请在原软件中将笔尖另存为透明 PNG 再导入。	읽을 수 있는 브러시 끝 이미지가 없습니다. 원래 앱에서 브러시 끝을 투명 PNG로 저장한 후 가져오세요.
+超過筆刷匯入上限。每檔 256 MiB、2048 支。單張最多 8192 px／24 Mpx。	Import limit exceeded. Up to 256 MiB and 2048 brushes per file, 8192 px and 24 Mpx per image.	超过画笔导入上限。每个文件 256 MiB、2048 支。单张最多 8192 px／24 Mpx。	브러시 가져오기 한도를 초과했습니다. 파일당 최대 256 MiB, 브러시 2048개, 이미지당 최대 8192 px, 24 Mpx입니다.
+無法存取本機筆刷庫。請確認可用空間及權限。	Cannot access the local brush library. Check disk space and permissions.	无法存取本机画笔库。请确认可用空间及权限。	로컬 브러시 라이브러리에 접근할 수 없습니다. 디스크 여유 공간과 권한을 확인하세요.
+無法開啟筆刷檔案。	Cannot open the brush file.	无法打开画笔文件。	브러시 파일을 열 수 없습니다.
+自動	Auto	自动	자동
+草稿	Sketch	草稿	스케치
+鋪色	Block in	铺色	밑색
+塑造	Model	塑造	형태 잡기
+細化	Detail	细化	세부 묘사
+一般	General	一般	일반
+毛髮	Hair	毛发	머리카락
+霧氣	Mist	雾气	안개
+金屬	Metal	金属	금속
+布料	Cloth	布料	천
+肌膚	Skin	肌肤	피부
+枝葉	Leaves	枝叶	나뭇잎
+柔化邊緣	Soften	柔化边缘	경계 부드럽게
+保留硬邊	Keep sharp	保留硬边	선명한 경계 유지
+未指定	Open	未指定	미지정
+蓬鬆	Volume	蓬松	볼륨
+柔和	Soft	柔和	부드러움
+銳利	Sharp	锐利	선명함
+肌理	Texture	肌理	질감
+光澤	Glints	光泽	광택
+藏色	Glaze	藏色	명도 유지 채색
+飄動	Flow	飘动	흐름
+仕上げ	detail	仕上げ	마무리
+ラフ	sketch	ラフ	러프
+下塗	block in	下涂	밑색
+立体感	model	立体感	입체감
+ふんわり	fluff	ふんわり	폭신함
+色味	glaze	色味	색감
+輝	gloss	辉	윤기
+にじみ	soft	にじみ	번짐
+シャープ	sharp	シャープ	선명함
+粒	grain	粒	입자
+流れ	flow	流れ	흐름
+髪	hair	髪	머리카락
+霞	mist	霞	안개
+鉄	metal	鉄	금속
+服	cloth	服	옷
+頬	skin	頬	볼
+森林	foliage	森林	숲
+用寬面順髮流分出亮暗，先留住整束頭髮的蓬鬆感。	Use the broad edge to separate light and dark locks, keeping the volume.	用宽面顺发流分出亮暗，先留住整束头发的蓬松感。	브러시의 넓은 면으로 머릿결을 따라 명암을 나누고 머리카락 덩어리의 볼륨을 살려 보세요.
+從髮束內往外輕抬筆，只挑幾處收出細尖的飛髮。	Flick out from a lock and lift lightly for a few tapered flyaways.	从发束内往外轻抬笔，只挑几处收出细尖的飞发。	머리카락 안쪽에서 바깥쪽으로 펜을 살짝 떼며 끝이 가는 잔머리를 몇 가닥만 그려 보세요.
+用窄邊貼著暗面畫亮帶，試出金屬反射的銳利轉折。	Cut a narrow light band beside the shade for a sharp reflection.	用窄边贴着暗面画亮带，试出金属反射的锐利转折。	좁은 면으로 어두운 부분 바로 옆에 밝은 띠를 그려 금속 반사를 날카롭게 표현해 보세요.
+寬面鋪亮暗兩塊，窄邊收轉折，再縮小看形體。	Block in two planes with the broad side. Refine the turn with the edge.	宽面铺亮暗两块，窄边收转折，再缩小看形体。	넓은 면으로 명암을 크게 나누고 좁은 면으로 꺾이는 부분을 다듬은 뒤 축소해서 형태를 확인하세요.
+低流量輕掃兩次，留一段硬邊比較遠近感。	Sweep twice at low flow. Leave one edge sharp to compare depth.	低流量轻扫两次，留一段硬边比较远近感。	흐름을 낮춰 두 번 가볍게 쓸어 보세요. 경계 한 곳은 선명하게 남겨 원근감을 비교하세요.
+只掃過一小段已有的色界，對照其餘輪廓。	Soften a short stretch of painted edge and compare the rest.	只扫过一小段已有的色界，对照其余轮廓。	색이 맞닿은 경계의 짧은 구간만 부드럽게 쓸어 나머지 윤곽과 비교하세요.
+讓底色透出，沿轉折再疊一筆比較冷暖。	Let the base show through. Layer a wash at the turn and compare warmth.	让底色透出，沿转折再叠一笔比较冷暖。	밑색이 비치도록 면이 꺾이는 곳에 한 번 더 덧칠하고 색의 온도감을 비교하세요.
+用穩定筆寬並排鋪色，稍微重疊看看接縫。	Fill with even strokes, then overlap two and compare the seams.	用稳定笔宽并排铺色，稍微重叠看看接缝。	일정한 굵기로 나란히 칠한 뒤 살짝 겹쳐 칠해 이음새를 살펴보세요.
+順著表面輕擦，再反向重壓一角看顆粒疏密。	Scuff along the surface. Press across one corner to vary the grain.	顺着表面轻擦，再反向重压一角看颗粒疏密。	표면을 따라 가볍게 문지른 뒤 한쪽 모서리를 반대 방향으로 꾹 눌러 입자 밀도를 비교하세요.
+在大形邊緣少量點按，留下疏密相間的空隙。	Tap sparingly around a solid shape to break up a regular edge.	在大形边缘少量点按，留下疏密相间的空隙。	큰 형태의 가장자리를 군데군데 찍어 간격에 변화를 주세요.
+在已有明暗的地方來回試一筆，再用灰階核對層次。	Glaze across existing light and shade both ways, then check in grey.	在已有明暗的地方来回试一笔，再用灰阶核对层次。	명암이 있는 곳을 한 번 왕복해 칠한 뒤 그레이스케일로 명도 단계를 확인하세요.
+先用輕線找走向，再用筆壓加重一處轉折。	Find the flow with a light line. Press at one turn to deepen it.	先用轻线找走向，再用笔压加重一处转折。	가벼운 선으로 흐름을 잡은 뒤 꺾이는 지점 한 곳에 필압을 더해 보세요.
+畫三條弧線，只改變抬筆速度，比較收尖形狀。	Draw three arcs. Vary how fast you lift and compare the tapers.	画三条弧线，只改变抬笔速度，比较收尖形状。	곡선을 세 개 그리면서 펜을 떼는 속도만 바꿔 선 끝이 가늘어지는 모양을 비교하세요.
+陰影	Shadow	阴影	그림자
+高光	Light	高光	하이라이트
+環境反光	Bounce	环境反光	반사광
+保持明暗	Preserve values	保持明暗	명암 유지
+光源與膚色	Light on skin	光源与肤色	광원과 피부색
+視覺重心	Focal point	视觉重心	시선이 모이는 곳
+自主練習	Solo exercise	自主练习	자율 연습
+藏色筆來回跨過亮暗，灰階裡還看得到暗面的轉折嗎？	Glaze across the light and shade both ways. Are the folds still clear in grey?	藏色笔来回跨过亮暗，灰阶里还看得到暗面的转折吗？	명도 유지 채색 브러시로 밝은 곳과 어두운 곳을 오가며 칠해 보세요. 그레이스케일에서도 어두운 면의 굴곡이 보이나요?
+主光較暖。臉頰亮面試暖色，暗面沿輪廓輕帶較冷的環境反光。	The key light is warmer. Try it on the cheek and cooler reflected light along the shaded edge.	主光较暖。脸颊亮面试暖色，暗面沿轮廓轻带较冷的环境反光。	주광이 더 따뜻합니다. 볼의 밝은 면에는 따뜻한 색을, 어두운 면의 윤곽에는 차가운 반사광을 살짝 넣어 보세요.
+主光較冷。試著讓亮面帶冷色，靠近周圍物件的暗面帶暖反光。	The key light is cooler. Try it on the cheek and warmer reflections on the side facing a nearby object.	主光较冷。试着让亮面带冷色，靠近周围对象的暗面带暖反光。	주광이 더 차갑습니다. 밝은 면에는 차가운 색을, 주변 물체와 가까운 어두운 면에는 따뜻한 반사광을 넣어 보세요.
+主光和反光的冷暖接近。試著微調臉頰的色相，縮小看起伏。	Light and bounce are close in warmth. Shift the cheek hue slightly and check the form at a distance.	主光和反光的冷暖接近。试着微调脸颊的色相，缩小看起伏。	주광과 반사광의 온도감이 비슷합니다. 볼의 색조를 조금 바꾸고 축소해서 굴곡을 확인하세요.
+切換冷暖和飽和度，試色前後的縮圖各先看到哪裡？	Compare warmth and saturation. Where does your eye land first in each thumbnail?	切换冷暖和饱和度，试色前后的缩图各先看到哪里？	색의 온도감과 채도를 바꿔 보세요. 색을 바꾸기 전후의 썸네일에서 각각 어디에 먼저 눈이 가나요?
+關閉提示，換題材自行選色。最後用灰階看暗面有幾層。	Hide hints and try a new subject. Check how many shadow values remain in grey.	关闭提示，换题材自行选色。最后用灰阶看暗面有几层。	힌트를 끄고 다른 소재로 직접 색을 골라 보세요. 마지막으로 그레이스케일에서 어두운 부분의 명도가 몇 단계인지 확인하세요.
+選色比局部	Pick vs area	选色比局部	선택색과 영역 비교
+明度	Value	明度	명도
+冷暖	Warmth	冷暖	온도감
+飽和	Sat.	饱和	채도
+新增藏色圖層（目前圖層為明度來源）	New glaze from selected layer	新建藏色图层（目前图层为明度来源）	명도 유지 채색 레이어 추가(현재 레이어를 명도 원본으로 사용)
+變更明度來源	Change value source	变更明度来源	명도 원본 변경
+⚠ 重新指定明度來源…	⚠ Reconnect value source…	⚠ 重新指定明度来源…	⚠ 명도 원본 다시 지정…
+重設藏色調整	Reset glaze colour	重置藏色调整	명도 유지 채색 조정 초기화
+保留藏色外觀並轉為點陣圖層	Rasterize glaze at current appearance	保留藏色外观并转为栅格图层	현재 모습 그대로 명도 유지 채색 레이어 래스터화
+明度來源	Value source	明度来源	명도 원본
+藏色已保留最後外觀，請到「圖層」重新指定明度來源。	Glaze appearance frozen. Reconnect the value source in Layer.	藏色已保留最后外观，请到「图层」重新指定明度来源。	명도 유지 채색이 마지막 상태로 고정되었습니다. ‘레이어’에서 명도 원본을 다시 지정하세요.
+重設明度來源	Reconnect source	重置明度来源	명도 원본 다시 지정
+調整藏色	Adjust glaze colour	调整藏色	명도 유지 채색 조정
+色相 °	Hue °	色相 °	색조 °
+彩度 %	Saturation %	彩度 %	채도 %
+冷 ↔ 暖	Cool ↔ warm	冷 ↔ 暖	한색 ↔ 난색
+色調調整會合成在最上層，未調整的原圖層將隱藏保留。	The top layer contains the adjusted composite. Original layers are kept hidden.	色调调整会合成在最上层，未调整的原图层将隐藏保留。	색조를 조정한 합성 이미지는 맨 위 레이어에 배치됩니다. 조정 전 원본 레이어는 숨긴 상태로 보존됩니다.
+角色分件副本略過色調調整層，請在交稿前檢查各部件的顏色。	Parts export omits adjustment layers. Check each part’s colour before delivery.	角色分件副本略过色调调整层，请在交稿前检查各部件的颜色。	캐릭터 파츠별 사본에는 색조 보정 레이어가 제외됩니다. 제출 전에 각 파츠의 색을 확인하세요.
+印刷副本將合併為 CMYK 影像，放在白紙上成像。	Print export composites onto white and converts to CMYK.	印刷副本将合并为 CMYK 图像，放在白纸上成像。	인쇄용 사본은 흰 배경에 합성한 뒤 CMYK 이미지로 변환됩니다.
+此檔僅以合成影像開啟，沒有可分開編輯的圖層。	Opened as a composite. Layers cannot be edited separately.	此文件仅以合成图像打开，没有可分开编辑的图层。	합성 이미지로 열었습니다. 레이어를 개별적으로 편집할 수 없습니다.
+只能讀取縮圖，解析度和圖層已受限。	Thumbnail only. Original resolution and layers are unavailable.	只能读取缩图，分辨率和图层已受限。	썸네일만 읽을 수 있습니다. 원본 해상도와 레이어를 사용할 수 없습니다.
+文字、向量、智慧或效果圖層以現有像素表示，專用參數無法交換。	Text, vector, smart or effect layers use raster pixels. Their special parameters do not transfer.	文字、向量、智能或效果图层以现有像素表示，专用参数无法交换。	텍스트, 벡터, 스마트 오브젝트 및 효과 레이어는 현재 픽셀로 표시되며 전용 설정은 전달되지 않습니다.
+部分混色或進階合成以近似方式處理，請比對外觀。	Some blending is approximate. Check the appearance.	部分混色或进阶合成以近似方式处理，请比对外观。	일부 혼합 모드와 고급 합성 효과는 비슷하게만 재현됩니다. 원본과 비교하세요.
+此檔已轉為 RGB 每色版 8 位元。	Converted to 8 bits per RGB channel.	此文件已转为 RGB 每色版 8 位元。	RGB 채널당 8비트로 변환했습니다.
+超出畫布的圖層內容已裁切。	Layer pixels outside the canvas were cropped.	超出画布的图层内容已裁切。	캔버스 밖의 레이어 내용이 잘렸습니다.
+特殊遮罩已轉換，可能有差異。	Some special masks may differ after conversion.	特殊蒙版已转换，可能有差异。	특수 마스크는 변환 후 다르게 보일 수 있습니다.
+原色彩空間無法保留，已轉換或採用 sRGB。	Original profile unavailable or converted. Using sRGB.	原色彩空间无法保留，已转换或采用 sRGB。	원본 색 공간을 유지할 수 없어 sRGB로 변환하거나 대체했습니다.
+此格式只交換當前頁。	Only the current page is exchanged.	此格式只交换当前页。	이 형식은 현재 페이지만 가져오거나 내보낼 수 있습니다.
+部分專用物件無法讀入。保留原檔並比對畫面。	Some objects could not be read. Keep the original and compare.	部分专用对象无法读入。保留原文件并比对画面。	일부 전용 오브젝트를 읽을 수 없습니다. 원본 파일을 보관하고 화면을 비교하세요.
+分件副本會移除隱藏與輔助層，將遮罩及剪裁合入部件並轉成 sRGB。	Parts copy omits hidden and helper layers, bakes masks and clipping, and converts to sRGB.	分件副本会移除隐藏与辅助层，将蒙版及剪裁合入部件并转成 sRGB。	파츠별 사본에서는 숨긴 레이어와 보조 레이어를 제외하고 마스크와 클리핑을 각 파츠에 적용한 뒤 sRGB로 변환합니다.
+有未解析的資料。請勿覆蓋原始檔。	Unrecognized data. Preserve the original file.	有未解析的数据。请勿覆盖源文件。	인식하지 못한 데이터가 있습니다. 원본 파일을 덮어쓰지 마세요.
+所有圖層	All layers	所有图层	모든 레이어
+顯示	Visible	显示	표시
+隱藏	Hidden	隐藏	숨김
+已鎖定	Locked	已锁定	잠김
+含蒙版	With mask	含蒙版	마스크 있음
+剪裁至下層	Clipped	剪裁至下层	아래 레이어에 클리핑
+資料夾	Folders	文件夹	폴더
+點陣圖層	Raster	栅格图层	래스터 레이어
+色調補償	Adjustments	色调补偿	색조 보정
+參考圖層	Reference	参考图层	참조 레이어
+草稿圖層	Draft	草稿图层	밑그림 레이어
+練習圖層	Practice	练习图层	연습 레이어
+點選輸入或編輯文字，拖曳設定換行寬度。	Click to type or edit. Drag to set the wrapping width.	点选输入或编辑文字，拖动设置换行宽度。	클릭하여 텍스트를 입력하거나 편집하세요. 드래그하여 줄바꿈 폭을 설정하세요.
+拖曳建立對話框，點選現有對話框即可調整。	Drag to draw a balloon. Click an existing one to edit.	拖动建立对话框，点选现有对话框即可调整。	드래그하여 말풍선을 그리세요. 기존 말풍선을 클릭하면 편집할 수 있습니다.
+從對話框內拖曳到說話者，重新拖曳可調整。	Drag from inside a balloon towards the speaker to set its tail.	从对话框内拖动到说话者，重新拖动可调整。	말풍선 안에서 말하는 사람 쪽으로 드래그하여 꼬리를 만드세요. 다시 드래그하면 조정할 수 있습니다.
+拖曳建立分格，點選畫格可調整。	Drag to draw a frame. Click a panel to edit.	拖动建立分格，点选画格可调整。	드래그하여 컷을 만드세요. 컷을 클릭하면 조정할 수 있습니다.
+沿著分割方向拖曳，可斜切一格。	Drag across one panel to divide it at any angle.	沿着分割方向拖动，可斜切一格。	나눌 방향으로 드래그하세요. 컷을 비스듬히 나눌 수도 있습니다.
+點選畫格，建立有遮罩的繪圖資料夾。	Click a panel to create a masked folder and paint layer.	点选画格，建立有蒙版的绘图文件夹。	컷을 클릭하여 마스크가 있는 폴더와 그리기용 레이어를 만드세요.
+從焦點向外拖曳設定留白半徑。	Drag from the focal point to set the clear radius.	从焦点向外拖动设置留白半径。	초점에서 바깥쪽으로 드래그하여 여백의 반경을 설정하세요.
+沿著動態方向拖曳設定速度線。	Drag in the direction of motion to draw speed lines.	沿着动态方向拖动设置速度线。	움직이는 방향으로 드래그하여 속도선을 그리세요.
+文字與漫畫	Text & comics	文字与漫画	텍스트 및 만화
+編輯物件…	Edit object…	编辑对象…	오브젝트 편집…
+新物件設定…	New object settings…	新对象设置…	새 오브젝트 설정…
+套用前景色	Apply foreground colour	应用前景色	전경색 적용
+移除尾巴	Remove tail	移除尾巴	꼬리 제거
+合併上次分割	Remove last split	合并上次分割	마지막 분할 취소
+以下方圖層建立畫格遮罩	Mask layer below to panels	以下方图层建立画格蒙版	아래 레이어에 컷 마스크 적용
+將物件點陣化	Rasterize object	将对象点阵化	오브젝트 래스터화
+已拒絕遠端模型。	Remote model refused.	已拒绝远端模型。	원격 모델 사용을 거부했습니다.
+　未採用或待確認 	  Skipped or unresolved 	　未采用或待确认 	　미반영 또는 확인 필요 
+落座	She takes a seat	落座	자리에 앉기
+模型資料或面索引不正確。	Invalid geometry or face indices.	模型数据或面索引不正确。	모델 데이터 또는 면 인덱스가 올바르지 않습니다.
+請使用 OBJ 或未壓縮、內嵌資料的靜態 GLB 三角網格。	Use an OBJ or an uncompressed static GLB triangle mesh with embedded data.	请使用 OBJ 或未压缩、内嵌数据的静态 GLB 三角网格。	OBJ 또는 데이터가 내장된 비압축 정적 GLB 삼각형 메시를 사용하세요.
+模型超過 8 MiB、32,768 頂點、49,152 三角面或格式限制。	Asset exceeds 8 MiB, 32,768 vertices, 49,152 triangles or a format limit.	模型超过 8 MiB、32,768 顶点、49,152 三角面或格式限制。	모델이 8 MiB, 정점 32,768개, 삼각형 49,152개 또는 형식별 한도를 초과했습니다.
+找不到可用的三角面。	No usable triangles found.	找不到可用的三角面。	사용할 수 있는 삼각형이 없습니다.
+無衣物	Off	无衣物	의상 없음
+短袖上衣	Short sleeves	短袖上衣	반소매 상의
+長袖上衣	Long sleeves	长袖上衣	긴소매 상의
+裙子	Skirt	裙子	치마
+短袖洋裝	Short-sleeve dress	短袖洋装	반소매 원피스
+長袖洋裝	Long-sleeve dress	长袖洋装	긴소매 원피스
+披風	Cape	披风	망토
+畫稿	Drawing	画稿	그림
+方塊	Box	方块	상자
+球體	Sphere	球体	구
+圓柱	Cylinder	圆柱	원기둥
+平面	Plane	平面	평면
+牆	Wall	墙	벽
+長椅	Bench	长椅	벤치
+椅子	Chair	椅子	의자
+桌子	Table	桌子	탁자
+候車亭	Bus shelter	候车亭	버스 정류장 쉼터
+窗	Window	窗	창문
+階梯	Stairs	阶梯	계단
+平台	Platform	平台	단상
+傘	Umbrella	伞	우산
+書	Book	书	책
+杯子	Cup	杯子	컵
+已匯入	Imported	已导入	가져옴
+體態條件互相衝突。請分別指定每位人偶的身高與體型。	Conflicting body proportions. Specify height and build for each figure.	体态条件互相冲突。请分别指定每位人偶的身高与体型。	체형 조건이 서로 맞지 않습니다. 3D 인형마다 키와 체형을 따로 지정하세요.
+同一人偶只能使用一套衣型。請確認袖長、裙長和布料條件。	Choose one outfit per figure and check sleeve, skirt and fabric settings.	同一人偶只能使用一套衣型。请确认袖长、裙长和布料条件。	3D 인형 하나에 의상 한 벌만 적용할 수 있습니다. 소매 길이, 치마 길이, 원단 조건을 확인하세요.
+請輸入人物、物件或取景條件。	Enter a figure, object or framing condition.	请输入人物、对象或取景条件。	인물, 소품 또는 구도 조건을 입력하세요.
+描述過長，請縮短後再試。	Shorten the description and try again.	描述过长，请缩短后再试。	설명이 너무 깁니다. 줄여서 다시 시도하세요.
+無法辨認條件。先試「坐著等車」或「跑步回頭」，再拖曳關節微調。	No conditions recognized. Start with “sitting and waiting” or “running and looking back”, then adjust the joints.	无法辨认条件。先试「坐着等车」或「跑步回头」，再拖动关节微调。	조건을 인식할 수 없습니다. ‘앉아서 버스 기다리기’ 또는 ‘달리면서 뒤돌아보기’로 시작한 뒤 관절을 드래그해 조정하세요.
+人物數量互相衝突，請指定一個總人數。	The figure counts conflict. Specify one total.	人物数量互相冲突，请指定一个总人数。	인원수가 서로 맞지 않습니다. 총인원을 하나만 지정하세요.
+一個場景最多能放六個人偶，請調整人數。	A scene supports up to six mannequins. Revise the count.	一个场景最多能放六个人偶，请调整人数。	한 장면에는 3D 인형을 최대 6개까지 배치할 수 있습니다. 인원수를 조정하세요.
+同一人不能同時採用多個姿勢。請保留一個姿勢，或明確指定多人。	These poses cannot share one figure. Choose one pose or specify more figures.	同一人不能同时采用多个姿势。请保留一个姿势，或明确指定多人。	한 사람이 여러 포즈를 동시에 취할 수 없습니다. 포즈를 하나만 남기거나 여러 명을 명시하세요.
+手勢互相衝突。請保留一個動作，或明確指定多人。	The gestures use the same hands. Keep one or specify more figures.	手势互相冲突。请保留一个动作，或明确指定多人。	손동작이 서로 맞지 않습니다. 한 동작만 남기거나 여러 명을 명시하세요.
+同時指定了下雨和無雨，請選擇一種天氣。	Rain and dry weather conflict. Choose one.	同时指定了下雨和无雨，请选择一种天气。	비가 오는 조건과 오지 않는 조건이 모두 지정되었습니다. 날씨를 하나만 선택하세요.
+光照時段互相衝突。請選擇白天、夕陽或夜晚。	The times of day conflict. Choose daylight, dusk or night.	光照时段互相冲突。请选择白天、夕阳或夜晚。	시간대가 서로 맞지 않습니다. 낮, 해 질 녘, 밤 중 하나를 선택하세요.
+構圖鏡頭有衝突，請只指定一個方向、高度和遠近。	The framing conflicts. Choose one direction, height and shot size.	构图镜头有冲突，请只指定一个方向、高度和远近。	구도 조건이 서로 맞지 않습니다. 카메라 방향, 높이, 거리를 하나씩만 지정하세요.
+主光源方向互相衝突。請保留一個方向。	Conflicting key lights. Choose one direction.	主光源方向互相冲突。请保留一个方向。	주광 방향이 서로 맞지 않습니다. 한 방향만 남기세요.
+攝影棚	Studio	摄影棚	스튜디오
+日光	Daylight	日光	햇빛
+夕照	Sunset	夕照	석양
+夜晚	Night	夜晚	밤
+陰天	Overcast	阴天	흐림
+林蔭	Forest	林荫	나무 그늘
+鏡頭方向	direction	镜头方向	카메라 방향
+視線高度	height	视线高度	눈높이
+遠近	distance	远近	거리
+主光方向	key light	主光方向	주광 방향
+色溫	warmth	色温	색온도
+取景與主光均已指定	Framing and light specified	取景与主光均已指定	구도와 주광 지정 완료
+未指定人數，暫放一人。	No count specified. Showing one figure.	未指定人数，暂放一人。	인원수가 지정되지 않아 우선 한 명을 배치했습니다.
+暫用姿勢	Suggested pose	暂用姿势	임시 포즈
+用曲肘伸手示意敲門前的停頓。未建門或握拳，請微調手腕。	A bent arm suggests pausing before a knock. No door or closed fist is modeled. Adjust the wrist.	用曲肘伸手示意敲门前的停顿。未建门或握拳，请微调手腕。	팔꿈치를 굽혀 손을 내민 모습으로 노크 직전의 멈칫하는 순간을 표현했습니다. 문과 쥔 주먹은 구현되지 않았습니다. 손목을 조정하세요.
+以單腿承重靠近牆面，請微調背部接觸位置。	Weight on one leg suggests leaning against a wall. Adjust back contact.	以单腿承重靠近墙面，请微调背部接触位置。	한쪽 다리에 체중을 싣고 벽에 가까이 서 있습니다. 등이 벽에 닿는 위치를 조정하세요.
+回頭先用側轉視線示意，左右方向可以微調。	A sideways gaze suggests looking back. Adjust the turn as needed.	回头先用侧转视线示意，左右方向可以微调。	옆을 보는 시선으로 뒤돌아보는 모습을 표현했습니다. 좌우 각도를 조정할 수 있습니다.
+人物分配或條件不明確，請核對預覽。	Some assignments or conditions are uncertain. Check the preview.	人物分配或条件不明确，请核对预览。	인물별 조건이나 배치가 불분명합니다. 미리보기를 확인하세요.
+情緒由相似短句推測，請核對。	Mood inferred from similar phrases. Please verify.	情绪由相似短句推测，请核对。	비슷한 표현에서 감정을 추정했습니다. 확인하세요.
+人物用通用人偶表示，未模擬年齡、性別與服裝。	Generic mannequins omit age, gender and clothing.	人物用通用人偶表示，未模拟年龄、性别与服装。	기본 3D 인형에는 나이, 성별, 의상이 반영되지 않습니다.
+等車用人偶視線示意，未加入車輛。	A turned gaze suggests waiting. No vehicle is modeled.	等车用人偶视线示意，未加入车辆。	3D 인형의 시선으로 차를 기다리는 모습을 표현했습니다. 차량은 추가하지 않았습니다.
+溫暖感可試暖色主光。	Try a warm key light for warmth.	温暖感可试暖色主光。	따뜻한 분위기에는 난색 계열의 주광을 사용해 보세요.
+孤單感可試拉遠鏡頭，留出空景。	For solitude, try a wide shot with open space.	孤单感可试拉远镜头，留出空景。	외로운 분위기를 내려면 카메라를 뒤로 빼고 여백을 남겨 보세요.
+緊張感可試低角度與逆光。	For tension, try a low angle and backlight.	紧张感可试低角度与逆光。	긴장감을 주려면 로우 앵글과 역광을 사용해 보세요.
+平靜感可試平視與柔和的環境光。	For stillness, try eye level and soft fill.	平静感可试平视与柔和的环境光。	차분한 분위기에는 눈높이 구도와 부드러운 환경광을 사용해 보세요.
+雨なし	dry weather	雨なし	비 없음
+正面	Front	正面	정면
+斜前方	Three-quarter	斜前方	사선 정면
+側面	Side	侧面	측면
+背面	Rear	背面	후면
+俯視	High	俯视	하이 앵글
+仰視	Low	仰视	로우 앵글
+平視	Level	平视	눈높이
+人	fig.	人	명
+雨	Rain	雨	비
+另一	the other	另一	다른
+無	without an	无	없이
+一次請調整一項。可以分開調整燈、鏡頭、姿勢或鎖定。	Change one setting at a time. Try lighting, camera, pose or locks.	一次请调整一项。可以分开调整灯、镜头、姿势或锁定。	한 번에 한 항목씩 조정하세요. 조명, 카메라, 포즈, 잠금을 개별적으로 변경할 수 있습니다.
+這個項目已鎖定。請先到參考視窗解鎖。	The requested setting is locked. Unlock it in the reference window.	这个项目已锁定。请先到参考窗口解锁。	이 항목은 잠겨 있습니다. 먼저 참조 창에서 잠금을 해제하세요.
+這個調整會影響指定保留的內容。請修改要求。	The change affects something you asked to keep. Revise the request.	这个调整会影响指定保留的内容。请修改要求。	이 변경은 유지하도록 지정한 내용에 영향을 줍니다. 요청을 수정하세요.
+目前場景已符合條件。	This setting is already in place.	目前场景已符合条件。	현재 장면이 이미 조건을 충족합니다.
+請在姿勢面板選擇要調整的人偶。	Choose the mannequin to edit in the pose panel.	请在姿势面板选择要调整的人偶。	포즈 패널에서 조정할 3D 인형을 선택하세요.
+無法確定要調整什麼。可試「只改成逆光」或「鎖定姿勢」。	No clear edit found. Try “change to backlight” or “lock pose”.	无法确定要调整什麽。可试「只改成逆光」或「锁定姿势」。	조정할 항목이 불분명합니다. ‘역광으로만 변경’ 또는 ‘포즈 잠금’을 시도해 보세요.
+姿勢與衣著	pose and clothes	姿势与衣着	포즈와 의상
+物件	props	对象	소품
+構圖鏡頭	framing	构图镜头	구도
+光源	light	光源	광원
+無	none	无	없음
+身高	Height	身高	키
+體格寬度	Build width	体格宽度	체형 폭
+肩寬／腿長	Shoulders / legs	肩宽／腿长	어깨너비 / 다리 길이
+衣著	Clothes	衣着	의상
+只調整主光源。人偶、物件與鏡頭不變。	Only the key light changes. Figures, props and camera stay fixed.	只调整主光源。人偶、对象与镜头不变。	주광만 조정합니다. 3D 인형, 소품, 카메라는 그대로 유지됩니다.
+環境	Environment	环境	환경
+頭部角度	Head tilt	头部角度	머리 기울기
+姿勢	Pose	姿势	포즈
+手勢	Gesture	手势	손동작
+構圖鏡頭	Framing	构图镜头	구도
+開啟雨景	Enable rain	打开雨景	비 켜기
+關閉雨景	Disable rain	关闭雨景	비 끄기
+變更鎖定狀態	Change locks	变更锁定状态	잠금 상태 변경
+鎖定	Locked	锁定	잠김
+手持物件會隨動作調整。	Handheld props will follow this change.	手持对象会随动作调整。	손에 든 소품도 동작에 따라 조정됩니다.
+保留	Keep	保留	유지
+未套用	Not applied	未应用	미적용
+亮一點	brighter	亮一点	조금 더 밝게
+請將下列文字謹慎改寫成一段可供人偶構圖使用的繁體中文。保留人數、左右站位、各人的姿勢與手勢、物件、天氣、鏡頭、光線和所有否定條件。請勿補猜未指定的條件。遇到矛盾請先提出問題。只回覆文字，不附圖稿、檔名、路徑或個資。	Carefully restate the description in concise English for a mannequin composition. Preserve counts, left and right positions, each person's pose and gestures, props, weather, camera, light and all negative constraints. Leave unspecified details open. Ask about conflicts first. Reply with text only. Omit artwork, filenames, paths and personal information.	请将下列文字谨慎改写成一段可供人偶构图使用的繁体中文。保留人数、左右站位、各人的姿势与手势、对象、天气、镜头、光线和所有否定条件。请勿补猜未指定的条件。遇到矛盾请先提出问题。只回复文字，不附图稿、文件名、路径或个资。	다음 설명을 3D 인형 구도 설정에 사용할 수 있도록 한국어 한 문단으로 간결하고 정확하게 다시 작성하세요. 인원수, 좌우 위치, 각 인물의 포즈와 손동작, 소품, 날씨, 카메라, 조명과 모든 부정 조건을 유지하세요. 명시하지 않은 조건은 추측해서 추가하지 마세요. 모순이 있으면 먼저 질문하세요. 그림, 파일명, 경로, 개인 정보는 제외하고 텍스트로만 답하세요.
+站立	Standing	站立	서기
+單腿承重	Contrapposto	单腿承重	한쪽 다리에 체중 싣기
+坐姿	Seated	坐姿	앉기
+單膝跪地	Kneeling	单膝跪地	한쪽 무릎 꿇기
+蹲下	Squatting	蹲下	쪼그려 앉기
+行走	Walking	行走	걷기
+奔跑	Running	奔跑	달리기
+跳躍	Leaping	跳跃	뛰어오르기
+前傾	Leaning forward	前倾	앞으로 숙이기
+仰躺	Lying down	仰躺	바로 눕기
+弓步	Lunge	弓步	런지
+側身伸展	Side stretch	侧身伸展	옆구리 늘리기
+自然放鬆	Relaxed	自然放松	자연스럽게 힘 빼기
+雙手捧杯	Cup in both hands	双手捧杯	양손으로 컵 들기
+捧書	Reading	捧书	책 들고 읽기
+右手揮手	Wave right	右手挥手	오른손 흔들기
+左手揮手	Wave left	左手挥手	왼손 흔들기
+舉起雙手	Hands up	举起双手	양손 들기
+雙手叉腰	Hands on hips	双手叉腰	양손을 허리에 얹기
+雙臂交叉	Arms folded	双臂交叉	팔짱 끼기
+右手撐傘	Hold umbrella	右手撑伞	오른손으로 우산 들기
+右手向前	Reach forward	右手向前	오른손 앞으로 뻗기
+雙臂張開	Arms out	双臂张开	양팔 벌리기
+骨盆	Pelvis	骨盆	골반
+胸腔	Chest	胸腔	흉곽
+頸部	Neck	颈部	목
+頭部	Head	头部	머리
+右肩	R shoulder	右肩	오른쪽 어깨
+右肘	R elbow	右肘	오른쪽 팔꿈치
+右腕	R wrist	右腕	오른쪽 손목
+右手	R hand	右手	오른손
+左肩	L shoulder	左肩	왼쪽 어깨
+左肘	L elbow	左肘	왼쪽 팔꿈치
+左腕	L wrist	左腕	왼쪽 손목
+左手	L hand	左手	왼손
+右髖	R hip	右髋	오른쪽 고관절
+右膝	R knee	右膝	오른쪽 무릎
+右踝	R ankle	右踝	오른쪽 발목
+右腳尖	R toes	右脚尖	오른발 끝
+左髖	L hip	左髋	왼쪽 고관절
+左膝	L knee	左膝	왼쪽 무릎
+左踝	L ankle	左踝	왼쪽 발목
+左腳尖	L toes	左脚尖	왼발 끝
+色彩	Color	色彩	컬러
+灰階	Grayscale	灰阶	그레이스케일
+二分	2 values	二分	2단계
+三階	3 values	三阶	3단계
+五階	5 values	五阶	5단계
+筆刷尺寸	Size	画笔尺寸	브러시 크기
+硬度	Hardness	硬度	경도
+間距	Spacing	间距	간격
+筆尖厚度	Roundness	笔尖厚度	브러시 끝 두께
+角度	Angle	角度	각도
+不透明度	Opacity	不透明度	불투명도
+流量	Flow	流量	흐름
+最小直徑	Min. diameter	最小直径	최소 직경
+壓感控制濃度	Pressure opacity	压感控制浓度	필압으로 불투명도 조절
+防手震	Stabilizer	防手震	손떨림 보정
+筆壓曲線	Pressure curve	笔压曲线	필압 곡선
+請先結束筆觸，再調整原本選取的筆刷。	Finish the stroke and select the original brush.	请先结束笔触，再调整原本选取的画笔。	획을 마친 뒤 원래 선택한 브러시를 조정하세요.
+請先將筆尖匯入本機筆刷庫。	Import the tip into the local library first.	请先将笔尖导入本机画笔库。	먼저 브러시 끝을 로컬 브러시 라이브러리로 가져오세요.
+已收藏 64 支筆刷。請先移除一支。	The 64 favourite slots are full. Remove a favourite first.	已收藏 64 支画笔。请先移除一支。	즐겨찾기에 브러시가 64개 있습니다. 먼저 하나를 즐겨찾기에서 제거하세요.
+請輸入較短的筆刷名稱。	Enter a short brush name.	请输入较短的画笔名称。	브러시 이름을 더 짧게 입력하세요.
+修線與清稿	Line repair and cleanup	修线与清稿	선 수정 및 선 정리
+防手震…	Stabilizer…	防手震…	손떨림 보정…
+交線修剪　點選多餘線段	Trim at intersections · click segment	交线修剪　点选多余线段	교차점에서 자르기　불필요한 선분 클릭
+推拉　拖曳線條	Push or pull · drag a stroke	推拉　拖动线条	밀고 당기기　선 드래그
+加粗筆刷	Thicken brush	加粗画笔	선 굵기 증가 브러시
+減細筆刷	Thin brush	减细画笔	선 가늘게 브러시
+預覽選區清稿…	Preview cleanup in selection…	预览选区清稿…	선택 영역 선 정리 미리 보기…
+預覽選區加強或還原…	Preview regional strength…	预览选区加强或还原…	선택 영역 강화 또는 복원 미리 보기…
+預覽整層清稿…	Preview whole-layer cleanup…	预览整层清稿…	레이어 전체 선 정리 미리 보기…
+調整清稿強度…	Adjust cleanup strength…	调整清稿强度…	선 정리 강도 조절…
+顯示清稿效果	Show cleanup	显示清稿效果	선 정리 효과 표시
+複製清稿結果為新點陣圖層，保留上一輪	Copy cleanup to a new raster and keep the previous pass	复制清稿结果为新栅格图层，保留上一轮	선 정리 결과를 새 래스터 레이어로 복사하고 이전 결과 유지
+回原稿繪製	Draw on source	回原稿绘制	원본에 다시 그리기
+加強筆刷	Strengthen brush	加强画笔	선 강화 브러시
+還原原稿筆刷	Restore original brush	还原原稿画笔	원본 복원 브러시
+保護選區，顯示原稿	Protect selection · show original	保护选区，显示原稿	선택 영역 보호 · 원본 표시
+選區跟隨圖層強度	Reset selection to layer strength	选区跟随图层强度	선택 영역에 레이어 강도 적용
+選取保留的近鄰線條	Select preserved neighbouring lines	选取保留的近邻线条	보존된 주변 선 선택
+點選要刪除的線段，保留交點。Esc 結束。	Click a segment to trim. Crossings stay intact. Esc to exit.	点选要删除的线段，保留交点。Esc 结束。	잘라낼 선분을 클릭하세요. 교차점은 유지됩니다. Esc로 종료합니다.
+拖曳推拉線條。Esc 結束。	Drag to push or pull a stroke. Esc to exit.	拖动推拉线条。Esc 结束。	드래그하여 선을 밀거나 당기세요. Esc로 종료합니다.
+沿線刷過加粗。Esc 結束。	Brush along a stroke to thicken it. Esc to exit.	沿线刷过加粗。Esc 结束。	선을 따라 문지르면 선이 굵어집니다. Esc로 종료합니다.
+沿線刷過減細。Esc 結束。	Brush along a stroke to thin it. Esc to exit.	沿线刷过减细。Esc 结束。	선을 따라 문지르면 선이 가늘어집니다. Esc로 종료합니다.
+請輸入 0 至 100 的強度。	Enter a strength from 0 to 100.	请输入 0 至 100 的强度。	강도를 0에서 100 사이로 입력하세요.
+清稿	Cleanup	清稿	선 정리
+清稿副本	Cleanup copy	清稿副本	선 정리 사본
+沒有變更。請檢查圖層或選區。	No change. Check the layer or selection.	没有变更。请检查图层或选区。	변경 사항이 없습니다. 레이어나 선택 영역을 확인하세요.
+數值或範圍不正確，請確認輸入。	Check the values and their range.	数值或范围不正确，请确认输入。	입력값과 범위를 확인하세요.
+圖層	Layer	图层	레이어
+藏色	Value glaze	藏色	명도 유지 채색
+此指令無法執行。	Command unavailable.	此指令无法执行。	이 명령을 실행할 수 없습니다.
+未變更。請檢查圖層、選區或設定。	No change. Check the layer, selection or setting.	未变更。请检查图层、选区或设置。	변경 사항이 없습니다. 레이어, 선택 영역 또는 설정을 확인하세요.
+原色	Colour	原色	원본 색상
+CMYK 校樣	CMYK proof	CMYK 校样	CMYK 교정
+明度	Greyscale	明度	명도
+二階明暗	Two values	二阶明暗	2단계 명암
+三階明暗	Three values	三阶明暗	3단계 명암
+冷暖	Temperature	冷暖	색온도
+飽和度	Saturation	饱和度	채도
+局部對比	Local contrast	局部对比	국부 대비
+圖層遮罩	Layer mask	图层蒙版	레이어 마스크
+角度 °	Angle °	角度 °	각도 °
+半徑 px	Radius px	半径 px	반경 px
+強度 %	Amount %	强度 %	강도 %
+間距 px	Pitch px	间距 px	간격 px
+對比 %	Contrast %	对比 %	대비 %
+顆粒 %	Grain %	颗粒 %	입자감 %
+色調分離	Posterize	色调分离	포스터화
+每色階數	Levels per channel	每色阶数	채널별 단계 수
+紙白轉透明	White paper to transparency	纸白转透明	종이의 흰색을 투명하게 변환
+紙張白點	Paper white point	纸张白点	용지 백색점
+雙色調・前景色與背景色	Duotone · foreground and background	双色调・前景色与背景色	듀오톤 · 전경색과 배경색
+中間調 %	Midpoint %	中间调 %	중간톤 %
+銀鹽黑白	Silver monochrome	银盐黑白	은염 흑백
+褪色底片	Faded film	褪色底片	빛바랜 필름
+褪色 %	Fade %	褪色 %	바램 정도 %
+冷調陰影、暖調亮部	Cool shadows, warm highlights	冷调阴影、暖调亮部	차가운 그림자, 따뜻한 하이라이트
+陰影 %	Shadows %	阴影 %	어두운 영역 %
+亮部 %	Highlights %	亮部 %	밝은 영역 %
+圓形網點	Round halftone	圆形网点	원형 하프톤
+擷取輪廓	Extract contours	撷取轮廓	윤곽선 추출
+靈敏度 %	Sensitivity %	灵敏度 %	민감도 %
+單色顆粒	Monochrome grain	单色颗粒	단색 입자
+顆粒尺寸 px	Grain size px	颗粒尺寸 px	입자 크기 px
+畫布紋理	Canvas weave	画布纹理	캔버스 질감
+馬賽克	Mosaic	马赛克	모자이크
+方塊尺寸 px	Block size px	方块尺寸 px	블록 크기 px
+色差	Chromatic aberration	色差	색수차
+偏移 px	Offset px	偏移 px	오프셋 px
+保留邊緣模糊	Surface blur	保留边缘模糊	표면 흐림 효과
+色差容許值	Colour tolerance	色差容许值	색상 허용 오차
+動態模糊	Motion blur	动态模糊	동작 흐림 효과
+距離 px	Distance px	距离 px	거리 px
+波浪	Wave	波浪	파형
+振幅 px	Amplitude px	振幅 px	진폭 px
+波長 px	Wavelength px	波长 px	파장 px
+漩渦	Twirl	漩涡	소용돌이
+半徑 %	Radius %	半径 %	반경 %
+銳化	Sharpen	锐化	선명하게
+遮色片銳利化	Unsharp mask	遮色片锐利化	언샵 마스크
+閾值	Threshold	阈值	임계값
+混合比例 %	Mix %	混合比例 %	혼합 비율 %
+色彩濾鏡	Colour filters	色彩滤镜	색상 필터
+濾鏡庫	Filter gallery	滤镜库	필터 갤러리
+修正線稿	Correct line art	修正线稿	선화 보정
+描繪	Render	描绘	렌더링
+效果	Effects	效果	효과
+模糊	Blur	模糊	흐림 효과
+變形	Distort	变形	왜곡
+濾鏡	Filter	滤镜	필터
+色相、飽和度 %、亮度 % 的增減	Hue°, saturation %, brightness % offsets	色相、饱和度 %、亮度 % 的增减	색조 °, 채도 %, 밝기 % 조절
+色階　黑點、白點、中間調	Levels · black, white, gamma	色阶　黑点、白点、中间调	레벨 · 검은점, 흰점, 중간톤
+色彩平衡　R、G、B 增減	Colour balance · R G B shifts	色彩平衡　R、G、B 增减	색상 균형 · R, G, B 조절
+色彩反轉	Invert colours	色彩反转	색상 반전
+灰階	Greyscale	灰阶	회색 음영
+二值化　閾值	Threshold	二值化　阈值	이진화 · 임계값
+網點　間距 px、角度	Halftone · pitch, angle	网点　间距 px、角度	하프톤 · 간격 px, 각도
+高斯模糊　半徑 px	Gaussian blur · radius	高斯模糊　半径 px	가우시안 흐림 효과 · 반경 px
+請檢查濾鏡數值與範圍。	Check filter values and ranges.	请检查滤镜数值与范围。	필터 설정값과 범위를 확인하세요.
+請先解除透明像素鎖定。	Unlock transparent pixels first.	请先解除透明像素锁定。	먼저 투명 픽셀 잠금을 해제하세요.
+隱形分界 · 選油漆桶回到鋪色	Invisible dividers · Fill to return	隐形分界 · 选油漆桶回到铺色	숨은 경계선 · 채우기 도구를 선택하면 밑색 작업으로 복귀
+底色已保留，請重新指定參照線稿	Flats kept. Choose a new ink reference.	底色已保留，请重新指定参照线稿	밑색을 유지했습니다. 참조할 선화를 다시 지정하세요.
+點選或拖過多個區域 · 保留手繪	Click or drag across regions · hand edits protected	点选或拖过多个区域 · 保留手绘	여러 영역을 클릭하거나 드래그 · 직접 그린 부분 보호
+圈住要鋪色的完整區域	Enclose complete regions to fill	圈住要铺色的完整区域	채울 영역 전체를 둘러싸세요
+畫提示色，再選「依提示鋪色」	Mark colours, then choose Fill from hints	画提示色，再选「依提示铺色」	힌트 색을 칠한 뒤 ‘힌트로 채우기’를 선택하세요
+標示透明區，再選「依提示鋪色」	Mark clear areas, then choose Fill from hints	标示透明区，再选「依提示铺色」	투명 영역을 표시한 뒤 ‘힌트로 채우기’를 선택하세요
+智慧鋪色	Smart flats	智能铺色	스마트 밑색
+在目前線稿下新增底色層	New flats below current ink	在目前线稿下新建底色层	현재 선화 아래에 새 밑색 레이어 만들기
+指定參照線稿	Choose ink reference	指定参照线稿	참조 선화 지정
+前往參照線稿	Go to ink reference	前往参照线稿	참조 선화로 이동
+智慧油漆桶 · 點選或拖動連續填色	Smart fill · click or drag	智能油漆桶 · 点选或拖动连续填色	스마트 채우기 · 클릭하거나 드래그하여 연속 채우기
+圈選多塊填色	Enclose and fill regions	圈选多块填色	여러 영역을 둘러싸고 채우기
+一般油漆桶	Regular fill	一般油漆桶	일반 채우기
+填滿選區內的完整區域	Fill enclosed regions in selection	填满选区内的完整区域	선택 영역 안에 완전히 포함된 구역 채우기
+智慧封口 0–12 px	Close gaps 0–12 px	智能封口 0–12 px	스마트 틈새 닫기 0–12 px
+白邊修正 · 延伸至線下 0–6 px	Remove white fringe · extend under ink 0–6 px	白边修正 · 延伸至线下 0–6 px	흰 테두리 보정 · 선 아래로 0–6 px 확장
+隱形分界筆	Draw invisible divider	隐形分界笔	숨은 경계선 펜
+分界橡皮擦	Erase divider	分界橡皮擦	경계선 지우개
+顯示隱形分界	Show invisible dividers	显示隐形分界	숨은 경계선 표시
+清除選區內分界	Clear selected dividers	清除选区内分界	선택 영역 안의 경계선 지우기
+清除本層分界	Clear layer dividers	清除本层分界	현재 레이어의 경계선 지우기
+提示筆 · 目前顏色	Hint pen · foreground colour	提示笔 · 目前颜色	힌트 펜 · 전경색
+提示筆 · 透明區	Hint pen · transparent	提示笔 · 透明区	힌트 펜 · 투명 영역
+依提示鋪色	Fill from hints	依提示铺色	힌트로 채우기
+顯示提示筆跡	Show hints	显示提示笔迹	힌트 표시
+移除最後一筆提示	Remove last hint	移除最后一笔提示	마지막 힌트 획 제거
+清除所有提示	Clear all hints	清除所有提示	모든 힌트 지우기
+手繪補色與擦除	Paint or erase by hand	手绘补色与擦除	직접 덧칠하거나 지우기
+標示手繪與擦除保護區	Show protected paint and erasures	标示手绘与擦除保护区	직접 칠하거나 지운 보호 영역 표시
+解除選區內的手繪保護	Release protection in selection	解除选区内的手绘保护	선택 영역 안의 수작업 보호 해제
+解除整層手繪保護	Release protection on this layer	解除整层手绘保护	레이어 전체의 수작업 보호 해제
+保留底色並移除鋪色輔助	Keep paint and remove fill aids	保留底色并移除铺色辅助	밑색을 유지하고 채우기 보조 요소 제거
+參照線稿	Ink reference	参照线稿	참조 선화
+請確認數值範圍。	Check the value and range.	请确认数值范围。	입력값과 범위를 확인하세요.
+底色	Flats	底色	밑색
+找不到這支本機筆刷。原筆跡已保留，請重新匯入或另選筆刷。	Local brush unavailable. Existing strokes are preserved. Reimport the brush or select another.	找不到这支本机画笔。原笔迹已保留，请重新导入或另选画笔。	이 기기에서 브러시를 찾을 수 없습니다. 기존 획은 유지됩니다. 브러시를 다시 가져오거나 다른 브러시를 선택하세요.
+新增點陣圖層	New raster layer	新建栅格图层	새 래스터 레이어
+新圖層	New layer	新图层	새 레이어
+3D 參考與構圖	3D reference and composition	3D 参考与构图	3D 참조 및 구도
+新色調補償圖層	New adjustment layer	新色调补偿图层	새 색조 보정 레이어
+新圖層資料夾	New layer folder	新图层文件夹	새 레이어 폴더
+建立資料夾並插入圖層	Group selected layers	建立文件夹并插入图层	선택한 레이어를 새 폴더에 넣기
+解除圖層資料夾	Ungroup layers	解除图层文件夹	레이어 폴더 해제
+複製圖層	Duplicate layers	复制图层	레이어 복제
+刪除圖層	Delete selected layers	删除图层	선택한 레이어 삭제
+圖層蒙版	Layer mask	图层蒙版	레이어 마스크
+設定圖層	Layer settings	设置图层	레이어 설정
+根據圖層的選擇範圍	Selection from layer	根据图层的选择范围	레이어에서 선택 영역 만들기
+圖層屬性…	Layer properties…	图层属性…	레이어 속성…
+資料夾點陣圖層化	Rasterize folder	文件夹栅格图层化	폴더 래스터화
+編輯色調補償…	Edit adjustment…	编辑色调补偿…	색조 보정 편집…
+謄寫到下一圖層	Transfer to layer below	誊写到下一图层	아래 레이어로 전사
+與下一圖層組合	Merge down	与下一图层组合	아래 레이어와 결합
+組合選擇的圖層	Merge selected layers	组合选择的图层	선택한 레이어 결합
+組合顯示圖層	Merge visible artwork	组合显示图层	표시 레이어 결합
+組合顯示圖層的複製	Merge visible artwork to new layer	组合显示图层的复制	표시 레이어를 복사하여 결합
+影像平面化…	Flatten image…	图像平面化…	이미지 병합…
+排序	Arrange	排序	정렬
+設為編輯對象	Select layers	设为编辑对象	편집할 레이어 선택
+搜尋圖層…	Find layers…	搜索图层…	레이어 찾기…
+新增 3D 人偶參考	New 3D mannequin	新建 3D 人偶参考	새 3D 인형 추가
+開啟參考視窗	Open reference window	打开参考窗口	참조 창 열기
+匯入靜態物件（OBJ／GLB）…	Import static object (OBJ / GLB)…	导入静态对象（OBJ／GLB）…	정적 오브젝트 가져오기 (OBJ / GLB)…
+以模型替換物件…	Replace object with model…	以模型替换对象…	오브젝트를 모델로 교체…
+從文字探索構圖…	Explore compositions from text…	从文字探索构图…	텍스트로 구도 탐색…
+用文字調整場景…	Edit scene by text…	用文字调整场景…	텍스트로 장면 편집…
+點陣圖層	Raster layer	栅格图层	래스터 레이어
+填入前景色	Fill with foreground	填入前景色	전경색으로 채우기
+填入背景色	Fill with background	填入背景色	배경색으로 채우기
+匯入圖片…	Place image…	导入图片…	이미지 가져오기…
+建立蒙版，顯示選區	Reveal selection	建立蒙版，显示选区	마스크 만들기 · 선택 영역 표시
+建立蒙版，隱藏選區	Hide selection	建立蒙版，隐藏选区	마스크 만들기 · 선택 영역 숨기기
+在蒙版上繪製	Paint mask	在蒙版上绘制	마스크에 그리기
+啟用蒙版	Enable mask	启用蒙版	마스크 사용
+反轉蒙版	Invert mask	反转蒙版	마스크 반전
+從蒙版建立選區	Select from mask	从蒙版建立选区	마스크에서 선택 영역 만들기
+僅顯示蒙版	View mask only	仅显示蒙版	마스크만 표시
+套用蒙版	Apply mask	应用蒙版	마스크 적용
+刪除蒙版	Delete mask	删除蒙版	마스크 삭제
+重新命名	Rename	重新命名	이름 바꾸기
+鎖定	Lock	锁定	잠금
+鎖定透明像素	Lock alpha	锁定透明像素	투명 픽셀 잠금
+剪裁至下層	Clip to layer below	剪裁至下层	아래 레이어에 클리핑
+不透明度 %	Opacity %	不透明度 %	불투명도 %
+混色模式	Blending mode	混色模式	혼합 모드
+參考圖層，交稿排除	Reference · omit on export	参考图层，交稿排除	참조 레이어 · 내보낼 때 제외
+草稿圖層，交稿排除	Draft · omit on export	草稿图层，交稿排除	밑그림 레이어 · 내보낼 때 제외
+練習圖層，交稿排除	Practice · omit on export	练习图层，交稿排除	연습 레이어 · 내보낼 때 제외
+選取不透明區域	Select opaque pixels	选取不透明区域	불투명 영역 선택
+加入選取範圍	Add to selection	加入选取范围	선택 영역에 추가
+從選取範圍刪除	Subtract from selection	从选取范围删除	선택 영역에서 빼기
+僅保留重疊部分	Intersect selection	仅保留重叠部分	겹치는 부분만 선택
+移至最上層	Bring to front	移至最上层	맨 위로 이동
+向上移	Raise	向上移	위로 이동
+向下移	Lower	向下移	아래로 이동
+移至最下層	Send to back	移至最下层	맨 아래로 이동
+同層依名稱排序	Sort siblings by name	同层依名称排序	같은 계층의 레이어를 이름순으로 정렬
+反轉同層順序	Reverse sibling order	反转同层顺序	같은 계층의 레이어 순서 뒤집기
+移出資料夾	Move out of folder	移出文件夹	폴더 밖으로 이동
+上一圖層	Layer above	上一图层	위 레이어
+下一圖層	Layer below	下一图层	아래 레이어
+僅選取目前圖層	Current layer only	仅选取目前图层	현재 레이어만 선택
+圖層資料夾	Folder	图层文件夹	레이어 폴더
+組合圖層	Merged	组合图层	결합된 레이어
+請檢查圖層及設定值。	Check the layer and settings.	请检查图层及设置值。	레이어와 설정값을 확인하세요.
+組合副本	Merged copy	组合副本	결합된 사본
+背景	Background	背景	배경
+正常	Normal	正常	표준
+色彩增值	Multiply	色彩增值	곱하기
+濾色	Screen	滤色	스크린
+覆蓋	Overlay	覆盖	오버레이
+變暗	Darken	变暗	어둡게
+變亮	Lighten	变亮	밝게
+柔光	Soft light	柔光	소프트 라이트
+實光	Hard light	实光	하드 라이트
+加亮顏色	Colour dodge	加亮颜色	색상 닷지
+加深顏色	Colour burn	加深颜色	색상 번
+加法	Add	加法	더하기
+減法	Subtract	减法	빼기
+差異化	Difference	差异化	차이
+排除	Exclusion	排除	제외
+線性加深	Linear burn	线性加深	선형 번
+色相	Hue	色相	색조
+顏色	Colour	颜色	색상
+明度	Luminosity	明度	광도
+實線疊印混合	Hard mix	实线叠印混合	하드 믹스
+強烈光源	Vivid light	强烈光源	선명한 라이트
+線性光源	Linear light	线性光源	선형 라이트
+小光源	Pin light	小光源	핀 라이트
+顏色變亮	Lighter colour	颜色变亮	밝은 색상
+顏色變暗	Darker colour	颜色变暗	어두운 색상
+除以	Divide	除以	나누기
+檔案	File	文件	파일
+新增畫布　寬、高、dpi	New · width, height, dpi	新建画布　宽、高、dpi	새 캔버스 · 너비, 높이, dpi
+從剪貼簿新增	New from Clipboard	从剪贴板新建	클립보드에서 새로 만들기
+開啟…	Open…	打开…	열기…
+最近使用的檔案	Open Recent	最近使用的文件	최근 파일 열기
+匯入圖片為新圖層…	Place image as layer…	导入图片为新图层…	이미지를 새 레이어로 가져오기…
+關閉	Close	关闭	닫기
+儲存	Save	保存	저장
+另存專案…	Save as…	另存专案…	프로젝트를 다른 이름으로 저장…
+另存為 PSD…	Save as PSD…	另存为 PSD…	PSD로 저장…
+另存為 CLIP…	Save as CLIP…	另存为 CLIP…	CLIP으로 저장…
+還原至儲存版本…	Revert to Saved…	还原至保存版本…	저장된 버전으로 되돌리기…
+開啟復原副本	Open Recovery Copy	打开撤销副本	복구 사본 열기
+匯出交稿副本…	Export…	导出交稿副本…	제출용 사본 내보내기…
+作品資訊	Document info	作品信息	작품 정보
+操作指南	Quick guide	操作指南	빠른 사용 가이드
+編輯	Edit	编辑	편집
+復原	Undo	撤销	실행 취소
+重做	Redo	重做	다시 실행
+剪下	Cut	剪下	잘라내기
+複製	Copy	复制	복사
+複製合併內容	Copy merged	复制合并内容	병합하여 복사
+貼上	Paste	粘贴	붙여넣기
+貼上至顯示位置	Paste at view centre	粘贴至显示位置	화면 중앙에 붙여넣기
+清除	Clear	清除	지우기
+填入前景色	Fill foreground	填入前景色	전경색으로 채우기
+填入背景色	Fill background	填入背景色	배경색으로 채우기
+變形	Transform	变形	변형
+放大・縮小・旋轉	Scale / rotate	放大・缩小・旋转	확대 · 축소 · 회전
+放大・縮小	Scale	放大・缩小	확대 · 축소
+旋轉	Rotate	旋转	회전
+自由變形	Free transform	自由变形	자유 변형
+歪斜	Skew	歪斜	기울이기
+平行歪斜	Parallel skew	平行歪斜	평행 기울이기
+遠近歪斜	Perspective	远近歪斜	원근 변형
+左右反轉	Flip horizontally	左右反转	좌우 반전
+上下反轉	Flip vertically	上下反转	상하 반전
+數值變形　X、Y、寬 %、高 %、角度	Numeric transform · X, Y, W%, H%, angle	数值变形　X、Y、宽 %、高 %、角度	수치 변형 · X, Y, 너비 %, 높이 %, 각도
+透視　左上起順時針四角 XY	Distort · XY pairs clockwise from top left	透视　左上起顺时针四角 XY	원근 · 왼쪽 위부터 시계 방향으로 네 모서리의 XY 좌표
+確定	Apply	确定	적용
+取消	Cancel	取消	취소
+畫布	Canvas	画布	캔버스
+畫布尺寸　寬、高、位移 X、Y	Canvas · W, H, shift X, Y	画布尺寸　宽、高、位移 X、Y	캔버스 크기 · 너비, 높이, 이동량 X, Y
+重新取樣　寬、高	Resample · W, H	重新采样　宽、高	리샘플링 · 너비, 높이
+解析度　dpi	Resolution · dpi	分辨率　dpi	해상도 · dpi
+裁切至選區	Crop to selection	裁切至选区	선택 영역에 맞춰 자르기
+轉換到 sRGB	Convert to sRGB	转换到 sRGB	sRGB로 변환
+轉換到 Display P3	Convert to Display P3	转换到 Display P3	Display P3로 변환
+轉換到 Adobe RGB	Convert to Adobe RGB	转换到 Adobe RGB	Adobe RGB로 변환
+轉換至 RGB 描述檔…	Convert to RGB profile…	转换至 RGB 配置文件…	RGB 프로파일로 변환…
+指定 RGB 描述檔…	Assign RGB profile…	指定 RGB 配置文件…	RGB 프로파일 지정…
+載入 CMYK 校樣描述檔…	Load CMYK proof profile…	载入 CMYK 校样配置文件…	CMYK 교정 프로파일 불러오기…
+還原 Japan Color 2011 Coated	Reset to Japan Color 2011 Coated	还原 Japan Color 2011 Coated	Japan Color 2011 Coated로 재설정
+相對色度	Relative colorimetric	相对色度	상대 색도계
+感知	Perceptual	感知	가시 범위
+絕對色度	Absolute colorimetric	绝对色度	절대 색도계
+飽和度優先	Saturation intent	饱和度优先	채도 우선
+選擇範圍	Select	选择范围	선택 영역
+新選取	Replace	新选取	새로 선택
+加入選區	Add	加入选区	선택 영역에 추가
+減去選區	Subtract	减去选区	선택 영역에서 빼기
+交集	Intersect	交集	교차 영역 선택
+魔術棒／填色容差 0–255	Wand / fill tolerance 0–255	魔术棒／填色容差 0–255	자동 선택 / 채우기 허용 오차 0–255
+參照可見作品圖層	Sample visible art	参照可见作品图层	표시된 작품 레이어 참조
+頁面	Pages	页面	페이지
+文字與漫畫…	Text & comics…	文字与漫画…	텍스트 및 만화…
+頁面管理…	Manage pages…	页面管理…	페이지 관리…
+插入空白頁	Insert blank page	插入空白页	빈 페이지 삽입
+插入自訂頁或條漫　寬、高 (px)	Insert custom / webtoon page · width, height (px)	插入自订页或条漫　宽、高 (px)	사용자 지정 / 웹툰 페이지 삽입 · 너비, 높이 (px)
+複製目前頁	Duplicate page	复制目前页	현재 페이지 복제
+命名頁面	Rename page	命名页面	페이지 이름 바꾸기
+移至頁碼	Move to page number	移至页码	페이지 번호로 이동
+刪除此頁	Delete page	删除此页	현재 페이지 삭제
+設定	Settings	设置	설정
+深色 · 繪師工作區	Dark · Painter workspace	深色 · 绘师工作区	어두운 테마 · 일러스트 작업 공간
+淺色 · 精簡工作區	Light · Compact workspace	浅色 · 精简工作区	밝은 테마 · 간편 작업 공간
+自訂快捷鍵…	Customize shortcuts…	自订快捷键…	단축키 사용자 지정…
+重設快捷鍵	Reset shortcuts	重置快捷键	단축키 초기화
+裝置壓感曲線　0.25–4	Device pressure curve · 0.25–4	装置压感曲线　0.25–4	기기 필압 곡선 · 0.25–4
+啟用創作輔助	Enable drawing aids	启用创作辅助	그리기 보조 기능 사용
+選筆與試筆…	Brush suggestions and practice…	选笔与试笔…	브러시 추천 및 시험 그리기…
+光影與試色…	Light and colour study…	光影与试色…	빛과 그림자 및 색상 테스트…
+試筆與試色	Practice	试笔与试色	브러시 및 색상 테스트
+允許練習提示	Allow practice hints	允许练习提示	연습 힌트 허용
+工具	Tools	工具	도구
+筆刷	Brush	画笔	브러시
+筆刷工作室…	Brush studio…	画笔工作室…	브러시 스튜디오…
+筆刷庫…	Brush library…	画笔库…	브러시 라이브러리…
+匯入筆刷…	Import brushes…	导入画笔…	브러시 가져오기…
+尺寸　px	Diameter · px	尺寸　px	크기 · px
+筆刷不透明度 %	Brush opacity %	画笔不透明度 %	브러시 불투명도 %
+防手震 %	Stabilizer %	防手震 %	손떨림 보정 %
+流量 %	Flow %	流量 %	흐름 %
+硬度 %	Hardness %	硬度 %	경도 %
+間距 %	Spacing %	间距 %	간격 %
+最小直徑 %	Minimum diameter %	最小直径 %	최소 직경 %
+壓感控制濃度 %	Pressure to opacity %	压感控制浓度 %	필압에 따른 불투명도 %
+扁平度 %、角度	Aspect %, angle	扁平度 %、角度	편평률 %, 각도
+感應傾斜	Use tilt	感应倾斜	기울기 감지
+重疊加深	Build up	重叠加深	겹칠수록 진하게
+筆尖與紋理…	Tip and texture…	笔尖与纹理…	브러시 끝과 텍스처…
+重設這支筆	Reset brush	重置这支笔	브러시 초기화
+常用筆刷…	Favourites…	常用画笔…	즐겨찾는 브러시…
+筆尖與紋理	Tip and texture	笔尖与纹理	브러시 끝과 텍스처
+依筆觸方向旋轉	Rotate along stroke	依笔触方向旋转	획 방향에 따라 회전
+水平翻轉筆尖	Flip tip horizontally	水平翻转笔尖	브러시 끝 좌우 반전
+垂直翻轉筆尖	Flip tip vertically	垂直翻转笔尖	브러시 끝 상하 반전
+隨機切換筆尖	Random tip order	随机切换笔尖	브러시 끝 무작위 전환
+紋理濃度 %、縮放 %、角度	Texture depth %, scale %, angle	纹理浓度 %、缩放 %、角度	텍스처 농도 %, 배율 %, 각도
+反轉紋理	Invert texture	反转纹理	텍스처 반전
+常用筆刷	Favourites	常用画笔	즐겨찾는 브러시
+收藏這組參數	Save current brush	收藏这组参数	현재 설정을 즐겨찾기에 추가
+移除收藏…	Remove favourite…	移除收藏…	즐겨찾기에서 제거…
+移除收藏	Remove favourite	移除收藏	즐겨찾기에서 제거
+混色模式	Blending	混色模式	합성 모드
+鎖定目前明度（近似）	Hold current value (approx.)	锁定目前明度（近似）	현재 명도 유지(근사치)
+前景色 HEX	Foreground HEX	前景色 HEX	전경색 HEX
+背景色 HEX	Background HEX	背景色 HEX	배경색 HEX
+交換前後景	Swap colours	交换前后景	전경색과 배경색 교환
+黑白	Black / white	黑白	검정 / 흰색
+加入色票	Add swatch	加入色板	색상 견본 추가
+匯出	Export	导出	내보내기
+PNG　透明背景	PNG · transparency	PNG　透明背景	PNG · 투명 배경
+PNG　白底	PNG · white	PNG　白底	PNG · 흰색 배경
+CLIP　可編輯圖層	CLIP · layers	CLIP　可编辑图层	CLIP · 편집 가능한 레이어
+PSD　可編輯圖層	PSD · layers	PSD　可编辑图层	PSD · 편집 가능한 레이어
+PSB　大型分層文件	PSB · large document	PSB　大型分层文件	PSB · 레이어가 있는 대용량 문서
+角色分件 PSD　sRGB	Parts PSD · sRGB	角色分件 PSD　sRGB	캐릭터 파츠별 PSD · sRGB
+快捷鍵	Shortcuts	快捷键	단축키
+多頁 PDF…	Multipage PDF…	多页 PDF…	여러 페이지 PDF…
+批次匯出分頁圖片…	Batch page images…	批次导出分页图片…	페이지별 이미지 일괄 내보내기…
+條漫切圖…	Slice webtoon…	条漫切图…	웹툰 분할…
+沾水筆	Inking pen	沾水笔	펜
+鉛筆	Pencil	铅笔	연필
+橡皮擦	Eraser	橡皮擦	지우개
+噴槍	Airbrush	喷枪	에어브러시
+扁筆	Chisel	扁笔	납작붓
+水彩	Watercolour	水彩	수채
+混色	Smudge	混色	색 혼합
+模糊筆	Blur	模糊笔	흐리기
+粉彩	Pastel	粉彩	파스텔
+藏色筆	Value glaze	藏色笔	명도 유지 채색
+麥克筆	Marker	麦克笔	마커
+飛沫	Scatter	飞沫	물보라
+油漆桶	Fill	油漆桶	채우기
+線性漸層	Linear gradient	线性渐层	선형 그라데이션
+放射漸層	Radial gradient	放射渐层	방사형 그라데이션
+滴管	Eyedropper	滴管	스포이트
+矩形選取	Marquee	矩形选取	직사각형 선택
+橢圓選取	Ellipse select	椭圆选取	타원 선택
+套索	Lasso	套索	올가미
+魔術棒	Magic wand	魔术棒	자동 선택
+移動	Move	移动	이동
+直線	Line	直线	직선
+矩形	Rectangle	矩形	직사각형
+橢圓	Ellipse	椭圆	타원
+平移	Hand	平移	손바닥
+旋轉畫布	Rotate view	旋转画布	캔버스 회전
+文字	Text	文字	텍스트
+對話框	Balloon	对话框	말풍선
+對話框尾巴	Balloon tail	对话框尾巴	말풍선 꼬리
+分格框線	Frame border	分格框线	컷 테두리
+分割畫格	Split panel	分割画格	컷 나누기
+畫格資料夾	Panel folder	画格文件夹	컷 폴더
+集中線	Focus lines	集中线	집중선
+速度線	Speed lines	速度线	속도선
+全部選擇	Select all	全部选择	전체 선택
+解除選擇	Deselect	解除选择	선택 해제
+再選擇	Reselect	再选择	다시 선택
+反轉選擇範圍	Invert selection	反转选择范围	선택 범위 반전
+擴大選擇範圍　px	Expand selection · px	扩大选择范围　px	선택 범위 확대 · px
+縮小選擇範圍　px	Shrink selection · px	缩小选择范围　px	선택 범위 축소 · px
+邊界模糊　px	Feather · px	边界模糊　px	경계 흐리기 · px
+色域選擇　#RRGGBB、容差 0–255	Color range · #RRGGBB, tolerance 0–255	色域选择　#RRGGBB、容差 0–255	색상 범위 선택 · #RRGGBB, 허용 오차 0–255
+快速蒙版	Quick mask	快速蒙版	퀵 마스크
+儲存選擇範圍	Save selection	保存选择范围	선택 범위 저장
+從儲存中還原選擇範圍	Restore saved selection	从保存中还原选择范围	저장한 선택 범위 불러오기
+取圖層不透明區	Select opaque pixels	取图层不透明区	레이어의 불투명 픽셀 선택
+刪除選擇範圍外部	Delete outside selection	删除选择范围外部	선택 범위 밖 삭제
+填滿選擇範圍外部	Fill outside selection	填满选择范围外部	선택 범위 밖 채우기
+選擇範圍加框　內側寬度 px	Outline selection · inside width px	选择范围加框　内侧宽度 px	선택 범위 테두리 그리기 · 안쪽 두께 px
+將線條顏色變更為繪圖色	Change line color to drawing color	将线条颜色变更为绘图色	선 색을 그리기색으로 변경
+將亮度轉換為透明度	Convert brightness to opacity	将亮度转换为透明度	휘도를 투명도로 변환
+請輸入 1 到 256 之間的整數像素值。	Enter a whole number from 1 to 256 px.	请输入 1 到 256 之间的整数像素值。	1~256 px 사이의 정수를 입력하세요.
+請輸入色碼與容差，例如 #FF0000 20。	Enter a color and tolerance, e.g. #FF0000 20.	请输入色码与容差，例如 #FF0000 20。	색상 코드와 허용 오차를 입력하세요. 예시 #FF0000 20
+選擇範圍	Selection	选择范围	선택 범위
+檢視	View	视图	보기
+旋轉・反轉(V)	Rotate / flip	旋转・反转(V)	회전・반전(V)
+放大(I)	Zoom in	放大(I)	확대(I)
+縮小(O)	Zoom out	缩小(O)	축소(O)
+整體顯示(W)	Fit to screen	整体显示(W)	전체 표시(W)
+重置顯示位置(S)	Reset view position	重置显示位置(S)	표시 위치 초기화(S)
+最佳化顯示(F)	Fit at a sharp zoom level	最佳化显示(F)	최적 크기로 표시(F)
+列印尺寸(Z)	Print size	打印尺寸(Z)	인쇄 크기(Z)
+螢幕解析度 (dpi)	Monitor resolution (dpi)	屏幕分辨率 (dpi)	화면 해상도 (dpi)
+捲軸(B)	Scroll bars	卷轴(B)	스크롤 막대(B)
+選擇範圍的邊界線(E)	Selection border	选择范围的边界线(E)	선택 범위 경계선(E)
+選擇範圍啟動器(L)	Selection launcher	选择范围启动器(L)	선택 범위 런처(L)
+設定選擇範圍啟動器(H)	Configure selection launcher	设置选择范围启动器(H)	선택 범위 런처 설정(H)
+柵格(G)	Grid	栅格(G)	그리드(G)
+尺標(R)	Rulers	尺标(R)	눈금자(R)
+設定柵格・尺標(N)	Grid and ruler settings	设置栅格・尺标(N)	그리드・눈금자 설정(N)
+輔助線	Guides	辅助线	안내선
+十字規矩線・基本框架(M)	Crop marks and inner border	十字规矩线・基本框架(M)	재단선・기본 테두리(M)
+出血、基本框內縮、安全距離 (mm)	Bleed, inner border, safe margin (mm)	出血、基本框内缩、安全距离 (mm)	도련, 기본 테두리 안쪽 여백, 안전 여백 (mm)
+安全線(4)	Safe area	安全线(4)	안전선(4)
+Webtoon 顯示框(5)	Webtoon viewport	Webtoon 显示框(5)	웹툰 표시 프레임(5)
+Webtoon 符合寬度並移到頂端	Webtoon · fit width and go to top	Webtoon 符合宽度并移到顶端	웹툰 · 너비에 맞추고 맨 위로 이동
+Webtoon 顯示框的設定(6)　寬、高 (px)	Webtoon viewport width, height (px)	Webtoon 显示框的设置(6)　宽、高 (px)	웹툰 표시 프레임 설정(6)　너비, 높이 (px)
+紙張(Y)	Paper	纸张(Y)	용지(Y)
+顯示參考與練習層	Show reference and practice layers	显示参考与练习层	참조 및 연습 레이어 표시
+隱藏面板	Hide panels	隐藏面板	패널 숨기기
+對齊(P)	Snap	对齐(P)	스냅(P)
+色彩設定檔(Q)	Colour profile	色彩配置文件(Q)	색상 프로파일(Q)
+旋轉・反轉	Rotate / flip	旋转・反转	회전・반전
+向左旋轉 15°	Rotate left 15°	向左旋转 15°	왼쪽으로 15° 회전
+向右旋轉 15°	Rotate right 15°	向右旋转 15°	오른쪽으로 15° 회전
+向左旋轉 90°	Rotate left 90°	向左旋转 90°	왼쪽으로 90° 회전
+向右旋轉 90°	Rotate right 90°	向右旋转 90°	오른쪽으로 90° 회전
+旋轉 180°	Rotate 180°	旋转 180°	180° 회전
+指定旋轉角度	Set rotation angle	指定旋转角度	회전 각도 지정
+重設旋轉與反轉	Reset rotation and flips	重置旋转与反转	회전 및 반전 초기화
+選擇範圍啟動器	Selection launcher	选择范围启动器	선택 범위 런처
+還原預設按鈕	Reset buttons	还原默认按钮	기본 버튼 복원
+柵格・尺標	Grid and rulers	栅格・尺标	그리드・눈금자
+間隔 (px)、分割數 (1–64)	Gap (px), subdivisions (1–64)	间隔 (px)、分割数 (1–64)	간격 (px), 분할 수 (1–64)
+設定原點	Set origin	设置原点	원점 설정
+原點設為左上角	Origin at top left	原点设为左上角	왼쪽 위를 원점으로 설정
+原點設為畫布中心	Origin at centre	原点设为画布中心	캔버스 중심을 원점으로 설정
+尺標單位　像素	Rulers in pixels	尺标单位　像素	눈금자 단위 · 픽셀
+尺標單位　毫米	Rulers in millimetres	尺标单位　毫米	눈금자 단위 · 밀리미터
+顯示輔助線	Show guides	显示辅助线	안내선 표시
+鎖定輔助線	Lock guides	锁定辅助线	안내선 잠금
+新增垂直輔助線 X	New vertical guide X	新建垂直辅助线 X	세로 안내선 추가 X
+新增水平輔助線 Y	New horizontal guide Y	新建水平辅助线 Y	가로 안내선 추가 Y
+清除輔助線	Clear guides	清除辅助线	안내선 모두 지우기
+對齊	Snap	对齐	스냅
+啟用對齊	Enable snapping	启用对齐	스냅 사용
+對齊柵格	Snap to grid	对齐栅格	그리드에 스냅
+對齊輔助線	Snap to guides	对齐辅助线	안내선에 스냅
+對齊裁切線、基本框與安全線	Snap to trim, inner border and safe area	对齐裁切线、基本框与安全线	재단선, 기본 테두리 및 안전선에 스냅
+對齊畫布邊緣、中心	Snap to canvas edges and centre	对齐画布边缘、中心	캔버스 가장자리와 중심에 스냅
+對齊距離 (1–32)	Snap distance (1–32)	对齐距离 (1–32)	스냅 거리 (1–32)
+色彩設定檔	Colour profile	色彩配置文件	색상 프로파일
+亮度／對比度	Brightness / contrast	亮度／对比度	밝기／대비
+色相／彩度／明度	Hue / saturation / brightness	色相／彩度／明度	색조／채도／명도
+色階補償	Levels	色阶补偿	레벨 보정
+色調曲線	Tone curve	色调曲线	톤 커브
+色彩平衡	Colour balance	色彩平衡	색상 균형
+色調反轉	Invert	色调反转	계조 반전
+色階分離	Posterize	色阶分离	포스터화
+二值化	Threshold	二值化	이진화
+亮度	Brightness	亮度	밝기
+對比度	Contrast	对比度	대비
+明度 %	Brightness %	明度 %	명도 %
+輸入黑點	Input black	输入黑点	입력 검은점
+輸入白點	Input white	输入白点	입력 흰점
+中間調 γ ×100	Gamma ×100	中间调 γ ×100	중간톤 γ ×100
+輸出黑點	Output black	输出黑点	출력 검은점
+輸出白點	Output white	输出白点	출력 흰점
+青 ↔ 紅	Cyan ↔ red	青 ↔ 红	청록 ↔ 빨강
+洋紅 ↔ 綠	Magenta ↔ green	洋红 ↔ 绿	마젠타 ↔ 녹색
+黃 ↔ 藍	Yellow ↔ blue	黄 ↔ 蓝	노랑 ↔ 파랑
+色階數	Levels	色阶数	계조 수
+臨界值	Threshold	临界值	임계값
+正圓	Circle	正圆	원
+三角形	Triangle	三角形	삼각형
+正三角形	Equilateral triangle	正三角形	정삼각형
+四邊形	Quadrilateral	四边形	사각형
+正方形	Square	正方形	정사각형
+長按修形（停筆 0.6 秒）	Hold to shape (0.6 s)	长按修形（停笔 0.6 秒）	길게 눌러 도형 보정(0.6초 정지)
+修整上一筆…	Refine last stroke…	修整上一笔…	마지막 획 보정…
+就緒  ·  空白鍵平移，滾輪縮放	Ready  ·  Space to pan, wheel to zoom	就绪  ·  空格键平移，滚轮缩放	준비  ·  Space로 화면 이동, 휠로 확대/축소
+未命名	Untitled	未命名	제목 없음
+自動保存待處理	Autosave pending	自动保存待处理	자동 저장 대기 중
+工作流程未能儲存。	Workflow settings could not be saved.	工作流程未能保存。	워크플로 설정을 저장할 수 없습니다.
+未能保存，畫布仍開啟。請另存到可寫入的位置。	Your canvases remain open. Save each to a writable location.	未能保存，画布仍打开。请另存到可写入的位置。	저장에 실패했습니다. 캔버스는 열려 있습니다. 각 캔버스를 쓰기 가능한 위치에 다른 이름으로 저장하세요.
+儲存筆刷與預覽	Saving brushes and previews	保存画笔与预览	브러시와 미리 보기 저장 중
+正在取消…	Cancelling…	正在取消…	취소 중…
+筆刷檔案	Brush files	画笔文件	브러시 파일
+匯入筆刷	Import brushes	导入画笔	브러시 가져오기
+正在讀取本機筆刷…	Reading local brushes…	正在读取本机画笔…	로컬 브러시 읽는 중…
+選擇「匯入」加入 SUT、ABR、BRUSH、BRUSHSET 或 PNG。	Choose Import to add SUT, ABR, BRUSH, BRUSHSET or PNG files.	选择「导入」加入 SUT、ABR、BRUSH、BRUSHSET 或 PNG。	‘가져오기’를 선택해 SUT, ABR, BRUSH, BRUSHSET 또는 PNG 파일을 추가하세요.
+沒有符合條件的筆刷。	No matching brushes.	没有符合条件的画笔。	조건에 맞는 브러시가 없습니다.
+「近似」可能使用素材預覽或簡化特殊效果。雙擊即可選用。	Approx. uses material previews or simplified effects. Double-click to choose.	「近似」可能使用素材预览或简化特殊效果。双击即可选用。	‘근사 재현’ 브러시는 소재 미리 보기를 사용하거나 효과를 단순화할 수 있습니다. 두 번 클릭해 선택하세요.
+   ·   近似	   ·   Approx.	   ·   近似	   ·   근사 재현
+本機筆刷庫	Local brush library	本机画笔库	로컬 브러시 라이브러리
+搜尋	Search	搜索	검색
+只顯示已收藏	Favourites only	只显示已收藏	즐겨찾기만 표시
+匯入…	Import…	导入…	가져오기…
+重新命名…	Rename…	重新命名…	이름 변경…
+移除…	Remove…	移除…	제거…
+★ 收藏	★ Save	★ 收藏	★ 즐겨찾기
+使用筆刷	Use brush	使用画笔	브러시 사용
+近似	Approx.	近似	근사 재현
+略過	Skipped	略过	건너뜀
+部分筆刷採用內嵌素材預覽或簡化效果。雙重筆刷、噴濺、混色與專用動態可能有差異。無法取得筆尖的項目已略過。原檔不變。	Some presets use embedded material previews or simplified effects. Dual brushes, scatter, mixing and proprietary dynamics may differ. Unavailable tips were skipped. Source files are unchanged.	部分画笔采用内嵌素材预览或简化效果。双重画笔、喷溅、混色与专用动态可能有差异。无法取得笔尖的项目已略过。原文件不变。	일부 브러시는 내장 소재 미리 보기나 단순화한 효과를 사용합니다. 듀얼 브러시, 흩뿌리기, 색 혼합 및 전용 동적 효과가 원본과 다를 수 있습니다. 브러시 끝을 불러올 수 없는 항목은 건너뛰었습니다. 원본 파일은 그대로 유지됩니다.
+最多收藏 64 支筆刷。	Up to 64 brush favourites.	最多收藏 64 支画笔。	즐겨찾기에는 브러시를 최대 64개까지 추가할 수 있습니다.
+從筆刷庫移除這支筆及相關收藏？原檔與畫布不變。	Remove this brush and its saved presets? Source files and artwork are unchanged.	从画笔库移除这支笔及相关收藏？原文件与画布不变。	라이브러리에서 이 브러시와 관련 즐겨찾기를 제거할까요? 원본 파일과 캔버스는 그대로 유지됩니다.
+筆刷名稱	Brush name	画笔名称	브러시 이름
+清除所有顏色歷史記錄？	Clear the colour history?	清除所有颜色历史记录？	색상 기록을 모두 지울까요?
+無法開啟參考圖。請選擇 128 MiB 以內的 PNG、JPEG、TIFF 或 WebP 圖檔。	Cannot open this reference. Choose a PNG, JPEG, TIFF or WebP file up to 128 MiB.	无法打开参考图。请选择 128 MiB 以内的 PNG、JPEG、TIFF 或 WebP 图文件。	참조 이미지를 열 수 없습니다. 128 MiB 이하의 PNG, JPEG, TIFF 또는 WebP 파일을 선택하세요.
+剪貼簿沒有可貼上的影像。	No image on the clipboard.	剪贴板没有可粘贴的图像。	클립보드에 붙여넣을 이미지가 없습니다.
+請另取檔名	Choose a different file name	请另取文件名	다른 파일 이름을 지정하세요
+已存副本	Copy saved	已存副本	사본 저장 완료
+圖層	Layers	图层	레이어
+頁數	Pages	页数	페이지 수
+自動保存	Recovery	自动保存	자동 저장
+工作區名稱	Workspace name	工作区名称	작업 공간 이름
+覆蓋同名布局？	Replace the existing layout?	覆盖同名布局？	같은 이름의 레이아웃을 덮어쓸까요?
+請檢查名稱，最多 24 組。	Check the name. Limit of 24 layouts.	请检查名称，最多 24 组。	이름을 확인하세요. 레이아웃은 최대 24개까지 저장할 수 있습니다.
+移除此布局？	Remove this layout?	移除此布局？	이 레이아웃을 제거할까요?
+已複製到 Irism，無法寫入系統剪貼簿。	Copied in Irism only. System clipboard is unavailable.	已复制到 Irism，无法写入系统剪贴板。	Irism에 복사했지만 시스템 클립보드에 쓸 수 없습니다.
+操作未完成	Could not complete operation	操作未完成	작업을 완료할 수 없습니다
+原檔已變更，已保留兩份稿件。新副本存於	The source changed. Both versions were kept. New copy	原文件已变更，已保留两份稿件。新副本存於	원본 파일이 변경되어 두 버전 모두 보관했습니다. 새 사본 저장 위치
+新增畫布　寬、高、dpi	New canvas · width, height, dpi	新建画布　宽、高、dpi	새 캔버스 · 너비, 높이, dpi
+請輸入有效尺寸，總計最多 9,600 萬像素。	Check dimensions. Maximum 96 million pixels.	请输入有效尺寸，总计最多 9,600 万像素。	크기를 확인하세요. 최대 9,600만 픽셀까지 가능합니다.
+圖層	layers	图层	레이어
+保留來源檔，開啟轉換副本？	Keep the source file and open a converted copy?	保留来源文件，打开转换副本？	원본 파일을 유지하고 변환한 사본을 열까요?
+無法加入圖層	Cannot add layer	无法加入图层	레이어를 추가할 수 없습니다
+另存目前頁面的點陣圖層、群組與遮罩。特殊效果轉為像素，參考與練習層不輸出。請保留 .irsp 原稿，重開副本確認外觀。	Save this page with raster layers, folders and masks. Effects are rasterized. Helper layers are omitted. Keep the .irsp original and check the copy.	另存目前页面的栅格图层、群组与蒙版。特殊效果转为像素，参考与练习层不输出。请保留 .irsp 原稿，重开副本确认外观。	현재 페이지의 래스터 레이어, 그룹 및 마스크를 다른 이름으로 저장합니다. 특수 효과는 래스터화하며 참조 및 연습 레이어는 내보내지 않습니다. .irsp 원본을 보관하고 사본을 다시 열어 결과를 확인하세요.
+已另存	Saved copy	已另存	다른 이름으로 저장 완료
+不含參考、輔助及練習層。保留原生 .irsp 以便修改。	Omitting helper layers. Keep the editable .irsp file.	不含参考、辅助及练习层。保留原生 .irsp 以便修改。	참조, 보조 및 연습 레이어는 제외됩니다. 나중에 편집할 수 있도록 .irsp 원본을 보관하세요.
+已匯出	Exported	已导出	내보내기 완료
+本頁將合併為點陣副本，排除參考與練習層。	This page will be flattened. Reference and practice layers are omitted.	本页将合并为点阵副本，排除参考与练习层。	현재 페이지를 하나로 합쳐 래스터 이미지 사본으로 저장합니다. 참조 및 연습 레이어는 제외됩니다.
+已開啟畫布	Canvas ready	已打开画布	캔버스 열기 완료
+請先完成目前的操作	Finish the current gesture first	请先完成目前的操作	먼저 현재 작업을 마치세요
+無法寫入復原資料，請另存作品。	Could not write recovery data. Save a copy.	无法写入撤销数据，请另存作品。	복구 데이터를 쓸 수 없습니다. 작품을 다른 이름으로 저장하세요.
+有畫布自動保存失敗，請立即另存	A canvas could not autosave. Save a copy now.	有画布自动保存失败，请立即另存	자동 저장에 실패한 캔버스가 있습니다. 지금 다른 이름으로 저장하세요
+已自動保存	Autosaved	已自动保存	자동 저장 완료
+請勿覆寫工作階段的復原檔。	Choose a name outside the recovery files.	请勿覆写工作阶段的撤销文件。	세션 복구 파일을 덮어쓰지 마세요.
+另一個分頁已開啟此檔，請另選檔名。	Another tab owns this file. Choose another name.	另一个分页已打开此文件，请另选文件名。	다른 탭에서 이미 열려 있는 파일입니다. 다른 파일 이름을 지정하세요.
+已儲存原生專案	Project saved	已保存原生专案	프로젝트를 기본 형식으로 저장했습니다
+無法還原，請確認原檔仍可讀取。	Could not restore. Check the saved file.	无法还原，请确认原文件仍可读取。	복원할 수 없습니다. 원본 파일을 읽을 수 있는지 확인하세요.
+要在關閉前儲存變更嗎？選擇「否」會捨棄未儲存的內容。	Save changes before closing? Choosing No discards unsaved changes.	要在关闭前保存变更吗？选择「否」会舍弃未保存的内容。	닫기 전에 변경 사항을 저장할까요? ‘아니요’를 선택하면 저장하지 않은 내용이 사라집니다.
+剪貼簿裡沒有可使用的圖片。	No usable image on the clipboard.	剪贴板里没有可使用的图片。	클립보드에 사용할 수 있는 이미지가 없습니다.
+還原至磁碟上的儲存版本？可用「復原」取回目前的修改。	Revert to the saved file on disk? Use Undo to bring back your current edits.	还原至磁碟上的保存版本？可用「撤销」取回目前的修改。	디스크에 저장된 버전으로 되돌릴까요? ‘실행 취소’로 현재 편집 내용을 되살릴 수 있습니다.
+請重新選擇本機檔案。	Choose a local file again.	请重新选择本机文件。	로컬 파일을 다시 선택하세요.
+已復原	Recovered	已撤销	복구 완료
+已恢復上次工作階段	Session restored	已恢复上次工作阶段	이전 세션 복원 완료
+部分畫布無法復原，原復原檔已保留。	Some canvases could not be restored. Their recovery files are retained.	部分画布无法撤销，原撤销文件已保留。	일부 캔버스를 복원할 수 없어 해당 복구 파일을 보관했습니다.
+已從備份恢復，請另存副本。	Recovered from backup. Save a copy.	已从备份恢复，请另存副本。	백업에서 복구했습니다. 사본을 저장하세요.
+無法記住最近使用的檔案	Could not record recent files	无法记住最近使用的文件	최근 사용한 파일을 기록할 수 없습니다
+已清除最近使用的檔案清單	Recent files cleared	已清除最近使用的文件清单	최근 사용한 파일 목록을 지웠습니다
+沒有最近使用的檔案	No recent files	没有最近使用的文件	최근 사용한 파일이 없습니다
+清除歷史記錄	Clear Recent Files	清除历史记录	최근 사용한 파일 목록 지우기
+開啟的畫布	Open Canvases	打开的画布	열려 있는 캔버스
+最近的自動保存	Latest autosave	最近的自动保存	최근 자동 저장본
+前一次自動保存	Previous autosave	前一次自动保存	이전 자동 저장본
+前一次儲存的備份	Previous saved version	前一次保存的备份	이전 저장본 백업
+沒有可用的復原副本。	No readable recovery copy is available.	没有可用的撤销副本。	읽을 수 있는 복구 사본이 없습니다.
+復原副本	Recovered	撤销副本	복구 사본
+請檢查名稱、項目或數量上限。	Check the name or item limit.	请检查名称、项目或数量上限。	이름, 항목 또는 수량 제한을 확인하세요.
+工作流程名稱	Workflow name	工作流程名称	워크플로 이름
+更新同名工作流程？	Update the existing workflow?	更新同名工作流程？	같은 이름의 워크플로를 업데이트할까요?
+移除這個工作流程？	Remove this workflow?	移除这个工作流程？	이 워크플로를 제거할까요?
+動作名稱。僅記錄支援的編輯選單操作。	Action name. Records supported editing commands only.	动作名称。仅记录支持的编辑菜单操作。	오토 액션 이름을 입력하세요. 편집 메뉴에서 지원하는 명령만 기록됩니다.
+尚未記錄可重做的編輯指令。	No supported edits have been recorded.	尚未记录可重做的编辑指令。	기록된 편집 명령 중 다시 실행할 수 있는 명령이 없습니다.
+套用至目前的畫布？完成後可一次復原。	Apply to this canvas? Undo will revert the entire action.	应用至目前的画布？完成后可一次撤销。	현재 캔버스에 적용할까요? 적용 후 한 번에 실행 취소할 수 있습니다.
+步驟未完成，原稿保留。	Step failed. Original preserved.	步骤未完成，原稿保留。	단계를 완료하지 못했습니다. 원본은 그대로 유지됩니다.
+移除這個自動動作？	Remove the recorded action?	移除这个自动动作？	이 오토 액션을 제거할까요?
+工作流程	Workflows	工作流程	워크플로
+儲存目前工作流程…	Save current workflow…	保存目前工作流程…	현재 워크플로 저장…
+回到前一組設定	Return to prior setup	回到前一组设置	이전 설정으로 돌아가기
+只套用布局	Layout only	只应用布局	레이아웃만 적용
+移除工作流程	Remove workflow	移除工作流程	워크플로 제거
+工作區布局	Workspaces	工作区布局	작업 공간 레이아웃
+快速存取	Quick access	快速存取	퀵 액세스
+自動動作	Auto actions	自动动作	오토 액션
+設定命令列	Command bar settings	设置命令列	커맨드 바 설정
+恢復預設排列	Restore default order	恢复默认排列	기본 순서 복원
+調整快速存取	Edit quick access	调整快速存取	퀵 액세스 편집
+結束並儲存	Stop and save	结束并保存	기록 종료 및 저장
+放棄錄製	Discard recording	放弃录制	기록 버리기
+錄製編輯指令…	Record editing commands…	录制编辑指令…	편집 명령 기록…
+移除自動動作	Remove action	移除自动动作	오토 액션 제거
+已修形　復原可取回原筆跡	Shape applied · Undo restores the original stroke	已修形　撤销可取回原笔迹	도형 보정 완료 · 실행 취소로 원래 획 복원
+畫完停筆 0.6 秒，抬筆套用修形	Hold still for 0.6 s, then lift to apply	画完停笔 0.6 秒，抬笔应用修形	그린 뒤 0.6초간 멈췄다가 펜을 떼면 도형이 보정됩니다
+已關閉長按修形	Hold to shape off	已关闭长按修形	길게 눌러 도형 보정 끔
+無法可靠修形。請在點陣圖層以單筆畫直線或封閉圖形	No reliable fit. Draw a single line or closed shape on a paint layer.	无法可靠修形。请在栅格图层以单笔画直线或封闭图形	도형을 인식할 수 없습니다. 래스터 레이어에 한 획으로 직선이나 닫힌 도형을 그리세요.
+原筆跡	Original	原笔迹	원래 획
+抬筆套用　Esc 保留原筆跡	Lift to apply · Esc keeps original	抬笔应用　Esc 保留原笔迹	펜을 떼면 적용 · Esc로 원래 획 유지
+Enter 確定　Esc 取消	Enter applies · Esc cancels	Enter 确定　Esc 取消	Enter로 확인 · Esc로 취소
+正三角形	Equilateral	正三角形	정삼각형
+空白鍵比對　續畫取消	Space compares · Draw on to cancel	空格键比对　续画取消	Space로 비교 · 이어 그리면 취소
+選取圖層	Selected layers	选取图层	선택한 레이어
+請選擇可繪製、未鎖定的可見圖層	Choose a visible, unlocked paint layer	请选择可绘制、未锁定的可见图层	화면에 보이고 잠금이 해제된 그리기용 레이어를 선택하세요
+超過圖塊上限，本筆已取消。	Tile limit reached. Stroke cancelled.	超过图块上限，本笔已取消。	타일 수 제한을 초과해 이번 획을 취소했습니다.
+保留原圖，可隨時修改。	Source pixels stay editable.	保留原图，可随时修改。	원본 이미지를 유지하며 언제든지 수정할 수 있습니다.
+預覽	Preview	预览	미리 보기
+重設	Reset	重置	초기화
+輸入白點必須高於黑點。	Input white must exceed input black.	输入白点必须高於黑点。	입력 흰점 값은 검은점 값보다 커야 합니다.
+圖層屬性	Layer properties	图层属性	레이어 속성
+名稱	Name	名称	이름
+顯示圖層	Visible	显示图层	레이어 표시
+用途	Role	用途	용도
+鎖定透明像素	Lock transparent pixels	锁定透明像素	투명 픽셀 잠금
+搜尋圖層	Find layers	搜索图层	레이어 검색
+名稱包含	Name contains	名称包含	이름에 포함된 문자열
+屬性	Attribute	属性	속성
+選取全部結果	Select all matches	选取全部结果	검색 결과 모두 선택
+作品	Artwork	作品	작품
+參考，不輸出	Reference · omit on export	参考，不输出	참조 · 내보내기에서 제외
+草稿，不輸出	Draft · omit on export	草稿，不输出	밑그림 · 내보내기에서 제외
+練習，不輸出	Practice · omit on export	练习，不输出	연습 · 내보내기에서 제외
+符合圖層	Matching layers	符合图层	일치하는 레이어
+請檢查名稱與不透明度（0 至 100）。	Check the name and opacity (0–100).	请检查名称与不透明度（0 至 100）。	이름과 불투명도(0–100)를 확인하세요.
+將目前頁面合併至紙張底色並移除隱藏圖層？可復原此操作。	Flatten this page onto the paper colour and discard hidden layers? You can undo this action.	将目前页面合并至纸张底色并移除隐藏图层？可撤销此操作。	현재 페이지를 용지색 배경과 합치고 숨긴 레이어를 삭제할까요? 이 작업은 실행 취소할 수 있습니다.
+無法新增色調補償圖層。	Cannot add an adjustment layer.	无法新建色调补偿图层。	색조 보정 레이어를 추가할 수 없습니다.
+超過圖塊上限。	Tile limit reached.	超过图块上限。	타일 수가 한도에 도달했습니다.
+線條色	Line colour	线条色	선 색상
+新文字設定	New text settings	新文字设置	새 텍스트 설정
+文字排版	Edit text	文字排版	텍스트 편집
+文字內容	Text	文字内容	텍스트 내용
+排版預覽	Layout preview	排版预览	배치 미리 보기
+字型	Font family	字体	글꼴
+字級 px	Size (px)	字级 px	글자 크기 (px)
+段落對齊	Alignment	段落对齐	문단 정렬
+行距 %	Line spacing %	行距 %	줄 간격 %
+換行 px  ·  0 自動	Wrap (px)  ·  0 off	换行 px  ·  0 自动	줄 바꿈 (px)  ·  0 자동
+外框 px  ·  0 關閉	Outline (px)  ·  0 off	外框 px  ·  0 关闭	테두리 (px)  ·  0 끄기
+文字色	Text colour	文字色	글자색
+外框色	Outline colour	外框色	테두리색
+粗體	Bold	粗体	굵게
+斜體	Italic	斜体	기울임꼴
+直排	Vertical	直排	세로쓰기
+4–1024 px　·　行距 50–400%　·　外框 0–64 px	4–1024 px   ·   Leading 50–400%   ·   Stroke 0–64 px	4–1024 px　·　行距 50–400%　·　外框 0–64 px	4–1024 px　·　줄 간격 50–400%　·　테두리 0–64 px
+線寬 px	Line width (px)	线宽 px	선 두께 (px)
+形狀	Shape	形状	모양
+尾巴根部寬 px	Tail width (px)	尾巴根部宽 px	꼬리 시작점 너비 (px)
+填色	Fill	填色	채우기
+填滿色	Fill colour	填满色	채우기 색상
+格間距 px	Gutter (px)	格间距 px	칸 간격 (px)
+調整框線後，已建立的畫格遮罩仍保留原狀。	Existing panel masks retain their shape.	调整框线后，已建立的画格蒙版仍保留原状。	칸 테두리를 조정해도 기존 칸 마스크의 모양은 유지됩니다.
+線數 2–512	Lines (2–512)	线数 2–512	선 수 (2–512)
+分布寬度 px	Band width (px)	分布宽度 px	분포 폭 (px)
+靠左／上	Left / Top	靠左／上	왼쪽 / 위
+置中	Center	置中	가운데
+靠右／下	Right / Bottom	靠右／下	오른쪽 / 아래
+圓角方框	Rounded	圆角方框	모서리가 둥근 사각형
+爆炸框	Burst	爆炸框	폭발형
+此裝置沒有這個字型，請從清單選擇已安裝的字型。	This font is unavailable. Choose an installed family from the list.	此装置没有这个字体，请从清单选择已安装的字体。	이 기기에 없는 글꼴입니다. 목록에서 설치된 글꼴을 선택하세요.
+無法顯示這段文字，請縮小字級、減少行數或選擇其他字型。	This block cannot be rendered. Try a smaller size, fewer lines or a different font.	无法显示这段文字，请缩小字级、减少行数或选择其他字体。	텍스트를 표시할 수 없습니다. 글자 크기나 줄 수를 줄이거나 다른 글꼴을 선택하세요.
+請確認文字、數值範圍和六位十六進位色碼。格間距需小於畫格。	Check text, numeric ranges and six-digit hex colours. The gutter must fit inside each panel.	请确认文字、数值范围和六位十六进位色码。格间距需小於画格。	텍스트, 수치 범위, 6자리 16진수 색상 코드를 확인하세요. 칸 간격은 각 칸보다 작아야 합니다.
+文字預覽	Type sample	文字预览	텍스트 미리 보기
+這台電腦沒有原字型，請編輯物件並改用已安裝的字型。原圖仍會保留。	The original font is unavailable. Edit the object and choose an installed font. The saved image is unchanged.	这台电脑没有原字体，请编辑对象并改用已安装的字体。原图仍会保留。	이 컴퓨터에 원래 글꼴이 없습니다. 개체를 편집해 설치된 글꼴로 바꾸세요. 원본 이미지는 유지됩니다.
+文字範圍過大或字型無法使用，請縮小字級或分成數個文字圖層。	Check the font or reduce the size of this block. Long passages can use multiple text layers.	文字范围过大或字体无法使用，请缩小字级或分成数个文字图层。	텍스트 영역이 너무 크거나 글꼴을 사용할 수 없습니다. 글자 크기를 줄이거나 여러 텍스트 레이어로 나누세요.
+請確認圖層可編輯、物件在畫布內，並檢查線寬與格間距。	Check that the layer is editable and the object fits on the canvas. Check line width and gutter.	请确认图层可编辑、对象在画布内，并检查线宽与格间距。	레이어를 편집할 수 있는지, 개체가 캔버스 안에 있는지 확인하세요. 선 두께와 칸 간격도 확인하세요.
+畫格	Panel	画格	칸
+畫稿	Artwork	画稿	원고
+請選擇可編輯物件，下方圖層需為同層級且尚無遮罩。	Select an editable object. The layer below a frame must be a sibling without an existing mask.	请选择可编辑对象，下方图层需为同层级且尚无蒙版。	편집 가능한 개체를 선택하세요. 칸 바로 아래 레이어는 칸과 같은 계층에 있어야 하며 마스크가 없어야 합니다.
+字級	Size	字级	글자 크기
+外框	Outline	外框	테두리
+尾巴寬度	Tail width	尾巴宽度	꼬리 너비
+格間距	Gutter	格间距	칸 간격
+線數	Lines	线数	선 수
+線寬	Line width	线宽	선 두께
+視窗	Window	窗口	창
+畫布	Canvases	画布	캔버스
+工作區	Workspaces	工作区	작업 공간
+命令列	Command bar	命令列	커맨드 바
+工具	Tool strip	工具	도구
+輔助工具詳細	Sub tool details	辅助工具详细	보조 도구 상세
+圖層檢索…	Find layers…	图层检索…	레이어 검색…
+歷史記錄	History	历史记录	작업 내역
+顯示所有面板	Show all palettes	显示所有面板	모든 팔레트 표시
+隱藏標題列	Hide title bar	隐藏标题列	제목 표시줄 숨기기
+始終顯示畫布索引標籤	Always show tabs	始终显示画布索引标签	캔버스 탭 항상 표시
+環境設定	Preferences	环境设置	환경 설정
+儲存複製	Save a copy	保存复制	복사본 저장
+Irism 原生副本…	Irism copy…	Irism 原生副本…	Irism 형식 복사본…
+讀取	Import	读取	가져오기
+圖片為新圖層…	Image as layer…	图片为新图层…	이미지를 새 레이어로…
+筆刷與筆刷組…	Brush / brush set…	画笔与画笔组…	브러시 및 브러시 세트…
+印刷描述檔…	Print profile…	印刷配置文件…	인쇄 프로파일…
+修正線稿	Line adjustments	修正线稿	선화 보정
+將線色變更為描繪色	Use foreground for ink	将线色变更为描绘色	선 색을 그리기색으로 변경
+將輝度轉為透明度	Luminance to opacity	将辉度转为透明度	휘도를 투명도로 변환
+移除紙白…	Remove white paper…	移除纸白…	흰 용지 배경 제거…
+列印設定	Print setup	打印设置	인쇄 설정
+紙張、方向及邊距…	Paper and margins…	纸张、方向及边距…	용지, 방향 및 여백…
+符合紙張	Fit to printable area	符合纸张	인쇄 가능 영역에 맞추기
+依作品 dpi 列印原寸	Actual size at document dpi	依作品 dpi 打印原寸	작품의 dpi로 실제 크기 인쇄
+筆刷游標	Brush cursor	画笔游标	브러시 커서
+筆尖輪廓	Tip outline	笔尖轮廓	브러시 끝 모양
+筆刷尺寸圓圈	Brush size circle	画笔尺寸圆圈	브러시 크기 원
+十字準星	Crosshair	十字准星	십자선
+切換 Windows Ink／WinTab	Toggle Ink / WinTab	切换 Windows Ink／WinTab	Windows Ink / WinTab 전환
+自動選擇筆壓來源	Automatic pen input	自动选择笔压来源	필압 입력 방식 자동 선택
+匯出交稿副本	Export	导出交稿副本	내보내기
+列印目前頁面…	Print current page…	打印目前页面…	현재 페이지 인쇄…
+捷徑鍵設定…	Keyboard shortcuts…	快捷键设置…	단축키 설정…
+結束 Irism	Exit Irism	结束 Irism	Irism 종료
+變更圖像解析度…	Change image resolution…	变更图像分辨率…	이미지 해상도 변경…
+變更畫布尺寸…	Change canvas size…	变更画布尺寸…	캔버스 크기 변경…
+使畫布符合選擇範圍	Crop to selection	使画布符合选择范围	선택 범위에 맞게 자르기
+尺寸	Size	尺寸	크기
+防手震	Stabilize	防手震	손떨림 보정
+  ·  不輸出	  ·  Ref	  ·  不输出	  ·  출력 제외
+選取	Select	选取	선택
+全部工具	All tools	全部工具	모든 도구
+匯出  ▾	Export	导出  ▾	내보내기  ▾
+	Ready		준비됨
+	Last 		최근 
+	Pressure		필압
+	No pressure		필압 없음
+	Mouse		마우스
+	Fixed		고정
+快速蒙版　畫筆加選、橡皮擦減選，再按快速蒙版套用，Esc 取消	Quick mask · Paint to add, erase to remove. Toggle to apply, Esc to cancel.	快速蒙版　画笔加选、橡皮擦减选，再按快速蒙版应用，Esc 取消	퀵 마스크　브러시로 선택 영역을 추가하고 지우개로 뺍니다. 퀵 마스크를 다시 누르면 적용되고 Esc로 취소합니다.
+頁面	Page	页面	페이지
+檔案(F)	File	文件(F)	파일(F)
+編輯(E)	Edit	编辑(E)	편집(E)
+畫布(C)	Canvas	画布(C)	캔버스(C)
+圖層(L)	Layer	图层(L)	레이어(L)
+檢視(V)	View	视图(V)	보기(V)
+濾鏡(I)	Filter	滤镜(I)	필터(I)
+頁面(P)	Pages	页面(P)	페이지(P)
+視窗(W)	Window	窗口(W)	창(W)
+說明(H)	Help	说明(H)	도움말(H)
+筆刷尺寸	Brush size	画笔尺寸	브러시 크기
+手震修正	Stabilizer	防抖修正	손떨림 보정
+顏料量	Flow	颜料量	물감량
+濃度筆壓	Opacity pressure	浓度笔压	불투명도 필압
+筆尖間距	Spacing	笔尖间距	브러시 끝 간격
+Irism   工作流程 ▾	Irism  Workflow ▾	Irism   工作流程 ▾	Irism   작업 흐름 ▾
+輔助工具	Sub tool	辅助工具	보조 도구
+工具屬性	Tool property	工具属性	도구 속성
+導航器	Navigator	导航器	내비게이터
+色環	Colour wheel	色环	색상환
+起點	Start	起点	시작점
+步驟	Step	步骤	단계
+自訂色板  ▾	My swatches  ▾	自订色板  ▾	사용자 컬러 세트  ▾
+標準色板  ▾	Standard set  ▾	标准色板  ▾	표준 컬러 세트  ▾
+＋  登錄顏色	＋  Add colour	＋  登录颜色	＋  색상 등록
+目前顏色	Drawing colour	目前颜色	그리기색
+設色	Set	设色	색상 설정
+小	Fine	小	소
+中	Mid	中	중
+大	Wide	大	대
+尚未選色	No colours yet	尚未选色	아직 선택한 색상이 없습니다
+清除記錄	Clear history	清空记录	기록 지우기
+上色	Paint	上色	채색
+混色	Blend	混色	혼색
+取色	Pick	取色	색 추출
+載入參考圖…	Open image…	载入参考图…	참조 이미지 열기…
+載入…	Open…	载入…	열기…
+浮動顯示	Float panel	浮动显示	팔레트 띄우기
+正在計算預覽…	Rendering preview…	正在计算预览…	미리 보기 생성 중…
+原圖	Original	原图	원본
+無法完成濾鏡。	Filter failed.	无法完成滤镜。	필터를 적용할 수 없습니다.
+預覽效果・透明格線	Preview · transparency grid	预览效果・透明格线	미리 보기 · 투명 격자
+預覽效果	Preview	预览效果	미리 보기
+沒有變更	No change	没有变更	변경 사항 없음
+正在套用…	Applying…	正在应用…	적용 중…
+請選擇含有繪圖內容、可編輯的點陣圖層。	Choose an editable raster layer with painted pixels.	请选择含有绘图内容、可编辑的栅格图层。	그림이 있는 편집 가능한 래스터 레이어를 선택하세요.
+圖層或選區已變更，請再試一次。	The layer or selection changed. Please try again.	图层或选区已变更，请再试一次。	레이어나 선택 범위가 변경되었습니다. 다시 시도하세요.
+未完成列印，請檢查印表機設定。	Print job failed. Check the printer settings.	未完成打印，请检查印表机设置。	인쇄하지 못했습니다. 프린터 설정을 확인하세요.
+內容超出可列印範圍。請調整邊距或使用符合紙張。	Image does not fit. Adjust margins or use Fit to page.	内容超出可打印范围。请调整边距或使用符合纸张。	이미지가 인쇄 가능 영역을 벗어납니다. 여백을 조정하거나 ‘인쇄 가능 영역에 맞추기’를 사용하세요.
+已傳送至列印佇列	Sent to print queue	已传送至打印伫列	인쇄 대기열로 보냈습니다
+多頁 PDF	Multipage PDF	多页 PDF	여러 페이지 PDF
+批次匯出分頁圖片	Batch page images	批次导出分页图片	페이지별 이미지 일괄 내보내기
+條漫切圖	Slice webtoon	条漫切图	웹툰 분할
+PNG  ·  白底	PNG  ·  white	PNG  ·  白底	PNG  ·  흰 배경
+PNG  ·  透明	PNG  ·  transparency	PNG  ·  透明	PNG  ·  투명 배경
+請輸入有效且不重複的頁碼。	Use valid page numbers without duplicates.	请输入有效且不重复的页码。	유효한 페이지 번호를 중복 없이 입력하세요.
+選區只適用於目前頁面。	Selection applies to the current page only.	选区只适用於目前页面。	선택 범위는 현재 페이지에만 적용됩니다.
+每邊 0–100 mm，出血不可超過紙張的一半。	Use 0–100 mm per side. Bleed must be less than half the shorter side.	每边 0–100 mm，出血不可超过纸张的一半。	각 변은 0–100 mm로 설정하세요. 재단 여유는 용지의 짧은 변 길이의 절반보다 작아야 합니다.
+請檢查尺寸、長寬比或格式上限。	Check the dimensions, aspect ratio and format limits.	请检查尺寸、长宽比或格式上限。	크기, 가로세로 비율 및 형식별 제한을 확인하세요.
+請選擇輸出格式。	Choose an output format.	请选择输出格式。	출력 형식을 선택하세요.
+編號與位數最多 9 碼。	Use up to nine digits for file numbers.	编号与位数最多 9 码。	파일 번호와 자릿수는 최대 9자리까지 설정할 수 있습니다.
+每次最多一萬個檔案，請調高切片或減少頁數。	Limit of 10,000 files. Increase the slice height or reduce the page range.	每次最多一万个文件，请调高切片或减少页数。	한 번에 최대 10,000개 파일을 내보낼 수 있습니다. 분할 높이를 늘리거나 페이지 수를 줄이세요.
+同名檔案已存在，請使用新名稱。	A file already exists. Choose a different name.	同名文件已存在，请使用新名称。	같은 이름의 파일이 있습니다. 다른 이름을 사용하세요.
+輸出頁碼	Page range	输出页码	페이지 범위
+全部	All	全部	전체
+目前頁	Current	目前页	현재 페이지
+僅限目前頁的選區	Current selection only	仅限目前页的选区	현재 페이지의 선택 범위만
+格式	Format	格式	형식
+寬度 (px)	Width (px)	宽度 (px)	너비 (px)
+切片最大高度 (px)	Max slice height (px)	切片最大高度 (px)	최대 분할 높이 (px)
+每頁按寬度等比例縮放後由上往下切圖，末張保留實際高度。白底，跨頁連續編號。	Fit each page to width on white. Cut from the top, leaving the last slice unpadded. Number continuously across pages.	每页按宽度等比例缩放后由上往下切图，末张保留实际高度。白底，跨页连续编号。	각 페이지를 흰 배경에 비율을 유지한 채 너비에 맞추고 위에서부터 분할합니다. 마지막 조각은 실제 높이를 유지하며 페이지가 바뀌어도 번호가 이어집니다.
+出血 (mm)	Bleed (mm)	出血 (mm)	재단 여유 (mm)
+外加留白 (mm)	Extra margin (mm)	外加留白 (mm)	추가 여백 (mm)
+出血從畫布各邊向內計算。保留完整圖像並標記裁切框，外側另加白邊。	Bleed is already inside each canvas edge. Keep the image, mark the trim box and add white paper outside.	出血从画布各边向内计算。保留完整图像并标记裁切框，外侧另加白边。	재단 여유는 캔버스 각 변에서 안쪽으로 계산합니다. 전체 이미지를 유지하고 재단선을 표시한 뒤 바깥에 흰 여백을 추가합니다.
+先從各邊裁去出血，再加外邊距。透明格式的外邊距也會透明。	Crop existing bleed from each edge, then add the margin. It stays clear in transparent formats.	先从各边裁去出血，再加外边距。透明格式的外边距也会透明。	각 변의 재단 여유를 잘라낸 뒤 바깥에 여백을 추가합니다. 투명 배경 형식은 여백도 투명합니다.
+起始編號	Start number	起始编号	시작 번호
+最少位數	Minimum digits	最少位数	최소 자릿수
+輸出會合併可見作品圖層，排除 3D、參考、輔助線及練習標記。遮罩與效果將轉為像素。請保留 .irsp 原稿。已存在的檔案不會被覆寫。	Flatten visible artwork and rasterize masks and effects. Omit 3D, references, guides and practice marks. Keep the .irsp master. Existing files are preserved.	输出会合并可见作品图层，排除 3D、参考、辅助线及练习标记。蒙版与效果将转为像素。请保留 .irsp 原稿。已存在的文件不会被覆写。	표시된 원고 레이어를 합치고 마스크와 효과를 픽셀로 변환합니다. 3D, 참조 자료, 안내선, 연습 표시는 제외합니다. .irsp 원본을 보관하세요. 기존 파일은 덮어쓰지 않습니다.
+選擇輸出位置…	Choose destination…	选择输出位置…	저장 위치 선택…
+末張高度	Last slice	末张高度	마지막 조각 높이
+檔案數	Files	文件数	파일 수
+第一個輸出頁面	First output page	第一个输出页面	첫 출력 페이지
+頁	page	页	페이지
+條漫	strip	条漫	웹툰
+\n\n開始匯出？	\n\nStart export?	\n\n开始导出？	\n\n내보내기를 시작할까요?
+正在儲存…	Saving…	正在保存…	저장 중…
+正在匯出…	Exporting…	正在导出…	내보내는 중…
+無法完成匯出	Export failed	无法完成导出	내보내기 실패
+已取消匯出	Export cancelled	已取消导出	내보내기 취소됨
+請檢查檔案位置及可用容量。	Check the destination and available disk space.	请检查文件位置及可用容量。	저장 위치와 디스크 여유 공간을 확인하세요.
+頁面管理	Manage pages	页面管理	페이지 관리
+頁碼	Page number	页码	페이지 번호
+跳至	Go to	跳至	이동
+移到此頁碼	Move to number	移到此页码	이 번호로 페이지 이동
+↑ 前移	↑ Earlier	↑ 前移	↑ 앞으로
+↓ 後移	↓ Later	↓ 后移	↓ 뒤로
+在所選頁面後插入	Insert after selection	在所选页面后插入	선택한 페이지 뒤에 삽입
+空白頁	Blank page	空白页	빈 페이지
+複製此頁	Duplicate page	复制此页	현재 페이지 복제
+自訂尺寸／條漫…	Custom / webtoon…	自订尺寸／条漫…	사용자 지정 크기 / 웹툰…
+刪除此頁…	Delete page…	删除此页…	현재 페이지 삭제…
+變更立即生效，關閉後可按 Ctrl+Z 復原。	Changes apply immediately. Use Ctrl+Z after closing to undo.	变更立即生效，关闭后可按 Ctrl+Z 撤销。	변경 사항은 즉시 적용됩니다. 창을 닫은 후 Ctrl+Z로 실행 취소할 수 있습니다.
+開啟	Open	打开	열기
+自訂寬、高 (px)　最多 9,600 萬像素	Width, height (px) · max 96 million pixels	自订宽、高 (px)　最多 9,600 万像素	너비, 높이 (px)　최대 9,600만 픽셀
+頁面名稱	Page name	页面名称	페이지 이름
+刪除此頁？	Delete this page?	删除此页？	이 페이지를 삭제할까요?
+無法變更，請檢查頁面數量、名稱或畫布容量。	Check the page count, name and document size.	无法变更，请检查页面数量、名称或画布容量。	변경할 수 없습니다. 페이지 수, 이름 또는 캔버스 용량을 확인하세요.
+選區變形需要未鎖定的可見點陣圖層，請解除透明度鎖定	Select a visible, unlocked paint layer and unlock alpha to transform a selection	选区变形需要未锁定的可见栅格图层，请解除透明度锁定	선택 범위를 변형하려면 표시된 래스터 레이어의 잠금과 투명 픽셀 잠금을 해제하세요
+請選擇可見且未鎖定的圖層，資料夾內勿含鎖定或 3D 圖層	Choose a visible unlocked layer or a folder without locked or 3D layers	请选择可见且未锁定的图层，文件夹内勿含锁定或 3D 图层	화면에 보이고 잠겨 있지 않은 레이어를 선택하세요. 폴더 안에는 잠긴 레이어나 3D 레이어가 없어야 합니다
+拖曳移動　Enter 確定　Esc 取消	Drag to move · Enter applies · Esc cancels	拖动移动　Enter 确定　Esc 取消	드래그로 이동　Enter 확정　Esc 취소
+四角座標 XY，左上起順時針	Four XY pairs, clockwise from top left	四角座标 XY，左上起顺时针	왼쪽 위부터 시계 방향으로 네 꼭짓점의 XY 좌표 입력
+調整預覽　位移 X、Y、寬 %、高 %、角度	Adjust preview · X, Y, W%, H%, angle	调整预览　位移 X、Y、宽 %、高 %、角度	미리 보기 조정　이동량 X, Y, 너비 %, 높이 %, 각도
+請確認數值與四角順序	Check the values and the order of the corners	请确认数值与四角顺序	입력값과 꼭짓점 순서를 확인하세요
+請先按 Enter 確定或 Esc 取消變形	Press Enter to apply or Esc to cancel the transform first	请先按 Enter 确定或 Esc 取消变形	먼저 Enter로 변형을 확정하거나 Esc로 취소하세요
+沒有變更	No changes	没有变更	변경 사항 없음
+已取消變形	Transform cancelled	已取消变形	변형 취소됨
+無法套用變形，已保留原稿	Could not apply transform. Original preserved.	无法应用变形，已保留原稿	변형을 적용할 수 없어 원본을 유지했습니다
+關閉前套用變形？	Apply the transform before closing?	关闭前应用变形？	닫기 전에 변형을 적용할까요?
+無法顯示變形預覽	Transform preview unavailable	无法显示变形预览	변형 미리 보기를 표시할 수 없습니다
+縮放・旋轉	Scale / rotate	缩放・旋转	확대·축소 및 회전
+縮放	Scale	缩放	확대·축소
+角點不可交叉或重疊	Keep corners separate and uncrossed	角点不可交叉或重叠	꼭짓점이 서로 겹치거나 변이 교차할 수 없습니다
+固定方向	lock axis	固定方向	방향 고정
+Shift 等比　Alt 中心縮放　Ctrl 自由變形	Shift ratio   ·   Alt centre   ·   Ctrl free	Shift 等比　Alt 中心缩放　Ctrl 自由变形	Shift 비율 유지　Alt 중심 기준 확대·축소　Ctrl 자유 변형
+拖曳框外旋轉　Shift 每次 15°	Drag outside to rotate   ·   Shift 15°	拖动框外旋转　Shift 每次 15°	테두리 밖을 드래그해 회전　Shift 15° 단위
+拖曳角點或邊　Shift 固定方向	Drag corners or edges   ·   Shift locks axis	拖动角点或边　Shift 固定方向	꼭짓점이나 변 드래그　Shift 방향 고정
+沿框邊拖曳單一角點	Drag one corner along an edge	沿框边拖动单一角点	변을 따라 꼭짓점 하나 드래그
+沿框邊同時移動兩個角點	Slide both corners along an edge	沿框边同时移动两个角点	변을 따라 꼭짓점 두 개를 함께 이동
+拖曳角點對稱收放	Drag a corner to taper the edge	拖动角点对称收放	꼭짓점을 드래그해 양쪽을 대칭으로 넓히거나 좁히기
+出血	Bleed	出血	재단 여유
+從尺標拉出輔助線，Ctrl 拖曳可移動，拖出畫布可移除	Drag from a ruler to add a guide. Ctrl-drag to move it or drag it off the page to remove it.	从尺标拉出辅助线，Ctrl 拖动可移动，拖出画布可移除	눈금자에서 드래그해 안내선을 추가합니다. Ctrl을 누른 채 드래그하면 이동하고 캔버스 밖으로 끌면 삭제됩니다
+色板	Colour set	色板	컬러 세트
+顏色滑桿	Colour slider	颜色滑块	컬러 슬라이더
+中間色	Intermediate colour	中间色	중간색
+近似色	Approximate colour	近似色	근사색
+顏色歷史記錄	Colour history	颜色历史记录	색상 기록
+色彩混合	Colour mixing	色彩混合	색 혼합
+輔助預覽	Sub view	辅助预览	보조 보기
+資訊	Information	信息	정보
+工作區	Workspace	工作区	작업 공간
+登錄目前工作區…	Save workspace…	登录目前工作区…	현재 작업 공간 등록…
+還原預設布局	Restore default layout	还原默认布局	기본 레이아웃 복원
+收回所有浮動面板	Dock all floating panels	收回所有浮动面板	떠 있는 팔레트 모두 도킹
+移除已存配置…	Remove saved layout…	移除已存配置…	저장된 레이아웃 삭제…
+靠左側	Dock left	靠左侧	왼쪽에 도킹
+靠左內側	Dock inner left	靠左内侧	왼쪽 안쪽에 도킹
+靠右內側	Dock inner right	靠右内侧	오른쪽 안쪽에 도킹
+靠右側	Dock right	靠右侧	오른쪽에 도킹
+獨立浮動視窗	Float in window	独立浮动窗口	별도 창으로 띄우기
+面板上移	Move up	面板上移	팔레트 위로 이동
+面板下移	Move down	面板下移	팔레트 아래로 이동
+隱藏面板	Hide panel	隐藏面板	팔레트 숨기기
+工作區…	Workspaces…	工作区…	작업 공간…
+書頁編號	Book page number	书页编号	책 페이지 번호
+前插空白頁	Insert blank before	前插空白页	앞에 빈 페이지 삽입
+書籍設定…	Book settings…	书籍设置…	책 설정…
+翻閱跨頁…	Preview spreads…	翻阅跨页…	펼친 면 미리 보기…
+整本出稿檢查…	Book preflight…	整本出稿检查…	책 전체 출력 전 검사…
+頁序	Position	页序	페이지 순서
+書籍設定	Book settings	书籍设置	책 설정
+書名	Title	书名	책 제목
+起始頁碼	First number	起始页码	시작 페이지 번호
+右側裝訂（由右往左讀）	Right binding · read right to left	右侧装订（由右往左读）	오른쪽 제본(오른쪽에서 왼쪽으로 읽기)
+首頁為單頁封面，從第二頁開始配對	Show first sheet alone as cover, then pair pages	首页为单页封面，从第二页开始配对	첫 페이지는 표지로 단독 표시하고 두 번째 페이지부터 두 쪽씩 표시
+書頁編號從首頁開始，僅用於管理與翻閱，不會印在畫面上。批次輸出範圍仍從第 1 頁算起。	Numbers start on the first sheet and appear only in the manager and preview. Export ranges still start at 1.	书页编号从首页开始，仅用於管理与翻阅，不会印在画面上。批次输出范围仍从第 1 页算起。	책 페이지 번호는 첫 페이지부터 매기며 페이지 관리와 미리 보기에만 표시됩니다. 원고에는 인쇄되지 않습니다. 일괄 내보내기 범위는 항상 1페이지부터 계산합니다.
+套用	Apply	应用	적용
+請確認書名在 128 字內，起始頁碼為 1 至 999999。	Use up to 128 characters for the title and a first number from 1 to 999999.	请确认书名在 128 字内，起始页码为 1 至 999999。	제목은 128자 이내로, 시작 페이지 번호는 1에서 999999 사이로 입력하세요.
+翻閱跨頁	Preview spreads	翻阅跨页	펼친 면 미리 보기
+← 下一組	← Next	← 下一组	← 다음
+← 上一組	← Previous	← 上一组	← 이전
+返回	Back to list	返回	목록으로
+上一組 →	Previous →	上一组 →	이전 →
+下一組 →	Next →	下一组 →	다음 →
+右裝訂 ←	Right binding ←	右装订 ←	오른쪽 제본 ←
+左裝訂 →	Left binding →	左装订 →	왼쪽 제본 →
+封面	Cover	封面	표지
+內頁	Interior	内页	내지
+無法預覽	Preview unavailable	无法预览	미리 보기 불가
+載入中…	Loading…	载入中…	불러오는 중…
+整本出稿檢查	Book preflight	整本出稿检查	책 전체 출력 전 검사
+核對白底空白頁、頁名、內頁尺寸與配對。刻意留白或單頁結尾可忽略。	Checks white pages on white paper, labels, interior sizes and pairs. Deliberate blanks and single last pages may be ignored.	核对白底空白页、页名、内页尺寸与配对。刻意留白或单页结尾可忽略。	흰 배경에서 빈 페이지로 보이는지, 페이지 이름과 내지 크기, 펼친 면 구성이 올바른지 확인합니다. 의도적으로 비운 페이지나 마지막 단독 페이지는 무시해도 됩니다.
+定位頁面	Select page	定位页面	페이지 선택
+白底輸出為空白	Blank on white paper	白底输出为空白	흰 배경으로 출력 시 빈 페이지
+頁名空白	Missing page name	页名空白	페이지 이름 없음
+頁名重複，另見頁	Duplicate name with page	页名重复，另见页	페이지 이름 중복 · 같은 이름의 페이지
+數字頁名不連續	Nonconsecutive numeric page names	数字页名不连续	숫자로 된 페이지 이름이 연속되지 않음
+內頁常用尺寸	Common interior size	内页常用尺寸	가장 많이 쓰인 내지 크기
+跨頁尺寸不同	Spread size mismatch	跨页尺寸不同	펼친 면의 좌우 페이지 크기가 다름
+末頁未配對	Unpaired last sheet	末页未配对	마지막 페이지가 단독으로 남음
+正在檢查	Checking	正在检查	검사 중
+檢查失敗	Check failed	检查失败	검사 실패
+頁已檢查	pages checked	页已检查	페이지 검사 완료
+項提醒	items to review	项提醒	개 항목 확인 필요
+對稱尺	Symmetry ruler	对称尺	대칭자
+啟用對稱繪製	Draw with symmetry	启用对称绘制	대칭 그리기 사용
+顯示對稱軸	Show symmetry axes	显示对称轴	대칭축 표시
+依目前角度鏡射	Mirror at current angle	依目前角度镜射	현재 각도로 거울 대칭
+左右對稱	Mirror left and right	左右对称	좌우 대칭
+上下對稱	Mirror top and bottom	上下对称	상하 대칭
+放射對稱　分割數 (2–12)	Radial symmetry · sectors (2–12)	放射对称　分割数 (2–12)	방사 대칭　분할 수 (2–12)
+交替鏡射　偶數分割 (2–12)	Alternating mirrors · even sectors (2–12)	交替镜射　偶数分割 (2–12)	교차 거울 대칭　짝수 분할 (2–12)
+對稱中心 X、Y (px)	Centre X, Y (px)	对称中心 X、Y (px)	대칭 중심 X, Y (px)
+對稱軸角度 (°)	Axis angle (°)	对称轴角度 (°)	대칭축 각도 (°)
+移到畫布中心	Centre on canvas	移到画布中心	캔버스 중앙으로 이동
+已關閉對稱繪製	Symmetry drawing off	已关闭对称绘制	대칭 그리기 꺼짐
+鏡射	Mirror	镜射	거울 대칭
+放射	Radial	放射	방사형
+交替鏡射	Alternating mirrors	交替镜射	교차 거울 대칭
+Ctrl 拖曳圓心移動，拖曳菱形旋轉	Ctrl-drag the centre to move or the diamond to rotate	Ctrl 拖动圆心移动，拖动菱形旋转	Ctrl을 누른 채 중심점을 드래그해 이동하거나 마름모를 드래그해 회전
+對稱軸已隱藏	Axes hidden	对称轴已隐藏	대칭축 숨김
+索引規則	Indexing rules	索引规则	색인 규칙
+按 F4 核對構圖建議	F4 to review scene	按 F4 核对构图建议	F4로 구도 제안 검토
+已載入規則	Rules loaded	已载入规则	규칙을 불러왔습니다
+已取消	Cancelled	已取消	취소했습니다
+匯入失敗，舊規則保留	Previous rules kept	导入失败，旧规则保留	가져오기에 실패해 기존 규칙을 유지합니다
+畫稿已變動，已略過舊建議	Draft changed. Stale result skipped	画稿已变动，已略过旧建议	원고가 변경되어 이전 제안을 건너뛰었습니다
+背景處理未完成，畫稿未變更	Job failed. Artwork unchanged	背景处理未完成，画稿未变更	백그라운드 작업에 실패했습니다. 원고는 그대로입니다
+是 · 預覽補充條件\n否 · 只用原文\n取消 · 不開啟預覽	Yes · Preview additions\nNo · Use only the original\nCancel · Close	是 · 预览补充条件\n否 · 只用原文\n取消 · 不打开预览	예 · 추가 조건 미리 보기\n아니요 · 원문만 사용\n취소 · 미리 보기 열지 않기
+改用離線規則預覽原文？	Preview original with offline rules?	改用离线规则预览原文？	오프라인 규칙으로 원문을 미리 볼까요?
+內建片語規則	Built-in phrase rules	内建片语规则	기본 구문 규칙
+自訂規則	Custom rules	自订规则	사용자 지정 규칙
+UTF-8 TSV，依序填入領域（scene 或 brush）、片語、替換詞。可再加必要詞、排除詞和優先權。以 Tab 分隔。	UTF-8 TSV columns are domain (scene or brush), phrase, replacement, required context, excluded context and priority.	UTF-8 TSV，依序填入领域（scene 或 brush）、片语、替换词。可再加必要词、排除词和优先权。以 Tab 分隔。	UTF-8 TSV 파일에 분야(scene 또는 brush), 구문, 대체어 순으로 입력하세요. 필요하면 필수어, 제외어, 우선순위도 추가할 수 있습니다. 각 항목은 Tab으로 구분하세요.
+以這份 TSV 取代自訂規則包？內建規則會保留。	Replace custom rules? Built-in rules will remain.	以这份 TSV 取代自订规则包？内建规则会保留。	이 TSV로 사용자 지정 규칙 팩을 교체할까요? 기본 규칙은 유지됩니다.
+移除自訂索引？保留來源 TSV 和內建規則。	Remove the custom index? The original TSV and built-in rules remain.	移除自订索引？保留来源 TSV 和内建规则。	사용자 지정 색인을 제거할까요? 원본 TSV와 기본 규칙은 유지됩니다.
+使用內建規則	Using built-in rules	使用内建规则	기본 규칙 사용 중
+創作輔助	Drawing aids	创作辅助	창작 도우미
+文字構圖…	Compose from text…	文字构图…	텍스트로 구도 잡기…
+取消背景作業	Cancel background work	取消背景作业	백그라운드 작업 취소
+3D 人偶、鏡頭與光源	Mannequin, camera and lighting	3D 人偶、镜头与光源	3D 인형, 카메라 및 광원
+漸進式清稿	Progressive cleanup	渐进式清稿	단계별 선 정리
+藏色與光影	Glaze and lighting	藏色与光影	명도 유지 채색과 명암
+選筆建議與試畫…	Brush suggestions and trial…	选笔建议与试画…	브러시 추천 및 테스트…
+光源、反光與試色…	Light and colour study…	光源、反光与试色…	광원, 반사광 및 색상 테스트…
+本機規則包	Local rule pack	本机规则包	로컬 규칙 팩
+規則與隱私說明…	Rules and privacy…	规则与隐私说明…	규칙 및 개인정보 안내…
+匯入 TSV 規則…	Import rules from TSV…	导入 TSV 规则…	TSV에서 규칙 가져오기…
+移除自訂索引…	Remove custom index…	移除自订索引…	사용자 지정 색인 제거…
+範例	Sample	范例	예시
+輕柔	Soft	轻柔	부드럽게
+線性	Linear	线性	선형
+偏硬	Firm	偏硬	단단하게
+還原調整	Reset edits	还原调整	조정 초기화
+★  另存常用筆刷並使用	★  Save favourite and use	★  另存常用画笔并使用	★  즐겨찾기 브러시로 따로 저장 후 사용
+滑鼠模擬筆壓	Mouse pressure	鼠标模拟笔压	마우스 필압 시뮬레이션
+試畫區	Test pad	试画区	테스트 영역
+滑鼠	Mouse	鼠标	마우스
+直徑	Diameter	直径	직경
+單點濃度	Dab alpha	单点浓度	브러시 자국당 불투명도
+  ·  透明色	  ·  Transparent	  ·  透明色	  ·  투명색
+點數值可精確輸入	Click a value for precise input	点数值可精确输入	값을 클릭하면 정확한 수치를 입력할 수 있습니다
+筆尖	Brush tip	笔尖	브러시 끝
+墨量與運筆	Ink and stroke	墨量与运笔	잉크량과 스트로크
+在上方試畫。調整參數後可比較同一筆。	Draw above. Changes replay the same strokes.	在上方试画。调整参数后可比较同一笔。	위에 그려 보세요. 설정을 바꾸면 같은 획을 다시 그려 비교할 수 있습니다.
+保留最近試畫	Recent strokes	保留最近试画	최근 테스트 획 유지
+此筆尖不支援傾斜	Tilt is unavailable for this tip.	此笔尖不支持倾斜	이 브러시 끝은 기울기를 지원하지 않습니다.
+拖曳曲線調整筆壓反應	Drag the curve to adjust pressure.	拖动曲线调整笔压反应	곡선을 드래그해 필압 반응을 조정하세요.
+試畫不會修改原稿	Test strokes stay off the canvas.	试画不会修改原稿	테스트 획은 원고에 영향을 주지 않습니다
+筆刷工作室	Brush studio	画笔工作室	브러시 스튜디오
+常用筆刷名稱	Favourite name	常用画笔名称	즐겨찾기 브러시 이름
+請確認輸入範圍。	Check the allowed range.	请确认输入范围。	입력 범위를 확인하세요.
+請先選取筆刷。	Select a brush first.	请先选取画笔。	먼저 브러시를 선택하세요.
+已收藏筆刷	Favourite saved	已收藏画笔	브러시를 즐겨찾기에 추가했습니다
+清稿強度	Strength	清稿强度	선 정리 강도
+選區內 0% 還原原稿，50% 跟隨圖層，100% 加強。	In selection · 0% restores, 50% follows the layer, 100% boosts.	选区内 0% 还原原稿，50% 跟随图层，100% 加强。	선택 영역에서 0%는 원본 복원, 50%는 레이어 설정 유지, 100%는 효과 강화입니다.
+以白底預覽線稿，保留原圖層與近鄰線條。	White-paper preview. The source and nearby lines are preserved.	以白底预览线稿，保留原图层与近邻线条。	흰 배경에서 선화를 미리 봅니다. 원본 레이어와 주변 선은 유지됩니다.
+比對原稿	Show original	比对原稿	원본과 비교
+圖稿或選區已變更，請重新預覽。	The artwork or selection changed. Open the preview again.	图稿或选区已变更，请重新预览。	원고 또는 선택 영역이 변경되었습니다. 미리 보기를 다시 여세요.
+想畫出什麼效果？例如蓬鬆感、細緻光澤	Desired effect, e.g. fluffy volume or a crisp glint	想画出什麽效果？例如蓬松感、细致光泽	어떤 효과를 원하세요? 예를 들어 풍성한 볼륨감이나 섬세한 광택
+試色 HEX	Trial HEX	试色 HEX	테스트 색상 HEX
+請輸入六位 HEX 色碼。	Enter six HEX digits.	请输入六位 HEX 色码。	6자리 HEX 색상 코드를 입력하세요.
+畫布上的筆刷	Current canvas brush	画布上的画笔	현재 캔버스 브러시
+筆刷尺寸 0.25–2048 px	Size 0.25–2048 px	画笔尺寸 0.25–2048 px	브러시 크기 0.25–2048 px
+不透明度 1–100%	Opacity 1–100%	不透明度 1–100%	불투명도 1–100%
+選筆	Brushes	选笔	브러시 선택
+色彩與光影	Colour & light	色彩与光影	색상과 명암
+隱藏全部提示	Hide all hints	隐藏全部提示	모든 도움말 숨기기
+關閉   Esc	Close   Esc	关闭   Esc	닫기   Esc
+無法取樣，請擴大選區後再試。	Could not sample. Try a wider selection.	无法采样，请扩大选区后再试。	색상을 추출할 수 없습니다. 선택 영역을 넓혀 다시 시도하세요.
+正在讀取作品副本…	Reading the art copy…	正在读取作品副本…	작품 사본을 읽는 중…
+關閉後會捨棄試畫筆跡。	Trial strokes are discarded when you close.	关闭后会舍弃试画笔迹。	닫으면 테스트 획이 사라집니다.
+只採用筆刷	Use brush	只采用画笔	브러시만 적용
+只採用顏色	Use colour	只采用颜色	색상만 적용
+採用筆刷與顏色	Use both	采用画笔与颜色	브러시와 색상 적용
+想畫出什麼效果？	What effect do you want?	想画出什麽效果？	어떤 효과를 원하세요?
+輸入描述，例如蓬鬆的頭髮…	Describe it, e.g. fluffy hair…	输入描述，例如蓬松的头发…	원하는 효과를 입력하세요. 예를 들어 풍성한 머리카락…
+作畫階段	Stage	作画阶段	작업 단계
+材質	Material	材质	재질
+邊緣	Edges	边缘	가장자리
+隱藏選筆建議	Hide suggestions	隐藏选笔建议	브러시 추천 숨기기
+依畫面和條件建議筆刷	Suggest brushes for this area	依画面和条件建议画笔	그림과 조건에 맞는 브러시 추천
+右側可直接試筆。想試局部，先在原稿圈選一區。	Try your brush on the right. For a closer study, select an area on the canvas first.	右侧可直接试笔。想试局部，先在原稿圈选一区。	오른쪽에서 브러시를 테스트해 보세요. 일부분만 테스트하려면 먼저 원고에서 영역을 선택하세요.
+灰色區域可能是霧或金屬。可選柔化邊緣或保留硬邊。	Grey could be mist or metal. Choose soft or sharp edges above.	灰色区域可能是雾或金属。可选柔化边缘或保留硬边。	회색 부분은 안개일 수도, 금속일 수도 있습니다. 가장자리를 부드럽게 하거나 선명하게 유지할 수 있습니다.
+選區	Selection	选区	선택 영역
+全圖	Page	全图	전체 그림
+明度	Values	明度	명도
+試畫方法	How to try it	试画方法	테스트 방법
+創作輔助已關閉。仍可自由試畫。若要查看建議，請在設定中啟用創作輔助。	Drawing aids are off. You can still try brushes and colours. Enable drawing aids in Settings for hints.	创作辅助已关闭。仍可自由试画。若要查看建议，请在设置中启用创作辅助。	창작 도우미가 꺼져 있어도 브러시와 색상을 테스트할 수 있습니다. 추천을 보려면 설정에서 창작 도우미를 켜세요.
+提示	Hints	提示	도움말
+配色建議	Palette	配色建议	배색 추천
+畫面分析	Analysis	画面分析	그림 분석
+創作輔助已關閉	Drawing aids are off	创作辅助已关闭	창작 도우미 꺼짐
+取色	Sample	取色	색상 추출
+鎖定明度	Lock value	锁定明度	명도 잠금
+選色當光源	Pick as light	选色当光源	선택한 색을 광원색으로 지정
+選色當反光	Pick as bounce	选色当反光	선택한 색을 반사광색으로 지정
+清除光源	Reset light	清除光源	광원 초기화
+清除反光	Reset bounce	清除反光	반사광 초기화
+純黑與純白無法改變色相。可先解除鎖定。	Unlock pure black or white to change hue.	纯黑与纯白无法改变色相。可先解除锁定。	순수한 검정과 흰색은 색상을 바꿀 수 없습니다. 먼저 명도 잠금을 해제해 보세요.
+鎖定近似明度。拖曳色相與飽和度來試色。	Value held. Explore hue and saturation.	锁定近似明度。拖动色相与饱和度来试色。	명도를 비슷하게 유지합니다. 색상과 채도를 드래그해 색을 테스트하세요.
+先用套索圈選一區，再開啟以比較鄰色。	Lasso an area first to compare nearby colours.	先用套索圈选一区，再打开以比较邻色。	주변 색과 비교하려면 먼저 올가미로 영역을 선택한 다음 다시 여세요.
+與原稿的局部比較	Compare to original	与原稿的局部比较	원고의 해당 부분과 비교
+以目前顏色比較	Compare this pick	以目前颜色比较	현재 색상으로 비교
+先選一個你想試的顏色，再看它與畫面有什麼不同。	Choose a colour yourself first, then compare it with the area you selected.	先选一个你想试的颜色，再看它与画面有什麽不同。	먼저 테스트할 색을 고른 다음 선택 영역의 색과 어떻게 다른지 비교해 보세요.
+用滑桿、色碼或滴管選色，試畫後比較兩張縮圖。	Choose a colour with the sliders, HEX or eyedropper. Paint on the copy and compare thumbnails.	用滑块、色码或滴管选色，试画后比较两张缩图。	슬라이더, HEX 코드 또는 스포이트로 색을 고르세요. 사본에 그려 본 다음 두 썸네일을 비교하세요.
+平均值	Means	平均值	평균값
+冷暖 −/+	Warmth −/+	冷暖 −/+	색온도 −/+
+飽和度	Sat.	饱和度	채도
+原稿	Original	原稿	원고
+試色後	Trial	试色后	색상 테스트 후
+鄰色	Nearby	邻色	주변 색
+全圖	Whole	全图	전체 그림
+空白	Blank	空白	빈 화면
+作品副本	Art copy	作品副本	작품 사본
+重置	Reset	重置	초기화
+正在取樣…	Sampling artwork…	正在采样…	색상 추출 중…
+彩色	Colour	彩色	컬러
+回到試色	Trial	回到试色	색상 테스트로 돌아가기
+看原稿	Original	看原稿	원고 보기
+原稿	Before	原稿	원고
+試畫後	After	试画后	테스트 후
+Ctrl+Z 只復原試筆。選「作品副本」可對照試畫前後。	Ctrl+Z only undoes trial strokes. Choose Art copy to compare before and after.	Ctrl+Z 只撤销试笔。选「作品副本」可对照试画前后。	Ctrl+Z는 테스트 획만 실행 취소합니다. 「작품 사본」을 선택해 테스트 전후를 비교하세요.
+試畫顯示失敗。	Could not display the trial.	试画显示失败。	테스트 결과를 표시할 수 없습니다.
+Irism(IriSpectrum)  ·  Windows\n\nP 沾水筆　N 鉛筆　E 橡皮擦　[ ] 尺寸\nAlt 取色　空白鍵平移　滾輪縮放　R 旋轉\nTab 隱藏面板　F 鏡像檢視　Ctrl+0 適合畫面\nCtrl+Z 復原　Ctrl+Shift+N 新增圖層\nM 選取　L 套索　K 移動　Ctrl+T 變形\nShift 加選　Alt 在選區工具中減選\nF6 切換壓感來源　Shift+F6 自動\n\n使用檔案選單另存 .irsp，交稿前檢查匯出副本。	Irism(IriSpectrum)  ·  Windows\n\nP Ink   N Pencil   E Eraser   [ ] Brush size\nAlt Sample   Space Pan   Wheel Zoom   R Rotate\nTab Panels   F Mirror view   Ctrl+0 Fit\nCtrl+Z Undo   Ctrl+Shift+N New layer\nM Marquee   L Lasso   K Move   Ctrl+T Transform\nShift adds to selection. Alt subtracts.\nF6 Switch pen input   Shift+F6 Automatic\n\nSave a .irsp master. Check export copies before delivery.	Irism(IriSpectrum)  ·  Windows\n\nP 沾水笔　N 铅笔　E 橡皮擦　[ ] 尺寸\nAlt 取色　空格键平移　滚轮缩放　R 旋转\nTab 隐藏面板　F 镜像视图　Ctrl+0 适合画面\nCtrl+Z 撤销　Ctrl+Shift+N 新建图层\nM 选取　L 套索　K 移动　Ctrl+T 变形\nShift 加选　Alt 在选区工具中减选\nF6 切换压感来源　Shift+F6 自动\n\n使用文件菜单另存 .irsp，交稿前检查导出副本。	Irism(IriSpectrum)  ·  Windows\n\nP 펜　N 연필　E 지우개　[ ] 브러시 크기\nAlt 색상 추출　Space 화면 이동　휠 확대/축소　R 회전\nTab 패널 숨기기　F 좌우 반전 보기　Ctrl+0 화면에 맞추기\nCtrl+Z 실행 취소　Ctrl+Shift+N 새 레이어\nM 영역 선택　L 올가미　K 이동　Ctrl+T 변형\nShift 선택 영역 추가　Alt 선택 도구에서 영역 빼기\nF6 필압 입력 전환　Shift+F6 자동\n\n파일 메뉴에서 원본을 .irsp로 따로 저장하고 제출 전에 내보낸 사본을 확인하세요.
+未找到可修正的線段。	No editable stroke found.	未找到可修正的线段。	수정할 수 있는 선분이 없습니다.
+拖移	Push	拖移	밀기
+膨脹	Expand	膨胀	팽창
+縮小	Pinch	缩小	수축
+順時針扭轉	Twirl ↻	顺时针扭转	시계 방향으로 비틀기 ↻
+逆時針扭轉	Twirl ↺	逆时针扭转	반시계 방향으로 비틀기 ↺
+局部還原	Restore	局部还原	부분 복원
+筆壓	Pressure	笔压	필압
+原圖	Before	原图	원본
+全部還原	Reset all	全部还原	모두 복원
+設定筆徑與力度…	Set size and strength…	设置笔径与力度…	브러시 크기와 강도 설정…
+復原上一筆	Undo stroke	撤销上一笔	마지막 획 실행 취소
+重做上一筆	Redo stroke	重做上一笔	마지막 획 다시 실행
+液化筆…	Liquify brush…	液化笔…	픽셀 유동화 브러시…
+液化筆	Liquify brush	液化笔	픽셀 유동화 브러시
+液化筆　1–6 模式　[ ] 筆徑　Alt 還原　B 原圖　Enter 套用　Esc 取消	Liquify · 1–6 mode · [ ] size · Alt restore · B before · Enter apply · Esc cancel	液化笔　1–6 模式　[ ] 笔径　Alt 还原　B 原图　Enter 应用　Esc 取消	픽셀 유동화　1–6 모드　[ ] 브러시 크기　Alt 복원　B 원본　Enter 적용　Esc 취소
+液化需要單一可見點陣圖層。請選取有內容的像素，解除鎖定並退出快速遮罩。	Choose pixels on one visible, painted raster layer. Unlock the layer and alpha, then exit Quick Mask.	液化需要单一可见栅格图层。请选取有内容的像素，解除锁定并退出快速蒙版。	표시 중인 래스터 레이어 하나에서 그림이 있는 픽셀을 선택하세요. 레이어와 알파 잠금을 해제하고 빠른 마스크를 종료하세요.
+筆徑 6–1024 px、力度 1–100 %	Size 6–1024 px, strength 1–100 %	笔径 6–1024 px、力度 1–100 %	브러시 크기 6–1024 px, 강도 1–100 %
+無法套用液化，原稿未變更。請確認圖層與選區或按 Esc 取消。	Cannot apply liquify. Check the layer and selection or press Esc to cancel.	无法应用液化，原稿未变更。请确认图层与选区或按 Esc 取消。	픽셀 유동화를 적용할 수 없어 원고를 그대로 유지했습니다. 레이어와 선택 영역을 확인하거나 Esc를 눌러 취소하세요.
+已套用液化	Liquify applied	已应用液化	픽셀 유동화를 적용했습니다
+已取消液化	Liquify cancelled	已取消液化	픽셀 유동화를 취소했습니다
+關閉前套用液化？	Apply liquify before closing?	关闭前应用液化？	닫기 전에 픽셀 유동화를 적용할까요?
+筆徑　	Size  	笔径　	브러시 크기　
+力度　	Strength  	力度　	강도　
+液化	Liquify	液化	픽셀 유동화
+展示副本・隱形作者 ID（PNG）…	Public PNG with invisible author ID…	展示副本・隐形作者 ID（PNG）…	공개용 사본・보이지 않는 작가 ID(PNG)…
+讀取 PNG 作者 ID…	Read PNG author ID…	读取 PNG 作者 ID…	PNG 작가 ID 읽기…
+輔助	Assist	辅助	보조
+作者 ID 限 1–32 個英數字、- 或 _。	Use 1–32 characters from A–Z, a–z, 0–9, - and _.	作者 ID 限 1–32 个英数字、- 或 _。	작가 ID는 영문자(A–Z, a–z), 숫자(0–9), - 또는 _로 1–32자까지 입력하세요.
+全不透明像素不足。此 ID 所需像素數為	Too few fully opaque pixels. This ID requires	全不透明像素不足。此 ID 所需像素数为	완전히 불투명한 픽셀이 부족합니다. 이 ID에 필요한 픽셀 수
+請另選新 PNG 檔名。	Choose a new PNG filename.	请另选新 PNG 文件名。	새 PNG 파일 이름을 지정하세요.
+無法讀取。請選擇完整、非交錯的 8 位元 RGB 或 RGBA 靜態 PNG。	Could not read this file. Choose a complete, non-interlaced 8-bit RGB or RGBA still PNG.	无法读取。请选择完整、非交错的 8 位元 RGB 或 RGBA 静态 PNG。	파일을 읽을 수 없습니다. 손상되지 않은 비인터레이스 방식의 8비트 RGB 또는 RGBA 정적 PNG를 선택하세요.
+檔案已存在，未覆寫。請使用新檔名。	File exists. Choose a new name to avoid overwriting it.	文件已存在，未覆写。请使用新文件名。	같은 이름의 파일이 있어 덮어쓰지 않았습니다. 새 파일 이름을 지정하세요.
+另存本頁透明 PNG，排除輔助層。只在全不透明像素的藍色通道調整最多 1 級。\n\nID 可公開讀取、移除或仿造，縮放或轉檔後可能遺失。請勿使用個資。ID 無法證明著作權，聲明也無法阻止 AI 訓練。\n\n要在 PNG 中附加以下文字聲明嗎？	Save this page as a new transparent PNG without helper layers. Only fully opaque pixels may change, by one blue level at most.\n\nAnyone can read, remove or copy the ID. Resizing or conversion may erase it. Avoid personal data. The ID cannot prove ownership. A notice cannot prevent AI training.\n\nInclude this text notice in the PNG?	另存本页透明 PNG，排除辅助层。只在全不透明像素的蓝色通道调整最多 1 级。\n\nID 可公开读取、移除或仿造，缩放或转文件后可能遗失。请勿使用个资。ID 无法证明着作权，声明也无法阻止 AI 训练。\n\n要在 PNG 中附加以下文字声明吗？	보조 레이어를 제외하고 이 페이지를 투명 PNG로 따로 저장합니다. 완전히 불투명한 픽셀의 파란색 채널만 최대 1단계 조정합니다.\n\n누구나 ID를 읽거나 제거하거나 위조할 수 있습니다. 크기나 형식을 변경하면 ID가 사라질 수 있습니다. 개인정보를 사용하지 마세요. ID는 저작권을 증명할 수 없으며 안내문으로 AI 학습을 막을 수 없습니다.\n\nPNG에 다음 안내문을 텍스트로 추가할까요?
+公開作者 ID（1–32 個英數字、- 或 _）	Public author ID (1–32 letters A–Z, a–z, digits, - or _)	公开作者 ID（1–32 个英数字、- 或 _）	공개 작가 ID(영문자 A–Z, a–z, 숫자, - 또는 _로 1–32자)
+已匯出展示副本	Exported public copy	已导出展示副本	공개용 사본을 내보냈습니다
+未讀到完整 ID	No intact ID found	未读到完整 ID	온전한 ID를 찾을 수 없습니다
+未找到 Irism 禁止 AI 訓練聲明	No Irism AI training notice found	未找到 Irism 禁止 AI 训练声明	Irism AI 학습 금지 안내문을 찾을 수 없습니다
+ID 與聲明可被修改或移除，無法證明著作權或阻止訓練。	The ID and notice can be changed or removed. They cannot prove ownership or prevent training.	ID 与声明可被修改或移除，无法证明着作权或阻止训练。	ID와 안내문은 수정하거나 제거할 수 있으며 저작권을 증명하거나 AI 학습을 막을 수 없습니다.
+可按「修改文字」補上人物數量、動作、視角或主光方向後再比較。	Use Edit text to specify a count, action, direction or key light, then compare again.	可按「修改文字」补上人物数量、动作、视角或主光方向后再比较。	「텍스트 수정」에서 인원수, 동작, 시점 또는 주광 방향을 추가한 뒤 다시 비교해 보세요.
+3D 參考　·　Irism	3D reference  ·  Irism	3D 参考　·　Irism	3D 참조　·　Irism
+請先在設定中啟用創作輔助。	Enable drawing aids in settings first.	请先在设置中启用创作辅助。	먼저 설정에서 창작 도우미를 켜세요.
+請先建立或選擇一個 3D 參考圖層。	Create or choose a 3D reference layer first.	请先建立或选择一个 3D 参考图层。	먼저 3D 참조 레이어를 만들거나 선택하세요.
+請先顯示 3D 圖層並解除圖層鎖定。	Show and unlock the 3D layer first.	请先显示 3D 图层并解除图层锁定。	먼저 3D 레이어를 표시하고 잠금을 해제하세요.
+調整一項。可指定要保留的內容。	Change one setting and name what to keep	调整一项。可指定要保留的内容。	한 가지 설정을 바꿔 보세요. 유지할 부분도 지정할 수 있습니다.
+輸入構圖條件，先比較再加入圖層	Describe a scene to compare framing and light	输入构图条件，先比较再加入图层	구도 조건을 입력하고 비교한 뒤 레이어에 추가하세요
+只改成逆光，手和杯子別動	Change only to backlight, keep the hands and cup still	只改成逆光，手和杯子别动	역광으로만 바꾸고 손과 컵은 그대로 둬
+雨夜，一個人坐在候車亭的長椅上等末班車，雙手捧杯	Rainy night, one person sitting on a bench at a bus stop waiting for the last bus, holding a cup in both hands.	雨夜，一个人坐在候车亭的长椅上等末班车，双手捧杯	비 오는 밤, 한 사람이 버스 정류장 벤치에 앉아 두 손으로 컵을 감싸 쥐고 막차를 기다린다.
+未辨認，未套用	Not recognized or applied	未辨认，未应用	인식하지 못해 적용하지 않았습니다
+可變動	Open choices	可变动	변경 가능
+無法建立參考圖層，請檢查圖層與文件大小。	Cannot add reference. Check document and layer limits.	无法建立参考图层，请检查图层与文件大小。	참조 레이어를 만들 수 없습니다. 레이어와 문서 크기를 확인하세요.
+請以空白分隔數值，數量為	Enter space-separated values. Count	请以空白分隔数值，数量为	값을 공백으로 구분해 입력하세요. 필요한 값의 개수
+無法套用。請確認數值範圍與鎖定狀態。	Cannot apply. Check the ranges and locks.	无法应用。请确认数值范围与锁定状态。	적용할 수 없습니다. 값의 범위와 잠금 상태를 확인하세요.
+修改條件後重新比較	Revise conditions and compare	修改条件后重新比较	조건을 수정하고 다시 비교
+僅複製以下純文字，不傳送圖稿、不連線。請確認不含個資。	Copy only the text below. No artwork or network access. Check for personal details.	仅复制以下纯文字，不传送图稿、不连线。请确认不含个资。	아래의 일반 텍스트만 복사합니다. 원고를 전송하거나 네트워크에 연결하지 않습니다. 개인정보가 없는지 확인하세요.
+無法寫入剪貼簿。	Clipboard is unavailable.	无法写入剪贴板。	클립보드에 복사할 수 없습니다.
+場景已變更，請重新確認條件。	The scene has changed. Review the request again.	场景已变更，请重新确认条件。	장면이 변경되었습니다. 조건을 다시 확인하세요.
+位置 XYZ（公尺）	Position XYZ in metres	位置 XYZ（公尺）	위치 XYZ(m)
+左側	Left	左侧	왼쪽
+右側	Right	右侧	오른쪽
+俯視	Overhead	俯视	하이 앵글
+仰視	Low angle	仰视	로우 앵글
+目標 XYZ、水平角、俯仰角、距離（公尺）	Target XYZ, yaw, pitch and distance (m)	目标 XYZ、水平角、俯仰角、距离（公尺）	대상 XYZ, 수평각, 상하각, 거리(m)
+視野角度 12–105°	Field of view 12–105°	视野角度 12–105°	화각 12–105°
+鏡頭傾斜 ±360°	Camera roll ±360°	镜头倾斜 ±360°	카메라 기울기 ±360°
+寬鬆度（0–100%）	Looseness (0–100%)	宽松度（0–100%）	여유 폭(0–100%)
+長度（0–100%）	Length (0–100%)	长度（0–100%）	길이(0–100%)
+柔軟度（0–100%）	Softness (0–100%)	柔软度（0–100%）	부드러움(0–100%)
+側風（左 −100% 至右 100%）	Crosswind (left −100% to right 100%)	侧风（左 −100% 至右 100%）	측풍(왼쪽 −100%에서 오른쪽 100%까지)
+身高（公分）	Height (cm)	身高（公分）	키(cm)
+頭身比例	Head count	头身比例	등신 비율
+肩寬	Shoulder width	肩宽	어깨너비
+髖寬	Hip width	髋宽	골반 너비
+腿長	Leg length	腿长	다리 길이
+重設比例	Reset proportions	重置比例	비율 초기화
+身高 44.25–708 公分	Height 44.25–708 cm	身高 44.25–708 公分	키 44.25–708 cm
+體格寬度 0.7–1.5	Width 0.7–1.5	体格宽度 0.7–1.5	체격 너비 0.7–1.5
+頭身比例 5.5–9	Heads tall 5.5–9	头身比例 5.5–9	등신 비율 5.5–9
+肩寬倍率 0.75–1.3	Shoulder width 0.75–1.3	肩宽倍率 0.75–1.3	어깨너비 배율 0.75–1.3
+髖寬倍率 0.75–1.3	Hip width 0.75–1.3	髋宽倍率 0.75–1.3	골반 너비 배율 0.75–1.3
+腿長倍率 0.8–1.2	Leg length 0.8–1.2	腿长倍率 0.8–1.2	다리 길이 배율 0.8–1.2
+人偶水平旋轉 °	Figure yaw °	人偶水平旋转 °	3D 인형 수평 회전 °
+頭部轉向 ±95°	Head turn ±95°	头部转向 ±95°	고개 돌리기 ±95°
+物件顏色 HEX	Object colour HEX	对象颜色 HEX	오브젝트 색상 HEX
+尺寸倍率 XYZ　0.02–16	Scale XYZ  0.02–16	尺寸倍率 XYZ　0.02–16	크기 배율 XYZ　0.02–16
+物件旋轉 °	Object yaw °	对象旋转 °	오브젝트 수평 회전 °
+俯仰角、傾斜角 °	Pitch and roll °	俯仰角、倾斜角 °	상하각, 기울기 °
+左前上方	Front left	左前上方	왼쪽 앞 위
+右前上方	Front right	右前上方	오른쪽 앞 위
+頂光	Overhead	顶光	상단광
+側後輪廓光	Rim	侧后轮廓光	측후면 윤곽광
+人物背光	Backlight	人物背光	인물 역광
+正面光	Front	正面光	정면광
+平行光	Directional light	平行光	평행광
+聚光燈	Spotlight	聚光灯	스포트라이트
+還原預設光源	Reset light	还原默认光源	기본 광원 복원
+畫布恢復彩色	Colour on canvas	画布恢复彩色	캔버스를 컬러로 복원
+畫布切換灰階	Grayscale on canvas	画布切换灰阶	캔버스를 회색조로 전환
+主光強度 0–8	Light intensity 0–8	主光强度 0–8	주광 강도 0–8
+光源顏色 −1 冷光，1 暖光	Warmth −1 cool to 1 warm	光源颜色 −1 冷光，1 暖光	광원 색온도 −1 차가운 빛, 1 따뜻한 빛
+環境光 0–2	Ambient fill 0–2	环境光 0–2	환경광 0–2
+光束角度 8–120°	Beam angle 8–120°	光束角度 8–120°	광선 각도 8–120°
+照射目標 XYZ（公尺）	Aim XYZ in metres	照射目标 XYZ（公尺）	조명 대상 XYZ(m)
+參考圖層不透明度 0–100%	Reference layer opacity 0–100%	参考图层不透明度 0–100%	참조 레이어 불투명도 0–100%
+無法讀取模型檔案。	Cannot read this model file.	无法读取模型文件。	모델 파일을 읽을 수 없습니다.
+請先顯示並解鎖參考圖層與物件。	Show and unlock the reference layer and its objects.	请先显示并解锁参考图层与对象。	먼저 참조 레이어와 오브젝트를 표시하고 잠금을 해제하세요.
+場景最多可放 48 個物件。	A scene supports up to 48 objects.	场景最多可放 48 个对象。	한 장면에 오브젝트를 최대 48개까지 배치할 수 있습니다.
+請先選擇要替換的物件。	Select an object to replace.	请先选择要替换的对象。	먼저 교체할 오브젝트를 선택하세요.
+未套用模型，請確認圖層、鎖定狀態及場景總面數（最多 98,304 個匯入三角面）。	Cannot apply this mesh. Check layers, locks and the limit of 98,304 imported triangles per scene.	未应用模型，请确认图层、锁定状态及场景总面数（最多 98,304 个导入三角面）。	모델을 적용할 수 없습니다. 레이어와 잠금 상태, 장면의 총 면 수를 확인하세요(장면당 삼각형 면 최대 98,304개 가져오기 가능).
+修改文字	Edit text	修改文字	텍스트 수정
+判讀詳情	Details	判读详情	해석 세부 정보
+複製諮詢文字	Copy prompt	复制谘询文字	질문 문구 복사
+套用調整	Apply change	应用调整	조정 적용
+加入參考層	Add layer	加入参考层	참조 레이어 추가
+新增人偶	New figure	新建人偶	새 3D 인형
+文字構圖	Compose	文字构图	텍스트로 구도 잡기
+開啟參考	Open layer	打开参考	참조 레이어 열기
+回到構圖	Reset view	回到构图	구도로 돌아가기
+展開工具	Expand tools	展开工具	도구 펼치기
+觀察鏡頭	Camera	观察镜头	관찰 카메라
+物件	Objects	对象	오브젝트
+光源	Lighting	光源	광원
+收合工具	Collapse	收合工具	도구 접기
+視角 ▾	Views ▾	视角 ▾	시점 ▾
+視野	FOV	视野	화각
+傾斜	Roll	倾斜	기울기
+地面格線	Floor grid	地面格线	바닥 격자
+結構線	Guides	结构线	구조선
+返回畫布取景	Reset view	返回画布取景	캔버스 구도로 돌아가기
+套用至構圖鏡頭	Use as framing	应用至构图镜头	구도 카메라에 적용
+取景數值	View values	取景数值	구도 설정값
+初始視角	Default view	初始视角	기본 시점
+人偶	Figure	人偶	3D 인형
+＋ 人偶	＋ Figure	＋ 人偶	＋ 3D 인형
+移除	Remove	移除	제거
+轉身	Turn	转身	몸 돌리기
+身高／體格	Height / build	身高／体格	키／체격
+轉頭	Head	转头	고개 돌리기
+位置 XYZ	Position XYZ	位置 XYZ	위치 XYZ
+關節位置	Joints	关节位置	관절 위치
+裙長	Skirt	裙长	치마 길이
+衣袖長	Length	衣袖长	소매 길이
+裙長	Skirt length	裙长	치마 길이
+衣長與袖長	Shirt / sleeve	衣长与袖长	상의와 소매 길이
+長度	Length	长度	길이
+重設布料	Reset fabric	重置布料	옷감 초기화
+寬鬆度	Looseness	宽松度	여유 폭
+柔軟度	Softness	柔软度	부드러움
+側風	Wind	侧风	측풍
+模型	Mesh	模型	모델
+＋ 物件	＋ Object	＋ 对象	＋ 오브젝트
+匯入模型…	Import…	导入模型…	모델 가져오기…
+替換模型…	Replace…	替换模型…	모델 교체…
+物件顏色	Object colour	对象颜色	오브젝트 색상
+尺寸 XYZ	Scale XYZ	尺寸 XYZ	크기 XYZ
+水平旋轉	Yaw	水平旋转	수평 회전
+俯仰／傾斜	Pitch / roll	俯仰／倾斜	상하각／기울기
+恢復幾何體	Restore proxy	恢复几何体	기본 도형 복원
+打光 ▾	Light ▾	打光 ▾	조명 ▾
+雨景	Rain	雨景	비 오는 장면
+照射目標	Aim XYZ	照射目标	조명 대상 XYZ
+強度	Power	强度	강도
+環境光	Fill	环境光	환경광
+色溫	Warmth	色温	색온도
+光束	Cone	光束	광선
+文字構圖…	Compose…	文字构图…	텍스트로 구도 잡기…
+文字調整…	Edit by text…	文字调整…	텍스트로 조정…
+切換參考層 ▾	Switch layer ▾	切换参考层 ▾	참조 레이어 전환 ▾
+鎖姿勢衣著	Pose + outfit	锁姿势衣着	포즈·의상 잠금
+鎖姿勢與衣著	Lock pose + outfit	锁姿势与衣着	포즈와 의상 잠금
+鎖姿勢	Lock pose	锁姿势	포즈 잠금
+鎖物件	Lock props	锁对象	오브젝트 잠금
+鎖構圖	Lock view	锁构图	구도 잠금
+鎖光源	Lock light	锁光源	광원 잠금
+全部解鎖	Unlock all	全部解锁	모두 잠금 해제
+全部鎖定	Lock all	全部锁定	모두 잠금
+點選縮圖比較。確認後才會更動圖層。	Choose a preview. The layer changes only after confirmation.	点选缩图比较。确认后才会更动图层。	썸네일을 클릭해 비교하세요. 확인한 후에만 레이어가 변경됩니다.
+觀察	Orbit	观察	둘러보기
+暗	Dark	暗	어둡게
+亮	Light	亮	밝게
+左右拖曳調整。Shift 微調，按一下輸入數值。	Drag sideways to adjust. Shift for fine control, click to enter a value.	左右拖动调整。Shift 微调，按一下输入数值。	좌우로 드래그해 조정하세요. Shift를 누르면 미세 조정하고 클릭하면 값을 입력할 수 있습니다.
+參考層已隱藏或鎖定，仍可觀察。	Layer is hidden or locked. Orbit remains available.	参考层已隐藏或锁定，仍可观察。	참조 레이어가 숨겨져 있거나 잠겨 있어도 둘러볼 수 있습니다.
+左鍵旋轉 · 右鍵平移 · 滾輪縮放	Orbit · Right drag to pan · Wheel to zoom	左键旋转 · 右键平移 · 滚轮缩放	왼쪽 버튼으로 회전 · 오른쪽 버튼으로 화면 이동 · 휠로 확대/축소
+拖曳關節調姿勢，金圈移動人偶。Shift 拖曳改變深度。	Drag joints to pose, gold ring to move. Shift drags in depth.	拖动关节调姿势，金圈移动人偶。Shift 拖动改变深度。	관절을 드래그해 포즈를 조정하고 금색 고리를 드래그해 3D 인형을 이동하세요. Shift를 누른 채 드래그하면 깊이를 조정합니다.
+姿勢與衣著已鎖定。解鎖後即可換裝。	Pose and clothing are locked. Unlock both to change clothes.	姿势与衣着已锁定。解锁后即可换装。	포즈와 의상이 잠겨 있습니다. 잠금을 해제하면 의상을 바꿀 수 있습니다.
+請先在「姿勢」新增人偶。	Add a figure in Pose first.	请先在「姿势」新建人偶。	먼저 「포즈」에서 3D 인형을 추가하세요.
+選擇衣型後左右拖曳數值。衣著與姿勢一起鎖定。	Choose an outfit and drag values. Pose and clothes lock together.	选择衣型后左右拖动数值。衣着与姿势一起锁定。	의상을 선택한 뒤 값을 좌우로 드래그하세요. 의상과 포즈는 함께 잠깁니다.
+拖曳圓圈移動物件。Shift 拖曳調整深度。	Drag a ring to move an object. Shift drags in depth.	拖动圆圈移动对象。Shift 拖动调整深度。	고리를 드래그해 오브젝트를 이동하세요. Shift를 누른 채 드래그하면 깊이를 조정합니다.
+在畫面拖曳移燈。Shift 拖曳調整深度，右鍵平移鏡頭。	Drag anywhere to move the light. Shift for depth, right drag to pan.	在画面拖动移灯。Shift 拖动调整深度，右键平移镜头。	화면을 드래그해 조명을 이동하세요. Shift를 누른 채 드래그하면 깊이를 조정하고 오른쪽 버튼으로 드래그하면 카메라를 평행 이동합니다.
+左鍵旋轉 · 右鍵平移 · 滾輪縮放。畫布取景不變。	Drag to orbit · Right drag to pan · Wheel to zoom. Canvas stays fixed.	左键旋转 · 右键平移 · 滚轮缩放。画布取景不变。	왼쪽 버튼으로 회전 · 오른쪽 버튼으로 화면 이동 · 휠로 확대/축소. 캔버스 구도는 그대로 유지됩니다.
+請新增或重新開啟參考圖層。	Add or reopen a reference layer.	请新建或重新打开参考图层。	참조 레이어를 추가하거나 다시 여세요.
+人偶採用可調整的身形比例，未模擬年齡或五官。	Mannequin proportions are adjustable. Age and facial features are omitted.	人偶采用可调整的身形比例，未模拟年龄或五官。	3D 인형의 신체 비율을 조절할 수 있습니다. 나이와 이목구비는 구현되지 않습니다.
+停止搜尋	Stop fit	停止搜索	탐색 중지
+重新布光	Retry fit	重新布光	조명 다시 맞추기
+反推布光	Fit light	反推布光	조명 맞추기
+原匹配度	Original match	原匹配度	기존 일치도
+方案	Option	方案	후보
+請先解鎖光源，並確認參考圖層可編輯。	Unlock lighting and make the reference layer editable.	请先解锁光源，并确认参考图层可编辑。	먼저 광원 잠금을 해제하고 참조 레이어를 편집할 수 있는지 확인하세요.
+請在一般繪圖層上，對著參考圖塗黑、灰、白色塊，再選取該層。透明處會略過。	Paint dark, gray and white shapes over the reference on a regular paint layer. Select that layer. Transparent pixels are ignored.	请在一般绘图层上，对着参考图涂黑、灰、白色块，再选取该层。透明处会略过。	참조 이미지 위에 일반 그리기 레이어를 만들고 검정, 회색, 흰색으로 덩어리를 칠한 뒤 해당 레이어를 선택하세요. 투명한 부분은 제외됩니다.
+請輸入三個非負數，至少一項大於零。	Enter three nonnegative weights with at least one above zero.	请输入三个非负数，至少一项大於零。	0 이상의 숫자 세 개를 입력하세요. 하나 이상은 0보다 커야 합니다.
+試過的光位和強度都未能提高匹配度。已保留原布光。可改畫主體的明暗，或調整比例再試。	None of the tested lights improved the match. The original lighting is unchanged. Try painting values on the subject or adjusting the ratios.	试过的光位和强度都未能提高匹配度。已保留原布光。可改画主体的明暗，或调整比例再试。	시험한 광원 위치와 강도 중 일치도를 높인 조합이 없어 기존 조명을 유지했습니다. 대상의 명암을 다시 그리거나 비율을 조정한 후 다시 시도하세요.
+圖稿已變更，請重新反推布光。	The artwork changed. Run Fit light again.	图稿已变更，请重新反推布光。	원고가 변경되었습니다. ‘조명 맞추기’를 다시 실행하세요.
+無法產生預覽，請確認參考層可編輯。	Preview unavailable. Check the reference layer is editable.	无法产生预览，请确认参考层可编辑。	미리 보기를 생성할 수 없습니다. 참조 레이어를 편집할 수 있는지 확인하세요.
+明暗草圖	Value sketch	明暗草图	명암 스케치
+黑灰白比例	Dark / mid / light	黑灰白比例	검정·회색·흰색 비율
+黑灰白面積	Dark / mid / light area	黑灰白面积	검정·회색·흰색 면적
+只調整主光位置、強度與環境光。鏡頭、姿勢和物件保持原樣。	Only key position, power and fill change. Camera, pose and props stay fixed.	只调整主光位置、强度与环境光。镜头、姿势和对象保持原样。	주광의 위치와 강도, 환경광만 조정합니다. 카메라, 포즈, 개체는 그대로 유지됩니다.
+依筆跡透明度加權，比較各區亮度。透明處略過。	Match compares local brightness weighted by stroke opacity. Clear areas are ignored.	依笔迹透明度加权，比较各区亮度。透明处略过。	획의 불투명도에 따라 가중치를 두고 각 영역의 밝기를 비교합니다. 투명한 부분은 제외됩니다.
+依相機全幅的黑、灰、白面積重疊率評分。	Match measures overlap of dark, mid and light proportions across the camera frame.	依相机全幅的黑、灰、白面积重叠率评分。	카메라 화면 전체에서 검정, 회색, 흰색의 면적 비율이 얼마나 일치하는지 평가합니다.
+目前繪圖層的明暗草圖	Value sketch on active paint layer	目前绘图层的明暗草图	현재 그리기 레이어의 명암 스케치
+自訂黑、灰、白面積比例…	Set dark, mid and light proportions…	自订黑、灰、白面积比例…	검정, 회색, 흰색 면적 비율 지정…
+如何畫明暗草圖？	How to paint a value sketch	如何画明暗草图？	명암 스케치는 어떻게 그리나요?
+黑 灰 白　面積比例，以空格分隔	Dark / mid / light weights, separated by spaces	黑 灰 白　面积比例，以空格分隔	검정 회색 흰색　면적 비율을 공백으로 구분해 입력
+在參考層上方新增一般繪圖層，對著畫布上的人物，用大筆刷畫出暗部、灰面和亮部。留空處不參與評分。\n\n保持選取草圖層，按「反推布光」並選第一項。搜尋時可繼續畫，圖稿變更後請重新搜尋。比較三階縮圖後再套用，也可以取消。	Add a paint layer above the reference. Use a broad brush to mark shadows, midtones and highlights over the subject on the canvas. Leave other areas transparent.\n\nKeep the sketch layer selected and choose the first Fit light option. You can keep painting during the search. Run it again after edits. Compare the three-value thumbnails, then apply or cancel.	在参考层上方新建一般绘图层，对着画布上的人物，用大画笔画出暗部、灰面和亮部。留空处不参与评分。\n\n保持选取草图层，按「反推布光」并选第一项。搜索时可继续画，图稿变更后请重新搜索。比较三阶缩图后再应用，也可以取消。	참조 레이어 위에 일반 그리기 레이어를 추가하세요. 큰 브러시로 캔버스의 인물 위에 어두운 부분, 중간톤, 밝은 부분을 칠하세요. 비워 둔 부분은 평가에서 제외됩니다.\n\n스케치 레이어를 선택한 상태에서 ‘조명 맞추기’를 누르고 첫 번째 항목을 선택하세요. 탐색 중에도 계속 그릴 수 있습니다. 원고를 수정하면 다시 탐색하세요. 3단계 명암 썸네일을 비교한 후 적용하거나 취소하세요.
+硬度（0–100%）	Stiffness (0–100%)	硬度（0–100%）	뻣뻣함(0–100%)
+厚度（0–100%）	Thickness (0–100%)	厚度（0–100%）	두께(0–100%)
+布光詳情	Details	布光详情	조명 세부 정보
+套用布光	Apply lighting	应用布光	조명 적용
+中性	Neutral	中性	중성 체형
+男體	Male	男体	남성 체형
+女體	Female	女体	여성 체형
+厚度	Thickness	厚度	두께
+硬度	Stiffness	硬度	뻣뻣함
+繪製清晰的墨線。	Draw crisp ink lines.	绘制清晰的墨线。	선명한 잉크 선을 그립니다.
+畫出帶有顆粒的草稿線條。	Sketch with a grainy pencil stroke.	画出带有颗粒的草稿线条。	입자감 있는 연필 선으로 스케치합니다.
+擦除目前圖層的內容。	Erase on the current layer.	擦除目前图层的内容。	현재 레이어의 내용을 지웁니다.
+噴塗柔和的漸層。	Spray a soft wash of colour.	喷涂柔和的渐层。	색을 분사해 부드러운 그라데이션을 만듭니다.
+用扁平筆尖鋪色。	Lay down colour with a flat tip.	用扁平笔尖铺色。	납작한 브러시 끝으로 색을 넓게 칠합니다.
+讓筆色與畫布上的顏色混合。	Blend paint with existing colour.	让笔色与画布上的颜色混合。	브러시 색과 캔버스에 칠해진 색을 섞습니다.
+拖曳推開畫布上的顏色。	Drag to pull colour along the stroke.	拖动推开画布上的颜色。	드래그해 캔버스의 색을 밀어냅니다.
+柔化筆觸經過的邊緣。	Soften edges under the brush.	柔化笔触经过的边缘。	브러시가 지나간 곳의 경계를 부드럽게 만듭니다.
+畫出粉彩質感的筆觸。	Draw textured chalk strokes.	画出粉彩质感的笔触。	파스텔 질감의 획을 그립니다.
+疊加薄透的色彩。	Build colour in translucent layers.	叠加薄透的色彩。	반투명한 색을 얇게 겹쳐 칠합니다.
+畫出麥克筆筆觸。	Paint with a marker stroke.	画出麦克笔笔触。	마커로 그린 듯한 획을 그립니다.
+噴灑分散的色點。	Scatter fine dots of colour.	喷洒分散的色点。	작은 색 점을 흩뿌립니다.
+點選區域填色。	Click an area to fill it with colour.	点选区域填色。	영역을 클릭해 색을 채웁니다.
+拖曳設定漸層方向與長度。	Drag to set the direction and length of a gradient.	拖动设置渐层方向与长度。	드래그해 그라데이션의 방향과 길이를 설정합니다.
+從中心向外拖曳設定漸層半徑。	Drag outwards to set the gradient radius.	从中心向外拖动设置渐层半径。	중심에서 바깥쪽으로 드래그해 그라데이션 반경을 설정합니다.
+點選畫布取樣顏色。	Sample a colour from the canvas.	点选画布采样颜色。	캔버스를 클릭해 색을 추출합니다.
+拖曳選取矩形區域。	Drag to select a rectangle.	拖动选取矩形区域。	드래그해 사각형 영역을 선택합니다.
+拖曳選取橢圓區域。	Drag to select an ellipse.	拖动选取椭圆区域。	드래그해 타원형 영역을 선택합니다.
+沿著要選取的範圍描繪輪廓。	Trace an outline to select an area.	沿着要选取的范围描绘轮廓。	윤곽을 따라 그려 영역을 선택합니다.
+點選顏色相近的區域建立選取範圍。	Click to select an area of similar colour.	点选颜色相近的区域建立选取范围。	클릭한 곳과 색이 비슷한 영역을 선택합니다.
+拖曳移動選取內容或圖層。	Drag to move a selection or layer.	拖动移动选取内容或图层。	드래그해 선택한 내용이나 레이어를 이동합니다.
+拖曳指定直線的起點和終點。	Drag between two points to draw a line.	拖动指定直线的起点和终点。	시작점에서 끝점까지 드래그해 직선을 그립니다.
+沿對角線拖曳繪製矩形。	Drag between opposite corners to draw a rectangle.	沿对角线拖动绘制矩形。	대각선으로 드래그해 사각형을 그립니다.
+拖曳繪製橢圓形。	Drag to draw an ellipse.	拖动绘制椭圆形。	드래그해 타원을 그립니다.
+拖曳平移畫布視野。	Drag to pan the canvas view.	拖动平移画布视野。	드래그해 캔버스 화면을 이동합니다.
+拖曳旋轉畫布視角。	Drag to rotate the canvas view.	拖动旋转画布视角。	드래그해 캔버스 화면을 회전합니다.
+新增畫布	New canvas	新建画布	새 캔버스
+指定寬度、高度與解析度。	Set the width, height and resolution.	指定宽度、高度与分辨率。	너비, 높이, 해상도를 지정합니다.
+選擇要編輯的專案或圖片。	Choose a project or image to edit.	选择要编辑的专案或图片。	편집할 프로젝트나 이미지를 선택합니다.
+儲存目前作品的變更。	Save changes to this project.	保存目前作品的变更。	현재 작품의 변경 사항을 저장합니다.
+選擇格式並輸出作品副本。	Choose a format and export a copy.	选择格式并输出作品副本。	형식을 선택해 작품의 복사본을 내보냅니다.
+還原上一步操作。	Reverse the last edit.	还原上一步操作。	마지막 작업을 실행 취소합니다.
+重新執行剛復原的操作。	Repeat the edit you just undid.	重新执行刚撤销的操作。	방금 실행 취소한 작업을 다시 실행합니다.
+將內容移到剪貼簿。	Move content to the clipboard.	将内容移到剪贴板。	내용을 클립보드로 옮깁니다.
+複製內容到剪貼簿。	Copy content to the clipboard.	复制内容到剪贴板。	내용을 클립보드에 복사합니다.
+插入剪貼簿的圖片。	Insert the image from the clipboard.	插入剪贴板的图片。	클립보드의 이미지를 삽입합니다.
+清除選取範圍或目前圖層的內容。	Clear the selection or current layer.	清除选取范围或目前图层的内容。	선택 범위 안의 내용이나 현재 레이어의 내용을 지웁니다.
+以前景色填滿選取範圍或圖層。	Fill the selection or layer with the foreground colour.	以前景色填满选取范围或图层。	선택 범위나 레이어를 전경색으로 채웁니다.
+取消選取	Deselect	取消选取	선택 해제
+移除目前的選取範圍。	Remove the selection boundary.	移除目前的选取范围。	현재 선택 범위를 해제합니다.
+反轉選取	Invert selection	反转选取	선택 범위 반전
+改為選取範圍外的區域。	Select the area outside the selection.	改为选取范围外的区域。	현재 선택 범위 바깥쪽을 선택합니다.
+移動、縮放或旋轉內容。	Move, resize or rotate content.	移动、缩放或旋转内容。	내용을 이동하거나 크기를 조절하거나 회전합니다.
+符合視窗	Fit canvas	符合窗口	창에 맞추기
+縮放至可看見整張畫布。	Zoom to show the whole canvas.	缩放至可看见整张画布。	캔버스 전체가 보이도록 배율을 조정합니다.
+實際大小	Actual size	实际大小	실제 크기
+以 100% 顯示作品。	View the artwork at 100%.	以 100% 显示作品。	작품을 100% 배율로 표시합니다.
+水平翻轉檢視	Flip view	水平翻转视图	화면 좌우 반전
+以鏡像檢查構圖。	Mirror the view to check the composition.	以镜像检查构图。	화면을 좌우로 반전해 구도를 확인합니다.
+重設檢視	Reset view	重置视图	보기 초기화
+恢復預設的畫布視角。	Restore the default canvas view.	恢复默认的画布视角。	캔버스 보기를 기본 상태로 되돌립니다.
+旋轉角度	View angle	旋转角度	회전 각도
+輸入畫布的顯示角度。	Enter the view rotation in degrees.	输入画布的显示角度。	캔버스 화면의 회전 각도를 입력합니다.
+放大	Zoom in	放大	확대
+放大檢視畫面細節。	Magnify the view to inspect details.	放大视图画面细节。	화면을 확대해 세부 사항을 확인합니다.
+縮小	Zoom out	缩小	축소
+檢視更大範圍的畫布。	Show more of the canvas.	视图更大范围的画布。	캔버스를 더 넓게 봅니다.
+專注模式	Focus mode	专注模式	집중 모드
+隱藏或顯示工作面板。	Hide or show workspace panels.	隐藏或显示工作面板。	작업 팔레트를 숨기거나 표시합니다.
+查看繪圖操作與快捷鍵。	Review drawing controls and shortcuts.	查看绘图操作与快捷键。	그리기 조작법과 단축키를 확인합니다.
+剪裁至下方圖層	Clip to layer below	剪裁至下方图层	아래 레이어에서 클리핑
+以下方圖層的形狀限制顯示範圍。	Limit visibility to the shape of the layer below.	以下方图层的形状限制显示范围。	아래 레이어의 모양 안에서만 현재 레이어를 표시합니다.
+鎖定透明像素	Lock transparency	锁定透明像素	투명 픽셀 잠금
+保留透明度，僅在已有顏色處繪圖。	Recolour painted pixels while preserving transparency.	保留透明度，仅在已有颜色处绘图。	투명도를 유지하며 이미 색이 칠해진 부분에만 그립니다.
+鎖定圖層	Lock layer	锁定图层	레이어 잠금
+禁止或允許編輯目前圖層。	Prevent or allow edits to the current layer.	禁止或允许编辑目前图层。	현재 레이어의 편집을 차단하거나 허용합니다.
+圖層可見性	Layer visibility	图层可见性	레이어 표시 여부
+顯示或隱藏這個圖層。	Show or hide this layer.	显示或隐藏这个图层。	이 레이어를 표시하거나 숨깁니다.
+新增圖層	New layer	新建图层	새 레이어
+建立空白繪圖圖層。	Create an empty paint layer.	建立空白绘图图层。	빈 그리기 레이어를 만듭니다.
+複製圖層	Duplicate layer	复制图层	레이어 복제
+建立所選圖層的副本。	Make a copy of the selected layer.	建立所选图层的副本。	선택한 레이어의 복사본을 만듭니다.
+圖層資料夾	Layer folder	图层文件夹	레이어 폴더
+用資料夾整理圖層。	Organise layers in a folder.	用文件夹整理图层。	폴더에 레이어를 정리합니다.
+刪除圖層	Delete layer	删除图层	레이어 삭제
+移除所選圖層。	Remove the selected layers.	移除所选图层。	선택한 레이어를 삭제합니다.
+下移圖層	Move layer down	下移图层	레이어 아래로 이동
+將圖層往下移一層。	Lower the layer by one position.	将图层往下移一层。	레이어를 한 칸 아래로 옮깁니다.
+上移圖層	Move layer up	上移图层	레이어 위로 이동
+將圖層往上移一層。	Raise the layer by one position.	将图层往上移一层。	레이어를 한 칸 위로 옮깁니다.
+向下合併	Merge down	向下合并	아래 레이어와 결합
+與下方圖層合為一層。	Combine with the layer below.	与下方图层合为一层。	바로 아래 레이어와 하나로 합칩니다.
+編輯遮罩	Edit mask	编辑蒙版	마스크 편집
+切換繪圖目標為遮罩或圖層。	Switch between painting on the mask and the layer.	切换绘图目标为蒙版或图层。	그리기 대상을 마스크와 레이어 간에 전환합니다.
+新增遮罩	Add mask	新建蒙版	마스크 추가
+用遮罩控制圖層的可見範圍。	Control which parts of the layer are visible.	用蒙版控制图层的可见范围。	마스크로 레이어에서 보이는 범위를 조절합니다.
+查看編輯步驟並回到指定狀態。	Browse edits and return to a previous state.	查看编辑步骤并回到指定状态。	작업 내역을 확인하고 원하는 단계로 돌아갑니다.
+圖層選單	Layer menu	图层菜单	레이어 메뉴
+查看完整圖層操作。	Show all layer commands.	查看完整图层操作。	모든 레이어 명령을 표시합니다.
+交換前後景色	Swap colours	交换前后景色	전경색과 배경색 교환
+將背景色換成目前的前景色。	Exchange the foreground and background colours.	将背景色换成目前的前景色。	전경색과 배경색을 서로 바꿉니다.
+前景色	Foreground colour	前景色	전경색
+輸入 HEX 色碼設定繪圖顏色。	Enter a hex code for the paint colour.	输入 HEX 色码设置绘图颜色。	HEX 색상 코드를 입력해 그리기색을 설정합니다.
+背景色	Background colour	背景色	배경색
+輸入 HEX 色碼設定背景色。	Enter a hex code for the background colour.	输入 HEX 色码设置背景色。	HEX 색상 코드를 입력해 배경색을 설정합니다.
+將前景色存入個人色票。	Save the foreground colour in your swatches.	将前景色存入个人色板。	전경색을 사용자 컬러 세트에 저장합니다.
+切換色票	Switch palette	切换色板	컬러 세트 전환
+切換標準與個人色票。	Switch between standard and personal swatches.	切换标准与个人色板。	표준 컬러 세트와 사용자 컬러 세트 간에 전환합니다.
+透明色	Transparent colour	透明色	투명색
+用目前的筆刷擦除。	Erase with the current brush.	用目前的画笔擦除。	현재 브러시로 지웁니다.
+筆刷庫	Brush library	画笔库	브러시 라이브러리
+管理、匯入與套用筆刷。	Manage, import and apply brushes.	管理、导入与应用画笔。	브러시를 관리하고 가져오거나 적용합니다.
+加入常用筆刷	Add favourite	加入常用画笔	즐겨찾는 브러시에 추가
+儲存目前的筆刷設定。	Save the current brush settings.	保存目前的画笔设置。	현재 브러시 설정을 저장합니다.
+繪圖板輸入	Pen input	绘图板输入	태블릿 입력
+切換手寫筆輸入方式。按住 Shift 點選可自動偵測。	Switch pen input. Shift-click for automatic detection.	切换手写笔输入方式。按住 Shift 点选可自动侦测。	펜 입력 방식을 전환합니다. Shift를 누른 채 클릭하면 자동으로 감지합니다.
+編輯目前工具的詳細設定。	Edit the current tool settings.	编辑目前工具的详细设置。	현재 도구의 세부 설정을 편집합니다.
+設定文字大小。	Set the text size.	设置文字大小。	글자 크기를 설정합니다.
+切換直排與橫排。	Switch between vertical and horizontal text.	切换直排与横排。	세로쓰기와 가로쓰기를 전환합니다.
+切換粗體字。	Toggle bold text.	切换粗体字。	굵게 표시를 켜거나 끕니다.
+調整文字外框寬度。	Set the text outline width.	调整文字外框宽度。	글자 테두리 두께를 조절합니다.
+切換文字對齊方式。	Change text alignment.	切换文字对齐方式。	텍스트 정렬 방식을 변경합니다.
+切換對話框填色。	Toggle the balloon fill.	切换对话框填色。	말풍선 채우기를 켜거나 끕니다.
+切換對話框形狀。	Change the balloon shape.	切换对话框形状。	말풍선 모양을 변경합니다.
+調整對話框尾巴的寬度。	Adjust the balloon tail width.	调整对话框尾巴的宽度。	말풍선 꼬리 너비를 조절합니다.
+調整畫格間距。	Adjust the gap between panels.	调整画格间距。	칸 간격을 조절합니다.
+設定效果線數量。	Set the number of effect lines.	设置效果线数量。	효과선 수를 설정합니다.
+設定新增物件的預設樣式。	Choose defaults for new objects.	设置新建对象的默认样式。	새 개체의 기본 스타일을 설정합니다.
+畫布捲軸	Canvas scrollbar	画布卷轴	캔버스 스크롤 막대
+拖曳捲軸平移畫布視野。	Drag to pan the canvas view.	拖动卷轴平移画布视野。	스크롤 막대를 드래그해 캔버스 화면을 이동합니다.
+格線設定	Grid settings	格线设置	격자 설정
+設定格線與尺規。	Configure the grid and rulers.	设置格线与尺规。	격자와 눈금자를 설정합니다.
+尺規	Ruler	尺规	눈금자
+參考線已鎖定。	Guides are locked.	参考线已锁定。	안내선이 잠겨 있습니다.
+拖曳至畫布建立參考線。	Drag onto the canvas to create a guide.	拖动至画布建立参考线。	캔버스로 드래그해 안내선을 만듭니다.
+切換到此畫布。	Switch to this canvas.	切换到此画布。	이 캔버스로 전환합니다.
+關閉此畫布。	Close this canvas.	关闭此画布。	이 캔버스를 닫습니다.
+開啟的畫布	Open canvases	打开的画布	열려 있는 캔버스
+從清單切換畫布。	Choose a canvas from the list.	从清单切换画布。	목록에서 전환할 캔버스를 선택합니다.
+連按兩下編輯色調設定。	Double-click to edit the adjustment.	连按两下编辑色调设置。	더블 클릭해 색조 보정 설정을 편집합니다.
+連按兩下編輯內容。	Double-click to edit the contents.	连按两下编辑内容。	더블 클릭해 내용을 편집합니다.
+拖曳排序，連按兩下重新命名。按住 Ctrl 或 Shift 多選。	Drag to reorder. Double-click to rename. Use Ctrl or Shift to select multiple layers.	拖动排序，连按两下重新命名。按住 Ctrl 或 Shift 多选。	드래그해 순서를 바꾸고 더블 클릭해 이름을 변경합니다. Ctrl 또는 Shift를 누른 채 클릭하면 여러 레이어를 선택할 수 있습니다.
+回到圖層清單。	Return to the layer list.	回到图层清单。	레이어 목록으로 돌아갑니다.
+拖曳標題可移動面板。	Drag the header to move this panel.	拖动标题可移动面板。	제목 표시줄을 드래그해 팔레트를 이동합니다.
+開啟面板選單，調整停駐位置或隱藏面板。	Open panel options to dock, float or hide it.	打开面板菜单，调整停驻位置或隐藏面板。	팔레트 메뉴에서 도킹 위치를 바꾸거나 팔레트를 띄우거나 숨깁니다.
+拖曳捲軸瀏覽面板內容。	Drag the scrollbar to browse this panel.	拖动卷轴浏览面板内容。	스크롤 막대를 드래그해 팔레트 내용을 살펴봅니다.
+點選輸入精確數值。	Click to enter an exact value.	点选输入精确数值。	클릭해 정확한 값을 입력합니다.
+套用此筆刷直徑。	Use this brush diameter.	应用此画笔直径。	이 브러시 지름을 적용합니다.
+回到此編輯步驟。	Return to this point in the edit history.	回到此编辑步骤。	이 작업 단계로 돌아갑니다.
+面板寬度	Panel width	面板宽度	팔레트 너비
+左右拖曳調整整欄寬度。	Drag sideways to resize the column.	左右拖动调整整栏宽度。	좌우로 드래그해 열 전체의 너비를 조절합니다.
+面板高度	Panel height	面板高度	팔레트 높이
+上下拖曳調整相鄰面板高度。	Drag vertically to resize adjacent panels.	上下拖动调整相邻面板高度。	위아래로 드래그해 인접한 팔레트의 높이를 조절합니다.
+收合或展開	Collapse or expand	收合或展开	접기 또는 펼치기
+收起或展開這一欄面板。	Hide or show this column of panels.	收起或展开这一栏面板。	이 열의 팔레트를 접거나 펼칩니다.
+拖曳選擇色相。	Drag to choose a hue.	拖动选择色相。	드래그해 색조를 선택합니다.
+沿著外環拖曳選擇色相。	Drag around the ring to choose a hue.	沿着外环拖动选择色相。	바깥쪽 고리를 따라 드래그해 색조를 선택합니다.
+飽和度與明度	Saturation and brightness	饱和度与明度	채도와 명도
+左右調整飽和度，上下調整明度。	Drag horizontally for saturation and vertically for brightness.	左右调整饱和度，上下调整明度。	좌우로 드래그해 채도를, 위아래로 드래그해 명도를 조절합니다.
+在縮圖上拖曳移動畫布視野。	Drag on the thumbnail to pan the canvas.	在缩图上拖动移动画布视野。	썸네일 위에서 드래그해 캔버스 화면을 이동합니다.
+設為前景色。	Use as the foreground colour.	设为前景色。	전경색으로 설정합니다.
+拖曳調整筆刷直徑。	Drag to adjust the brush diameter.	拖动调整画笔直径。	드래그해 브러시 지름을 조절합니다.
+調整筆觸的濃淡。	Change the opacity of the stroke.	调整笔触的浓淡。	획의 불투명도를 조절합니다.
+調整每次落筆的顏料量。	Adjust how much paint the brush deposits.	调整每次落笔的颜料量。	브러시가 한 번에 칠하는 물감량을 조절합니다.
+設定筆壓對濃度的影響。	Control how pressure affects opacity.	设置笔压对浓度的影响。	필압이 불투명도에 미치는 영향을 설정합니다.
+調整筆觸中相鄰筆印的距離。	Set the distance between brush dabs.	调整笔触中相邻笔印的距离。	획을 따라 찍히는 브러시 자국 사이의 간격을 조절합니다.
+調整筆觸邊緣的柔和程度。	Adjust the softness of brush edges.	调整笔触边缘的柔和程度。	획 가장자리의 부드러운 정도를 조절합니다.
+提高數值可讓線條更平滑。	Increase to smooth out shaky lines.	提高数值可让线条更平滑。	값을 높이면 선이 더 매끄러워집니다.
+圖層不透明度	Layer opacity	图层不透明度	레이어 불투명도
+調整目前圖層的透明程度。	Set the opacity of the current layer.	调整目前图层的透明程度。	현재 레이어의 불투명도를 조절합니다.
+新增、開啟、儲存或匯出作品。	Create, open, save or export artwork.	新建、打开、保存或导出作品。	작품을 만들거나 열고 저장하거나 내보냅니다.
+復原操作、使用剪貼簿或變形。	Undo edits, use the clipboard or transform artwork.	撤销操作、使用剪贴板或变形。	작업을 실행 취소하거나 클립보드 및 변형 기능을 사용합니다.
+調整畫布尺寸與方向。	Change the canvas size and orientation.	调整画布尺寸与方向。	캔버스 크기와 방향을 조절합니다.
+管理圖層、資料夾與遮罩。	Manage layers, folders and masks.	管理图层、文件夹与蒙版。	레이어, 폴더, 마스크를 관리합니다.
+建立或修改選取範圍。	Create or modify a selection.	建立或修改选取范围。	선택 범위를 만들거나 수정합니다.
+調整色調或套用影像效果。	Adjust colours or apply image effects.	调整色调或应用图像效果。	색조를 보정하거나 이미지 효과를 적용합니다.
+調整縮放、視角與輔助顯示。	Change zoom, rotation and display aids.	调整缩放、视角与辅助显示。	화면 배율, 회전 각도, 보조 표시를 조절합니다.
+切換或整理作品頁面。	Switch or organise pages.	切换或整理作品页面。	작품의 페이지를 전환하거나 정리합니다.
+開啟繪圖輔助功能。	Explore drawing aids.	打开绘图辅助功能。	그리기 보조 기능을 엽니다.
+管理面板與工作區。	Manage panels and workspaces.	管理面板与工作区。	팔레트와 작업 공간을 관리합니다.
+選擇筆刷或調整筆觸參數。	Choose a brush or adjust stroke settings.	选择画笔或调整笔触参数。	브러시를 선택하거나 획 설정을 조절합니다.
+漫畫工具	Comic tools	漫画工具	만화 도구
+設定文字、對話框與分格。	Configure text, balloons and panels.	设置文字、对话框与分格。	텍스트, 말풍선, 칸 나누기를 설정합니다.
+套用已儲存的筆刷設定。	Apply a saved brush preset.	应用已保存的画笔设置。	저장된 브러시 설정을 적용합니다.
+從完整工具清單中選擇。	Choose from all available tools.	从完整工具清单中选择。	전체 도구 목록에서 선택합니다.
+設定前景色、背景色與色票。	Manage paint colours and swatches.	设置前景色、背景色与色板。	전경색, 배경색, 컬러 세트를 설정합니다.
+選擇與下方圖層混色的方式。	Choose how this layer blends with layers below.	选择与下方图层混色的方式。	아래 레이어와 합성할 방식을 선택합니다.
+管理工作區配置與常用操作。	Manage workspace layouts and frequently used actions.	管理工作区配置与常用操作。	작업 공간 배치와 자주 쓰는 작업을 관리합니다.
+顯示自訂的常用命令。	Show your custom command list.	显示自订的常用命令。	직접 등록한 자주 쓰는 명령을 표시합니다.
+切換色彩滑桿模式。	Switch the colour slider model.	切换色彩滑块模式。	컬러 슬라이더 모드를 전환합니다.
+拖曳調整這個色彩通道。	Drag to adjust this colour channel.	拖动调整这个色彩通道。	드래그해 이 색상 채널을 조절합니다.
+輸入精確的通道數值。	Enter an exact channel value.	输入精确的通道数值。	정확한 채널 값을 입력합니다.
+輸入 HEX 色碼。	Enter a hex colour code.	输入 HEX 色码。	HEX 색상 코드를 입력합니다.
+點選色塊設定前景色。	Click a colour to use it for painting.	点选色块设置前景色。	색상 견본을 클릭해 전경색을 설정합니다.
+將面板移到獨立視窗。	Move this panel into a separate window.	将面板移到独立窗口。	이 팔레트를 별도 창으로 옮깁니다.
+角落顏色	Corner colour	角落颜色	모서리 색상
+以前景色設定這一角。	Set this corner to the foreground colour.	以前景色设置这一角。	이 모서리를 전경색으로 설정합니다.
+近似色座標	Colour axes	近似色座标	근사색 좌표축
+切換水平與垂直方向的色彩通道。	Change the channels on the grid axes.	切换水平与垂直方向的色彩通道。	가로축과 세로축의 색상 채널을 변경합니다.
+近似色範圍	Colour range	近似色范围	근사색 범위
+調整相鄰顏色的差異。	Change the variation between nearby colours.	调整相邻颜色的差异。	인접한 색상 간의 차이를 조절합니다.
+點選曾用顏色作為前景色。	Reuse a recent paint colour.	点选曾用颜色作为前景色。	이전에 사용한 색상을 클릭해 전경색으로 설정합니다.
+清除顏色記錄	Clear colour history	清除颜色记录	색상 기록 지우기
+移除所有曾用顏色記錄。	Remove all recent colours.	移除所有曾用颜色记录。	이전에 사용한 색상 기록을 모두 지웁니다.
+將前景色塗在混色板上。	Paint on the mixing pad with the foreground colour.	将前景色涂在混色板上。	혼색판에 전경색을 칠합니다.
+混色	Mix	混色	혼색
+拖曳混合板上的顏色。	Drag to blend colours on the pad.	拖动混合板上的颜色。	드래그해 혼색판의 색을 섞습니다.
+取色	Pick colour	取色	색 추출
+從混色板取樣前景色。	Sample a paint colour from the pad.	从混色板采样前景色。	혼색판에서 전경색을 추출합니다.
+混色筆尺寸	Mixing brush size	混色笔尺寸	혼색 브러시 크기
+拖曳調整混色筆直徑。	Drag to change the mixing brush diameter.	拖动调整混色笔直径。	드래그해 혼색 브러시 지름을 조절합니다.
+復原混色	Undo mixing	撤销混色	혼색 실행 취소
+還原混色板的上一步操作。	Undo the last change to the pad.	还原混色板的上一步操作。	혼색판에서 마지막 작업을 실행 취소합니다.
+清空混色板	Clear pad	清空混色板	혼색판 비우기
+移除混色板上的顏色。	Remove paint from the mixing pad.	移除混色板上的颜色。	혼색판에 칠한 색을 지웁니다.
+混色板	Mixing pad	混色板	혼색판
+在這裡試色、混色或取樣。	Test, mix or sample colours here.	在这里试色、混色或采样。	여기서 색을 시험하거나 섞거나 추출합니다.
+載入參考圖	Open reference	载入参考图	참조 이미지 열기
+選擇一張圖片供繪圖時參考。	Choose an image to use as a reference.	选择一张图片供绘图时参考。	그릴 때 참고할 이미지를 선택합니다.
+移除參考圖	Close reference	移除参考图	참조 이미지 제거
+從輔助預覽移除圖片。	Remove the image from the sub view.	从辅助预览移除图片。	보조 보기에서 이미지를 제거합니다.
+載入參考圖後可拖曳或取色。	Load an image to pan or sample colours.	载入参考图后可拖动或取色。	이미지를 불러오면 드래그해 이동하거나 색을 추출할 수 있습니다.
+平移參考圖	Pan reference	平移参考图	참조 이미지 이동
+拖曳移動參考圖的顯示位置。	Drag to reposition the reference image.	拖动移动参考图的显示位置。	드래그해 참조 이미지의 표시 위치를 옮깁니다.
+參考圖取色	Sample reference	参考图取色	참조 이미지에서 색 추출
+點選參考圖設定前景色。	Click the reference to set the foreground colour.	点选参考图设置前景色。	참조 이미지를 클릭해 전경색을 설정합니다.
+符合預覽區	Fit reference	符合预览区	미리 보기 영역에 맞추기
+顯示完整參考圖。	Show the entire reference image.	显示完整参考图。	참조 이미지 전체를 표시합니다.
+放大參考圖	Zoom in	放大参考图	참조 이미지 확대
+放大參考圖細節。	Inspect details in the reference image.	放大参考图细节。	참조 이미지를 확대해 세부 사항을 확인합니다.
+縮小參考圖	Zoom out	缩小参考图	참조 이미지 축소
+檢視更大範圍的參考圖。	Show more of the reference image.	视图更大范围的参考图。	참조 이미지를 더 넓게 봅니다.
+查看游標位置與色彩資訊。	Inspect cursor coordinates and colour values.	查看游标位置与色彩信息。	커서 좌표와 색상 정보를 확인합니다.
+T 恤	T-shirt	T 恤	티셔츠
+襯衫	Shirt	衬衫	셔츠
+褲子	Trousers	裤子	바지
+同一人偶的模型風格或五官設定互相衝突。	Conflicting model or face settings for one figure.	同一人偶的模型风格或五官设置互相冲突。	같은 3D 인형에 서로 충돌하는 모델 스타일이나 이목구비 설정이 있습니다.
+长袖 T 恤	Long-sleeve T-shirt	长袖 T 恤	긴팔 티셔츠
+短袖衬衫	Short-sleeve shirt	短袖衬衫	반팔 셔츠
+衬衫	Shirt	衬衫	셔츠
+短裙	Short skirt	短裙	미니스커트
+长裙	Long skirt	长裙	롱스커트
+短裤	Shorts	短裤	반바지
+长裤	Trousers	长裤	긴바지
+胸部	Bust	胸部	가슴
+簡化五官	Simple face	简化五官	단순한 이목구비
+完整五官	Detailed face	完整五官	세밀한 이목구비
+換	make	换	교체
+改為	to 	改为	변경 
+真人	Natural	真人	실사풍
+二次元	Anime	二次元	애니풍
+公開展示版・水印與藝術顆粒…	Showcase · Watermark and grain…	公开展示版・水印与艺术颗粒…	공개용 사본・워터마크와 그레인…
+讀取圖片作者 ID…	Read image author ID…	读取图片作者 ID…	이미지에서 작가 ID 읽기…
+增強署名需要寬、高各至少 512 像素，且圖中需有足夠分布均勻的全不透明區域。	Enhanced attribution needs at least 512 pixels on both sides and sufficient fully opaque areas across the image.	增强署名需要宽、高各至少 512 像素，且图中需有足够分布均匀的全不透明区域。	작가 표시 강화 기능을 사용하려면 가로와 세로가 각각 512픽셀 이상이고 완전히 불투명한 영역이 이미지 전체에 고르게 충분히 분포해야 합니다.
+原版 PNG 署名	Legacy PNG ID	原版 PNG 署名	기존 PNG 작가 ID
+無法檢查	Could not check	无法检查	확인할 수 없음
+增強追溯 ID	Extra tracing ID	增强追溯 ID	추적 강화 ID
+兩個 ID 不一致，請另行核對原稿及發布紀錄。	The IDs differ. Check the original artwork and publication history.	两个 ID 不一致，请另行核对原稿及发布纪录。	두 ID가 일치하지 않습니다. 원본과 게시 기록을 별도로 확인하세요.
+裁切、縮放或壓縮可能使署名遺失。ID 與聲明可被修改或移除，無法證明著作權或阻止訓練。	Cropping, resizing or compression may erase a mark. Anyone can change or remove the ID and notice. They cannot prove ownership or prevent training.	裁切、缩放或压缩可能使署名遗失。ID 与声明可被修改或移除，无法证明着作权或阻止训练。	자르기, 크기 조절 또는 압축으로 작가 표시가 사라질 수 있습니다. ID와 안내 문구는 수정하거나 삭제할 수 있어 저작권을 증명하거나 학습을 막을 수 없습니다.
+正在讀取署名，按 Esc 取消。	Reading an ID. Press Esc to cancel.	正在读取署名，按 Esc 取消。	작가 ID를 읽는 중입니다. 취소하려면 Esc를 누르세요.
+已取消讀取署名	ID check cancelled	已取消读取署名	작가 ID 읽기 취소됨
+無法讀取，請選擇完整的 PNG 或 JPEG 圖片。	Could not read the image. Choose an intact PNG or JPEG file.	无法读取，请选择完整的 PNG 或 JPEG 图片。	이미지를 읽을 수 없습니다. 손상되지 않은 PNG 또는 JPEG 이미지를 선택하세요.
+署名檢查結束	ID check finished	署名检查结束	작가 ID 확인 완료
+胸部（0–100%）	Bust (0–100%)	胸部（0–100%）	가슴(0–100%)
+臉寬	Face width	脸宽	얼굴 너비
+臉長	Face length	脸长	얼굴 길이
+顴骨	Cheekbones	颧骨	광대뼈
+下顎寬	Jaw width	下颚宽	턱 너비
+下巴	Chin	下巴	턱끝
+眼睛高低	Eye level	眼睛高低	눈 높이
+眼距	Eye spacing	眼距	눈 사이 간격
+眼寬	Eye width	眼宽	눈 너비
+睜眼幅度	Eye opening	睁眼幅度	눈을 뜬 정도
+眼尾傾斜	Eye tilt	眼尾倾斜	눈꼬리 각도
+鼻樑高度	Nose depth	鼻梁高度	콧대 높이
+鼻寬	Nose width	鼻宽	코 너비
+嘴寬	Mouth width	嘴宽	입 너비
+嘴部高低	Mouth level	嘴部高低	입 위치
+鼻部高低	Nose level	鼻部高低	코 위치
+眉毛	Brows	眉毛	눈썹
+正面近景	Front close-up	正面近景	정면 클로즈업
+側面近景	Side close-up	侧面近景	측면 클로즈업
+臉型	Face shape	脸型	얼굴형
+眉眼	Eyes & brows	眉眼	눈과 눈썹
+鼻口	Nose & mouth	鼻口	코와 입
+重設臉型	Reset face	重置脸型	얼굴형 초기화
+匯入臉型…	Import face…	导入脸型…	얼굴형 가져오기…
+匯出臉型…	Export face…	导出脸型…	얼굴형 내보내기…
+無法讀取臉型預設。	Cannot read this face preset.	无法读取脸型默认。	얼굴형 프리셋을 읽을 수 없습니다.
+無法儲存臉型預設。	Cannot save the face preset.	无法保存脸型默认。	얼굴형 프리셋을 저장할 수 없습니다.
+簡易臉	Simple	简易脸	이목구비 단순화
+捏臉	Face	捏脸	얼굴 편집
+自訂體型	Custom build	自订体型	사용자 지정 체형
+請先解除姿勢鎖定。	Unlock the pose to edit the face.	请先解除姿势锁定。	먼저 포즈 잠금을 해제하세요.
+簡化五官已開啟。關閉後可調整全部五官。	Simple face is on. Turn it off to edit all features.	简化五官已打开。关闭后可调整全部五官。	이목구비 단순화가 켜져 있습니다. 끄면 모든 이목구비를 조정할 수 있습니다.
+左右拖曳數值，Shift 微調。切換分頁會回到原視角。	Drag a value. Shift for fine control. Leave Face to restore the view.	左右拖动数值，Shift 微调。切换分页会回到原视角。	값을 좌우로 드래그하세요. Shift를 누르면 미세 조정할 수 있습니다. 탭을 전환하면 원래 시점으로 돌아갑니다.
+紙樣以 0 為原樣。拖曳調整，按 ↺ 重設單項。	0 keeps the original cut. Drag to adjust. ↺ resets one value.	纸样以 0 为原样。拖动调整，按 ↺ 重置单项。	패턴 값이 0이면 원래 모양이 유지됩니다. 드래그해 조정하고 ↺를 눌러 개별 항목을 초기화하세요.
+領口	Neckline	领口	네크라인
+肩寬	Shoulders	肩宽	어깨너비
+袖長	Sleeve length	袖长	소매 길이
+袖寬	Sleeve width	袖宽	소매통
+袖口	Cuff	袖口	소맷단
+腰圍	Waist	腰围	허리둘레
+衣長	Shirt length	衣长	상의 길이
+下襬	Hem	下摆	밑단
+褲裙長度	Lower length	裤裙长度	바지·치마 길이
+展開幅度	Flare	展开幅度	퍼짐 정도
+褲管寬	Leg width	裤管宽	바지통
+無上衣	No top	无上衣	상의 없음
+無下身	No bottom	无下身	하의 없음
+長裙	Long skirt	长裙	롱스커트
+長褲	Trousers	长裤	긴바지
+短褲	Shorts	短裤	반바지
+洋裝裙襬	Dress skirt	洋装裙摆	원피스 치맛자락
+布料	Fabric	布料	원단
+上衣紙樣	Top pattern	上衣纸样	상의 패턴
+袖子紙樣	Sleeves	袖子纸样	소매 패턴
+腰與下身	Waist & legs	腰与下身	허리와 하의
+重設全部紙樣	Reset all cuts	重置全部纸样	모든 패턴 초기화
+匯入衣著…	Import outfit…	导入衣着…	의상 가져오기…
+匯出衣著…	Export outfit…	导出衣着…	의상 내보내기…
+無法讀取衣著預設。	Cannot read this outfit preset.	无法读取衣着默认。	의상 프리셋을 읽을 수 없습니다.
+無法儲存衣著預設。	Cannot save the outfit preset.	无法保存衣着默认。	의상 프리셋을 저장할 수 없습니다.
+請選擇有可見內容的靜態 PNG。上限 64 MiB、每邊 8192 px、總計 16 MP。	Choose a visible still PNG up to 64 MiB, 8192 px per side and 16 MP.	请选择有可见内容的静态 PNG。上限 64 MiB、每边 8192 px、总计 16 MP。	보이는 내용이 있는 정지 PNG 이미지를 선택하세요. 최대 용량은 64 MiB, 각 변은 8192 px, 전체 화소 수는 16 MP입니다.
+請輸入可見的短簽名。	Enter a short visible signature.	请输入可见的短签名。	화면에 표시할 짧은 서명을 입력하세요.
+請先選擇 PNG 圖標。	Load your PNG logo first.	请先选择 PNG 图标。	먼저 PNG 로고를 선택하세요.
+浮水印寬度 %	Mark width %	浮水印宽度 %	워터마크 너비 %
+角度 °	Tilt °	角度 °	각도 °
+強度 %	Strength %	强度 %	강도 %
+顆粒大小 %	Grain size %	颗粒大小 %	그레인 크기 %
+增強追溯要求輸出寬高均達 512 px。	Extra tracing needs both output dimensions to reach 512 px.	增强追溯要求输出宽高均达 512 px。	추적 강화 기능을 사용하려면 출력 너비와 높이가 각각 512 px 이상이어야 합니다.
+不透明區域不足。請增加輸出尺寸、關閉增強追溯或移除 ID。	Not enough opaque area. Increase output size, turn off extra tracing or remove the ID.	不透明区域不足。请增加输出尺寸、关闭增强追溯或移除 ID。	불투명한 영역이 부족합니다. 출력 크기를 늘리거나 추적 강화 기능을 끄거나 ID를 삭제하세요.
+點選預覽任一處檢視原寸，再點一次返回。	Click anywhere in the preview for actual pixels. Click again to return.	点选预览任一处视图原寸，再点一次返回。	미리 보기에서 원하는 곳을 클릭하면 실제 크기로 표시됩니다. 다시 클릭하면 원래 보기로 돌아갑니다.
+展示副本  ·  浮水印與質感	Public copy  ·  Watermark and texture	展示副本  ·  浮水印与质感	공개용 사본  ·  워터마크와 질감
+比較原圖	Show original	比较原图	원본과 비교
+原寸局部	Actual pixels	原寸局部	일부 영역 실제 크기로 보기
+縮圖預覽僅供參考。勾選原寸查看輸出顆粒。只會另存目前頁的透明 PNG，保留原稿。	Check texture at actual pixels. The reduced preview is approximate. Only this page is saved as a new transparent PNG. Your artwork stays unchanged.	缩图预览仅供参考。勾选原寸查看输出颗粒。只会另存目前页的透明 PNG，保留原稿。	축소 미리 보기는 참고용입니다. 실제 크기로 보기를 선택해 출력 시 그레인을 확인하세요. 현재 페이지만 투명 PNG로 따로 저장하며 원본은 그대로 유지됩니다.
+浮水印	Watermark	浮水印	워터마크
+選擇 PNG…	Load PNG…	选择 PNG…	PNG 선택…
+未經許可請勿轉載	Do not repost	未经许可请勿转载	무단 전재 금지
+位置	Placement	位置	위치
+寬度 %	Width %	宽度 %	너비 %
+只印在畫面內容上，保留原透明度	Keep original alpha and mark painted areas only	只印在画面内容上，保留原透明度	원래 투명도를 유지하고 그림이 있는 부분에만 워터마크 적용
+表面質感	Texture	表面质感	표면 질감
+輸出長邊	Long edge	输出长边	출력 이미지의 긴 변
+隱形作者 ID（選填）	Invisible author ID (optional)	隐形作者 ID（选填）	보이지 않는 작가 ID(선택 사항)
+增強追溯  ·  微調亮度，需 512 × 512 以上	Extra tracing  ·  adjusts brightness, min. 512 × 512	增强追溯  ·  微调亮度，需 512 × 512 以上	추적 강화  ·  밝기 미세 조정, 최소 512 × 512
+附加禁止 AI 訓練聲明	Include a no-AI-training notice	附加禁止 AI 训练声明	AI 학습 금지 문구 추가
+ID 可公開讀取與偽造，請勿填個資。裁切、壓縮或編輯可能使追溯失效。浮水印和聲明無法證明著作權或保證阻止 AI 學習。	IDs are public and can be copied. Avoid personal data. Cropping or compression may erase them. Marks and notices cannot prove ownership or guarantee protection against AI training.	ID 可公开读取与伪造，请勿填个资。裁切、压缩或编辑可能使追溯失效。浮水印和声明无法证明着作权或保证阻止 AI 学习。	ID는 누구나 읽거나 위조할 수 있으므로 개인 정보를 입력하지 마세요. 자르기, 압축 또는 편집으로 추적이 불가능해질 수 있습니다. 워터마크와 안내 문구로 저작권을 증명할 수 없으며 AI 학습 차단도 보장되지 않습니다.
+另存 PNG…	Save new PNG…	另存 PNG…	새 PNG로 저장…
+簽名文字	Signature	签名文字	서명 텍스트
+個人 PNG	PNG logo	个人 PNG	개인 PNG 로고
+不加浮水印	No mark	不加浮水印	워터마크 없음
+白字暗影	White + shade	白字暗影	흰 글씨와 어두운 그림자
+墨黑	Ink	墨黑	먹색
+純白	White	纯白	순백색
+手寫體	Script	手写体	손글씨체
+右下	Bottom right	右下	오른쪽 아래
+左下	Bottom left	左下	왼쪽 아래
+右上	Top right	右上	오른쪽 위
+左上	Top left	左上	왼쪽 위
+置中	Centre	置中	가운데
+平鋪	Tile	平铺	바둑판식 배열
+關閉	Off	关闭	끄기
+彩色顆粒	Colour grain	彩色颗粒	컬러 그레인
+紙張纖維	Paper fibres	纸张纤维	종이 섬유
+彩印網點	Colour halftone	彩印网点	컬러 망점
+原始尺寸	Original size	原始尺寸	원본 크기
+人偶採用可調整的比例，臉部細節可在「捏臉」裡手動修改。	Body and face proportions can be adjusted manually.	人偶采用可调整的比例，脸部细节可在「捏脸」里手动修改。	인체 비율은 조절할 수 있습니다. 얼굴은 ‘얼굴 편집’에서 직접 수정하세요.
+仰俯	Pitch	仰俯	상하 각도
+拔刀步	Draw-cut stance	拔刀步	발도 보법
+拔刀斬	Draw cut	拔刀斩	발도 베기
+出拳	Punch	出拳	주먹 뻗기
+反擊	Counter	反击	반격
+依局部細節調整筆徑	Adapt brush size to local detail	依局部细节调整笔径	주변 세부 묘사에 맞춰 브러시 크기 조정
+機位案例	View measurements	机位案例	시점 측정 사례
+分區讀取／快取命中／錯誤	Blocks read / cache hits / errors	分区读取／快取命中／错误	블록 읽기 / 캐시 적중 / 오류
+找不到完整機位資料庫，目前使用即時計算。	View atlas unavailable. Using live geometry.	找不到完整机位数据库，目前使用即时计算。	시점 데이터가 없어 실시간 계산을 사용합니다.
+自動探索構思	Explore ideas automatically	自动探索构思	자동 아이디어 탐색
+試試「動態效果更大一點」或「透視更誇張一點」	Try “make the movement more dynamic” or “exaggerate the perspective”	试试「动态效果更大一点」或「透视更夸张一点」	‘동작을 조금 더 역동적으로’ 또는 ‘원근감을 조금 더 강하게’라고 입력해 보세요.
+透視更誇張一點	exaggerate the perspective	透视更夸张一点	원근감을 조금 더 강하게
+隨機探索	Random exploration	随机探索	무작위 탐색
+輸入構思種子…	Enter idea seed…	输入构思种子…	아이디어 시드 입력…
+標準構圖	Standard composition	标准构图	표준 구도
+構思種子（0–4294967295）	Idea seed (0–4294967295)	构思种子（0–4294967295）	아이디어 시드(0–4294967295)
+鏡頭種子（0–4294967295）	Camera seed (0–4294967295)	镜头种子（0–4294967295）	카메라 시드(0–4294967295)
+圖層 ▾	Layers ▾	图层 ▾	레이어 ▾
+鏡頭種子	Cam seed	镜头种子	카메라 시드
+鏡頭種子	Camera seed	镜头种子	카메라 시드
+構思 ▾	Ideas ▾	构思 ▾	아이디어 ▾
+探索構思 ▾	Explore ideas ▾	探索构思 ▾	아이디어 탐색 ▾
+上一組	Previous	上一组	이전 세트
+上一組	Previous set	上一组	이전 세트
+換鏡頭	New	换镜头	시점 변경
+換一組鏡頭	New views	换一组镜头	새 시점
+鏡頭固定	View fixed	镜头固定	시점 고정
+改文字	Edit	改文字	편집
+詳情	Details	详情	자세히
+加入	Add	加入	추가
+鏡頭	View	镜头	시점
+衣著	Outfit	衣着	의상
+物件	Props	对象	소품
+光源	Light	光源	광원
+請輸入 0 到 4294967295 的整數。	Enter an integer from 0 to 4294967295.	请输入 0 到 4294967295 的整数。	0에서 4294967295 사이의 정수를 입력하세요.
+自動構思種子	Auto idea seed	自动构思种子	자동 아이디어 시드
+構思種子	Idea seed	构思种子	아이디어 시드
+沒有其他可用構圖。	No other compositions available.	没有其他可用构图。	다른 구도를 더 만들 수 없습니다.
+目前條件下沒有其他鏡頭。	No other views fit these conditions.	目前条件下没有其他镜头。	현재 조건에 맞는 다른 시점이 없습니다.
+方向、仰角與距離已指定。請修改文字以變更鏡頭。	Direction, elevation and distance are set. Edit the text to change the view.	方向、仰角与距离已指定。请修改文字以变更镜头。	방향, 상하 각도와 거리가 지정되어 있습니다. 시점을 바꾸려면 문장을 수정하세요.
+只換鏡頭，保留選定的人物、物件與光線。	Only the camera changes. Figures, objects and lighting stay fixed.	只换镜头，保留选定的人物、对象与光线。	시점만 바꿉니다. 인물과 소품, 조명은 유지합니다.
+動作	Action	动作	동작
+光影	Lighting	光影	조명
+鏡頭	Camera	镜头	카메라
+探索構思	Explore ideas	探索构思	아이디어 탐색
+本組變化	Changes	本组变化	이번 세트의 변경 사항

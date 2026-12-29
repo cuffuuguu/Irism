@@ -1,0 +1,785 @@
+scene	站得筆直	站立
+scene	站得笔直	站立
+scene	똑바로 선 모습	站立
+scene	곧게 서 있는 모습	站立
+scene	重心落在一隻腳	單腿承重
+scene	重心落在一只脚	單腿承重
+scene	重心在單腳	單腿承重
+scene	重心在单脚	單腿承重
+scene	重心偏向一條腿	單腿承重
+scene	重心偏向一条腿	單腿承重
+scene	片脚に重心	單腿承重
+scene	片足に体重をかける	單腿承重
+scene	片脚に体重を乗せる	單腿承重
+scene	片足重心	單腿承重
+scene	片脚重心	單腿承重
+scene	한쪽 다리에 체중을 실은	單腿承重
+scene	한쪽 다리에 체중을 싣고	單腿承重
+scene	한쪽 발에 체중을 실은	單腿承重
+scene	한쪽 다리로 체중을 지탱하는	單腿承重
+scene	weight resting on one leg	weight on one leg
+scene	weight shifted to one leg	weight on one leg
+scene	weight shifted onto one leg	weight on one leg
+scene	weight on a single leg	weight on one leg
+scene	one leg bearing the weight	weight on one leg
+scene	腰を下ろして	坐
+scene	착석한 모습	坐
+scene	착석한 자세	坐
+scene	takes a seat	seated
+scene	雙膝點地	跪
+scene	双膝点地	跪
+scene	單膝著地	跪
+scene	单膝着地	跪
+scene	ひざをつく	跪
+scene	片膝を床につける	跪
+scene	両膝を床につける	跪
+scene	한쪽 무릎을 땅에 댄	跪
+scene	한쪽 무릎을 바닥에 댄	跪
+scene	양 무릎을 바닥에 댄	跪
+scene	down on both knees	kneeling
+scene	down on one knee	kneeling
+scene	one knee on the ground	kneeling
+scene	both knees on the ground	kneeling
+scene	on bended knee	kneeling
+scene	knelt down	kneeling
+scene	쭈그려 앉은	蹲
+scene	쪼그리고 앉은	蹲
+scene	스쿼트 자세	蹲
+scene	in a squat	squatting
+scene	crouched down	squatting
+scene	in a crouch	squatting
+scene	sitting on their haunches	squatting
+scene	sitting on his haunches	squatting
+scene	sitting on her haunches	squatting
+scene	hunkered down in a squat	squatting
+scene	邁步前行	步行
+scene	迈步前行	步行
+scene	往前邁步	步行
+scene	往前迈步	步行
+scene	邁著步子	步行
+scene	迈着步子	步行
+scene	快步前行	步行
+scene	信步而行	步行
+scene	悠閒踱步	步行
+scene	悠闲踱步	步行
+scene	緩步前行	步行
+scene	缓步前行	步行
+scene	散策している	步行
+scene	徒歩で進む	步行
+scene	歩を進めている	步行
+scene	걸어오는 모습	步行
+scene	걸어오는 중	步行
+scene	보행 자세	步行
+scene	걸어 나오는	步行
+scene	out for a walk	walking
+scene	going for a stroll	walking
+scene	takes a stroll	walking
+scene	taking a walk	walking
+scene	striding along	walking
+scene	striding forward	walking
+scene	strides forward	walking
+scene	strides along	walking
+scene	taking slow steps	walking
+scene	駆け足で進む	跑步
+scene	駆けている	跑步
+scene	駆け出している	跑步
+scene	ジョギング中	跑步
+scene	ジョギングする	跑步
+scene	ダッシュしている	跑步
+scene	조깅하는	跑步
+scene	조깅 중	跑步
+scene	전력 질주하는	跑步
+scene	전력질주하는	跑步
+scene	질주하는 모습	跑步
+scene	sprints	running
+scene	jogs	running
+scene	out for a jog	running
+scene	going for a jog	running
+scene	at a full sprint	running
+scene	in a full sprint	running
+scene	in mid-sprint	running
+scene	breaking into a run	running
+scene	breaks into a run	running
+scene	mid-jump	jumping
+scene	mid-leap	jumping
+scene	midair jump	jumping
+scene	in midair during a jump	jumping
+scene	springs into the air	jumping
+scene	leapt into the air	jumping
+scene	jumped into the air	jumping
+scene	上身向前斜	前傾
+scene	上半身往前斜	前傾
+scene	上身向前俯	前傾
+scene	身體向前俯	前傾
+scene	身体向前俯	前傾
+scene	俯下身子	前傾
+scene	上体を前に倒して	前傾
+scene	상체를 앞으로 굽힌	前傾
+scene	몸을 앞으로 숙이고	前傾
+scene	상체를 앞으로 숙이고	前傾
+scene	몸을 앞으로 기울이고	前傾
+scene	bends forward	lean forward
+scene	bent over at the waist	lean forward
+scene	torso tilted forward	lean forward
+scene	torso angled forward	lean forward
+scene	body tilted forward	lean forward
+scene	upper body inclined forward	lean forward
+scene	仰面而臥	仰臥
+scene	仰面而卧	仰臥
+scene	あおむけに寝る	仰臥
+scene	あお向けに寝る	仰臥
+scene	lying flat on the back	lying down
+scene	lying flat on their back	lying down
+scene	lying flat on her back	lying down
+scene	lying flat on his back	lying down
+scene	flat on his back	lying down
+scene	flat on her back	lying down
+scene	lies down	lying down
+scene	弓箭步	弓步
+scene	ランジの姿勢	弓步
+scene	ランジ姿勢	弓步
+scene	フロントランジ	弓步
+scene	lunges forward	lunge
+scene	lunged forward	lunge
+scene	伸了個懶腰	伸懶腰
+scene	伸了个懒腰	伸懶腰
+scene	大きな伸びをする	伸懶腰
+scene	背伸びをして体を伸ばす	伸懶腰
+scene	腦袋低垂	低頭
+scene	脑袋低垂	低頭
+scene	垂著腦袋	低頭
+scene	垂着脑袋	低頭
+scene	俯著頭	低頭
+scene	俯着头	低頭
+scene	頭をうつむける	低頭
+scene	うつ向いた顔	低頭
+scene	고개를 떨군	低頭
+scene	고개를 푹 숙인	低頭
+scene	고개 숙인	低頭
+scene	머리를 숙인	低頭
+scene	head tilted down	head down
+scene	head tilted downward	head down
+scene	head angled down	head down
+scene	head bent forward and down	head down
+scene	lowered head	head down
+scene	with head lowered	head down
+scene	昂起頭	抬頭
+scene	昂起头	抬頭
+scene	仰著頭	抬頭
+scene	仰着头	抬頭
+scene	頭往上仰	抬頭
+scene	头往上仰	抬頭
+scene	仰起臉	抬頭
+scene	仰起脸	抬頭
+scene	顔を上げる	抬頭
+scene	顔を上げて	抬頭
+scene	顔を上に向ける	抬頭
+scene	고개를 치켜든	抬頭
+scene	고개를 위로 든	抬頭
+scene	head tilted up	head raised
+scene	head tilted upward	head raised
+scene	head angled up	head raised
+scene	chin lifted	head raised
+scene	轉頭向後看	回頭
+scene	转头向后看	回頭
+scene	回首張望	回頭
+scene	回首张望	回頭
+scene	뒤를 돌아본	回頭
+scene	고개를 돌려 뒤를 보는	回頭
+scene	glances back	looking back
+scene	glancing over her shoulder	looking back
+scene	glancing over his shoulder	looking back
+scene	glancing over their shoulder	looking back
+scene	looks over her shoulder	looking back
+scene	looks over his shoulder	looking back
+scene	looks over their shoulder	looking back
+scene	looking over one shoulder	looking back
+scene	turning to look back	looking back
+scene	倚著牆	靠牆
+scene	倚着墙	靠牆
+scene	倚在墙上	靠牆
+scene	倚靠墙面	靠牆
+scene	背倚牆壁	靠牆
+scene	背倚墙壁	靠牆
+scene	壁に背中を預ける	靠牆
+scene	壁にもたれかかる	靠牆
+scene	壁によりかかる	靠牆
+scene	벽에 등을 기댄	靠牆
+scene	벽에 기대선	靠牆
+scene	벽에 몸을 기댄	靠牆
+scene	leaning on a wall	leaning against a wall
+scene	leaning on the wall	leaning against a wall
+scene	leaning up against a wall	leaning against a wall
+scene	leans against the wall	leaning against a wall
+scene	back against a wall	leaning against a wall
+scene	兩臂交叉在胸前	抱臂
+scene	两臂交叉在胸前	抱臂
+scene	兩手交抱胸前	抱臂
+scene	两手交抱胸前	抱臂
+scene	雙臂抱在胸前	抱臂
+scene	双臂抱在胸前	抱臂
+scene	雙手抱在胸前	抱臂
+scene	双手抱在胸前	抱臂
+scene	兩臂環抱在胸前	抱臂
+scene	两臂环抱在胸前	抱臂
+scene	胳膊交叉在胸前	抱臂
+scene	腕組み	抱臂
+scene	腕ぐみ	抱臂
+scene	両腕を組む	抱臂
+scene	胸の前で両腕を交差させる	抱臂
+scene	팔을 가슴 앞에서 교차한	抱臂
+scene	가슴 앞에 팔을 교차한	抱臂
+scene	crosses her arms	arms crossed
+scene	crosses his arms	arms crossed
+scene	crosses their arms	arms crossed
+scene	crossing her arms	arms crossed
+scene	crossing his arms	arms crossed
+scene	crossing their arms	arms crossed
+scene	folding her arms	arms crossed
+scene	folding his arms	arms crossed
+scene	folds her arms	arms crossed
+scene	folds his arms	arms crossed
+scene	folds their arms	arms crossed
+scene	雙手放在腰間	叉腰
+scene	双手放在腰间	叉腰
+scene	雙手撐腰	叉腰
+scene	双手撑腰	叉腰
+scene	雙手插腰	叉腰
+scene	双手插腰	叉腰
+scene	兩手撐在腰上	叉腰
+scene	两手撑在腰上	叉腰
+scene	腰に両手を当てる	叉腰
+scene	両手を腰にあてて	叉腰
+scene	両手を腰に置く	叉腰
+scene	腰に両手を置く	叉腰
+scene	양손을 허리에 얹은	叉腰
+scene	양손을 허리에 올린	叉腰
+scene	두 손을 허리에 짚은	叉腰
+scene	허리에 양손을 얹은	叉腰
+scene	허리에 두 손을 올린	叉腰
+scene	hands on her hips	hands on hips
+scene	hands on his hips	hands on hips
+scene	hands on their hips	hands on hips
+scene	hands planted on hips	hands on hips
+scene	hands planted on her hips	hands on hips
+scene	hands planted on his hips	hands on hips
+scene	hands planted on their hips	hands on hips
+scene	hands resting on her hips	hands on hips
+scene	hands resting on his hips	hands on hips
+scene	hands resting on their hips	hands on hips
+scene	展臂向兩側	張開雙臂
+scene	展臂向两侧	張開雙臂
+scene	兩手往兩側張開	張開雙臂
+scene	两手往两侧张开	張開雙臂
+scene	雙臂向兩側伸展	張開雙臂
+scene	双臂向两侧伸展	張開雙臂
+scene	攤開雙臂	張開雙臂
+scene	摊开双臂	張開雙臂
+scene	両腕をひろげる	張開雙臂
+scene	両腕を横に伸ばす	張開雙臂
+scene	양팔을 펼친	張開雙臂
+scene	양팔을 벌리고	張開雙臂
+scene	양팔을 벌린	張開雙臂
+scene	두 팔을 활짝 벌린	張開雙臂
+scene	양팔을 옆으로 뻗은	張開雙臂
+scene	arms wide open	arms spread
+scene	arms flung wide	arms spread
+scene	arms held wide	arms spread
+scene	arms stretched to the sides	arms spread
+scene	arms extended sideways	arms spread
+scene	arms stretched out to the sides	arms spread
+scene	arms held out to the sides	arms spread
+scene	spreading both arms	arms spread
+scene	spreads both arms	arms spread
+scene	spreading their arms wide	arms spread
+scene	spreading her arms wide	arms spread
+scene	spreading his arms wide	arms spread
+scene	向前探出手	伸手
+scene	往前探出手	伸手
+scene	手臂往前伸	伸手
+scene	把手往前伸	伸手
+scene	朝前伸出手	伸手
+scene	手を前に伸ばす	伸手
+scene	前に腕を伸ばす	伸手
+scene	앞으로 팔을 내민	伸手
+scene	손을 앞으로 내민	伸手
+scene	reaches forward	reach forward
+scene	reaches out in front	reach forward
+scene	arm extended forward	reach forward
+scene	arm stretched forward	reach forward
+scene	hand extended forward	reach forward
+scene	hand held out in front	reach forward
+scene	揮出一拳	出拳
+scene	挥出一拳	出拳
+scene	一拳打出	出拳
+scene	打了一拳	出拳
+scene	挥拳	出拳
+scene	拳を繰り出す	出拳
+scene	拳を打ち出す	出拳
+scene	주먹을 내지르는	出拳
+scene	주먹을 내지른	出拳
+scene	주먹을 뻗어 치는	出拳
+scene	throws a punch	throw a punch
+scene	throwing punches	throw a punch
+scene	throws punches	throw a punch
+scene	punches forward	throw a punch
+scene	delivers a punch	throw a punch
+scene	mid-punch	throw a punch
+scene	還擊一拳	反擊
+scene	还击一拳	反擊
+scene	反手還擊	反擊
+scene	반격하는	反擊
+scene	반격을 가하는	反擊
+scene	counter-punching	counterpunch
+scene	counterpunching	counterpunch
+scene	counter-punch	counterpunch
+scene	counterpunches	counterpunch
+scene	背の高い	高挑
+scene	背の高めの	高挑
+scene	키가 훤칠한	高挑
+scene	훤칠한 키	高挑
+scene	키가 커다란	高挑
+scene	of above average height	tall
+scene	個子很矮	嬌小
+scene	个子很矮	嬌小
+scene	背の低い	嬌小
+scene	小さな体格	嬌小
+scene	키가 아담한	嬌小
+scene	키가 자그마한	嬌小
+scene	아담한 체구	嬌小
+scene	short in stature	short stature
+scene	of small stature	short stature
+scene	below average height	short stature
+scene	shorter than average	short stature
+scene	身形纖巧	纖細
+scene	身形纤巧	纖細
+scene	身材纖秀	纖細
+scene	身材纤秀	纖細
+scene	苗条身材	纖細
+scene	華奢な体つき	纖細
+scene	ほっそりした体型	纖細
+scene	ほっそりした体つき	纖細
+scene	細い体格	纖細
+scene	やせ型	纖細
+scene	痩せ型	纖細
+scene	가느다란 체형	纖細
+scene	호리호리한 체격	纖細
+scene	슬림한 체형	纖細
+scene	야윈 체형	纖細
+scene	여윈 체격	纖細
+scene	lean build	slim
+scene	lean physique	slim
+scene	slight build	slim
+scene	slight frame	slim
+scene	thin build	slim
+scene	thin body type	slim
+scene	身形粗壯	壯碩
+scene	身形粗壮	壯碩
+scene	體格粗壯	壯碩
+scene	体格粗壮	壯碩
+scene	體格健碩	壯碩
+scene	体格健硕	壯碩
+scene	身材健硕	壯碩
+scene	肌肉發達	壯碩
+scene	肌肉发达	壯碩
+scene	肌肉型身材	壯碩
+scene	がたいのいい	壯碩
+scene	ガタイのいい	壯碩
+scene	筋肉の発達した	壯碩
+scene	筋肉のついた体格	壯碩
+scene	屈強な体格	壯碩
+scene	탄탄한 체격	壯碩
+scene	튼실한 체격	壯碩
+scene	근육이 발달한	壯碩
+scene	건장한 체격	壯碩
+scene	다부진 체구	壯碩
+scene	muscle-bound	muscular
+scene	musclebound	muscular
+scene	well-muscled	muscular
+scene	well muscled	muscular
+scene	heavily muscled	muscular
+scene	brawny build	muscular
+scene	stockily built	stocky
+scene	thickset	stocky
+scene	thick-set build	stocky
+scene	sturdy build	stocky
+scene	burly build	stocky
+scene	身材圓潤	胖
+scene	身材圆润	胖
+scene	圓滾滾的身材	胖
+scene	圆滚滚的身材	胖
+scene	體態豐腴	胖
+scene	体态丰腴	胖
+scene	身形豐腴	胖
+scene	身形丰腴	胖
+scene	ふくよかな体型	胖
+scene	ふくよかな体格	胖
+scene	肉付きの良い体型	胖
+scene	살집 있는 체형	胖
+scene	포동포동한 체형	胖
+scene	풍만한 체형	胖
+scene	heavy-set	heavyset
+scene	full-figured	heavyset
+scene	full figured	heavyset
+scene	plus sized	heavyset
+scene	plus-sized	heavyset
+scene	雙肩寬闊	寬肩
+scene	双肩宽阔	寬肩
+scene	双肩很宽	寬肩
+scene	肩部寬闊	寬肩
+scene	肩部宽阔	寬肩
+scene	肩幅広め	寬肩
+scene	肩幅が広め	寬肩
+scene	肩の幅が広い	寬肩
+scene	어깨가 널찍한	寬肩
+scene	어깨가 넓다	寬肩
+scene	어깨가 벌어진 체형	寬肩
+scene	broad across the shoulders	broad shoulders
+scene	wide-shouldered	broad shoulders
+scene	wide shouldered	broad shoulders
+scene	broad shouldered	broad shoulders
+scene	broad in the shoulders	broad shoulders
+scene	雙肩窄	窄肩
+scene	双肩窄	窄肩
+scene	肩部偏窄	窄肩
+scene	肩膀偏窄	窄肩
+scene	肩膀很窄	窄肩
+scene	肩幅の狭い	窄肩
+scene	肩幅が狭め	窄肩
+scene	肩幅狭め	窄肩
+scene	어깨가 좁고	窄肩
+scene	어깨가 좁다	窄肩
+scene	narrow-shouldered	narrow shoulders
+scene	narrow shouldered	narrow shoulders
+scene	narrow across the shoulders	narrow shoulders
+scene	雙腿很長	長腿
+scene	双腿很长	長腿
+scene	腿部偏長	長腿
+scene	腿部偏长	長腿
+scene	腿特別長	長腿
+scene	腿特别长	長腿
+scene	脚の長い	長腿
+scene	足の長い	長腿
+scene	脚長体型	長腿
+scene	다리가 길쭉한	長腿
+scene	다리가 쭉 뻗고 긴	長腿
+scene	long legged	long legs
+scene	long in the legs	long legs
+scene	雙腿很短	短腿
+scene	双腿很短	短腿
+scene	腿部偏短	短腿
+scene	腿特別短	短腿
+scene	腿特别短	短腿
+scene	脚の短い	短腿
+scene	足の短い	短腿
+scene	다리가 짧고	短腿
+scene	다리가 짧다	短腿
+scene	short legged	short legs
+scene	short in the legs	short legs
+scene	티셔쓰	t恤
+scene	半袖のティーシャツ	短袖t恤
+scene	반소매 티	短袖t恤
+scene	반소매 티셔츠	短袖t恤
+scene	長袖のティーシャツ	長袖t恤
+scene	긴소매 티	長袖t恤
+scene	긴소매 티셔츠	長袖t恤
+scene	tee shirts	tee
+scene	tee-shirts	tee
+scene	tee-shirt	tee
+scene	襯衣	襯衫
+scene	衬衣	襯衫
+scene	와이샤츠	襯衫
+scene	드레스 셔츠	襯衫
+scene	button-ups	shirt
+scene	button-downs	shirt
+scene	及踝裙	長裙
+scene	及地裙	長裙
+scene	及踝半身裙	長裙
+scene	長版半身裙	長裙
+scene	长款半身裙	長裙
+scene	落地裙	長裙
+scene	マキシスカート	長裙
+scene	マキシ丈のスカート	長裙
+scene	ロング丈のスカート	長裙
+scene	足首までのスカート	長裙
+scene	발목까지 오는 치마	長裙
+scene	맥시 스커트	長裙
+scene	맥시스커트	長裙
+scene	롱치마	長裙
+scene	롱 치마	長裙
+scene	迷你裙	短裙
+scene	膝上裙	短裙
+scene	短版半身裙	短裙
+scene	短款半身裙	短裙
+scene	ミニ丈のスカート	短裙
+scene	ひざ上スカート	短裙
+scene	미니치마	短裙
+scene	미니 치마	短裙
+scene	무릎 위로 오는 치마	短裙
+scene	ankle-length skirt	long skirt
+scene	ankle length skirt	long skirt
+scene	floor-length skirt	long skirt
+scene	full-length skirt	long skirt
+scene	maxiskirt	long skirt
+scene	maxi-skirt	long skirt
+scene	long skirts	long skirt
+scene	maxi skirts	long skirt
+scene	mini-skirt	short skirt
+scene	mini skirts	short skirt
+scene	mini-skirts	short skirt
+scene	miniskirts	short skirt
+scene	short skirts	short skirt
+scene	above-the-knee skirt	short skirt
+scene	above knee skirt	short skirt
+scene	及踝褲	長褲
+scene	及踝裤	長褲
+scene	長西褲	長褲
+scene	长西裤	長褲
+scene	長款西褲	長褲
+scene	长款西裤	長褲
+scene	フルレングスのパンツ	長褲
+scene	ロング丈のパンツ	長褲
+scene	丈の長いパンツ	長褲
+scene	足首までのズボン	長褲
+scene	발목까지 오는 바지	長褲
+scene	롱팬츠	長褲
+scene	롱 팬츠	長褲
+scene	熱褲	短褲
+scene	热裤	短褲
+scene	短西褲	短褲
+scene	短西裤	短褲
+scene	半パン	短褲
+scene	ショーパン	短褲
+scene	丈の短いズボン	短褲
+scene	핫팬츠	短褲
+scene	핫 팬츠	短褲
+scene	full length trousers	long trousers
+scene	full length pants	long trousers
+scene	ankle-length pants	long trousers
+scene	ankle-length trousers	long trousers
+scene	ankle length pants	long trousers
+scene	full-length slacks	long trousers
+scene	hot pants	shorts
+scene	hotpants	shorts
+scene	スラックス	褲子
+scene	連身洋裙	洋裝
+scene	连身洋裙	洋裝
+scene	連衣洋裙	洋裝
+scene	连衣洋裙	洋裝
+scene	連身衣裙	洋裝
+scene	连身衣裙	洋裝
+scene	及踝洋裝	長洋裝
+scene	及踝连衣裙	長洋裝
+scene	長版洋裝	長洋裝
+scene	长款连衣裙	長洋裝
+scene	長款連衣裙	長洋裝
+scene	長連身裙	長洋裝
+scene	长连衣裙	長洋裝
+scene	ロングワンピース	長洋裝
+scene	ロングドレス	長洋裝
+scene	롱 원피스	長洋裝
+scene	롱원피스	長洋裝
+scene	롱 드레스	長洋裝
+scene	롱드레스	長洋裝
+scene	短版洋裝	短洋裝
+scene	短款连衣裙	短洋裝
+scene	短款連衣裙	短洋裝
+scene	短連身裙	短洋裝
+scene	短连衣裙	短洋裝
+scene	ミニワンピース	短洋裝
+scene	ミニドレス	短洋裝
+scene	미니 원피스	短洋裝
+scene	미니원피스	短洋裝
+scene	maxi dress	long dress
+scene	maxi-dress	long dress
+scene	floor-length dress	long dress
+scene	ankle-length dress	long dress
+scene	full-length dress	long dress
+scene	mini dress	short dress
+scene	mini-dress	short dress
+scene	minidress	short dress
+scene	鬆身版	寬鬆
+scene	松身版	寬鬆
+scene	版型偏鬆	寬鬆
+scene	版型偏松	寬鬆
+scene	寬版剪裁	寬鬆
+scene	宽版剪裁	寬鬆
+scene	版型寬大	寬鬆
+scene	版型宽大	寬鬆
+scene	ゆるめのシルエット	寬鬆
+scene	ゆとりのある服	寬鬆
+scene	ゆとりのあるサイズ	寬鬆
+scene	ルーズフィット	寬鬆
+scene	ビッグシルエット	寬鬆
+scene	루즈한 핏	寬鬆
+scene	오버사이즈	寬鬆
+scene	오버사이즈핏	寬鬆
+scene	품이 넉넉한	寬鬆
+scene	넉넉한 핏	寬鬆
+scene	relaxed-fit	loose
+scene	roomy fit	loose
+scene	generously cut	loose
+scene	oversize fit	loose
+scene	몸에 달라붙는	貼身
+scene	몸에 착 붙는	貼身
+scene	타이트핏	貼身
+scene	form-fitting	tight
+scene	form fitting	tight
+scene	close-fitting	tight
+scene	剪裁合體	合身
+scene	剪裁合体	合身
+scene	体に合ったサイズ	合身
+scene	정사이즈 핏	合身
+scene	레귤러핏	合身
+scene	레귤러 핏	合身
+scene	regular-fit	fitted
+scene	well fitting	fitted
+scene	well-fitting	fitted
+scene	軟質布料	柔軟
+scene	软质布料	柔軟
+scene	しなやかな生地	柔軟
+scene	柔らかな生地	柔軟
+scene	やわらかな布	柔軟
+scene	부들부들한 원단	柔軟
+scene	유연한 옷감	柔軟
+scene	挺身布料	硬挺
+scene	挺版布料	硬挺
+scene	張りのある生地	硬挺
+scene	ハリのある生地	硬挺
+scene	ハリの強い布	硬挺
+scene	각이 잡힌 원단	硬挺
+scene	뻣뻣한 옷감	硬挺
+scene	supple fabric	soft fabric
+scene	supple cloth	soft fabric
+scene	牽起對方的手	牽手
+scene	牵起对方的手	牽手
+scene	牽著對方的手	牽手
+scene	牵着对方的手	牽手
+scene	牽起彼此的手	牽手
+scene	牵起彼此的手	牽手
+scene	手と手をつなぐ	牽手
+scene	手と手を繋ぐ	牽手
+scene	互いの手を握る	牽手
+scene	お互いの手を握る	牽手
+scene	手を握りあう	牽手
+scene	서로 손을 꼭 쥔	牽手
+scene	holding one another's hands	牽手
+scene	holding one another’s hands	牽手
+scene	holding one another's hand	牽手
+scene	holding one another’s hand	牽手
+scene	holding each other’s hand	牽手
+scene	hold each other's hands	牽手
+scene	hold each other’s hands	牽手
+scene	clasping each other's hands	牽手
+scene	clasping each other’s hands	牽手
+scene	their hands joined	牽手
+scene	hands clasped together between them	牽手
+scene	linking hands	牽手
+scene	hands linked together	牽手
+scene	攬著對方的肩膀	搭肩
+scene	揽着对方的肩膀	搭肩
+scene	攬住對方的肩膀	搭肩
+scene	揽住对方的肩膀	搭肩
+scene	手搭在對方的肩膀上	搭肩
+scene	手搭在对方的肩膀上	搭肩
+scene	手放在對方肩上	搭肩
+scene	手放在对方肩上	搭肩
+scene	胳膊搭在對方肩上	搭肩
+scene	胳膊搭在对方肩上	搭肩
+scene	摟住對方的肩	搭肩
+scene	搂住对方的肩	搭肩
+scene	相手の肩に腕を回す	搭肩
+scene	相手の肩に手をのせる	搭肩
+scene	肩に腕を回して	搭肩
+scene	互いの肩に腕を回す	搭肩
+scene	어깨에 팔을 두른	搭肩
+scene	어깨에 팔을 걸친	搭肩
+scene	상대의 어깨에 팔을 두르고	搭肩
+scene	arm around their shoulders	搭肩
+scene	arm draped over her shoulder	搭肩
+scene	arm draped over his shoulder	搭肩
+scene	arm draped over their shoulder	搭肩
+scene	arm draped around her shoulders	搭肩
+scene	arm draped around his shoulders	搭肩
+scene	arm over her shoulder	搭肩
+scene	arm over his shoulder	搭肩
+scene	arms draped over each other's shoulders	搭肩
+scene	arms draped over each other’s shoulders	搭肩
+scene	hand resting on his shoulder	搭肩
+scene	hand resting on her shoulder	搭肩
+scene	互相說話	交談
+scene	互相说话	交談
+scene	有說有笑	交談
+scene	有说有笑	交談
+scene	聊著天	交談
+scene	聊着天	交談
+scene	閒話家常	交談
+scene	闲话家常	交談
+scene	正在閒聊	交談
+scene	正在闲聊	交談
+scene	言葉を交わす	交談
+scene	言葉を交わして	交談
+scene	語り合う	交談
+scene	語り合って	交談
+scene	雑談している	交談
+scene	談話中	交談
+scene	얘기를 나누는	交談
+scene	이야기 나누는	交談
+scene	이야기를 주고받는	交談
+scene	얘기하는 중	交談
+scene	서로 이야기하는	交談
+scene	서로 얘기하는	交談
+scene	담소를 나누는	交談
+scene	수다를 떠는	交談
+scene	talking with each other	交談
+scene	talking to one another	交談
+scene	talking with one another	交談
+scene	talk to each other	交談
+scene	talk with each other	交談
+scene	speaking to each other	交談
+scene	speaking with each other	交談
+scene	speaking to one another	交談
+scene	speaking with one another	交談
+scene	having a chat	交談
+scene	having a discussion	交談
+scene	engaged in conversation	交談
+scene	deep in conversation	交談
+scene	mid-conversation	交談
+scene	in the middle of a conversation	交談
+scene	in a conversation	交談
+scene	exchanging words	交談
+scene	相互出拳	對打
+scene	互相拳擊	對打
+scene	互相拳击	對打
+scene	拳腳相向	對打
+scene	拳脚相向	對打
+scene	拳頭相向	對打
+scene	拳头相向	對打
+scene	相互搏斗	對打
+scene	拳を交えている	對打
+scene	拳を打ち合う	對打
+scene	殴りあう	對打
+scene	殴りあって	對打
+scene	スパーリング中	對打
+scene	スパーリングをする	對打
+scene	スパーリングしている	對打
+scene	서로 주먹을 주고받는	對打
+scene	주먹을 주고받는	對打
+scene	주먹다짐하는	對打
+scene	서로 싸우는	對打
+scene	서로 싸우고 있는	對打
+scene	스파링하는	對打
+scene	스파링 중	對打
+scene	fighting one another	對打
+scene	fighting against each other	對打
+scene	fight one another	對打
+scene	exchange punches	對打
+scene	throwing punches at each other	對打
+scene	throwing punches at one another	對打
+scene	punching one another	對打
+scene	punching each other	對打
+scene	in a fist fight	對打
+scene	hand-to-hand combat	對打
+scene	in hand to hand combat	對打
+scene	in a sparring match	對打
+scene	boxing each other	對打

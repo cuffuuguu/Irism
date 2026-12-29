@@ -1,0 +1,571 @@
+//! Desktop painter layout. Side docks are independent and can collapse without
+//! changing the artist's file. Shared rectangles drive hit tests and painting.
+use super::*;
+pub const DARK_HEADER: i32 = 72;
+pub const DK_RAIL: i32 = 40;
+pub const PROP: [Slider; 7] = [
+    Slider::Diameter,
+    Slider::Opacity,
+    Slider::Flow,
+    Slider::Pressure,
+    Slider::Spacing,
+    Slider::Hard,
+    Slider::Steady,
+];
+pub const SIZES: [f32; 35] = [
+    0.7, 1., 1.5, 2., 2.5, 3., 4., 5., 6., 7., 8., 10., 12., 15., 17., 20., 25., 30., 40., 50.,
+    60., 70., 80., 100., 120., 150., 170., 200., 250., 300., 350., 400., 500., 600., 800.,
+];
+pub const RAIL_TOOLS: [Tool; 22] = [
+    Tool::Pan,
+    Tool::Rotate,
+    Tool::Move,
+    Tool::Lasso,
+    Tool::Wand,
+    Tool::Pick,
+    Tool::Ink,
+    Tool::Pencil,
+    Tool::Water,
+    Tool::Flat,
+    Tool::Airbrush,
+    Tool::Spray,
+    Tool::Erase,
+    Tool::Smudge,
+    Tool::Bucket,
+    Tool::Gradient,
+    Tool::Line,
+    Tool::Rect,
+    Tool::Oval,
+    Tool::Text,
+    Tool::Balloon,
+    Tool::Frame,
+];
+pub const CMD_ROW: [&str; 18] = [
+    "file.new",
+    "file.open",
+    "file.save",
+    "file.export",
+    "undo",
+    "redo",
+    "cut",
+    "copy",
+    "paste",
+    "clear",
+    "fill",
+    "sel.none",
+    "sel.invert",
+    "transform",
+    "view.fit",
+    "view.flip",
+    "view.reset",
+    "help",
+];
+pub const DK_TOP: [&str; 11] = [
+    "file", "edit", "canvas", "layer", "select", "view", "filter", "pages", "aids", "settings",
+    "help",
+];
+pub struct Dock {
+    pub w: i32,
+    pub bottom: i32,
+    pub left: i32,
+    pub right: i32,
+    pub regions: Regions,
+    pub sub_row: i32,
+    pub brush_rows: usize,
+    pub size_row: i32,
+    pub size_rows: usize,
+    pub prop_row: i32,
+    pub history_rows: usize,
+}
+impl App {
+    pub fn painter(&self) -> bool {
+        self.work.prefs.painter
+    }
+    pub fn dock(&self) -> Dock {
+        Dock::new(self)
+    }
+    pub fn layer_top(&self) -> i32 {
+        if self.painter() {
+            self.dock().area(Pane::Layers).top + 118
+        } else {
+            LAYER_TOP
+        }
+    }
+    pub fn layer_left(&self) -> i32 {
+        if self.painter() {
+            self.dock().area(Pane::Layers).left
+        } else {
+            self.right()
+        }
+    }
+    pub fn dock_scroll(&mut self, x: i32, y: i32, delta: i32) {
+        let d = self.dock();
+        let up = delta.signum();
+        match d.regions.zone(x, y).map(|z| z.pane) {
+            Some(p @ (Pane::ColorHistory | Pane::SubView)) => {
+                self.scroll_colors(p, d.area(p), x, y, delta)
+            }
+            Some(Pane::Layers) if self.history => {
+                let (_, n) = self.work.e.history_position();
+                self.history_scroll = (self.history_scroll as i32 + 2 * up)
+                    .clamp(0, (n + 1).saturating_sub(d.history_rows) as i32)
+                    as usize;
+            }
+            Some(Pane::Layers) => {
+                self.scroll = (self.scroll as i32 + 2 * up).clamp(
+                    0,
+                    self.work.doc().layer_count().saturating_sub(self.slots()) as i32,
+                ) as usize
+            }
+            Some(Pane::Navigator) => {
+                let (cx, cy) = self.center();
+                self.zoom_to(cx, cy, 1.15f32.powf(delta as f32 / 120.))
+            }
+            Some(Pane::Sizes) => {
+                self.size_scroll = (self.size_scroll as i32 - up)
+                    .clamp(0, 7usize.saturating_sub(d.size_rows) as i32)
+                    as usize
+            }
+            Some(Pane::Brush) => {
+                self.sub_scroll = (self.sub_scroll as i32 - 2 * up).clamp(
+                    0,
+                    Dock::subtools(self).len().saturating_sub(d.brush_rows) as i32,
+                ) as usize
+            }
+            Some(Pane::Properties) if !self.work.tool.comic() => {
+                self.work.brush.diameter = (self.work.brush.diameter * 1.15f32.powf(up as f32))
+                    .round()
+                    .clamp(1., 2048.)
+            }
+            _ => (),
+        }
+    }
+    pub fn move_nav(&mut self, x: f32, y: f32) {
+        let r = self.dock().nav_paper(self);
+        let nx = ((x - r.left as f32) / (r.right - r.left).max(1) as f32).clamp(0., 1.);
+        let ny = ((y - r.top as f32) / (r.bottom - r.top).max(1) as f32).clamp(0., 1.);
+        let d = self.work.doc();
+        let p = self.project([nx * d.width() as f32, ny * d.height() as f32]);
+        let c = self.center();
+        self.pan.0 += c.0 - p.0;
+        self.pan.1 += c.1 - p.1
+    }
+}
+impl Dock {
+    fn new(a: &App) -> Self {
+        let regions = a.regions();
+        let h = (a.h - STATUS).max(350);
+        let height = |p| regions.area(p).map_or(0, |r| r.bottom - r.top);
+        let sub_row = (h / 36).clamp(22, 33);
+        let brush_rows = ((height(Pane::Brush) - 73) / sub_row).max(0) as usize;
+        let size_rows = ((height(Pane::Sizes) - 26) / 31).clamp(1, 7) as usize;
+        let size_row = ((height(Pane::Sizes) - 26) / size_rows as i32).clamp(18, 57);
+        let prop_row = ((height(Pane::Properties) - 65) / PROP.len() as i32).clamp(16, 44);
+        let history_rows = ((height(Pane::Layers) - 28) / 25).max(1) as usize;
+        Self {
+            w: a.w,
+            bottom: h,
+            left: regions.left,
+            right: regions.right,
+            regions,
+            sub_row,
+            brush_rows,
+            size_row,
+            size_rows,
+            prop_row,
+            history_rows,
+        }
+    }
+    pub fn area(&self, p: Pane) -> RECT {
+        self.regions.area(p).unwrap_or_default()
+    }
+    pub fn wheel(&self) -> RECT {
+        let r = self.area(Pane::Wheel);
+        let n = (r.right - r.left - 11).min(r.bottom - r.top - 51).max(1);
+        rect((r.left + r.right - n) / 2, (r.top + r.bottom - n) / 2, n, n)
+    }
+    pub fn sv(&self) -> RECT {
+        let w = self.wheel();
+        let n = ((w.right - w.left) as f32 * 0.55).round() as i32;
+        rect((w.left + w.right - n) / 2, (w.top + w.bottom - n) / 2, n, n)
+    }
+    pub fn nav_paper(&self, a: &App) -> RECT {
+        let d = a.work.doc();
+        let r = self.area(Pane::Navigator);
+        let w = (r.right - r.left - 16).max(1);
+        let h = (r.bottom - r.top - 72).max(1);
+        let sc = (w as f32 / d.width() as f32).min(h as f32 / d.height() as f32);
+        let x = (d.width() as f32 * sc).round().max(1.) as i32;
+        let y = (d.height() as f32 * sc).round().max(1.) as i32;
+        rect(r.left + 8 + (w - x) / 2, r.top + 25 + (h - y) / 2, x, y)
+    }
+    pub fn slider(&self, s: Slider) -> RECT {
+        if s == Slider::Layer {
+            let r = self.area(Pane::Layers);
+            return rect(
+                (r.left + r.right) / 2,
+                r.top + 25,
+                (r.right - r.left) / 2 - 7,
+                23,
+            );
+        }
+        let r = self.area(Pane::Properties);
+        let i = PROP.iter().position(|&k| k == s).unwrap_or(0);
+        rect(
+            r.left + 11,
+            r.top + 60 + i as i32 * self.prop_row,
+            r.right - r.left - 23,
+            self.prop_row - 1,
+        )
+    }
+    pub fn palette_cell(&self, index: usize) -> RECT {
+        let r = self.area(Pane::Swatches);
+        let size = ((r.right - r.left - 14) / 16)
+            .min((r.bottom - r.top - 71) / 8)
+            .max(1);
+        rect(
+            (r.left + r.right - 16 * size) / 2 + index as i32 % 16 * size,
+            r.top + 47 + index as i32 / 16 * size,
+            size,
+            size,
+        )
+    }
+    pub fn palette_color(index: usize) -> Rgb {
+        let row = index / 16;
+        let col = index % 16;
+        if row == 0 {
+            return [(col * 17) as u8; 3];
+        }
+        if col >= 14 {
+            let warm = if col == 14 { 24. } else { 340. };
+            return hsv_rgb(warm, 0.12 + 0.062 * row as f32, 1.03 - 0.082 * row as f32);
+        }
+        let (s, v) = [
+            (0., 0.),
+            (0.98, 1.),
+            (0.26, 1.),
+            (0.49, 0.99),
+            (0.7, 0.91),
+            (0.85, 0.74),
+            (0.87, 0.51),
+            (0.83, 0.31),
+        ][row.min(7)];
+        hsv_rgb(
+            [
+                0., 19., 37., 51., 71., 112., 150., 174., 197., 213., 232., 256., 284., 319.,
+            ][col],
+            s,
+            v,
+        )
+    }
+    pub fn subtools(a: &App) -> Vec<Tool> {
+        use Tool::*;
+        match a.work.tool {
+            Lasso | Rect | Ellipse | Wand => vec![Rect, Ellipse, Lasso, Wand],
+            Pan | Rotate | Move => vec![Pan, Rotate, Move],
+            Line | Box | Oval => vec![Line, Box, Oval],
+            Gradient | Radial | Bucket => vec![Bucket, Gradient, Radial],
+            tool if tool.comic() => Tool::COMICS.to_vec(),
+            _ => Tool::BRUSHES.to_vec(),
+        }
+    }
+
+    pub fn elements(&self, a: &App) -> Vec<Element> {
+        let mut v = Vec::with_capacity(260);
+        let w = self.w;
+        let h = self.bottom;
+        let mwidth = if a.work.lang() == Lang::Zh { 62 } else { 74 };
+        let mwidth = mwidth.min((w - 130) / DK_TOP.len() as i32);
+        for (i, id) in DK_TOP.into_iter().enumerate() {
+            v.push((
+                rect(5 + i as i32 * mwidth, 0, mwidth - 1, 26),
+                if id == "help" {
+                    Click::Cmd("help")
+                } else {
+                    Click::Menu(id)
+                },
+            ))
+        }
+        v.push((rect(w - 126, 1, 118, 24), Click::Menu("flow")));
+        v.push((rect(0, 27, DK_RAIL, 15), Click::Cmd("view.focus")));
+        for (i, column) in self.regions.columns.iter().enumerate() {
+            let Some(r) = column else { continue };
+            let width = r.right - r.left;
+            v.push((rect(r.left, 27, width, 15), Click::Collapse(i)));
+            if width > 20 {
+                v.push((
+                    rect(
+                        if i < 2 { r.right - 3 } else { r.left },
+                        42,
+                        3,
+                        r.bottom - 42,
+                    ),
+                    Click::Width(i),
+                ))
+            }
+        }
+        let mut x = self.left + 4;
+        for &i in a.flow.bar.iter().filter(|_| a.flow.commands) {
+            let key = CMD_ROW[i];
+            if x + 25 > self.right - 33 {
+                break;
+            }
+            v.push((rect(x, 27, 24, 24), Click::Cmd(key)));
+            x += 25;
+            if [3, 5, 8, 13].contains(&i) {
+                x += 6
+            }
+        }
+        v.push((rect(self.right - 30, 27, 27, 24), Click::Menu("quick")));
+        let tool_h = ((h - 129) / RAIL_TOOLS.len() as i32).clamp(20, 34);
+        v.push((rect(3, 43, 34, 24), Click::Menu("tools")));
+        for (i, t) in RAIL_TOOLS.into_iter().filter(|_| a.flow.tools).enumerate() {
+            v.push((
+                rect(3, 69 + i as i32 * tool_h, 34, tool_h - 1),
+                Click::Tool(t),
+            ))
+        }
+        v.push((rect(3, h - 60, 24, 25), Click::Cmd("color.fg")));
+        v.push((rect(15, h - 47, 22, 24), Click::Cmd("color.bg")));
+        v.push((rect(3, h - 18, 34, 14), Click::Cmd("transparent")));
+
+        for &zone in &self.regions.panels {
+            self.panel(a, zone, &mut v)
+        }
+        v.push((rect(0, h, 145, STATUS), Click::Cmd("device")));
+        v.push((rect(w - 140, h, 140, STATUS), Click::Menu("pages")));
+        v
+    }
+
+    pub fn panel(&self, a: &App, zone: Zone, v: &mut Vec<Element>) {
+        let r = zone.rect;
+        let p = zone.pane;
+        let x = r.left;
+        let y = r.top;
+        let w = r.right - x;
+        let h = r.bottom - y;
+        if w < 54 || h < 20 {
+            return;
+        }
+        let start = v.len();
+        v.push((rect(x + 3, y + 1, w - 28, 21), Click::Panel(p)));
+        v.push((rect(r.right - 25, y + 1, 22, 21), Click::PaneMenu(p)));
+        if let Some(c) = zone.col
+            && r.bottom < self.bottom
+        {
+            v.push((rect(x + 3, r.bottom - 4, w - 6, 4), Click::Height(c, p)))
+        }
+        if let Some(bar) = a.panel_track(p, self) {
+            v.push((bar.rail, Click::PanelScroll(p)))
+        }
+        match p {
+            Pane::Brush => {
+                v.push((
+                    rect(x + 3, y + 23, w - 6, 24),
+                    Click::Menu(if a.work.tool.comic() {
+                        "comic"
+                    } else {
+                        "brush"
+                    }),
+                ));
+                let ts = Self::subtools(a);
+                let offset = a.sub_scroll.min(ts.len().saturating_sub(self.brush_rows));
+                for (i, t) in ts.iter().skip(offset).take(self.brush_rows).enumerate() {
+                    v.push((
+                        rect(
+                            x + 3,
+                            y + 49 + i as i32 * self.sub_row,
+                            w - 16,
+                            self.sub_row - 1,
+                        ),
+                        Click::SubTool(*t),
+                    ))
+                }
+                if h > 75 {
+                    let library = if w >= 138 { 25 } else { 0 };
+                    v.push((
+                        rect(x + 4, r.bottom - 24, w - 32 - library, 20),
+                        Click::Menu("favorites"),
+                    ));
+                    if library > 0 {
+                        v.push((
+                            rect(r.right - 28 - library, r.bottom - 24, library - 1, 20),
+                            Click::Cmd("brush.library"),
+                        ));
+                    }
+                    v.push((
+                        rect(r.right - 28, r.bottom - 24, 24, 20),
+                        Click::Cmd("favorite.add"),
+                    ));
+                }
+            }
+            Pane::Properties if a.work.tool.comic() => {
+                let controls = a.comic_controls();
+                let row = ((h - 30) / controls.len() as i32).clamp(17, 32);
+                for (i, id) in controls.iter().enumerate() {
+                    v.push((
+                        rect(x + 6, y + 25 + i as i32 * row, w - 12, row - 2),
+                        Click::Cmd(id),
+                    ));
+                }
+            }
+            Pane::Properties => {
+                for s in PROP {
+                    v.push((self.slider(s), Click::Slider(s)))
+                }
+            }
+            Pane::Sizes => {
+                let sw = (w - 15) / 5;
+                for i in 0..self.size_rows * 5 {
+                    let pos = 5 * a.size_scroll.min(7 - self.size_rows) + i;
+                    v.push((
+                        rect(
+                            x + 3 + i as i32 % 5 * sw,
+                            y + 23 + i as i32 / 5 * self.size_row,
+                            sw - 1,
+                            self.size_row - 1,
+                        ),
+                        Click::Size(SIZES[pos]),
+                    ))
+                }
+            }
+            Pane::Navigator => {
+                if h > 74 {
+                    v.push((rect(x + 3, y + 23, w - 6, h - 68), Click::Navigator))
+                }
+                for (i, k) in [
+                    "view.out",
+                    "view.in",
+                    "view.fit",
+                    "view.actual",
+                    "view.flip",
+                    "view.reset",
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    v.push((
+                        rect(
+                            x + 3 + i as i32 * ((w - 6) / 6),
+                            r.bottom - 43,
+                            (w - 6) / 6 - 1,
+                            19,
+                        ),
+                        Click::Cmd(k),
+                    ))
+                }
+                v.push((
+                    rect(x + 3, r.bottom - 24, w - 6, 19),
+                    Click::Cmd("view.angle"),
+                ));
+            }
+            Pane::Swatches => {
+                v.push((
+                    rect(x + 5, y + 23, w - 10, 21),
+                    Click::Cmd("palette.switch"),
+                ));
+                if h > 92 {
+                    if a.own_palette {
+                        for (i, _) in a.work.prefs.swatches.iter().take(128).enumerate() {
+                            v.push((self.palette_cell(i), Click::Swatch(i)))
+                        }
+                    } else {
+                        for i in 0..128 {
+                            v.push((
+                                self.palette_cell(i),
+                                Click::SampleColor(Self::palette_color(i)),
+                            ))
+                        }
+                    }
+                    v.push((
+                        rect(x + 5, r.bottom - 24, w - 10, 20),
+                        Click::Cmd("color.save"),
+                    ));
+                }
+            }
+            Pane::Wheel => {
+                if h > 76 {
+                    v.push((self.sv(), Click::Sv));
+                    v.push((self.wheel(), Click::Wheel))
+                }
+                v.push((
+                    rect(x + 3, r.bottom - 25, w - 6, 21),
+                    Click::Cmd("color.fg"),
+                ));
+            }
+            Pane::Layers => {
+                // The history tab shares the layer pane, including after undocking.
+                v[start].0.right = x + (w - 24) / 2;
+                v.push((
+                    rect(x + (w - 24) / 2, y + 1, (w - 24) / 2 - 2, 21),
+                    Click::Cmd("dock.history"),
+                ));
+                if !a.history {
+                    v.push((rect(x + 5, y + 25, w / 2 - 10, 23), Click::Menu("blend")));
+                    v.push((self.slider(Slider::Layer), Click::Slider(Slider::Layer)));
+                    for (idx, id) in [
+                        "layer.clip",
+                        "layer.alpha",
+                        "layer.lock",
+                        "mask.edit",
+                        "layer.down",
+                        "layer.up",
+                        "layer.visible",
+                        "layer.add",
+                        "layer.duplicate",
+                        "layer.group",
+                        "layer.merge",
+                        "mask.add",
+                        "layer.remove",
+                        "menu.layer",
+                    ]
+                    .into_iter()
+                    .enumerate()
+                    {
+                        let step = (w - 7) / 7;
+                        v.push((
+                            rect(
+                                x + 4 + idx as i32 % 7 * step,
+                                y + 52 + idx as i32 / 7 * 28,
+                                step - 1,
+                                26,
+                            ),
+                            Click::Cmd(id),
+                        ))
+                    }
+                    let slots = ((h - 121) / ROW).max(1) as usize;
+                    let first = a
+                        .scroll
+                        .min(a.work.doc().layer_count().saturating_sub(slots));
+                    let end = (first + slots).min(a.work.doc().layer_count());
+                    for (i, layer) in (first..end).rev().enumerate() {
+                        v.push((
+                            rect(x + 4, y + 118 + i as i32 * ROW, w - 16, ROW - 1),
+                            Click::Layer(layer),
+                        ))
+                    }
+                } else {
+                    let (_, total) = a.work.e.history_position();
+                    let n = total + 1;
+                    let start = a.history_scroll.min(n.saturating_sub(self.history_rows));
+                    let end = (start + self.history_rows).min(n);
+                    for (row, i) in (start..end).rev().enumerate() {
+                        v.push((
+                            rect(x + 4, y + 25 + row as i32 * 25, w - 16, 24),
+                            Click::History(i),
+                        ))
+                    }
+                }
+            }
+            _ => a.color_elements(p, r, v),
+        }
+        let mut index = v.len();
+        while index > start {
+            index -= 1;
+            let q = v[index].0;
+            if q.top < y || q.bottom > r.bottom || q.right <= q.left || q.bottom <= q.top {
+                v.remove(index);
+            }
+        }
+    }
+}

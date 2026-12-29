@@ -1,0 +1,134 @@
+# @ rows align reusable fragments, remaining rows map whole clauses to
+# supported parser cues. No scene templates or user-supplied captions.
+@camera	機位|机位|鏡位|镜位|鏡頭|镜头|攝影機|摄影机|カメラ|カメラを|카메라|카메라를|camera|the camera
+@low	壓很低|压很低|壓得很低|压得很低|放得很低|放低|擺低|摆低|低く構える|低く構えて|낮게 배치|아주 낮게|down low
+@high	架高|架得很高|抬得很高|擺高|摆高|高く構える|높게 배치|up high
+@level	與眼睛同高|与眼睛同高|跟眼睛一樣高|在眼睛高度|目の高さに|눈높이에|at eye height
+@tilt	歪斜|傾斜|倾斜|斜著擺|斜着摆|斜めに傾ける|비스듬하게|tilted|slanted
+@closer	拉近|推近|往前推|ぐっと寄せる|가까이 당겨|move closer|push in
+@farther	拉遠|拉远|拉開距離|拉开距离|引いて撮る|뒤로 빼기|pull back|zoom out
+@near	貼近|贴近|緊貼|紧贴|靠近|すれすれ|바짝 붙여|close to|right above
+@ground	地面|地表|地板|地面に|지면에|바닥에|the ground|ground
+@moon	月光下|月光之下|月明かりの下で|달빛 아래서|in the moonlight|under the moonlight
+@lookup	仰望|抬頭仰望|抬头仰望|見上げる|올려다보기|올려다보다|look up|looking up|gazing up
+@varied	各摆不同|分別擺不同|分别摆不同|それぞれ異なる|각자 다른|each with different|varied
+@pose	動作|动作|姿勢|姿势|ポーズ|포즈|동작|poses
+@frame	構圖|构图|取景|構図|구도|framing|composition
+@motion	很有速度感|動感十足|动感十足|動きのある|생동감 있는|kinetic|energetic
+@blank	空出來|空出来|留點空間|留点空间|預留空間|预留空间|に余白|여백 두기|empty space|leave room
+@left	左邊|左边|左方|左側|左侧|左|왼쪽에|on the left|to the left|from the left
+@right	右邊|右边|右方|右側|右侧|右|오른쪽에|on the right|to the right|from the right
+@lamp	打燈|打灯|來光|来光|照明|光線|光线|光源|ライティング|조명|빛|lighting|illumination
+@back	從背後|从背后|從後方|从后方|背後から|뒤에서|from the back|from behind
+@front	從正前方|从正前方|迎面|正面から|앞에서|from the front|frontal
+@top	從頭頂|从头顶|從正上方|从正上方|真上から|위에서|from directly above
+@warm	溫暖的|温暖的|暖調|暖调|暖かみのある|따뜻한|warm|golden
+@cool	冰冷的|偏藍的|偏蓝的|冷調|冷调|青みのある|차가운|cool|bluish
+@cup	茶盞|茶盏|馬克杯|马克杯|マグカップを|찻잔을|a teacup|a coffee mug
+@grasp	捧起|捧著|捧着|手握|両手で包む|감싸 쥐기|cradling|cupping
+@book	書頁|书页|本のページを|책장을|the pages|a novel
+@read	細讀|细读|翻動|翻动|めくる|넘기기|reading through|leafing through
+@foot	走著|走着|走去|往前走|歩を進める|걸어가기|strolling along
+@slow	緩緩|缓缓|慢慢|悠閒地|悠闲地|ゆっくり|천천히|slowly
+@mood	氣氛|气氛|氛圍|氛围|雰囲気|분위기|atmosphere|mood
+@peace	安詳的|安详的|恬靜的|恬静的|安らかな|평온한|tranquil|serene
+@tense	繃緊的|绷紧的|令人屏息的|緊迫した|긴박한|ominous|suspenseful
+@quiet	冷清的|落寞的|物寂しい|쓸쓸한|forlorn|desolate
+# Camera height, orientation, shot scale, optics and composition
+低機位	機位壓很低|壓低機位|压低机位|把鏡頭放低|把镜头放低|カメラを低く構える|카메라를 낮게 배치|낮은 카메라 앵글|camera down low|low camera position
+貼地角度	紧贴地面|緊貼地板|趴在地上拍|趴地取景|地を這う視点|지면에 바짝 붙여|바닥에서 촬영|close to the ground|ground hugging camera
+高角度	機位架高|高機位|高机位|高處往下拍|高处往下拍|從上往下拍|从上往下拍|見下ろす構図|하이 앵글|위에서 내려다본 구도|looking down from above|camera up high
+鳥瞰	垂直往下拍|由正上方往下拍|從頭頂垂直拍攝|从头顶垂直拍摄|真上から見下ろす構図|真俯瞰の構図|수직으로 내려다본 구도|바로 위에서 촬영|straight down camera angle|view straight down from above
+過肩鏡頭	越過肩膀取景|越过肩膀取景|從肩後拍|从肩后拍|從肩膀上方看過去|从肩膀上方看过去|肩越しに相手を撮る|어깨 너머에서 촬영|shot over the subject's shoulder|framing over the shoulder
+長焦	望遠取景|望远取景|用遠攝鏡頭|用远摄镜头|望遠で撮る|망원으로 촬영|long focal length|long lens framing
+平視	機位與眼睛同高|眼睛高度取景|目の高さで撮る|아이 레벨|눈높이 촬영|camera at eye height|at the subject's eye height
+仰拍	往上拍|向上取景|從下往上拍|从下往上拍|由低往高拍|煽り構図|ロー位置からの撮影|아래에서 올려다본 구도|로우 앵글|upward camera angle|shooting upwards
+正面	迎面拍攝|迎面拍摄|面向鏡頭|面向镜头|對著臉拍|对着脸拍|真正面の構図|카메라를 정면으로|frontal shot|facing the camera|straight on shot
+側面	從旁邊拍|从旁边拍|側拍|侧拍|正側方取景|横向きの構図|옆모습|옆에서 촬영|lateral view|side shot|shot in profile
+從後方拍	拍背部|由後往前拍|由后往前拍|背對鏡頭|背对镜头|背中を向ける|뒷모습|등을 보이는 구도|shot from the rear|back to camera|back facing the camera
+四分之三	斜前方拍|斜前取景|斜前方視角|斜前方视角|斜め前の構図|비스듬한 앞모습|사선 정면|three quarters view|oblique front view
+荷蘭角	鏡位傾斜|畫面歪斜|画面歪斜|地平線歪斜|地平线歪斜|斜めに傾けた構図|기울어진 구도|기울인 카메라|slanted composition|tilted framing|tilted horizon|dutch tilt
+水平構圖	地平線擺平|地平线摆平|地平線をまっすぐに|수평 구도|수평선 맞추기|straight horizon|horizontal horizon line
+廣角	寬廣視野|宽广视野|近大遠小|近大远小|強烈透視|强烈透视|遠近感を強調|원근감 강조|과장된 원근감|wide field of view|extreme perspective|pronounced foreshortening
+近景	鏡位拉近|靠近拍|近距離拍攝|近距离拍摄|拉近一點|拉近一点|寄りで撮る|クローズアップ|근접 촬영|가까이서 촬영|tight framing|tight shot|camera push in|zoomed in
+中景	中距離取景|中距离取景|中距離構圖|中距离构图|ミディアムフレーミング|미디엄 샷|mid shot|medium framing
+腰部以上	半身取景|半身構圖|半身构图|拍到腰部|腰から上の構図|ウエストショット|허리 위 구도|framed from the waist up|cropped at the waist
+全身	從頭到腳|从头到脚|頭腳都入鏡|头脚都入镜|拍到腳底|拍到脚底|頭からつま先まで|머리부터 발끝까지|전신 구도|entire figure in frame|full figure shot|head-to-toe framing
+遠景	鏡位拉遠|遠距離拍攝|远距离拍摄|拉遠一點|拉远一点|帶到周遭環境|带到周遭环境|引きで撮る|遠くから撮影|원경 구도|멀리서 촬영|camera pull back|zoomed out|establishing shot|loose framing
+大頭照	头肩照|頭肩特寫|头肩特写|只拍頭肩|只拍头肩|肩から上の写真|顔と肩のアップ|머리와 어깨만 나오게|어깨 위 클로즈업|head and shoulders portrait|head-and-shoulders shot
+左側留白	左邊空出來|空出左半邊|空出左半边|往右構圖|往右构图|左に余白|왼쪽에 여백 두기|leave room on the left|blank area to the left
+右側留白	右邊空出來|空出右半邊|空出右半边|往左構圖|往左构图|右に余白|오른쪽에 여백 두기|leave room on the right|blank area to the right
+動態視角	有动势|動感十足構圖|动感十足构图|動きのある構図|생동감 있는 구도|kinetic composition|a sense of movement
+# Lighting, time and atmosphere. Keep source position separate from camera yaw.
+頂光	從正上方打燈|从正上方打灯|頭上打燈|头上打灯|上方來光|上方来光|真上から照明|위에서 조명|머리 위 조명|lighting from directly above|light directly overhead|top lighting
+輪廓光	邊緣光|边缘光|勾邊光|勾边光|髮絲光|发丝光|縁取りの光|윤곽 조명|림 라이트|edge lighting|rim lighting|hair light
+逆光	從背後打燈|从背后打灯|背後來光|背后来光|光源在人後|光源在人后|背後から照明|뒤에서 조명|역광 촬영|illumination from behind|lighting from the back|back lighting
+順光	從正前方打燈|从正前方打灯|迎面來光|迎面来光|光源在正前方|正面から照明|앞에서 조명|정면 조명|frontal illumination|lighting from the front|lit from the front
+左側光	左方打燈|左方打灯|光從左邊來|光从左边来|左方光源|左から照らす|왼쪽에서 조명|왼쪽 빛|illumination from the left|lit from the left
+右側光	右方打燈|右方打灯|光從右邊來|光从右边来|右方光源|右から照らす|오른쪽에서 조명|오른쪽 빛|illumination from the right|lit from the right
+暖光	暖調照明|暖调照明|溫暖的光線|偏黃的燈光|偏黄的灯光|暖かみのある光|따뜻한 조명|노란 조명|golden illumination|warm glow|amber lighting
+冷光	冷調照明|冷调照明|冰冷的光線|偏藍的燈光|偏蓝的灯光|青みのある光|차가운 조명|푸른 조명|bluish illumination|icy light|blue tinted lighting
+夜晚	入黑後|入黑后|天黑之後|天黑之后|子夜|宵闇|日が暮れた後|해가 진 뒤|한밤|after dark|in the dead of night|after sundown
+黃昏	傍晚時分|傍晚时分|暮色|落日時分|落日时分|斜陽西下|斜阳西下|日暮れ時|たそがれ時|해질 무렵|땅거미 질 무렵|at sundown|the setting sun|evening glow
+白天	日間|日间|大白日|天亮之後|天亮之后|日中の光|日が高い時間|해가 떠 있는 시간|in broad daylight|during the day
+陰天	多雲天氣|多云天气|烏雲密布|乌云密布|雲に覆われた空|구름이 가득한 하늘|雲の多い日|under a grey sky|cloud covered sky
+下雨	細雨綿綿|细雨绵绵|雨絲飄落|雨丝飘落|小ぬか雨|しとしと降る|가랑비가 내리는 날|빗속에서|showery weather|steady rainfall|pouring outside
+森林	林間|林间|樹林裡|树林里|林の中|木立の中|나무 사이|숲 한가운데|woodland setting|amid the trees
+攝影棚	棚內拍攝|棚内拍摄|棚拍|フォトスタジオ|실내 촬영 스튜디오|photo studio setting|studio setup
+孤單	冷清的氣氛|形單影隻|形单影只|落寞感|落寞的氛圍|物寂しい雰囲気|쓸쓸한 분위기|forlorn mood|desolate atmosphere|a sense of isolation
+平靜	安詳的氛圍|恬静的气氛|安寧感|安宁感|安らかな雰囲気|평온한 분위기|serene mood|tranquil atmosphere|a feeling of stillness
+緊張	繃緊的氣氛|绷紧的气氛|令人屏息的氛圍|劍拔弩張|剑拔弩张|緊迫した雰囲気|긴박한 분위기|ominous mood|a sense of danger
+溫馨	溫暖的氣氛|温暖的气氛|溫馨感|暖かみのある雰囲気|따뜻한 분위기|warm mood|cosy atmosphere|comforting ambience
+# Interior, transport and outdoor settings
+從後方拍，車子前座	从后座看前座|從後排看前排座椅|从后排看前排座椅|後部座席から前席を見る|뒷좌석에서 앞좌석을 바라보기|뒷좌석에서 앞좌석 보기|front seats viewed from the back seat|looking at the front seats from the back seat
+車子前座	汽车驾驶位|汽車裡面|汽车里面|車のフロントシート|自動車の中|자동차 안|차 안의 앞자리|inside the car|car cabin|inside an automobile
+街道	街區|街区|斑馬線|斑马线|巷弄|騎樓下|街なか|横断歩道|路地裏|도로변|골목길|횡단보도|city block|pedestrian crossing|alleyway|urban streetscape
+街角	街道交會處|街道交会处|拐角處|拐角处|交差点|辻の角|사거리|길이 만나는 곳|road junction|at the crossroads|corner of the road
+候車亭	公車亭|公交站台|公共汽車站|公共汽车站|等巴士的站牌|バス乗り場|버스 타는 곳|bus boarding area|bus stop shelter
+長椅	長條座椅|长条座椅|ベンチシート|공원 벤치|park seating|park bench
+椅子	餐椅|木椅|單人座椅|单人座椅|ダイニングチェア|식사용 의자|dining chair|wooden chair
+桌	餐桌|茶几|書桌|书桌|飯桌|饭桌|作業台|勉強机|밥상|작업대|coffee table|dining table|writing desk
+窗	窗台旁|窗边|落地窗|窓際|窓辺|창문 옆|by the window|windowsill|window side
+樓梯	樓梯間|楼梯间|階段の踊り場|계단참|stairwell|flight of stairs
+靠牆	倚著牆壁|倚着墙壁|背倚牆面|背倚墙面|壁に背を預ける|벽에 등을 댄|resting against the wall|back against the wall
+等待	等候中|等候著|等候着|待ちぼうけ|기다리는 모습|waiting around
+等車	候車中|候车中|等公車|等公交车|等巴士|バス待ち|버스를 기다리는 중|waiting for a bus|waiting for the bus
+看著月光	月光下仰望|仰頭看月亮|仰头看月亮|抬頭望月|抬头望月|月を見上げる|月明かりの下で見上げる|달을 올려다보기|달빛 아래서 올려다보기|look up in the moonlight|gazing up at the moon|looking up at the moon
+# Poses, gestures, motion and everyday actions
+面對面	相向而立|互相對望|互相对望|面朝彼此|互いの方を向く|서로 마주 보기|turned toward each other|looking at one another
+背對背	背靠背|互相背靠|背部相貼|背部相贴|背と背を合わせる|등을 서로 맞댄|with their backs together|backs touching
+並排	肩挨著肩|肩挨着肩|肩靠肩|橫向排成一列|横向排成一列|肩を並べる|어깨를 나란히|shoulder to shoulder|shoulder-to-shoulder|in a horizontal row
+喝茶	品茗|啜茶|啜飲熱茶|啜饮热茶|お茶をすする|차를 마시기|sipping tea|taking a sip of tea
+喝咖啡	啜飲咖啡|啜饮咖啡|品嚐咖啡|品尝咖啡|コーヒーをすする|커피를 마시기|sipping coffee|taking a sip of coffee
+坐，桌	在餐桌旁落座|在書桌前落座|在书桌前落座|在飯桌前入座|在饭桌前入座|食卓につく|식탁에 착석|taking a seat at the table
+坐，車子前座	入座前排車廂|入座前排车厢|在前排座位落座|車の前席に腰を下ろす|차 앞자리에 앉기|seated in the front of the car
+站立	站姿定格|站直身子|挺身而立|佇立|伫立|その場にたたずむ|꼿꼿이 선 모습|standing up straight
+單腳站	重心放在一條腿|重心放在一条腿|重心偏向單腳|重心偏向单脚|片脚で立つ|한쪽 발로 균형 잡기|balanced on one foot|resting weight on one leg
+坐	落座|入座|就座|腰を下ろす|자리에 착석|take a seat|taking a seat
+跪	雙膝著地|双膝着地|膝蓋著地|膝盖着地|膝を地面につける|무릎을 땅에 댄|down on the knees|on both knees
+蹲	屈膝壓低身體|屈膝压低身体|縮身蹲下|腰を落とす|몸을 낮춘 자세|hunkering down|in a deep squat
+走路	邁步|迈步|邁開步伐|迈开步伐|往前走|向前走去|走著|走着|徒步前進|徒步前进|歩を進める|발걸음을 옮기다|한 걸음 내딛기|mid stride|mid-stride|taking a step|on foot
+漫步	緩緩走著|慢慢往前走|缓缓走着|悠閒地走去|悠闲地走去|悠然散策|ゆっくり歩を進める|천천히 걸어가기|slowly strolling along|taking a stroll|leisurely stroll
+跑步	疾步飛馳|疾步飞驰|全力衝鋒|全力冲锋|ダッシュする|전력 질주|sprint|full speed sprint|dashing ahead|at a sprint
+跳	騰空躍起|腾空跃起|雙腳離地躍起|双脚离地跃起|宙に舞う|공중으로 도약|midair leap|springing into the air
+前傾	上身向前彎|上身向前弯|俯身向前|上体を前に倒す|상체를 앞으로 기울여|bent forward|torso pitched forward
+躺	平臥|平卧|仰面朝天|横になる|드러누운 자세|flat on their back|lying flat
+弓步	前後弓箭步|前后弓箭步|前弓後箭|前弓后箭|足を大きく踏み出す|앞다리를 굽힌 런지|forward lunge|deep forward lunge
+伸展	伸個懶腰|伸个懒腰|舒展身體|舒展身体|伸びをする|몸을 쭉 펴기|taking a stretch|stretching the whole body
+低頭	垂下腦袋|垂下脑袋|頭往下垂|头往下垂|垂首|頭を垂れる|고개를 아래로|with a lowered head|lowering the head
+抬頭	昂首|抬起下巴|頭往上抬|头往上抬|顎を上げる|턱을 치켜든|chin raised|lifting the head
+回頭	轉頭看身後|转头看身后|回首望去|扭頭往後|扭头往后|後ろを振り向く|어깨 너머로 뒤를 봄|glancing back|glance over the shoulder
+敲門	叩門|叩门|叩響房門|叩响房门|ドアをたたく|문을 똑똑 치기|rapping on the door
+捧杯	捧起茶盞|捧起茶盏|手握馬克杯|手握马克杯|マグカップを両手で包む|찻잔을 감싸 쥐기|cradling a teacup|cupping a coffee mug
+讀書	細讀書頁|细读书页|翻動書頁|翻动书页|埋首書中|埋首书中|本のページをめくる|책장을 넘기기|leafing through the pages|reading through a novel|absorbed in a novel
+撐傘	舉著雨傘|举着雨伞|撐開雨傘|撑开雨伞|傘を広げる|우산을 펼쳐 든|carrying an open umbrella
+叉腰	手插腰間|手插腰间|雙手扶腰|双手扶腰|両手を腰に当てる|허리에 양손을 댄|hands resting on hips
+抱臂	雙手交叉在胸前|双手交叉在胸前|雙手環胸|双手环胸|胸の前で腕を交差|양팔을 가슴 앞에 교차|folding both arms|arms across the chest
+張開雙臂	雙臂向兩側打開|双臂向两侧打开|兩手向外展開|两手向外展开|腕を左右に開く|양팔을 옆으로 뻗기|arms open wide|spread both arms
+雙手高舉	雙臂舉過頭頂|双臂举过头顶|兩手向上舉|两手向上举|両腕を高く掲げる|양팔을 머리 위로|both arms overhead|both arms in the air
+伸手	向前探手|手往前伸|手臂向前伸|腕を前に出す|앞으로 손 내밀기|arm reaching forward|extend a hand forward
+不同姿勢	各摆不同动作|動作各不相同|动作各不相同|分別擺不同姿勢|それぞれ異なるポーズ|각자 다른 포즈|varied poses|each striking a different pose
+互相攻擊	互殴|相互廝打|相互厮打|互相揮拳|互相挥拳|互いに戦う|拳を交える|서로 싸우기|주먹을 주고받기|fight each other|trading blows|exchanging punches|in a fistfight
+出拳	打出一拳|一拳揮出|一拳挥出|揮動拳頭|挥动拳头|拳を突き出す|주먹을 내지르기|throwing a jab|delivering a punch
+反擊	還手出拳|还手出拳|回敬一拳|打ち返す|맞받아치기|striking back|punching back
+拔刀斬	居合拔劍|居合拔剑|拔劍出鞘|拔剑出鞘|居合い抜き|칼을 뽑아 베기|iaijutsu draw|quick draw sword slash|draw and slash with a sword

@@ -1,0 +1,11 @@
+[package]
+name="irism-clip-check"
+edition="2024"
+version="0.1.0"
+publish=false
+
+[workspace]
+
+[dependencies]
+clipfile={version="1.2.0",features=["raster"]}
+crc32fast="1.5"

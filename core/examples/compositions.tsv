@@ -1,0 +1,48 @@
+draw-01	zh	action	動態視角，拔刀斬的姿勢	n=1,pose=DrawCut,arms=DrawCut,dynamic
+draw-02	zh	action	低角度全身，一位女性二次元，穿 T 恤和長褲，居合拔刀斬，側逆光	n=1,pose=DrawCut,arms=DrawCut,pitch=up,full,style=Anime,top=ShortSleeve,bottom=Trousers,backlight
+draw-03	zh	action	俯視，動態構圖，男性，短袖襯衫搭長褲，拔刀斬，黃昏	n=1,pose=DrawCut,arms=DrawCut,dynamic,pitch=down,base=Male,top=LongSleeve,bottom=Trousers,env=Sunset
+draw-04	en	action	Dynamic perspective, a figure drawing a sword in one sweeping slash.	n=1,arms=DrawCut,dynamic
+draw-05	ja	action	ダイナミックな構図で、居合斬りのポーズ。	n=1,arms=DrawCut,dynamic
+draw-06	zh-Hans	action	动态视角，拔刀斩，仰拍。	n=1,arms=DrawCut,dynamic,pitch=up
+draw-07	ko	action	역동적인 구도, 발도술 자세.	n=1,arms=DrawCut,dynamic
+pose-01	zh	action	穿襯衫和短裙的女性跑步回頭，低角度	n=1,pose=Run,backlook,pitch=up,top=LongSleeve,bottom=Skirt,short
+pose-02	zh	action	男子單膝跪地，右手向前伸，從側面看。	n=1,pose=Kneel,arms=Point,yaw=side
+pose-03	zh	action	從地面往上拍，一個人躍起，手臂張開，背景是天空。	pose=Leap,arms=Open,pitch=up
+pose-04	zh	action	一人蹲下來，雙臂抱胸，俯拍。	n=1,pose=Squat,arms=Fold,pitch=down
+pose-05	zh	action	後仰跳投，雙手把籃球投向籃框。	pose=Leap,arms=Raise,prop=Sphere,need=投籃
+pose-06	zh	action	芭蕾舞者踮腳旋轉，裙擺隨著身體揚起。	need=芭蕾旋轉
+pose-07	zh	action	一名男性雙手叉腰，弓步，穿 T 恤和短褲，全身。	pose=Lunge,arms=Hips,top=ShortSleeve,bottom=Trousers,short,full
+party-01	zh	multi	黃昏，三人。左邊的男生穿 T 恤和長褲，站著抱胸；中間的女生穿襯衫和長裙，坐著看書；右邊的女生穿 T 恤和短褲，站著揮手。	n=3,env=Sunset,1.pose=Stand,1.arms=Fold,2.pose=Sit,2.arms=Read,3.arms=Wave,2.bottom=Skirt,3.short,prop=Chair,prop=Book
+party-02	zh	multi	雨夜，候車亭有兩人坐在長椅上，左邊看書，右邊雙手捧杯。	n=2,rain,env=Night,prop=Shelter,prop=Bench,1.pose=Sit,2.pose=Sit,1.arms=Read,2.arms=Cup
+party-03	zh	multi	兩人面對面站立，左邊抱胸，右邊伸手，平視。	n=2,faceoff,1.arms=Fold,2.arms=Point,pitch=level
+party-04	zh	multi	前景的人蹲下，後方的人站著撐傘。	n=2,rows,1.pose=Squat,2.pose=Stand,2.arms=Umbrella
+party-05	zh	multi	六人並排，正面全身，第一位抱胸，第二位叉腰，第三位看書，第四位揮手，第五位捧杯，第六位撐傘。	n=6,yaw=front,full,1.arms=Fold,2.arms=Hips,3.arms=Read,4.arms=Wave,5.arms=Cup,6.arms=Umbrella
+party-06	zh	multi	兩個人牽手在海邊散步，夕陽逆光。	n=2,pose=Walk,env=Sunset,backlight,need=牽手
+party-07	en	multi	Two figures. On the right standing with arms crossed, on the left seated and reading a book.	n=2,1.pose=Sit,1.arms=Read,2.pose=Stand,2.arms=Fold
+party-08	zh	multi	兩人，左邊的人拔刀斬，右邊的人向後跳。動態視角。	n=2,1.arms=DrawCut,2.pose=Leap,dynamic
+light-01	zh	light	雨夜，獨自坐在候車亭的長椅，灰階，暖光，低頭等末班車。	n=1,pose=Sit,env=Night,rain,prop=Shelter,prop=Bench,mono,warm,dark
+light-02	zh	light	讓窗邊站著的人被左側光照亮，冷色，保留全身。	n=1,pose=Stand,prop=Window,leftlight,cool,full
+light-03	zh	light	黃昏，一個人在階梯上坐著，逆光，側面，平視。	env=Sunset,pose=Sit,prop=Steps,backlight,yaw=side,pitch=level
+light-04	zh	light	陰天，一個人撐傘，冷光，不要下雨。	env=Overcast,arms=Umbrella,prop=Umbrella,cool,!rain
+light-05	ja	light	朝日、左からの光。女性が両手でカップを持つ。	env=Sun,leftlight,arms=Cup,base=Female
+light-06	en	light	A solitary standing figure at night with cold rim light.	n=1,pose=Stand,env=Night,dark,cool,backlight
+camera-01	zh	camera	從正面平視，站姿，全身，正面光，暖光。	pose=Stand,yaw=front,pitch=level,full,frontlight,warm
+camera-02	zh	camera	背面仰視，穿襯衫長褲的人舉起雙手。	yaw=back,pitch=up,arms=Raise,bottom=Trousers
+camera-03	zh	camera	荷蘭角，廣角，衝刺中的人，從低處仰拍。	tilt,wide,pose=Run,pitch=up
+camera-04	zh	camera	正面俯拍躺在地上的人，保留整個身體。	yaw=front,pitch=down,pose=Recline,full
+camera-05	zh	camera	低機位、大透視，女子伸手朝向鏡頭。	dynamic,pitch=up,arms=Point
+camera-06	en	camera	A full-body side view of a person sprinting.	pose=Run,yaw=side,full
+camera-07	ko	camera	여성이 앉아서 책을 읽고 있다. 하이 앵글.	pose=Sit,arms=Read,pitch=down
+objects-01	zh	space	沒有人，地面上只有立方體、球和圓柱，俯視。	n=0,prop=Cube,prop=Sphere,prop=Cylinder,pitch=down
+objects-02	zh	space	一人倚牆，單腿承重，低角度。	n=1,prop=Wall,pose=Balance,pitch=up
+objects-03	zh	space	兩人坐在桌前，左邊喝茶，右邊翻書。	n=2,1.pose=Sit,2.pose=Sit,prop=Table,1.arms=Cup,2.arms=Read
+objects-04	zh	space	人物站在畫面右側，左側留白。	pose=Stand,need=左側留白
+neg-01	zh	negative	晚上站立，不要雨，不要長椅，不要仰視。	env=Night,pose=Stand,!rain,!prop=Bench,!pitch=up
+neg-02	zh	negative	男生，穿 T 恤和短褲，不要外套，不要格線。	base=Male,top=ShortSleeve,bottom=Trousers,short,!grid
+neg-03	zh	negative	一個人站著，不要拔刀斬，不要傾斜鏡頭。	n=1,pose=Stand,!arms=DrawCut,!tilt
+bad-01	zh	conflict	一人，同時站著又坐著。	reject=Pose
+bad-02	zh	conflict	同一個鏡頭要正面又要背面。	reject=Camera
+bad-03	zh	conflict	七個人站在一起。	reject=Capacity
+bad-04	zh	conflict	一個人穿長褲和短裙。	reject=Garment
+bad-05	zh	conflict	熱可可的香味。	reject=Unknown
+bad-06	zh	conflict	要下雨但不要下雨的人物站姿。	reject=Weather

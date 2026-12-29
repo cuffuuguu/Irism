@@ -1,0 +1,6 @@
+six-01	zh	request	兩個人坐在車子前座，鏡頭從後方拍	n=2,1.pose=Sit,2.pose=Sit,yaw=back,need=車子前座
+six-02	zh	request	三個人在街角擺出不同的姿勢	n=3,need=街角,need=三種姿勢
+six-03	zh	request	特寫，一個人孤獨地看著月光	n=1,env=Night,need=特寫,need=抬頭望月
+six-04	zh	request	大頭照，完全正面	n=1,yaw=front,pitch=level,need=大頭照
+six-05	zh	request	兩個人互相攻擊	n=2,faceoff,need=互相攻擊
+six-06	zh	request	一個人在街上散步，鏡頭很低	n=1,pose=Walk,pitch=up,need=街道,need=貼地機位

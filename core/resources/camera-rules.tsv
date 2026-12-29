@@ -1,0 +1,604 @@
+# Camera elevation. Keep camera cues distinct from the subject's gaze.
+scene	低處往上取景	仰視
+scene	低处往上取景	仰視
+scene	鏡頭向上拍	仰視
+scene	镜头向上拍	仰視
+scene	煽りアングル	仰視
+scene	upward-looking camera	仰視
+scene	camera angled upward	仰視
+scene	camera angled up	仰視
+scene	camera pointing upwards	仰視
+scene	camera pointing up	仰視
+scene	아래서 올려 찍는 구도	仰視
+scene	올려 찍는 앵글	仰視
+scene	올려다보는 구도	仰視
+scene	올려다보는 앵글	仰視
+scene	アオリ構図	仰視
+scene	アオリの構図	仰視
+scene	煽りの構図	仰視
+scene	仰ぎ見るアングル	仰視
+scene	鏡頭往下拍	俯視
+scene	镜头往下拍	俯視
+scene	鏡頭朝下拍	俯視
+scene	镜头朝下拍	俯視
+scene	見下ろすアングル	俯視
+scene	downward camera angle	俯視
+scene	downward-looking camera	俯視
+scene	camera angled downward	俯視
+scene	camera angled down	俯視
+scene	camera pointing downwards	俯視
+scene	camera pointing down	俯視
+scene	내려다보는 구도	俯視
+scene	내려다보는 앵글	俯視
+scene	내려 찍는 앵글	俯視
+scene	높은 곳에서 내려 찍기	俯視
+scene	フカン構図	俯視
+scene	フカンの構図	俯視
+scene	俯かん構図	俯視
+scene	垂直向下拍攝	鳥瞰
+scene	垂直向下拍摄	鳥瞰
+scene	從正上方拍	鳥瞰
+scene	从正上方拍	鳥瞰
+scene	正上方取景	鳥瞰
+scene	正上方視角	鳥瞰
+scene	正上方视角	鳥瞰
+scene	真ふかん	鳥瞰
+scene	真フカン	鳥瞰
+scene	top-down shot	鳥瞰
+scene	top down shot	鳥瞰
+scene	top-down view	鳥瞰
+scene	top down view	鳥瞰
+scene	straight-down shot	鳥瞰
+scene	birds-eye view	鳥瞰
+scene	view from directly above	鳥瞰
+scene	directly overhead view	鳥瞰
+scene	탑뷰 구도	鳥瞰
+scene	탑 뷰 구도	鳥瞰
+scene	버드아이 뷰	鳥瞰
+scene	버드아이뷰	鳥瞰
+scene	鏡頭緊挨地面	貼地
+scene	镜头紧挨地面	貼地
+scene	鏡頭放在地上	貼地
+scene	镜头放在地上	貼地
+scene	貼著地板拍	貼地
+scene	贴着地板拍	貼地
+scene	床ぎりぎりの視点	貼地
+scene	地を這うようなカメラ	貼地
+scene	floor-level camera	貼地
+scene	camera at floor level	貼地
+scene	바닥에 붙인 카메라	貼地
+scene	바닥에 붙여서 촬영	貼地
+scene	지면 바로 위의 카메라	貼地
+scene	床すれすれの構図	貼地
+scene	齊眼高度	平視
+scene	齐眼高度	平視
+scene	目の高さのカメラ	平視
+scene	目の高さから撮る	平視
+scene	目の高さで撮影	平視
+scene	eye-height camera	平視
+scene	camera at the same height as the eyes	平視
+scene	눈과 같은 높이에서 촬영	平視
+scene	눈과 같은 높이의 카메라	平視
+scene	눈과 수평인 구도	平視
+scene	目の高さの構図	平視
+scene	相機與眼睛同高	平視
+scene	相机与眼睛同高	平視
+scene	鏡頭跟眼睛一樣高	平視
+scene	镜头跟眼睛一样高	平視
+# Roll and horizontal direction.
+scene	地平線保持水平	鏡頭水平
+scene	地平线保持水平	鏡頭水平
+scene	保持地平線水平	鏡頭水平
+scene	保持地平线水平	鏡頭水平
+scene	水平的地平線	鏡頭水平
+scene	水平的地平线	鏡頭水平
+scene	水平線をまっすぐ	鏡頭水平
+scene	カメラの傾きゼロ	鏡頭水平
+scene	keep the horizon level	鏡頭水平
+scene	keep the horizon straight	鏡頭水平
+scene	zero camera roll	鏡頭水平
+scene	수평선이 반듯한 구도	鏡頭水平
+scene	수평선을 똑바로	鏡頭水平
+scene	카메라 수평 유지	鏡頭水平
+scene	荷蘭式構圖	荷蘭角
+scene	荷兰式构图	荷蘭角
+scene	荷蘭式鏡頭	荷蘭角
+scene	荷兰式镜头	荷蘭角
+scene	歪斜的地平線	荷蘭角
+scene	歪斜的地平线	荷蘭角
+scene	カメラを斜めに傾ける	荷蘭角
+scene	ダッチティルト	荷蘭角
+scene	ダッチチルト	荷蘭角
+scene	dutch shot	荷蘭角
+scene	canted shot	荷蘭角
+scene	diagonal horizon	荷蘭角
+scene	더치앵글	荷蘭角
+scene	더치 틸트	荷蘭角
+scene	기울어진 수평선	荷蘭角
+scene	地平線を傾けた構図	荷蘭角
+scene	斜前方取景	四分之三
+scene	斜め前から撮る	四分之三
+scene	斜め前のアングル	四分之三
+scene	3/4 view	四分之三
+scene	3/4 angle	四分之三
+scene	front oblique view	四分之三
+scene	앞쪽 대각선에서 본 구도	四分之三
+scene	斜め前から見た構図	四分之三
+scene	從側邊拍	側面
+scene	从侧边拍	側面
+scene	サイドビュー	側面
+scene	サイドアングル	側面
+scene	side elevation view	側面
+scene	side on view	側面
+scene	正前方取景	正面
+scene	フロントビュー	正面
+scene	straight-on view	正面
+scene	straight-on shot	正面
+scene	frontal view	正面
+scene	앞쪽에서 촬영	正面
+scene	앞쪽에서 본 구도	正面
+scene	バックビュー	背面
+scene	view from the rear	背面
+scene	seen from the back	背面
+scene	등 쪽에서 촬영	背面
+scene	등 쪽에서 본 구도	背面
+scene	過肩視角	過肩鏡頭
+scene	过肩视角	過肩鏡頭
+scene	过肩镜头	過肩鏡頭
+scene	越肩鏡頭	過肩鏡頭
+scene	越肩镜头	過肩鏡頭
+scene	越肩取景	過肩鏡頭
+scene	越肩構圖	過肩鏡頭
+scene	越肩构图	過肩鏡頭
+scene	過肩構圖	過肩鏡頭
+scene	过肩构图	過肩鏡頭
+scene	肩越しのショット	過肩鏡頭
+scene	肩越しショット	過肩鏡頭
+scene	肩越しに撮る	過肩鏡頭
+scene	肩なめショット	過肩鏡頭
+scene	肩ナメ	過肩鏡頭
+scene	over-the-shoulder shot	過肩鏡頭
+scene	over the shoulder shot	過肩鏡頭
+scene	over-the-shoulder view	過肩鏡頭
+scene	over the shoulder view	過肩鏡頭
+scene	over-the-shoulder framing	過肩鏡頭
+scene	ots shot	過肩鏡頭
+scene	오버 더 숄더 샷	過肩鏡頭
+scene	오버더숄더샷	過肩鏡頭
+scene	오버 숄더 샷	過肩鏡頭
+scene	오버숄더샷	過肩鏡頭
+scene	어깨 너머로 촬영	過肩鏡頭
+scene	어깨 너머 구도	過肩鏡頭
+scene	肩越しの構図	過肩鏡頭
+# Focal length and field of view are independent of the crop.
+scene	望遠鏡頭	長焦
+scene	远摄镜头	長焦
+scene	遠攝鏡頭	長焦
+scene	遠攝取景	長焦
+scene	长焦镜头	長焦
+scene	长焦拍摄	長焦
+scene	望遠レンズ	長焦
+scene	望遠で撮影	長焦
+scene	望遠の圧縮効果	長焦
+scene	望遠圧縮	長焦
+scene	telephoto lens	長焦
+scene	telephoto shot	長焦
+scene	telephoto compression	長焦
+scene	telephoto perspective	長焦
+scene	long lens look	長焦
+scene	long-lens compression	長焦
+scene	망원 렌즈	長焦
+scene	망원렌즈	長焦
+scene	망원 촬영	長焦
+scene	망원 구도	長焦
+scene	망원 압축	長焦
+scene	长焦取景	長焦
+scene	遠攝鏡	長焦
+scene	远摄镜	長焦
+scene	望遠画角	長焦
+scene	telephoto framing	長焦
+scene	telephoto look	長焦
+scene	망원 화각	長焦
+scene	短焦距鏡頭	廣角
+scene	短焦距镜头	廣角
+scene	廣視角鏡頭	廣角
+scene	广视角镜头	廣角
+scene	透視感誇張	廣角
+scene	透视感夸张	廣角
+scene	パースの強い構図	廣角
+scene	パースを強調	廣角
+scene	強いパース	廣角
+scene	パースがきつい	廣角
+scene	ワイドレンズ	廣角
+scene	ultrawide lens	廣角
+scene	ultra-wide lens	廣角
+scene	short focal length	廣角
+scene	강한 원근감	廣角
+scene	넓은 화각	廣角
+# Subject coverage.
+scene	從頭拍到腳	全身
+scene	从头拍到脚	全身
+scene	連腳都入鏡	全身
+scene	连脚都入镜	全身
+scene	腳也要入鏡	全身
+scene	脚也要入镜	全身
+scene	頭から足先まで	全身
+scene	頭から足元まで	全身
+scene	足元まで入る構図	全身
+scene	フルショット	全身
+scene	full-length portrait	全身
+scene	full-figure shot	全身
+scene	head-to-toe shot	全身
+scene	head to foot shot	全身
+scene	발끝까지 나오게	全身
+scene	발끝까지 보이는 구도	全身
+scene	풀 샷	全身
+scene	從腰往上拍	腰部以上
+scene	从腰往上拍	腰部以上
+scene	腰線以上取景	腰部以上
+scene	腰线以上取景	腰部以上
+scene	上半身入鏡	腰部以上
+scene	上半身入镜	腰部以上
+scene	腰から上を写す	腰部以上
+scene	ウェストショット	腰部以上
+scene	ウエストアップ	腰部以上
+scene	ウェストアップ	腰部以上
+scene	framed at the waist	腰部以上
+scene	half body shot	腰部以上
+scene	half-body shot	腰部以上
+scene	허리 위로 나오게	腰部以上
+scene	웨이스트 샷	腰部以上
+scene	웨이스트샷	腰部以上
+scene	반신 구도	腰部以上
+scene	반신샷	腰部以上
+scene	상반신 샷	腰部以上
+scene	상반신샷	腰部以上
+scene	只拍上半身	腰部以上
+scene	腰以上的構圖	腰部以上
+scene	腰以上的构图	腰部以上
+scene	腰上の構図	腰部以上
+scene	waist-up framing	腰部以上
+scene	waist-up portrait	腰部以上
+scene	framed waist up	腰部以上
+scene	waist-up composition	腰部以上
+scene	肩膀以上入鏡	大頭照
+scene	肩膀以上入镜	大頭照
+scene	只拍臉部	大頭照
+scene	只拍脸部	大頭照
+scene	臉部近照	大頭照
+scene	脸部近照	大頭照
+scene	肩から上の構図	大頭照
+scene	肩より上の構図	大頭照
+scene	顔中心の構図	大頭照
+scene	head and shoulders shot	大頭照
+scene	head-and-shoulders portrait	大頭照
+scene	head-and-shoulders framing	大頭照
+scene	얼굴 위주 구도	大頭照
+scene	얼굴만 나오게	大頭照
+scene	어깨 위로만 나오게	大頭照
+scene	어깨 위 구도	大頭照
+scene	얼굴 중심 구도	大頭照
+scene	近距離取景	特寫
+scene	近距离取景	特寫
+scene	寄りの画	特寫
+scene	寄りのカット	特寫
+scene	クローズショット	特寫
+scene	大写し	特寫
+scene	tight crop	特寫
+scene	근접샷	特寫
+scene	근접 샷	特寫
+scene	타이트한 구도	特寫
+scene	拉遠取景	遠景
+scene	拉远取景	遠景
+scene	遠距離取景	遠景
+scene	远距离取景	遠景
+scene	遠目の構図	遠景
+scene	引きの画	遠景
+scene	引きのカット	遠景
+scene	引いた構図	遠景
+scene	ワイドショット	遠景
+scene	long-distance shot	遠景
+scene	wide framing	遠景
+scene	camera pulled back	遠景
+scene	camera far away	遠景
+scene	멀리서 찍은 구도	遠景
+scene	롱 샷	遠景
+scene	넓게 잡은 구도	遠景
+# Negative space is named by its empty side.
+scene	左側留空	左側留白		不要左側留空
+scene	左侧留空	左側留白		不要左侧留空
+scene	左側空出來	左側留白		不要左側空出來
+scene	左侧空出来	左側留白		不要左侧空出来
+scene	左邊留空	左側留白		不要左邊留空
+scene	左边留空	左側留白		不要左边留空
+scene	左边留白	左側留白		不要左边留白
+scene	左侧留白	左側留白		不要左侧留白
+scene	左邊多留白	左側留白		不要左邊多留白
+scene	左边多留白	左側留白		不要左边多留白
+scene	左邊留點空間	左側留白		不要左邊留點空間
+scene	左边留点空间	左側留白		不要左边留点空间
+scene	左側預留空間	左側留白		不要左側預留空間
+scene	左侧预留空间	左側留白		不要左侧预留空间
+scene	左を広く空ける	左側留白		左を広く空けるのは避けて
+scene	左にスペースを空ける	左側留白		左にスペースを空けるのは避けて
+scene	negative space to the left	左側留白		no negative space to the left
+scene	leave the left side empty	左側留白		don't leave the left side empty
+scene	leave the left side blank	左側留白		don't leave the left side blank
+scene	empty space to the left	左側留白		no empty space to the left
+scene	左側に余白を取る	左側留白		左側に余白を取るのは避けて
+scene	左側に余白を残す	左側留白		左側に余白を残すのは避けて
+scene	左側を空けた構図	左側留白		左側を空けた構図は不要
+scene	왼쪽에 여백을 남겨	左側留白		왼쪽에 여백을 남겨 두지
+scene	왼쪽을 비워 둔 구도	左側留白		왼쪽을 비워 둔 구도는 제외
+scene	왼쪽에 공간을 남겨	左側留白		왼쪽에 공간을 남겨 두지
+scene	右側留空	右側留白		不要右側留空
+scene	右侧留空	右側留白		不要右侧留空
+scene	右側空出來	右側留白		不要右側空出來
+scene	右侧空出来	右側留白		不要右侧空出来
+scene	右邊留空	右側留白		不要右邊留空
+scene	右边留空	右側留白		不要右边留空
+scene	右边留白	右側留白		不要右边留白
+scene	右侧留白	右側留白		不要右侧留白
+scene	右邊多留白	右側留白		不要右邊多留白
+scene	右边多留白	右側留白		不要右边多留白
+scene	右邊留點空間	右側留白		不要右邊留點空間
+scene	右边留点空间	右側留白		不要右边留点空间
+scene	右側預留空間	右側留白		不要右側預留空間
+scene	右侧预留空间	右側留白		不要右侧预留空间
+scene	右を広く空ける	右側留白		右を広く空けるのは避けて
+scene	右にスペースを空ける	右側留白		右にスペースを空けるのは避けて
+scene	negative space to the right	右側留白		no negative space to the right
+scene	leave the right side empty	右側留白		don't leave the right side empty
+scene	leave the right side blank	右側留白		don't leave the right side blank
+scene	empty space to the right	右側留白		no empty space to the right
+scene	右側に余白を取る	右側留白		右側に余白を取るのは避けて
+scene	右側に余白を残す	右側留白		右側に余白を残すのは避けて
+scene	右側を空けた構図	右側留白		右側を空けた構図は不要
+scene	오른쪽에 여백을 남겨	右側留白		오른쪽에 여백을 남겨 두지
+scene	오른쪽을 비워 둔 구도	右側留白		오른쪽을 비워 둔 구도는 제외
+scene	오른쪽에 공간을 남겨	右側留白		오른쪽에 공간을 남겨 두지
+# Light placement. Avoid introducing a matching camera direction.
+scene	頭頂打光	頂光
+scene	头顶打光	頂光
+scene	光從頭頂照下來	頂光
+scene	光从头顶照下来	頂光
+scene	主光在上方	頂光
+scene	主光在頭頂	頂光
+scene	主光在头顶	頂光
+scene	正上方打光	頂光
+scene	頭上からの光	頂光
+scene	真上からの照明	頂光
+scene	真上から光が当たる	頂光
+scene	頭上の照明	頂光
+scene	真上からの光	頂光
+scene	light from directly above	頂光
+scene	top-lit	頂光
+scene	toplit	頂光
+scene	top-down lighting	頂光
+scene	key light above the subject	頂光
+scene	머리 위에서 비추는 조명	頂光
+scene	머리 위에서 오는 빛	頂光
+scene	위에서 내리쬐는 빛	頂光
+scene	탑 라이트	頂光
+scene	描邊光	輪廓光
+scene	描边光	輪廓光
+scene	髮緣光	輪廓光
+scene	发缘光	輪廓光
+scene	勾勒輪廓的光	輪廓光
+scene	勾勒轮廓的光	輪廓光
+scene	主光在斜後方	輪廓光
+scene	主光在斜后方	輪廓光
+scene	斜後方打光	輪廓光
+scene	斜后方打光	輪廓光
+scene	輪郭を縁取る光	輪廓光
+scene	輪郭光	輪廓光
+scene	リムライティング	輪廓光
+scene	エッジライト	輪廓光
+scene	rim-lit	輪廓光
+scene	rimlit	輪廓光
+scene	rimlight	輪廓光
+scene	rimlighting	輪廓光
+scene	테두리 조명	輪廓光
+scene	외곽광	輪廓光
+scene	림 조명	輪廓光
+scene	에지 라이트	輪廓光
+scene	머리카락 윤곽을 비추는 빛	輪廓光
+scene	人物背後的光源	逆光
+scene	人物背后的光源	逆光
+scene	主光在人物背後	逆光
+scene	主光在人物背后	逆光
+scene	主光在背後	逆光
+scene	主光在背后	逆光
+scene	光從後方照來	逆光
+scene	光从后方照来	逆光
+scene	背後からの光	逆光
+scene	背後から照らす	逆光
+scene	背中側からの光	逆光
+scene	後方からの照明	逆光
+scene	バックライト	逆光
+scene	key light behind the subject	逆光
+scene	lit from the back	逆光
+scene	back-lit	逆光
+scene	뒤쪽에서 비추는 빛	逆光
+scene	인물 뒤에 광원	逆光
+scene	등 뒤에서 오는 빛	逆光
+scene	백라이트	逆光
+scene	迎面打光	順光
+scene	主光在人物前方	順光
+scene	光從前方照來	順光
+scene	光从前方照来	順光
+scene	光從前面來	順光
+scene	光从前面来	順光
+scene	手前からの光	順光
+scene	カメラ側からの光	順光
+scene	前方からの照明	順光
+scene	フロントライティング	順光
+scene	frontal lighting	順光
+scene	frontal light	順光
+scene	front-lit	順光
+scene	frontlit	順光
+scene	key light in front of the subject	順光
+scene	앞쪽에서 비추는 빛	順光
+scene	앞쪽에서 오는 빛	順光
+scene	전면 조명	順光
+scene	主光從前方打來	順光
+scene	主光从前方打来	順光
+scene	左側打光	左側光
+scene	左侧打光	左側光
+scene	左方打光	左側光
+scene	主光在左邊	左側光
+scene	主光在左边	左側光
+scene	主光在左側	左側光
+scene	主光在左侧	左側光
+scene	光從左方照來	左側光
+scene	光从左方照来	左側光
+scene	左から差し込む光	左側光
+scene	左側からの光	左側光
+scene	左側からの照明	左側光
+scene	左にキーライト	左側光
+scene	lit from camera left	左側光
+scene	key light on the left	左側光
+scene	light from camera left	左側光
+scene	light coming from the left	左側光
+scene	왼쪽에서 오는 빛	左側光
+scene	왼쪽에서 들어오는 빛	左側光
+scene	왼쪽에서 비추는 조명	左側光
+scene	좌측 조명	左側光
+scene	右側打光	右側光
+scene	右侧打光	右側光
+scene	右方打光	右側光
+scene	主光在右邊	右側光
+scene	主光在右边	右側光
+scene	主光在右側	右側光
+scene	主光在右侧	右側光
+scene	光從右方照來	右側光
+scene	光从右方照来	右側光
+scene	右から差し込む光	右側光
+scene	右側からの光	右側光
+scene	右側からの照明	右側光
+scene	右にキーライト	右側光
+scene	lit from camera right	右側光
+scene	key light on the right	右側光
+scene	light from camera right	右側光
+scene	light coming from the right	右側光
+scene	오른쪽에서 오는 빛	右側光
+scene	오른쪽에서 들어오는 빛	右側光
+scene	오른쪽에서 비추는 조명	右側光
+scene	우측 조명	右側光
+# Warmth, independent of key position and time of day.
+scene	暖黃光	暖光
+scene	暖黄光	暖光
+scene	暖白光	暖光
+scene	橘黃燈光	暖光
+scene	橘黄灯光	暖光
+scene	低色溫光源	暖光
+scene	低色温光源	暖光
+scene	光線偏暖	暖光
+scene	光线偏暖	暖光
+scene	温かみのある光	暖光
+scene	あたたかい光	暖光
+scene	温かい光	暖光
+scene	電球色の照明	暖光
+scene	色温度の低い光	暖光
+scene	オレンジがかった光	暖光
+scene	warm-toned light	暖光
+scene	warm-toned lighting	暖光
+scene	warm white light	暖光
+scene	low color temperature light	暖光
+scene	low colour temperature light	暖光
+scene	따뜻한 색의 조명	暖光
+scene	노란빛 조명	暖光
+scene	주황빛 조명	暖光
+scene	전구색 조명	暖光
+scene	색온도가 낮은 빛	暖光
+scene	暖黃燈光	暖光
+scene	暖黄灯光	暖光
+scene	warm white lighting	暖光
+scene	amber glow	暖光
+scene	冷藍光	冷光
+scene	冷蓝光	冷光
+scene	冷白光	冷光
+scene	高色溫光源	冷光
+scene	高色温光源	冷光
+scene	光線偏冷	冷光
+scene	光线偏冷	冷光
+scene	青みがかった光	冷光
+scene	青白い光	冷光
+scene	青みのある照明	冷光
+scene	冷ややかな光	冷光
+scene	色温度の高い光	冷光
+scene	cool-toned light	冷光
+scene	cool-toned lighting	冷光
+scene	cool white light	冷光
+scene	icy lighting	冷光
+scene	high color temperature light	冷光
+scene	high colour temperature light	冷光
+scene	푸르스름한 조명	冷光
+scene	차가운 색의 조명	冷光
+scene	색온도가 높은 빛	冷光
+scene	冷白燈光	冷光
+scene	冷白灯光	冷光
+scene	cool white lighting	冷光
+scene	bluish lighting	冷光
+# Specific studio and exterior environments only. Do not infer daylight from outdoors.
+scene	摄影棚	攝影棚
+scene	室內影棚	攝影棚
+scene	室内影棚	攝影棚
+scene	写真館で撮影	攝影棚
+scene	스튜디오 촬영	攝影棚
+scene	실내 스튜디오	攝影棚
+scene	사진관 촬영	攝影棚
+scene	影棚人像	攝影棚
+scene	戶外街拍	街景
+scene	户外街拍	街景
+scene	路邊街拍	街景
+scene	路边街拍	街景
+scene	马路边取景	街景
+scene	街撮り	街景
+scene	街中で撮影	街景
+scene	屋外の路上	街景
+scene	路上で撮影	街景
+scene	city streets	街景
+scene	도심 거리	街景
+scene	길가에서 촬영	街景
+scene	거리 스냅	街景
+scene	林荫下	林蔭
+scene	树荫下取景	林蔭
+scene	木の陰で撮影	林蔭
+scene	木かげの光	林蔭
+scene	in the shade of trees	林蔭
+scene	나무 그늘	林蔭
+scene	숲속	林蔭
+scene	숲 속	林蔭
+scene	树荫下	林蔭
+scene	tree shade	林蔭
+scene	陰雲密布	陰天
+scene	阴云密布	陰天
+scene	陰沉的天空	陰天
+scene	阴沉的天空	陰天
+scene	曇った空	陰天
+scene	くもり空	陰天
+scene	cloud-covered sky	陰天
+scene	grey skies	陰天
+scene	gray skies	陰天
+scene	落日餘暉	黃昏
+scene	落日余晖	黃昏
+scene	日没直前	黃昏
+scene	ゴールデンアワー	黃昏
+scene	해질녘	黃昏
+scene	해 질 무렵	黃昏
+scene	석양빛	黃昏
+scene	노을빛	黃昏
+scene	골든 아워	黃昏
+scene	戶外直射陽光	日光
+scene	户外直射阳光	日光
+scene	陽光直射	日光
+scene	阳光直射	日光
+scene	豔陽高照	日光
+scene	艳阳高照	日光
+scene	陽射しの中	日光
+scene	direct sunshine	日光
+scene	bright sunshine	日光
+scene	햇볕이 내리쬐는	日光
+scene	직사광선	日光
+scene	쨍한 햇살	日光

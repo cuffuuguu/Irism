@@ -1,0 +1,899 @@
+//! Platform-independent tool state, gestures, commands and localization. No
+//! file dialogs, OS device calibration or display pixels are in the artwork.
+use crate::*;
+use serde::{Deserialize, Serialize};
+use std::{collections::BTreeMap, io, sync::Arc};
+mod actions;
+mod adaptive;
+mod cursor;
+pub use cursor::*;
+mod cleanup;
+mod commands;
+pub use actions::*;
+pub use commands::*;
+mod display;
+mod flat_tools;
+pub use flat_tools::*;
+mod brush_studio;
+mod filter;
+mod imported;
+mod locales;
+pub use brush_studio::*;
+pub use filter::*;
+mod layer_menu;
+mod menus;
+mod selection_ui;
+mod view;
+pub use display::*;
+pub use menus::*;
+pub use view::*;
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Lang {
+    #[default]
+    Zh,
+    ZhHans,
+    Ja,
+    En,
+    Ko,
+}
+impl Lang {
+    pub fn text<'a>(self, zh: &'a str, ja: &'a str, en: &'a str) -> &'a str {
+        match self {
+            Self::Zh => zh,
+            Self::ZhHans => locales::lookup(zh, en, 0).unwrap_or(zh),
+            Self::Ja => ja,
+            Self::En => en,
+            Self::Ko => locales::lookup(zh, en, 1).unwrap_or(en),
+        }
+    }
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Zh => "zh-Hant",
+            Self::ZhHans => "zh-Hans",
+            Self::Ja => "ja",
+            Self::Ko => "ko",
+            Self::En => "en",
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Tool {
+    #[default]
+    Ink,
+    Pencil,
+    Erase,
+    Airbrush,
+    Flat,
+    Water,
+    Smudge,
+    Blur,
+    Chalk,
+    Glaze,
+    Marker,
+    Spray,
+    Bucket,
+    Gradient,
+    Radial,
+    Pick,
+    Rect,
+    Ellipse,
+    Lasso,
+    Wand,
+    Move,
+    Line,
+    Box,
+    Oval,
+    Pan,
+    Rotate,
+    Text,
+    Balloon,
+    Tail,
+    Frame,
+    Split,
+    PanelMask,
+    FocusLines,
+    SpeedLines,
+}
+impl Tool {
+    pub const BRUSHES: [Self; 12] = [
+        Self::Ink,
+        Self::Pencil,
+        Self::Erase,
+        Self::Airbrush,
+        Self::Flat,
+        Self::Water,
+        Self::Smudge,
+        Self::Blur,
+        Self::Chalk,
+        Self::Glaze,
+        Self::Marker,
+        Self::Spray,
+    ];
+    pub const ALL: [Self; 34] = [
+        Self::Ink,
+        Self::Pencil,
+        Self::Erase,
+        Self::Airbrush,
+        Self::Flat,
+        Self::Water,
+        Self::Smudge,
+        Self::Blur,
+        Self::Chalk,
+        Self::Glaze,
+        Self::Marker,
+        Self::Spray,
+        Self::Bucket,
+        Self::Gradient,
+        Self::Radial,
+        Self::Pick,
+        Self::Rect,
+        Self::Ellipse,
+        Self::Lasso,
+        Self::Wand,
+        Self::Move,
+        Self::Line,
+        Self::Box,
+        Self::Oval,
+        Self::Pan,
+        Self::Rotate,
+        Self::Text,
+        Self::Balloon,
+        Self::Tail,
+        Self::Frame,
+        Self::Split,
+        Self::PanelMask,
+        Self::FocusLines,
+        Self::SpeedLines,
+    ];
+    pub fn paints(self) -> bool {
+        Self::BRUSHES.contains(&self)
+    }
+    pub fn selection(self) -> bool {
+        matches!(self, Self::Rect | Self::Ellipse | Self::Lasso | Self::Wand)
+    }
+    pub fn code(self) -> &'static str {
+        use Tool::*;
+        match self {
+            Ink => "ink",
+            Pencil => "pencil",
+            Erase => "erase",
+            Airbrush => "air",
+            Flat => "flat",
+            Water => "water",
+            Smudge => "smudge",
+            Blur => "blur",
+            Chalk => "chalk",
+            Glaze => "glaze",
+            Marker => "marker",
+            Spray => "spray",
+            Bucket => "bucket",
+            Gradient => "gradient",
+            Radial => "radial",
+            Pick => "pick",
+            Rect => "rect",
+            Ellipse => "ellipse",
+            Lasso => "lasso",
+            Wand => "wand",
+            Move => "move",
+            Line => "line",
+            Box => "box",
+            Oval => "oval",
+            Pan => "pan",
+            Rotate => "rotate",
+            Text => "text",
+            Balloon => "balloon",
+            Tail => "tail",
+            Frame => "frame",
+            Split => "split",
+            PanelMask => "panelmask",
+            FocusLines => "focuslines",
+            SpeedLines => "speedlines",
+        }
+    }
+    pub fn title(self, l: Lang) -> &'static str {
+        use Tool::*;
+        match self {
+            Ink => l.text("沾水筆", "ペン", "Inking pen"),
+            Pencil => l.text("鉛筆", "鉛筆", "Pencil"),
+            Erase => l.text("橡皮擦", "消しゴム", "Eraser"),
+            Airbrush => l.text("噴槍", "エアブラシ", "Airbrush"),
+            Flat => l.text("扁筆", "平筆", "Chisel"),
+            Water => l.text("水彩", "水彩", "Watercolour"),
+            Smudge => l.text("混色", "色混ぜ", "Smudge"),
+            Blur => l.text("模糊筆", "ぼかし", "Blur"),
+            Chalk => l.text("粉彩", "パステル", "Pastel"),
+            Glaze => l.text("藏色筆", "明度固定ブラシ", "Value glaze"),
+            Marker => l.text("麥克筆", "マーカー", "Marker"),
+            Spray => l.text("飛沫", "しぶき", "Scatter"),
+            Bucket => l.text("油漆桶", "塗りつぶし", "Fill"),
+            Gradient => l.text("線性漸層", "線形グラデーション", "Linear gradient"),
+            Radial => l.text("放射漸層", "円形グラデーション", "Radial gradient"),
+            Pick => l.text("滴管", "スポイト", "Eyedropper"),
+            Rect => l.text("矩形選取", "長方形選択", "Marquee"),
+            Ellipse => l.text("橢圓選取", "楕円選択", "Ellipse select"),
+            Lasso => l.text("套索", "投げなわ", "Lasso"),
+            Wand => l.text("魔術棒", "自動選択", "Magic wand"),
+            Move => l.text("移動", "移動", "Move"),
+            Line => l.text("直線", "直線", "Line"),
+            Box => l.text("矩形", "長方形", "Rectangle"),
+            Oval => l.text("橢圓", "楕円", "Ellipse"),
+            Pan => l.text("平移", "手のひら", "Hand"),
+            Rotate => l.text("旋轉畫布", "回転", "Rotate view"),
+            Text => l.text("文字", "テキスト", "Text"),
+            Balloon => l.text("對話框", "フキダシ", "Balloon"),
+            Tail => l.text("對話框尾巴", "フキダシしっぽ", "Balloon tail"),
+            Frame => l.text("分格框線", "コマ枠", "Frame border"),
+            Split => l.text("分割畫格", "コマ枠分割", "Split panel"),
+            PanelMask => l.text("畫格資料夾", "コマフォルダー", "Panel folder"),
+            FocusLines => l.text("集中線", "集中線", "Focus lines"),
+            SpeedLines => l.text("速度線", "流線", "Speed lines"),
+        }
+    }
+    fn preset(self) -> (Tip, Dynamics, f32) {
+        use Tool::*;
+        let (nib, diameter) = match self {
+            Pencil => (Nib::Round, 9.),
+            Erase => (Nib::Round, 42.),
+            Airbrush => (Nib::Airbrush, 128.),
+            Flat => (Nib::Flat, 42.),
+            Water => (Nib::Water, 72.),
+            Smudge => (Nib::Smudge, 48.),
+            Blur => (Nib::Blur, 32.),
+            Chalk => (Nib::Chalk, 38.),
+            Glaze => (Nib::Glaze, 90.),
+            Marker => (Nib::Marker, 44.),
+            Spray => (Nib::Spray, 80.),
+            _ => (Nib::Round, 16.),
+        };
+        (
+            match self {
+                Pencil => Tip::Pencil,
+                Erase => Tip::Eraser,
+                _ => Tip::Ink,
+            },
+            Dynamics::preset(nib),
+            diameter,
+        )
+    }
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct StoredBrush {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library_id: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tip_controls: Option<TipControls>,
+    pub name: String,
+    pub tool: Tool,
+    pub size: f32,
+    pub opacity: u8,
+    pub dynamics: Dynamics,
+}
+impl StoredBrush {
+    pub fn valid(&self) -> bool {
+        self.name.len() <= 180
+            && self.library_id.is_none_or(|id| id > 0)
+            && self.tip_controls.is_none_or(TipControls::valid)
+            && self.tool.paints()
+            && (0.25..=2048.).contains(&self.size)
+            && self.opacity > 0
+            && self.dynamics.valid()
+    }
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Preferences {
+    pub lang: Lang,
+    pub ps: bool,
+    pub keys: BTreeMap<String, String>,
+    pub gamma: f32,
+    pub brushes: BTreeMap<String, StoredBrush>,
+    pub favorites: Vec<StoredBrush>,
+    pub active_imported: Option<StoredBrush>,
+    pub swatches: Vec<Rgb>,
+    pub fg: Rgb,
+    pub bg: Rgb,
+    pub tool: Tool,
+    pub assists: bool,
+    pub automatic_ideas: bool,
+    pub adaptive_diameter: bool,
+    pub hold_to_shape: bool,
+    pub painter: bool,
+    pub hide_brushes: bool,
+    pub hide_colors: bool,
+    pub hide_layers: bool,
+    pub view: ViewPreferences,
+}
+pub const PALETTE: [Rgb; 12] = [
+    [31, 37, 53],
+    [90, 100, 121],
+    [178, 184, 193],
+    [255, 255, 255],
+    [170, 55, 79],
+    [239, 119, 96],
+    [249, 185, 96],
+    [150, 101, 70],
+    [42, 116, 100],
+    [73, 174, 177],
+    [72, 109, 212],
+    [146, 93, 179],
+];
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            lang: Lang::Zh,
+            ps: false,
+            keys: BTreeMap::new(),
+            gamma: 1.,
+            brushes: BTreeMap::new(),
+            favorites: vec![],
+            active_imported: None,
+            swatches: PALETTE.into(),
+            fg: Brush::default().rgb,
+            bg: [255; 3],
+            tool: Tool::Ink,
+            assists: true,
+            automatic_ideas: true,
+            adaptive_diameter: false,
+            hold_to_shape: false,
+            painter: true,
+            hide_brushes: false,
+            hide_colors: false,
+            hide_layers: false,
+            view: ViewPreferences::default(),
+        }
+    }
+}
+impl Preferences {
+    pub fn parse(data: &[u8]) -> Option<Self> {
+        if data.len() > 512 * 1024 {
+            return None;
+        }
+        let v: Self = serde_json::from_slice(data).ok()?;
+        ((0.25..=4.).contains(&v.gamma)
+            && v.view.valid()
+            && v.favorites.len() <= 64
+            && v.active_imported.as_ref().is_none_or(StoredBrush::valid)
+            && v.brushes.len() <= 64
+            && v.swatches.len() <= 128
+            && v.keys.len() <= 256
+            && v.favorites
+                .iter()
+                .chain(v.brushes.values())
+                .all(StoredBrush::valid))
+        .then_some(v)
+    }
+    pub fn shortcut(&self, chord: &str) -> Option<String> {
+        if let Some(cmd) = self.keys.get(chord) {
+            return (!cmd.is_empty()).then(|| cmd.clone());
+        }
+        let cmd = match chord {
+            "CTRL+N" => "file.new",
+            "CTRL+O" => "file.open",
+            "CTRL+S" => "file.save",
+            "CTRL+W" => "file.close",
+            "CTRL+Q" => "file.exit",
+            "CTRL+SHIFT+V" => "paste.view",
+            "CTRL+TAB" => "tab.next",
+            "CTRL+SHIFT+TAB" => "tab.previous",
+            "CTRL+SHIFT+ALT+E" => "file.export",
+            "CTRL+SHIFT+ALT+K" => "keys.custom",
+            "CTRL+K" => "menu.preferences",
+            "SHIFT+ALT+S" => "file.saveas",
+            "SHIFT+TAB" => "desk.title",
+            "F3" => "menu.quick",
+            "CTRL+SHIFT+S" => "file.saveas",
+            "CTRL+SHIFT+E" if !self.ps => "layer.merge_visible",
+            "CTRL+SHIFT+E" => "file.export",
+            "SHIFT+ALT+E" => "layer.merge_selected",
+            "CTRL+SHIFT+]" => "layer.front",
+            "CTRL+SHIFT+[" => "layer.back",
+            "CTRL+Z" => "undo",
+            "CTRL+Y" | "CTRL+SHIFT+Z" => "redo",
+            "CTRL+A" => "sel.all",
+            "CTRL+D" => "sel.none",
+            "CTRL+SHIFT+D" => "sel.reselect",
+            "CTRL+SHIFT+I" => "sel.invert",
+            "CTRL+C" => "copy",
+            "CTRL+SHIFT+C" => "copy.merged",
+            "CTRL+V" => "paste",
+            "CTRL+X" => "cut",
+            "CTRL+T" => "transform",
+            "CTRL+SHIFT+T" => "transform.free",
+            "CTRL+SHIFT+H" => "stroke.fit",
+            "CTRL+SHIFT+N" => "layer.add",
+            "CTRL+J" => "layer.duplicate",
+            "CTRL+G" => "layer.group",
+            "CTRL+SHIFT+G" => "layer.ungroup",
+            "CTRL+E" => "layer.merge",
+            "CTRL+I" => "invert",
+            "CTRL+U" => "hsv",
+            "CTRL+L" => "levels",
+            "CTRL+0" => "view.fit",
+            "CTRL+1" | "CTRL+ALT+0" => "view.actual",
+            "CTRL+R" => "view.rulers",
+            "CTRL+`" => "view.center",
+            "CTRL+[" => "layer.down",
+            "CTRL+]" => "layer.up",
+            "CTRL+P" => "file.print",
+            "CTRL+SHIFT+P" => "view.proof",
+            "ALT+DELETE" => "fill",
+            "DELETE" => "clear",
+            "SHIFT+DELETE" => "clear.outside",
+            "[" => "brush.less",
+            "]" => "brush.more",
+            "X" => "color.swap",
+            "D" => "color.reset",
+            "F1" => "help",
+            "F2" => "scene.compose",
+            "F7" => "menu.aids",
+            "F6" => "device",
+            "SHIFT+F6" => "device.auto",
+            "TAB" => "view.focus",
+            "B" => {
+                if self.ps {
+                    "tool.ink"
+                } else {
+                    "tool.water"
+                }
+            }
+            "P" => {
+                if self.ps {
+                    "tool.pencil"
+                } else {
+                    "tool.ink"
+                }
+            }
+            "E" => "tool.erase",
+            "T" => "tool.text",
+            "N" => "tool.pencil",
+            "I" => "tool.pick",
+            "M" => "tool.rect",
+            "L" => "tool.lasso",
+            "W" => "tool.wand",
+            "K" => "tool.move",
+            "V" => {
+                if self.ps {
+                    "tool.move"
+                } else {
+                    "tool.line"
+                }
+            }
+            "G" => {
+                if self.ps {
+                    "tool.gradient"
+                } else {
+                    "tool.bucket"
+                }
+            }
+            "U" => "tool.box",
+            "J" => "tool.air",
+            "H" => "tool.pan",
+            "R" => "tool.rotate",
+            "F" => "view.flip",
+            "A" => "tool.smudge",
+            "ALT+BACKSPACE" => "fill",
+            "CTRL+BACKSPACE" => "fill.bg",
+            "+" | "CTRL++" | "CTRL+NUM+" => "view.in",
+            "-" | "CTRL+-" | "CTRL+NUM-" => "view.out",
+            _ => return None,
+        };
+        if self.keys.values().any(|v| v == cmd) {
+            None
+        } else {
+            Some(cmd.into())
+        }
+    }
+}
+pub type GesturePath<'a> = (Tool, [f32; 2], [f32; 2], &'a [[f32; 2]]);
+struct Gesture {
+    tool: Tool,
+    diameter: f32,
+    start: Sample,
+    last: Sample,
+    combine: Combine,
+    path: Vec<[f32; 2]>,
+    repair_path: Vec<Sample>,
+}
+pub struct Studio {
+    repair: Option<LineRepair>,
+    pub e: Engine,
+    pub prefs: Preferences,
+    pub tool: Tool,
+    pub brush: Brush,
+    pub dynamics: Dynamics,
+    library_path: Option<std::path::PathBuf>,
+    pub(crate) imported: Option<Arc<ImportedBrush>>,
+    pub(crate) last_ink: Option<RecentInk>,
+    pub bg: Rgb,
+    /// Stable anchor for picker drags, independent of 8-bit rounding.
+    pub value_lock: Option<Rgb>,
+    pub tolerance: u8,
+    pub merged: bool,
+    pub combine: Combine,
+    pub clip: Option<Clipboard>,
+    pub preview: Preview,
+    pub helpers: bool,
+    pub flats: FlatTools,
+    pub checkers: bool,
+    pub mirror_x: bool,
+    pub angle: f32,
+    pub view: CanvasAids,
+    pub status: String,
+    display: Option<Pipeline>,
+    gesture: Option<Gesture>,
+}
+impl Studio {
+    pub fn new(e: Engine) -> Self {
+        Self {
+            repair: None,
+            e,
+            prefs: Preferences::default(),
+            tool: Tool::Ink,
+            brush: Brush::default(),
+            dynamics: Dynamics::default(),
+            library_path: None,
+            imported: None,
+            last_ink: None,
+            bg: [255; 3],
+            value_lock: None,
+            tolerance: 18,
+            merged: true,
+            combine: Combine::Replace,
+            clip: None,
+            preview: Preview::Normal,
+            helpers: true,
+            flats: FlatTools::default(),
+            checkers: false,
+            mirror_x: false,
+            angle: 0.,
+            view: CanvasAids::default(),
+            status: String::new(),
+            display: None,
+            gesture: None,
+        }
+    }
+    pub fn lang(&self) -> Lang {
+        self.prefs.lang
+    }
+    pub fn doc(&self) -> &Snapshot {
+        self.e.doc()
+    }
+    pub fn install(&mut self, e: Engine) {
+        self.last_ink = None;
+        self.e = e;
+        self.repair = None;
+        self.value_lock = None;
+        self.gesture = None;
+        self.display = None;
+        self.flats = FlatTools::default();
+        self.preview = Preview::Normal;
+        self.mirror_x = false;
+        self.angle = 0.;
+        self.view = CanvasAids::default();
+        self.status.clear()
+    }
+    pub fn apply_prefs(&mut self, prefs: Preferences) {
+        self.brush.rgb = prefs.fg;
+        self.bg = prefs.bg;
+        let t = prefs.tool;
+        self.prefs = prefs;
+        self.imported = None;
+        self.tool = Tool::Pan;
+        self.set_tool(t);
+        if let Some(preset) = self.prefs.active_imported.take()
+            && preset.tool == t
+            && preset.library_id.is_some()
+            && self.apply_brush(&preset).is_err()
+        {
+            self.status = self.missing_custom().to_owned();
+        }
+    }
+    pub fn settings_bytes(&mut self) -> Vec<u8> {
+        self.remember();
+        self.prefs.fg = self.brush.rgb;
+        self.prefs.bg = self.bg;
+        self.prefs.tool = self.tool;
+        self.prefs.active_imported = self
+            .imported
+            .as_ref()
+            .map(|b| self.current_brush(b.preset.name.clone()));
+        serde_json::to_vec_pretty(&self.prefs).unwrap_or_default()
+    }
+    fn current_brush(&self, name: String) -> StoredBrush {
+        StoredBrush {
+            library_id: self.imported_id(),
+            tip_controls: self.imported.as_ref().and_then(|b| b.preset.tip_controls),
+            name,
+            tool: self.tool,
+            size: self.brush.diameter,
+            opacity: self.brush.opacity,
+            dynamics: self.dynamics,
+        }
+    }
+    fn remember(&mut self) {
+        if self.tool.paints() && self.imported.is_none() {
+            self.prefs
+                .brushes
+                .insert(self.tool.code().into(), self.current_brush(String::new()));
+        }
+    }
+    pub fn choose(&mut self, t: Tool) {
+        if self.gesture.is_none() {
+            self.repair = None;
+        }
+        if !self.busy() && t == Tool::Bucket {
+            self.flats.mode = FlatMode::Smart;
+            if self.e.target() == Target::Divider {
+                self.e.set_target(Target::Pixels);
+            }
+        }
+        if t.paints() {
+            self.resume_scene_draft();
+        }
+        self.set_tool(t)
+    }
+    fn set_tool(&mut self, t: Tool) {
+        if self.gesture.is_some() || (t == self.tool && self.imported.is_none()) {
+            return;
+        }
+        if self.e.quick_mask()
+            && !t.paints()
+            && !matches!(
+                t,
+                Tool::Pan | Tool::Rotate | Tool::Pick | Tool::Line | Tool::Box | Tool::Oval
+            )
+        {
+            self.e.finish_quick_mask(true);
+        }
+        self.remember();
+        self.imported = None;
+        self.tool = t;
+        if t.paints() {
+            let (tip, d, size) = t.preset();
+            self.brush.tip = tip;
+            if let Some(b) = self.prefs.brushes.get(t.code()) {
+                self.dynamics = b.dynamics;
+                self.brush.diameter = b.size;
+                self.brush.opacity = b.opacity
+            } else {
+                self.dynamics = d;
+                self.brush.diameter = size;
+                self.brush.opacity = if t == Tool::Marker { 150 } else { 255 }
+            }
+        }
+    }
+    pub fn color(&mut self, rgb: Rgb) {
+        self.brush.rgb = self
+            .value_lock
+            .map_or(rgb, |base| self.doc().glaze_color(rgb, base));
+        if self.tool == Tool::Erase {
+            self.choose(Tool::Ink)
+        }
+    }
+    pub fn pick(&mut self, x: usize, y: usize) {
+        let d = self.doc();
+        let color = if self.merged {
+            d.eyedropper(x, y, usize::MAX)
+        } else {
+            d.pixel(d.active, x, y)
+        };
+        let c = std::array::from_fn(|j| mix(d.settings.paper[j], color[j], color[3]));
+        self.color(c)
+    }
+    pub fn busy(&self) -> bool {
+        self.gesture.is_some() || self.e.is_drawing()
+    }
+    pub fn is_brushing(&self) -> bool {
+        self.e.is_drawing()
+    }
+    pub fn begin(&mut self, mut p: Sample, eraser: bool, combine: Option<Combine>) -> bool {
+        if self.busy()
+            || !p.valid()
+            || p.x < 0.
+            || p.y < 0.
+            || p.x >= self.doc().w as f32
+            || p.y >= self.doc().h as f32
+        {
+            return false;
+        }
+        self.repair = self.line_repair();
+        let tool = if eraser {
+            Tool::Erase
+        } else if self.repair.is_some() {
+            Tool::Line
+        } else {
+            self.tool
+        };
+        if tool.paints() {
+            self.resume_scene_draft();
+        }
+        if tool == Tool::Pan || tool == Tool::Rotate {
+            return false;
+        }
+        let mut b = self.brush;
+        let dyns = self.dynamics;
+        if eraser {
+            b.tip = Tip::Eraser;
+        } else if tool.paints() {
+            b.diameter = self.effective_diameter([p.x, p.y], false);
+        }
+        p.pressure = p.pressure.clamp(0., 1.).powf(self.prefs.gamma);
+        if tool.paints()
+            && !self.e.begin_symmetric(
+                b,
+                dyns,
+                p,
+                if eraser { None } else { self.imported.clone() },
+                self.view.symmetry,
+            )
+        {
+            return false;
+        }
+        if tool == Tool::Pick {
+            self.pick(p.x as usize, p.y as usize)
+        }
+        self.gesture = Some(Gesture {
+            tool,
+            diameter: b.diameter,
+            start: p,
+            last: p,
+            combine: combine.unwrap_or(self.combine),
+            path: vec![[p.x, p.y]],
+            repair_path: if self.repair.is_some() && tool == Tool::Line {
+                vec![p]
+            } else {
+                vec![]
+            },
+        });
+        true
+    }
+    pub fn update(&mut self, mut p: Sample) {
+        if !p.valid() {
+            return;
+        }
+        let Some(g) = self.gesture.as_mut() else {
+            return;
+        };
+        p.pressure = p.pressure.clamp(0., 1.).powf(self.prefs.gamma);
+        if !g.repair_path.is_empty() && g.repair_path.len() < MAX_POINTS {
+            g.repair_path.push(p);
+            g.path.push([p.x, p.y]);
+        }
+        if matches!(g.tool, Tool::Lasso | Tool::Bucket)
+            && g.path.len() < 65536
+            && (p.x - g.last.x).hypot(p.y - g.last.y) > 0.1
+        {
+            g.path.push([p.x, p.y])
+        }
+        g.last = p;
+        if g.tool.paints() {
+            self.e.push(p)
+        } else if g.tool == Tool::Pick
+            && p.x >= 0.
+            && p.y >= 0.
+            && p.x < self.e.doc().w as f32
+            && p.y < self.e.doc().h as f32
+        {
+            self.pick(p.x as usize, p.y as usize)
+        }
+    }
+    pub fn cancel(&mut self) {
+        self.repair = None;
+        self.gesture = None;
+        self.e.cancel()
+    }
+    pub fn finish(&mut self) -> bool {
+        let Some(g) = self.gesture.take() else {
+            return false;
+        };
+        if g.tool.paints() {
+            return self.finish_ink();
+        }
+        if let Some(repair) = self.repair
+            && !g.repair_path.is_empty()
+        {
+            return self
+                .e
+                .repair_line(repair, &g.repair_path, self.brush.diameter);
+        }
+        let (x, y) = (g.start.x as usize, g.start.y as usize);
+        let a = [g.start.x, g.start.y];
+        let b = [g.last.x, g.last.y];
+        let fg = self.fg();
+        let bg = self.background();
+        use Tool::*;
+        match g.tool {
+            Bucket if self.smart_flats() => self.finish_flats(&g.path, fg),
+            Bucket => self.e.bucket(x, y, self.tolerance, self.merged, fg),
+            Gradient | Radial => self.e.gradient(a, b, fg, bg, g.tool == Radial),
+            Rect | Ellipse => self.e.select_rect(
+                [
+                    a[0].round() as i32,
+                    a[1].round() as i32,
+                    b[0].round() as i32,
+                    b[1].round() as i32,
+                ],
+                g.tool == Ellipse,
+                g.combine,
+            ),
+            Lasso => self.e.select_lasso(&g.path, g.combine),
+            Wand => self
+                .e
+                .magic_wand(x, y, self.tolerance, self.merged, true, g.combine),
+            Line | Box | Oval => {
+                let shape = match g.tool {
+                    Line => Shape::Line,
+                    Box => Shape::Rectangle,
+                    _ => Shape::Ellipse,
+                };
+                self.e.symmetric_shape(
+                    shape,
+                    a,
+                    b,
+                    Brush {
+                        tip: Tip::Ink,
+                        ..self.brush
+                    },
+                    Dynamics::default(),
+                    self.view.symmetry,
+                )
+            }
+            Move => {
+                let (dx, dy) = ((b[0] - a[0]).round(), (b[1] - a[1]).round());
+                (dx != 0. || dy != 0.)
+                    && self
+                        .e
+                        .transform(Transform::translate(dx as f64, dy as f64), true)
+            }
+            _ => true,
+        }
+    }
+    fn fg(&self) -> Rgba {
+        let [r, g, b] = self.brush.rgb;
+        [r, g, b, self.brush.opacity]
+    }
+    fn background(&self) -> Rgba {
+        let [r, g, b] = self.bg;
+        [r, g, b, self.brush.opacity]
+    }
+    pub fn gesture(&self) -> Option<GesturePath<'_>> {
+        let g = self.gesture.as_ref()?;
+        Some((
+            g.tool,
+            [g.start.x, g.start.y],
+            [g.last.x, g.last.y],
+            &g.path,
+        ))
+    }
+    pub fn choose_layer(&mut self, i: usize) -> bool {
+        if self.busy() || !self.e.select(i) {
+            return false;
+        }
+        self.repair = None;
+        if self.preview == Preview::Mask {
+            self.e.invalidate()
+        }
+        true
+    }
+    pub fn active_bounds(&self) -> [usize; 4] {
+        if let Some(s) = self.e.selection() {
+            return s.bounds();
+        }
+        let p = self.doc();
+        let mut b = [p.w, p.h, 0, 0];
+        let group = &p.layers[p.start(p.active)..=p.active];
+        for (&k, t) in group.iter().flat_map(|l| l.tint_input().iter()) {
+            let x = k as usize % p.cols() * SIDE;
+            let y = k as usize / p.cols() * SIDE;
+            for (i, c) in t.as_chunks::<4>().0.iter().enumerate() {
+                if c[3] != 0 {
+                    b[0] = b[0].min(x + i % SIDE);
+                    b[1] = b[1].min(y + i / SIDE);
+                    b[2] = b[2].max(x + i % SIDE + 1);
+                    b[3] = b[3].max(y + i / SIDE + 1)
+                }
+            }
+        }
+        if b[2] == 0 { [0, 0, p.w, p.h] } else { b }
+    }
+}

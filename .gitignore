@@ -1,0 +1,16 @@
+/target/
+/.cargo-data/
+*.part
+*.autosave
+*.gwh
+*.irsp
+*.irsp.saving
+/dist/
+*.bak
+*.xcuserstate
+xcuserdata/
+DerivedData/
+ipad/build/
+*.irsa
+*.irsl
+*.partial

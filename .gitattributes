@@ -1,0 +1,16 @@
+* text=auto
+*.rs text eol=lf
+*.md text eol=lf
+*.sh text eol=lf
+*.ps1 text eol=lf
+*.cmd text eol=crlf
+*.swift text eol=lf
+*.tsv text eol=lf
+# Final-field spaces can separate a localized prefix from the next value.
+core/resources/locales.tsv whitespace=-blank-at-eol
+*.bin binary
+*.png binary
+*.icc binary
+*.irsa binary
+*.irsl binary
+*.irsp binary

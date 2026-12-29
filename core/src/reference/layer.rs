@@ -1,0 +1,340 @@
+use super::*;
+
+/// Preserve the composition's image gate through canvas translations and
+/// resampling. Changing a light after a crop must not reframe the figure.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Registration {
+    pub(super) gate: [usize; 2],
+    pub(super) bounds: [f64; 4],
+}
+impl Registration {
+    fn new([w, h]: [usize; 2]) -> Self {
+        Self {
+            gate: [w, h],
+            bounds: [0., 0., w as f64, h as f64],
+        }
+    }
+    pub(super) fn valid(self) -> bool {
+        let [l, t, r, b] = self.bounds;
+        shape_ok(self.gate[0], self.gate[1])
+            && r > l
+            && b > t
+            && self.bounds.iter().all(|v| v.is_finite() && v.abs() <= 1e12)
+    }
+}
+impl Scene {
+    pub(crate) fn register_resize(&mut self, src: [usize; 2], tr: Transform) {
+        let reg = self
+            .registration
+            .get_or_insert_with(|| Registration::new(src));
+        let [l, t, r, b] = reg.bounds;
+        let [x, y] = tr.point(l, t);
+        let [u, v] = tr.point(r, b);
+        reg.bounds = [x, y, u, v];
+    }
+}
+
+/// Prepared on the caller's render thread. The immutable source catches stale
+/// results after undo, removal, a page switch or a competing scene edit.
+pub struct SceneFrame {
+    document: u128,
+    revision: u64,
+    page: usize,
+    size: [usize; 2],
+    id: u32,
+    previous: Scene,
+    next: Scene,
+    pixels: Ink,
+}
+fn raster(scene: &Scene, doc: &Snapshot, quality: Quality) -> Option<Ink> {
+    let (w, h) = (doc.w, doc.h);
+    let reg = scene
+        .registration
+        .unwrap_or_else(|| Registration::new([w, h]));
+    let [left, top, right, bottom] = reg.bounds;
+    let [vw, vh] = reg.gate;
+    let long = match quality {
+        Quality::Drag => 416.,
+        Quality::Preview => 864.,
+        Quality::Fine => 1536.,
+    };
+    let ratio = (long / vw.max(vh) as f32).min(if quality == Quality::Fine { 2. } else { 1. });
+    let rw = (vw as f32 * ratio).round().max(1.) as usize;
+    let rh = (vh as f32 * ratio).round().max(1.) as usize;
+    let mut pixels = scene.render(scene.camera, rw, rh, quality);
+    if pixels.is_empty() {
+        return None;
+    }
+    if !doc.rgb_profile.is_empty() {
+        Convert::new(&[], false, &doc.rgb_profile, false, doc.settings.intent)
+            .ok()?
+            .rgba(&mut pixels)
+            .ok()?;
+    }
+    if (rw, rh) == (w, h) && scene.registration.is_none() {
+        return Some(Ink::from_bytes(w, h, &pixels, 0));
+    }
+    let cols = w.div_ceil(SIDE);
+    let mut out = Ink::default();
+    let index = |i: usize, lo: f64, hi: f64, extent: usize| {
+        let u = (i as f64 + 0.5 - lo) / (hi - lo);
+        if !(0.0..1.0).contains(&u) {
+            return None;
+        }
+        let offset = (u as f32 * extent as f32 - 0.5).max(0.);
+        let a = (offset as usize).min(extent - 1);
+        Some((a, (a + 1).min(extent - 1), (offset.fract() * 255.) as u8))
+    };
+    let xs: Vec<_> = (0..w).map(|x| index(x, left, right, rw)).collect();
+    for ty in 0..h.div_ceil(SIDE) {
+        if (ty * SIDE) as f64 >= bottom || ((ty + 1) * SIDE) as f64 <= top {
+            continue;
+        }
+        for tx in 0..cols {
+            if (tx * SIDE) as f64 >= right || ((tx + 1) * SIDE) as f64 <= left {
+                continue;
+            }
+            let tile = out.edit((ty * cols + tx) as u32, 0);
+            for j in 0..(h - ty * SIDE).min(SIDE) {
+                let Some((ay, by, fy)) = index(ty * SIDE + j, top, bottom, rh) else {
+                    continue;
+                };
+                for i in 0..(w - tx * SIDE).min(SIDE) {
+                    let Some((ax, bx, fx)) = xs[tx * SIDE + i] else {
+                        continue;
+                    };
+                    let p = (j * SIDE + i) * 4;
+                    let a = (ay * rw + ax) * 4;
+                    if quality == Quality::Drag {
+                        tile[p..p + 4].copy_from_slice(&pixels[a..a + 4]);
+                        continue;
+                    }
+                    let b = (ay * rw + bx) * 4;
+                    let c = (by * rw + ax) * 4;
+                    let d = (by * rw + bx) * 4;
+                    for k in 0..3 {
+                        tile[p + k] = mix(
+                            mix(pixels[a + k], pixels[b + k], fx),
+                            mix(pixels[c + k], pixels[d + k], fx),
+                            fy,
+                        )
+                    }
+                    tile[p + 3] = 255;
+                }
+            }
+        }
+    }
+    Some(out)
+}
+impl Page {
+    pub fn scene(&self, id: u32) -> Option<&Scene> {
+        self.layers.get(self.find(id)?)?.extra.scene.as_ref()
+    }
+    pub fn reference_id(&self) -> Option<u32> {
+        let c = self.current();
+        if c.kind == Kind::Scene {
+            return Some(c.id);
+        }
+        self.layers
+            .iter()
+            .rev()
+            .find(|l| l.kind == Kind::Scene && !l.hidden)
+            .or_else(|| self.layers.iter().rev().find(|l| l.kind == Kind::Scene))
+            .map(|l| l.id)
+    }
+}
+impl Snapshot {
+    pub fn prepare_scene(&self, id: u32, edit: SceneEdit, quality: Quality) -> Option<SceneFrame> {
+        let idx = self.find(id)?;
+        if !self.editable(idx) {
+            return None;
+        }
+        let previous = self.scene(id)?.clone();
+        let mut next = previous.clone();
+        if !next.apply(edit) {
+            return None;
+        }
+        let pixels = if matches!(edit, SceneEdit::Locks(_)) {
+            self.layers[idx].tiles.clone()
+        } else {
+            raster(&next, self, quality)?
+        };
+        Some(SceneFrame {
+            document: self.id(),
+            revision: self.version(),
+            page: self.page_index(),
+            size: [self.w, self.h],
+            id,
+            previous,
+            next,
+            pixels,
+        })
+    }
+    /// Rendering a drag never modifies the document or adds undo steps.
+    pub fn scene_preview_bgra(&self, id: u32, edit: SceneEdit) -> Option<Vec<u8>> {
+        let frame = self.prepare_scene(id, edit, Quality::Drag)?;
+        let mut snapshot = self.clone();
+        let index = snapshot.find(id)?;
+        snapshot.layers[index].tiles = frame.pixels;
+        let mut out = vec![0; self.w * self.h * 4];
+        let keys = (0..self.span() as u32).collect();
+        if !crate::parallel::render_tiles(&snapshot, &mut out, true, &keys) {
+            let mut tmp = vec![0; BYTES];
+            for k in keys {
+                snapshot.blit(
+                    k,
+                    &mut out,
+                    &mut tmp,
+                    Some(self.settings.paper),
+                    View::DISPLAY,
+                    true,
+                )
+            }
+        }
+        Some(out)
+    }
+}
+impl Engine {
+    /// Add below the current draft without stealing its selection or breaking
+    /// a clipping stack. A separate layer can be used for every composition.
+    pub fn add_scene(&mut self, label: &str, scene: Scene, opacity: u8) -> Option<u32> {
+        if !scene.valid() || label.trim().is_empty() || label.len() > 1024 || label.contains('\0') {
+            return None;
+        }
+        let mut id = None;
+        self.edit(|s| {
+            if s.layer_count() >= MAX_LAYERS
+                || !s.parent_unlocked(s.active)
+                || s.total_tiles() + s.span() > MAX_TILES
+            {
+                return false;
+            }
+            let Some(pixels) = raster(&scene, s, Quality::Fine) else {
+                return false;
+            };
+            let p = &mut s.page;
+            let parent = p.current().parent;
+            let Some(i) = p.below_clip_chain(p.active) else {
+                return false;
+            };
+            let mut l = p.fresh(label.trim());
+            l.kind = Kind::Scene;
+            l.role = Role::Reference;
+            l.opacity = opacity;
+            l.parent = parent;
+            l.tiles = pixels;
+            Arc::make_mut(&mut l.extra).scene = Some(scene);
+            id = Some(l.id);
+            p.layers.insert(i, l);
+            p.active += 1;
+            true
+        })
+        .then_some(id)
+        .flatten()
+    }
+    pub fn scene_opacity(&mut self, id: u32, value: u8) -> bool {
+        self.edit(|s| {
+            let Some(i) = s.find(id) else { return false };
+            if !s.editable(i) || s.layers[i].kind != Kind::Scene || s.layers[i].opacity == value {
+                return false;
+            }
+            s.layers[i].opacity = value;
+            true
+        })
+    }
+    pub fn edit_scene(&mut self, id: u32, edit: SceneEdit) -> bool {
+        if self.is_drawing() {
+            return false;
+        }
+        let Some(frame) = self.doc().prepare_scene(id, edit, Quality::Fine) else {
+            return false;
+        };
+        self.commit_scene(frame)
+    }
+    /// Replace only the geometry of an existing prop, or append a new mesh
+    /// when there is no index. File paths and textures do not enter the page.
+    pub fn import_scene_asset(
+        &mut self,
+        id: u32,
+        replace: Option<usize>,
+        mesh: Arc<MeshAsset>,
+    ) -> bool {
+        self.edit(|doc| {
+            let Some(row) = doc.find(id) else {
+                return false;
+            };
+            if !doc.editable(row) {
+                return false;
+            }
+            let Some(mut scene) = doc.scene(id).cloned() else {
+                return false;
+            };
+            if scene.locks.objects {
+                return false;
+            }
+            let i = if let Some(i) = replace {
+                i
+            } else {
+                if !scene.apply(SceneEdit::AddProp(PropKind::Box)) {
+                    return false;
+                }
+                scene.props.len() - 1
+            };
+            if !scene.replace_asset(i, mesh) {
+                return false;
+            }
+            let Some(ink) = raster(&scene, doc, Quality::Fine) else {
+                return false;
+            };
+            let layer = &mut doc.layers[row];
+            layer.tiles = ink;
+            Arc::make_mut(&mut layer.extra).scene = Some(scene);
+            true
+        })
+    }
+    pub fn commit_scene(&mut self, frame: SceneFrame) -> bool {
+        self.edit(|s| {
+            let Some(i) = s.find(frame.id) else {
+                return false;
+            };
+            if s.id() != frame.document
+                || s.version() != frame.revision
+                || s.page_index() != frame.page
+                || [s.w, s.h] != frame.size
+                || s.scene(frame.id) != Some(&frame.previous)
+                || !s.editable(i)
+            {
+                return false;
+            }
+            let l = &mut s.layers[i];
+            l.tiles = frame.pixels;
+            Arc::make_mut(&mut l.extra).scene = Some(frame.next);
+            true
+        })
+    }
+}
+
+impl Studio {
+    /// Selecting a brush while inspecting a 3D layer should return to an
+    /// editable sibling above it. Never redirect a stroke on a layer mask.
+    pub(crate) fn resume_scene_draft(&mut self) {
+        let d = self.doc();
+        if d.current().kind != Kind::Scene || self.e.target() != Target::Pixels || self.busy() {
+            return;
+        }
+        let dest = (d.active() + 1..d.layer_count()).find(|&i| {
+            let layer = &d.layers[i];
+            layer.parent == d.current().parent
+                && layer.kind == Kind::Paint
+                && matches!(layer.role, Role::Artwork | Role::Guide)
+                && !layer.clip
+                && d.editable(i)
+        });
+        if let Some(i) = dest {
+            self.choose_layer(i);
+        } else if d.parent_unlocked(d.active) {
+            let label = self.lang().text("畫稿", "下絵", "Drawing");
+            self.e.add_layer(label);
+        }
+    }
+}
