@@ -89,6 +89,11 @@ impl Studio {
             a.symmetry.enabled,
         );
         m.mark(
+            "menu.view.perspective",
+            tr("透視尺", "パース定規", "Perspective rulers"),
+            a.perspective.visible || a.perspective.enabled && a.snap_enabled,
+        );
+        m.mark(
             "view.trim",
             tr(
                 "十字規矩線・基本框架(M)",
@@ -166,6 +171,7 @@ impl Studio {
         .divider = true;
         menus.push(m);
         menus.push(self.symmetry_menu());
+        menus.push(self.perspective_menu());
 
         let mut m = Menu::new(
             "view.rotate",

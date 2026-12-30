@@ -76,7 +76,7 @@ impl Interpretation {
     }
 
     fn vary(&self, s: &mut Scene, rng: &mut Choice) {
-        if s.locks.pose || self.anchored() {
+        if s.locks.pose || self.anchored() || s.figures.iter().any(|f|f.peace.iter().any(Option::is_some)) {
             return;
         }
         let actions = self.draw_actions(rng);
@@ -98,17 +98,9 @@ impl Interpretation {
             || self.plan.actors.iter().any(|&(p, g)| !p || !g)
             || s.figures
                 .iter()
-                .any(|f| matches!(f.pose, Pose::Sit | Pose::Recline) || Prop::handheld(f).is_some())
-            || s.props.iter().any(|p| {
-                matches!(
-                    p.kind,
-                    PropKind::Chair
-                        | PropKind::Bench
-                        | PropKind::Cup
-                        | PropKind::Book
-                        | PropKind::Umbrella
-                )
-            })
+                .any(|f| matches!(f.pose, Pose::Sit | Pose::Recline)
+                    || matches!(f.gesture, Gesture3::Cup | Gesture3::Read | Gesture3::Umbrella))
+            || !s.props.is_empty()
             || s.figures.windows(2).any(|pair| {
                 pair[1].position.x - pair[0].position.x < 0.32 * (pair[0].scale + pair[1].scale)
             })

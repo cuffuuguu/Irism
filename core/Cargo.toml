@@ -15,6 +15,7 @@ clip-interop = ["dep:csp-format","rusqlite/bundled"]
 crc32fast = "1.5"
 miniz_oxide = "0.8"
 png = "0.18"
+quick-xml = "0.42"
 serde = { version = "1", features = ["derive","rc"] }
 serde_json = "1"
 image = { version = "0.25.10", default-features = false, features = ["png","jpeg","webp","tiff"] }

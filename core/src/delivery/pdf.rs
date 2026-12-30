@@ -150,7 +150,10 @@ impl DeliveryPlan {
                 pdf,
                 "/Resources << /XObject << /Art {image} 0 R >> >> /Contents {content} 0 R >>\nendobj"
             )?;
-            let commands = format!("q\n{a:.6} 0 0 {b:.6} {margin:.6} {margin:.6} cm\n/Art Do\nQ\n");
+            let mut commands = format!("q\n{a:.6} 0 0 {b:.6} {margin:.6} {margin:.6} cm\n/Art Do\nQ\n");
+            if let Some(folio) = self.doc.folio(sheet.index) {
+                commands.push_str(&folio.pdf_commands(mw, mh, trim, unit, cmyk));
+            }
             pdf.object(content)?;
             writeln!(
                 pdf,

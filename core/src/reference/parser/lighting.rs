@@ -68,6 +68,7 @@ impl Lighting {
         let lamp = choose(key, no_key, &[0, 1, 2, 3, 4, 5], i);
         let r = Quat::from_rotation_y(cam.yaw.to_radians());
         let (position, cone, power, warm) = match lamp {
+            // The cue selects a light, without requiring a physical shelter.
             0 if shelter => (vec3(-0.117, 2.109, 0.309), 59., 1.335, 0.736),
             0 if dark => (vec3(-0.356, 2.65, 0.536), 63., 1.2, 0.628),
             0 => (vec3(-1.416, 2.938, 1.335), 95., 1.416, 0.171),

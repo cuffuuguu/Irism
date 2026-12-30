@@ -328,6 +328,7 @@ dependencies = [
  "moxcms",
  "plist",
  "png",
+ "quick-xml",
  "rayon",
  "rusqlite",
  "rust-motion-psd",
@@ -344,9 +345,12 @@ name = "irism-win"
 version = "0.3.0"
 dependencies = [
  "irism-core",
+ "quick-xml",
+ "rusqlite",
  "serde",
  "serde_json",
  "windows-sys",
+ "zip",
 ]
 
 [[package]]

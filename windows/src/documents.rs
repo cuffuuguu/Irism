@@ -14,7 +14,7 @@ pub(super) struct Documents {
     // In display order, excluding the active canvas held in App.work.
     parked: Vec<Canvas>,
     active: usize,
-    recent: Vec<PathBuf>,
+    pub(super) recent: Vec<PathBuf>,
 }
 
 struct Canvas {
@@ -129,8 +129,22 @@ impl Checkpoint {
 }
 
 impl App {
+    // Keep working files, imports and recovered data. Older releases always
+    // materialised one clean, untitled 2048-square canvas at launch.
+    pub(super) fn prepare_launch(&mut self) {
+        let d = self.work.doc();
+        if self.documents.parked.is_empty() && self.origin.is_none()
+            && self.manual == Some(0) && d.version()==0 && d.tile_count()==0
+            && d.layer_count()==1 && d.page_count()==1 && d.workflow()==WorkflowKind::Blank
+            && (self.checkpoint.saved.is_none() || d.width()==2048 && d.height()==2048) {
+            self.home.active = true;
+            self.screen.clear();
+            self.screen.shrink_to_fit();
+        }
+    }
+
     fn tab_count(&self) -> usize {
-        self.documents.parked.len() + 1
+        self.documents.parked.len() + usize::from(!self.home.active)
     }
 
     fn parked(&self, index: usize) -> Option<&Canvas> {
@@ -252,7 +266,7 @@ impl App {
         }
         // A first tab may not have had its first timer tick yet. Never publish
         // an index pointing to a missing slot or a damaged legacy session.
-        if self.checkpoint.saved.is_none() {
+        if !self.home.active && self.checkpoint.saved.is_none() {
             self.checkpoint
                 .flush(&self.work.e, &self.session)
                 .map_err(|e| self.recovery_error(e))?;
@@ -266,7 +280,12 @@ impl App {
         tab.origin = origin;
         tab.manual = clean.then(|| tab.engine.doc().version());
         self.exchange_document(&mut tab);
-        self.documents.parked.insert(self.documents.active, tab);
+        if self.home.active {
+            self.home = Default::default();
+            self.windows_dirty = true;
+        } else {
+            self.documents.parked.insert(self.documents.active, tab);
+        }
         self.documents.active = self.documents.parked.len();
         self.record_tabs();
         Ok(())
@@ -284,6 +303,7 @@ impl App {
     }
 
     pub(super) fn tick_documents(&mut self) -> bool {
+        if self.home.active { return false; }
         let l = self.work.lang();
         let done = self.checkpoint.poll(false);
         let mut failed = done == Some(false)
@@ -319,6 +339,7 @@ impl App {
     }
 
     pub(super) fn flush(&mut self) -> bool {
+        if self.home.active { return true; }
         let mut ok = self.checkpoint.flush(&self.work.e, &self.session).is_ok();
         for t in &mut self.documents.parked {
             ok &= t.checkpoint.flush(&t.engine, &t.session).is_ok();
@@ -466,19 +487,17 @@ impl App {
                 .lang()
                 .text("未命名", "名称未設定", "Untitled")
                 .into();
-            let mut tab = Canvas::new(blank(), self.new_session(), title);
+            let mut tab = Canvas::new(Engine::new(1, 1, 1).unwrap(), self.new_session(), title);
             tab.manual = Some(0);
-            tab.engine
-                .doc()
-                .save(&tab.session)
-                .map_err(|e| self.recovery_error(e))?;
             tab
         } else {
             self.documents.parked.remove(index)
         };
         self.exchange_document(&mut tab);
         self.documents.active = index;
+        self.home.active = last;
         if let Err(err) = self.write_tabs() {
+            self.home.active = false;
             self.exchange_document(&mut tab);
             self.documents.active = old_index;
             if !last {
@@ -490,6 +509,13 @@ impl App {
         }
         // Only discard this app's verified recovery slots, never an origin.
         self.remove_slot(&tab.session);
+        if last {
+            self.focus = false;
+            self.screen.clear();
+            self.screen.shrink_to_fit();
+            self.windows_dirty = true;
+            unsafe { self.hide_home_reference(); }
+        }
         Ok(())
     }
 
@@ -499,6 +525,9 @@ impl App {
         }
         let l = self.work.lang();
         let n = self.tab_count();
+        if n==0 && (id.starts_with("tab.") || matches!(id, "file.close"|"file.revert")) {
+            return Ok(());
+        }
         let active = self.documents.active;
         match id {
             "tab.next" => self.activate((active + 1) % n),

@@ -51,6 +51,8 @@ fn block(dst: &mut Vec<u8>, buf: &[u8]) {
 }
 #[derive(Serialize, Deserialize)]
 struct PageInfo {
+    #[serde(default, skip_serializing_if = "crate::delivery::LayerComps::is_empty")]
+    comps: crate::delivery::LayerComps,
     w: usize,
     h: usize,
     active: usize,
@@ -60,6 +62,8 @@ struct PageInfo {
 }
 #[derive(Serialize, Deserialize)]
 struct Metadata {
+    #[serde(default, skip_serializing_if = "WorkflowKind::is_blank")]
+    workflow: WorkflowKind,
     #[serde(default, skip_serializing_if = "BookSettings::is_default")]
     book: BookSettings,
     index: usize,
@@ -120,11 +124,13 @@ fn intact(bytes: &[u8]) -> bool {
 impl Snapshot {
     pub fn try_encode(&self) -> io::Result<Vec<u8>> {
         let mut out = Vec::new();
-        let needs_m3 = !self.book().is_default()
+        let needs_m3 = !self.book().is_default() || !self.workflow.is_blank()
+            || self.sheets().any(|p| !p.comps.is_empty())
             || self.sheets().any(|p| {
                 p.layers.iter().any(|layer| {
                     layer.extra.has_pigment
                         || layer.extra.scene.is_some()
+                        || layer.extra.vector.is_some()
                         || layer.extra.flats.is_some()
                         || matches!(
                             layer.kind,
@@ -140,11 +146,13 @@ impl Snapshot {
         out.extend_from_slice(&self.version.to_le_bytes());
         let meta = Metadata {
             book: self.book.clone(),
+            workflow: self.workflow,
             index: self.index,
             settings: self.settings.clone(),
             pages: self
                 .sheets()
                 .map(|p| PageInfo {
+                    comps: p.comps.clone(),
                     w: p.w,
                     h: p.h,
                     active: p.active,
@@ -265,6 +273,10 @@ impl Engine {
                 let mut p = Page::new(desc.w, desc.h, desc.layers.len()).ok_or_else(invalid)?;
                 p.active = desc.active;
                 p.next = desc.next;
+                if !desc.comps.valid(p.next) {
+                    return Err(invalid());
+                }
+                p.comps = desc.comps;
                 p.label = desc.label;
                 let span = p.span();
                 for (l, (props, extra)) in p.layers.iter_mut().zip(desc.layers) {
@@ -295,6 +307,7 @@ impl Engine {
                 version,
                 settings: info.settings,
                 book: info.book,
+                workflow: info.workflow,
                 rgb_profile: Arc::new(rgb.to_vec()),
                 proof_profile: Arc::new(proof.to_vec()),
             }

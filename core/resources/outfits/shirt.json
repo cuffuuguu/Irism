@@ -1,0 +1,7 @@
+{
+  "format": "irism-clothes-v2",
+  "top": {
+    "kind": "LongSleeve",
+    "sleeve_length": 0.18
+  }
+}

@@ -76,7 +76,9 @@ impl Studio {
     pub(super) fn apply_brush(&mut self, preset: &StoredBrush) -> Result<(), BrushIssue> {
         if let Some(id) = preset.library_id {
             let mut b = self.brush_library()?.get(id)?;
-            b.preset.tip_controls = preset.tip_controls;
+            // Older preferences have no material override. In that case the
+            // library may already carry the user's newer CSP mix settings.
+            b.preset.tip_controls = preset.tip_controls.or(b.preset.tip_controls);
             self.select_brush(b)?
         } else {
             self.choose(preset.tool)

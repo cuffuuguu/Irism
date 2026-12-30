@@ -279,6 +279,18 @@ impl StoredBrush {
             && self.dynamics.valid()
     }
 }
+pub const MAX_SWATCHES: usize = 4096;
+pub const MAX_SWATCH_GROUPS: usize = 128;
+pub const MAX_SWATCH_LINKS: usize = MAX_SWATCHES * 2;
+
+/// A single RGB value can be shared across imported sets without duplicating
+/// global swatches. Appending new colours keeps every existing index stable.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SwatchGroup {
+    pub name: String,
+    pub indices: Vec<u16>,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
@@ -290,6 +302,8 @@ pub struct Preferences {
     pub favorites: Vec<StoredBrush>,
     pub active_imported: Option<StoredBrush>,
     pub swatches: Vec<Rgb>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub swatch_groups: Vec<SwatchGroup>,
     pub fg: Rgb,
     pub bg: Rgb,
     pub tool: Tool,
@@ -297,12 +311,15 @@ pub struct Preferences {
     pub automatic_ideas: bool,
     pub adaptive_diameter: bool,
     pub hold_to_shape: bool,
+    // Retire compact mode even when a named workspace was saved with it.
+    #[serde(skip, default = "painter_workspace")]
     pub painter: bool,
     pub hide_brushes: bool,
     pub hide_colors: bool,
     pub hide_layers: bool,
     pub view: ViewPreferences,
 }
+fn painter_workspace() -> bool { true }
 pub const PALETTE: [Rgb; 12] = [
     [31, 37, 53],
     [90, 100, 121],
@@ -328,6 +345,7 @@ impl Default for Preferences {
             favorites: vec![],
             active_imported: None,
             swatches: PALETTE.into(),
+            swatch_groups: Vec::new(),
             fg: Brush::default().rgb,
             bg: [255; 3],
             tool: Tool::Ink,
@@ -354,7 +372,22 @@ impl Preferences {
             && v.favorites.len() <= 64
             && v.active_imported.as_ref().is_none_or(StoredBrush::valid)
             && v.brushes.len() <= 64
-            && v.swatches.len() <= 128
+            && v.swatches.len() <= MAX_SWATCHES
+            && v.swatch_groups.len() <= MAX_SWATCH_GROUPS
+            && v.swatch_groups
+                .iter()
+                .map(|g| g.indices.len())
+                .sum::<usize>()
+                <= MAX_SWATCH_LINKS
+            && v.swatch_groups.iter().all(|group| {
+                group.name.len() <= 384
+                    && !group.name.chars().any(char::is_control)
+                    && !group.indices.is_empty()
+                    && group
+                        .indices
+                        .iter()
+                        .all(|&i| (i as usize) < v.swatches.len())
+            })
             && v.keys.len() <= 256
             && v.favorites
                 .iter()
@@ -487,6 +520,7 @@ impl Preferences {
 pub type GesturePath<'a> = (Tool, [f32; 2], [f32; 2], &'a [[f32; 2]]);
 struct Gesture {
     tool: Tool,
+    perspective: Option<view::PerspectiveStroke>,
     diameter: f32,
     start: Sample,
     last: Sample,
@@ -719,12 +753,12 @@ impl Studio {
         }
         p.pressure = p.pressure.clamp(0., 1.).powf(self.prefs.gamma);
         if tool.paints()
-            && !self.e.begin_symmetric(
+            && !self.e.begin_coloured(
                 b,
                 dyns,
                 p,
                 if eraser { None } else { self.imported.clone() },
-                self.view.symmetry,
+                self.view.symmetry, self.bg,
             )
         {
             return false;
@@ -734,6 +768,12 @@ impl Studio {
         }
         self.gesture = Some(Gesture {
             tool,
+            perspective: self.effective_ruler().stroke(
+                [self.doc().width() as f32, self.doc().height() as f32],
+                p,
+                self.view.snap_enabled
+                    && (tool.paints() || tool == Tool::Line && self.repair.is_none()),
+            ),
             diameter: b.diameter,
             start: p,
             last: p,
@@ -754,6 +794,9 @@ impl Studio {
         let Some(g) = self.gesture.as_mut() else {
             return;
         };
+        if let Some(line) = &mut g.perspective {
+            line.project(&mut p);
+        }
         p.pressure = p.pressure.clamp(0., 1.).powf(self.prefs.gamma);
         if !g.repair_path.is_empty() && g.repair_path.len() < MAX_POINTS {
             g.repair_path.push(p);
@@ -765,10 +808,21 @@ impl Studio {
         {
             g.path.push([p.x, p.y])
         }
-        g.last = p;
         if g.tool.paints() {
+            if let Some(curve) = &g.perspective {
+                curve.path(g.last,p,|q|self.e.push(q));
+            }
+            g.last=p;
             self.e.push(p)
-        } else if g.tool == Tool::Pick
+        } else {
+            g.last=p;
+            if let Some(curve) = &g.perspective && g.tool==Tool::Line {
+                g.path.truncate(1);
+                curve.path(g.start,p,|q|g.path.push([q.x,q.y]));
+                g.path.push([p.x,p.y]);
+            }
+        }
+        if g.tool == Tool::Pick
             && p.x >= 0.
             && p.y >= 0.
             && p.x < self.e.doc().w as f32
@@ -820,6 +874,12 @@ impl Studio {
             Wand => self
                 .e
                 .magic_wand(x, y, self.tolerance, self.merged, true, g.combine),
+            Line if g.perspective.is_some() && g.path.len()>2 => {
+                let brush=Brush{tip:Tip::Ink,..self.brush};
+                if !self.e.begin_symmetric(brush,Dynamics{stabilizer:0.,..Default::default()},Sample::new(a[0],a[1],1.),None,self.view.symmetry){return false;}
+                for p in g.path.iter().skip(1){self.e.push(Sample::new(p[0],p[1],1.));}
+                self.e.end()
+            }
             Line | Box | Oval => {
                 let shape = match g.tool {
                     Line => Shape::Line,

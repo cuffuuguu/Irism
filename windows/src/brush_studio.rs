@@ -34,6 +34,11 @@ enum Control {
     Save,
     Cancel,
     Apply,
+    MixPage,
+    PressurePage,
+    MixEnabled,
+    MixRestore,
+    ColourCard,
 }
 use Control::*;
 
@@ -47,14 +52,34 @@ fn controls() -> impl Iterator<Item = Control> {
         ])
 }
 fn row(k: Knob) -> i32 {
+    if let Some(i) = Knob::CSP.iter().position(|&v| v == k) {
+        return 335 + 28 * i as i32;
+    }
     let i = Knob::ALL.iter().position(|&v| v == k).unwrap() as i32;
     85 + 29 * i + if i >= 5 { 31 } else { 0 }
+}
+fn offset(k: Knob) -> i32 {
+    if Knob::CSP.contains(&k) { 414 } else { 0 }
+}
+fn five(l: Lang, words: [&'static str; 5]) -> &'static str {
+    words[match l {
+        Lang::Zh => 0,
+        Lang::ZhHans => 1,
+        Lang::Ja => 2,
+        Lang::En => 3,
+        Lang::Ko => 4,
+    }]
 }
 impl Control {
     fn area(self) -> RECT {
         match self {
-            Slider(k) => rect(18, row(k), 304, 27),
-            Value(k) => rect(326, row(k) + 2, 72, 23),
+            Slider(k) => rect(18 + offset(k), row(k), 304, 27),
+            Value(k) => rect(326 + offset(k), row(k) + 2, 72, 23),
+            MixPage => rect(432, 11, 132, 27),
+            PressurePage => rect(570, 11, 128, 27),
+            MixEnabled => rect(432, 303, 212, 26),
+            MixRestore => rect(651, 303, 165, 26),
+            ColourCard => rect(432, 451, 384, 26),
             Tilt => rect(18, 449, 176, 26),
             Buildup => rect(201, 449, 197, 26),
             Demo => rect(582, 62, 74, 26),
@@ -79,6 +104,56 @@ impl Control {
     }
     fn label(self, l: Lang) -> &'static str {
         match self {
+            MixPage => five(
+                l,
+                [
+                    "CSP 水彩",
+                    "CSP 水彩",
+                    "CSP 水彩",
+                    "CSP watercolor",
+                    "CSP 수채화",
+                ],
+            ),
+            PressurePage => five(
+                l,
+                [
+                    "筆壓曲線",
+                    "笔压曲线",
+                    "筆圧カーブ",
+                    "Pressure curve",
+                    "필압 곡선",
+                ],
+            ),
+            MixEnabled => five(
+                l,
+                [
+                    "啟用 CSP 混色",
+                    "启用 CSP 混色",
+                    "CSP 混色を有効化",
+                    "Enable CSP mixing",
+                    "CSP 혼색 사용",
+                ],
+            ),
+            MixRestore => five(
+                l,
+                [
+                    "還原匯入設定",
+                    "恢复导入设置",
+                    "読み込み時に戻す",
+                    "Restore imported",
+                    "가져온 설정 복원",
+                ],
+            ),
+            ColourCard => five(
+                l,
+                [
+                    "有色底試畫 · 橫向拖曳比較混色",
+                    "有色底试画 · 横向拖动比较混色",
+                    "色付き下地で試す · 横に描いて混色を比較",
+                    "Paint over colors · drag across to compare mixing",
+                    "색 바탕에 시험 그리기 · 가로로 그어 혼색 비교",
+                ],
+            ),
             Slider(k) | Value(k) => k.title(l),
             Tilt => l.text("感應傾斜", "傾きを使用", "Use tilt"),
             Buildup => l.text("重疊加深", "重ね塗り", "Build up"),
@@ -102,11 +177,13 @@ impl Control {
         }
     }
 }
+#[cfg(test)]
 fn locate(x: i32, y: i32) -> Option<Control> {
     controls().find(|c| hit(c.area(), x, y))
 }
 fn value(k: Knob, v: f32) -> String {
     match k {
+        Knob::CspBleed => format!("{v:.1}"),
         Knob::Diameter | Knob::Curve => format!("{v:.2}"),
         _ if v.fract().abs() > 0.04 => format!("{v:.1}"),
         _ => format!("{v:.0}"),
@@ -121,6 +198,7 @@ enum Device {
 }
 
 struct Panel {
+    mixing: bool,
     s: BrushStudio,
     lang: Lang,
     dark: bool,
@@ -135,8 +213,10 @@ struct Panel {
 }
 impl Panel {
     fn new(work: &Studio, transparent: bool, dark: bool) -> Option<Self> {
+        let s = BrushStudio::new(work, transparent)?;
         Some(Self {
-            s: BrushStudio::new(work, transparent)?,
+            mixing: s.csp_supported(),
+            s,
             lang: work.lang(),
             dark,
             focus: None,
@@ -149,8 +229,34 @@ impl Panel {
             clock: Instant::now(),
         })
     }
+    fn controls(&self) -> impl Iterator<Item = Control> + '_ {
+        controls()
+            .filter(|c| !self.mixing || !matches!(c, Graph | Mouse | Soft | Linear | Firm))
+            .chain(
+                [MixPage, PressurePage]
+                    .into_iter()
+                    .filter(|_| self.s.csp_supported()),
+            )
+            .chain(
+                [MixEnabled, MixRestore, ColourCard]
+                    .into_iter()
+                    .filter(|_| self.mixing),
+            )
+            .chain(
+                Knob::CSP
+                    .into_iter()
+                    .filter(|_| self.mixing)
+                    .flat_map(|k| [Slider(k), Value(k)]),
+            )
+    }
+    fn locate(&self, x: i32, y: i32) -> Option<Control> {
+        self.controls().find(|c| hit(c.area(), x, y))
+    }
     fn enabled(&self, c: Control) -> bool {
         match c {
+            Slider(k) | Value(k) if Knob::CSP.contains(&k) => self.mixing && self.s.csp().is_some(),
+            MixPage | PressurePage => self.s.csp_supported(),
+            MixEnabled | MixRestore | ColourCard => self.mixing,
             Undo => self.s.trial_count() > 0,
             Clear => self.s.trial_count() > 0 || self.s.has_sample(),
             Tilt => self.s.tilt_supported(),
@@ -160,6 +266,10 @@ impl Panel {
     fn selected(&self, c: Control) -> bool {
         let d = self.s.dynamics();
         match c {
+            MixPage => self.mixing,
+            PressurePage => !self.mixing,
+            MixEnabled => self.s.csp().is_some(),
+            ColourCard => self.s.coloured_pad(),
             Tilt => self.s.tilt_supported() && d.tilt,
             Buildup => d.build_up,
             Soft => d.gamma == 0.55,
@@ -169,7 +279,8 @@ impl Panel {
         }
     }
     fn cycle(&mut self, back: bool) {
-        let candidates: Vec<_> = controls()
+        let candidates: Vec<_> = self
+            .controls()
             .filter(|c| *c != Pad && self.enabled(*c))
             .collect();
         let len = candidates.len();
@@ -183,6 +294,9 @@ impl Panel {
         self.focus = Some(candidates[index])
     }
     fn adjust(&mut self, c: Control, step: f32) {
+        if !self.enabled(c) {
+            return;
+        }
         match c {
             Slider(k) | Value(k) => {
                 let [lo, hi] = k.limits();
@@ -208,6 +322,10 @@ impl Panel {
             return None;
         }
         match c {
+            MixPage | PressurePage => self.mixing = c == MixPage,
+            MixEnabled => self.s.enable_csp(self.s.csp().is_none()),
+            MixRestore => self.s.reset_csp(),
+            ColourCard => self.s.set_coloured_pad(!self.s.coloured_pad()),
             Slider(k) | Value(k) => return Some(Value(k)),
             Soft | Linear | Firm => {
                 self.s.set(
@@ -245,7 +363,7 @@ impl Panel {
         if self.drag.is_some() {
             return;
         }
-        let Some(c) = locate(point.x as i32, point.y as i32) else {
+        let Some(c) = self.locate(point.x as i32, point.y as i32) else {
             return;
         };
         if !self.enabled(c) {
@@ -267,7 +385,7 @@ impl Panel {
     }
     fn motion(&mut self, input: Device, p: Sample) {
         let Some((c, source)) = self.drag else {
-            self.hover = locate(p.x as i32, p.y as i32);
+            self.hover = self.locate(p.x as i32, p.y as i32);
             return;
         };
         if input != source {
@@ -275,7 +393,7 @@ impl Panel {
         }
         match c {
             Slider(k) => {
-                let t = (p.x - SLIDER_X as f32) / SLIDER_W as f32;
+                let t = (p.x - (SLIDER_X + offset(k)) as f32) / SLIDER_W as f32;
                 self.s.set(k, k.from_position(t));
             }
             Graph => {
@@ -305,7 +423,7 @@ impl Panel {
             return None;
         }
         self.drag = None;
-        self.hover = locate(x, y);
+        self.hover = self.locate(x, y);
         match c {
             Pad => self.s.finish_trial(cancel),
             Slider(_) | Graph | Mouse => {}

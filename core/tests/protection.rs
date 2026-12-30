@@ -12,6 +12,8 @@ fn public_copy_preserves_master_transparency_profile_and_helper_exclusion() {
         p[3] = [0, 1, 128, 254, 255, 255][i % 6];
     }
     let mut e = Engine::from_rgba(32, 32, &pixels).unwrap();
+    // Hold the embedded profile (including creation time) fixed for both encodes.
+    assert!(e.working_space(RgbSpace::P3, false).unwrap());
     let original = e.doc().rgba(false);
     for role in [Role::Guide, Role::Reference, Role::Practice, Role::Artwork] {
         assert!(e.place_rgba(
@@ -52,7 +54,15 @@ fn public_copy_preserves_master_transparency_profile_and_helper_exclusion() {
         dims(b.info().pixel_dims.unwrap())
     );
     assert_eq!(b.info().uncompressed_latin1_text.len(), 1);
-    assert!(b.info().utf8_text.is_empty() && b.info().compressed_latin1_text.is_empty());
+    let tags = &b.info().utf8_text;
+    assert_eq!(tags.len(), 1);
+    assert_eq!(tags[0].keyword, "XML:com.adobe.xmp");
+    assert!(!tags[0].compressed);
+    assert!(tags[0].language_tag.is_empty() && tags[0].translated_keyword.is_empty());
+    let packet = tags[0].get_text().unwrap();
+    assert!(packet.contains("http://ns.useplus.org/ldf/vocab/DMI-PROHIBITED-AIMLTRAINING"));
+    assert!(!packet.contains(id) && !packet.contains("private_helper"));
+    assert!(b.info().compressed_latin1_text.is_empty());
     let marked = image::load_from_memory(&bytes).unwrap().into_rgba8();
     assert_eq!(marked.dimensions(), (32, 32));
     assert_ne!(marked.as_raw(), &original);

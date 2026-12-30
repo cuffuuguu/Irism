@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 mod regions;
+mod scan;
 use regions::Regions;
 
 pub const MAX_FLAT_GAP: u8 = 12;
@@ -43,6 +44,12 @@ fn path_valid(path: &[[f32; 2]]) -> bool {
             .all(|v| v.is_finite() && v.abs() <= 1e6)
 }
 impl FlatData {
+    /// Initial seal width in document pixels. Scale the 3 px working value
+    /// up for print-size canvases. Existing files and manual values are kept.
+    fn new_for_size(w: usize,h:usize) -> Self {
+        let gap=((w.max(h)+375)/750).clamp(3,6) as u8;
+        Self{gap,..Self::default()}
+    }
     pub(crate) fn valid(&self) -> bool {
         self.gap <= MAX_FLAT_GAP
             && self.fringe <= MAX_FLAT_FRINGE
@@ -76,6 +83,23 @@ impl Page {
             .iter()
             .rposition(|l| l.parent == parent && l.kind != Kind::Cleanup && !l.clip)
             .map(|base| self.cleanup_block(base).0)
+    }
+
+    /// A scan's opaque paper hides any paint below it. Keep its cleanup,
+    /// clipped siblings and their children together, then insert the new
+    /// multiply layer before the next independent sibling or folder end.
+    fn above_clip_chain(&self, index: usize) -> Option<usize> {
+        let parent = self.info(index)?.parent;
+        for j in self.cleanup_block(index).1 + 1..self.layer_count() {
+            let layer = &self.layers[j];
+            if layer.parent == parent && layer.kind != Kind::Cleanup && !layer.clip {
+                return Some(self.start(j));
+            }
+        }
+        match parent {
+            Some(id) => self.find(id),
+            None => Some(self.layer_count()),
+        }
     }
 
     pub fn flat_data(&self, i: usize) -> Option<&FlatData> {
@@ -153,13 +177,22 @@ impl Engine {
             {
                 return false;
             }
-            let Some(insert) = p.below_clip_chain(i) else {
+            let scan = scan::Paper::detect(p, i).is_some();
+            let insert = if scan {
+                p.above_clip_chain(i)
+            } else {
+                p.below_clip_chain(i)
+            };
+            let Some(insert) = insert else {
                 return false;
             };
             let mut l = p.fresh(name.trim());
+            if scan {
+                l.blend = Blend::Multiply;
+            }
             l.parent = p.current().parent;
             l.source = Some(p.current().id);
-            Arc::make_mut(&mut l.extra).flats = Some(FlatData::default());
+            Arc::make_mut(&mut l.extra).flats = Some(FlatData::new_for_size(p.w,p.h));
             p.layers.insert(insert, l);
             p.active = insert;
             true
@@ -180,6 +213,7 @@ impl Engine {
             {
                 return false;
             }
+            let new_defaults=FlatData::new_for_size(p.w,p.h);
             let l = &mut p.layers[i];
             if l.extra.flats.is_none() {
                 // If an existing ordinary layer is adopted, preserve everything
@@ -193,7 +227,7 @@ impl Engine {
                     }
                     l.guard.compact(k, 0);
                 }
-                Arc::make_mut(&mut l.extra).flats = Some(FlatData::default());
+                Arc::make_mut(&mut l.extra).flats = Some(new_defaults);
             }
             l.source = Some(id);
             true
@@ -320,7 +354,7 @@ impl Engine {
             }
             let mut regions = Regions::new(p, source, i, data);
             let ready = match fill {
-                Fill::Path(path, color) => regions.drag(path, color),
+                Fill::Path(path, color) => regions.drag(path, color, &p.layers[i]),
                 Fill::Enclose(poly, color) => regions.enclose(&poly, color),
                 Fill::Hints => regions.hints(&data.hints),
             };

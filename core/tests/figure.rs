@@ -58,6 +58,8 @@ fn body_edits_obey_locks_and_transport_the_mug() {
     let mut s = Scene::default();
     assert!(s.apply(SceneEdit::Pose(0, Pose::Sit)));
     assert!(s.apply(SceneEdit::Arms(0, Gesture3::Cup)));
+    assert!(s.props.is_empty());
+    s.props.push(Prop::handheld(&s.figures[0]).unwrap());
     let seat = s.figures[0][Pelvis];
     let body = BodyShape {
         heads: 8.5,

@@ -8,10 +8,11 @@ const TEE: &str = "t恤|體恤衫|体恤衫|tee|tees";
 const SHIRT: &str =
     "襯衫|衬衫|シャツ|ブラウス|ワイシャツ|shirt|shirts|blouse|button-up|button-down";
 const TOP: &str = "上衣|トップス|sleeved top|sleeve top";
-const SKIRT: &str = "裙子|短裙|長裙|长裙|半身裙|スカート|skirt|skirts|miniskirt";
+const SKIRT: &str = "百褶裙|裙子|短裙|長裙|长裙|半身裙|スカート|skirt|skirts|miniskirt";
+const PLEATED: &str = "百褶裙";
 const PANTS: &str = "褲子|裤子|長褲|短褲|長ズボン|半ズボン|短パン|ズボン|パンツ|トラウザーズ|trousers|pants|shorts|slacks";
-const SHORT_BOTTOM: &str = "短裙|ミニスカート|ショートスカート|短いスカート|short skirt|mini skirt|miniskirt|短褲|半ズボン|短パン|ショートパンツ|ハーフパンツ|short pants|short trousers|shorts";
-const LONG_BOTTOM: &str = "長裙|长裙|ロングスカート|長いスカート|long skirt|maxi skirt|長褲|長ズボン|ロングパンツ|長いズボン|long pants|long trousers|full-length trousers|full-length pants";
+const SHORT_BOTTOM: &str = "短百褶裙|短裙|ミニスカート|ショートスカート|短いスカート|short skirt|mini skirt|miniskirt|短褲|半ズボン|短パン|ショートパンツ|ハーフパンツ|short pants|short trousers|shorts";
+const LONG_BOTTOM: &str = "長百褶裙|長裙|长裙|ロングスカート|長いスカート|long skirt|maxi skirt|長褲|長ズボン|ロングパンツ|長いズボン|long pants|long trousers|full-length trousers|full-length pants";
 const DRESS: &str = "洋裝|洋装|連衣裙|连衣裙|連身裙|ワンピース|ドレス|dress|dresses";
 const CAPE: &str = "披風|披风|斗篷|マント|ケープ|cape|cloak";
 
@@ -23,6 +24,22 @@ pub(super) fn normalize_outfit(input: String) -> String {
     // Whitespace is otherwise normalized later by the scene parser.
     text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     for (aliases, canonical) in [
+        // Recognize individual pieces, leaving outfit names to user assets.
+        (
+            "百褶短裙|短款百褶裙|ミニプリーツスカート|ショートプリーツスカート|短いプリーツスカート|プリーツミニスカート|short pleated skirts|short pleated skirt|pleated mini skirt|pleated miniskirt|mini pleated skirt",
+            "短百褶裙",
+        ),
+        (
+            "长百褶裙|百褶長裙|百褶长裙|長款百褶裙|长款百褶裙|ロングプリーツスカート|長いプリーツスカート|プリーツロングスカート|long pleated skirts|long pleated skirt|pleated maxi skirt|maxi pleated skirt",
+            "長百褶裙",
+        ),
+        // Korean standalone skirt names were already normalized by languages.
+        (
+            "プリーツスカート|pleated skirts|pleated skirt|百摺裙|百折裙|플리츠 裙子|주름 裙子|플리츠스커트|플리츠치마|주름치마|주름스커트",
+            PLEATED,
+        ),
+        ("짧은 百褶裙|미니 百褶裙|짧은百褶裙|미니百褶裙", "短百褶裙"),
+        ("긴 百褶裙|롱 百褶裙|긴百褶裙|롱百褶裙", "長百褶裙"),
         (
             "t-shirt衫|t-shirts|t shirts|tshirts|t-shirt|t shirt|tshirt|tee shirt|t シャツ|tシャツ|t 恤衫|t恤衫|t 恤",
             "t恤",
@@ -105,6 +122,20 @@ pub(super) fn describe(g: Garment, l: Lang) -> String {
         });
     }
     match (bottom, g.short_bottom()) {
+        (Bottom::Skirt, true) if g.pleats > 0 => names.push(label(
+            "短百褶裙",
+            "短百褶裙",
+            "ミニプリーツスカート",
+            "Short pleated skirt",
+            "짧은 주름치마",
+        )),
+        (Bottom::Skirt, false) if g.pleats > 0 => names.push(label(
+            "長百褶裙",
+            "长百褶裙",
+            "ロングプリーツスカート",
+            "Long pleated skirt",
+            "긴 주름치마",
+        )),
         (Bottom::Skirt, true) => names.push(label(
             "短裙",
             "短裙",
@@ -147,6 +178,7 @@ pub(super) fn parse_on(t: &Words, old: Garment) -> Result<Option<Garment>, Compo
         &[(ShortSleeve, TEE), (LongSleeve, SHIRT)],
         CompositionIssue::Garment,
     )?;
+    let pleated = has(PLEATED);
     let top = has(TOP) || style.is_some();
     let bottom = one(
         t,
@@ -178,6 +210,7 @@ pub(super) fn parse_on(t: &Words, old: Garment) -> Result<Option<Garment>, Compo
             ShortDress
         };
         let mut g = old.with_clothes(kind, Bottom::Off, false);
+        g.pleats = 0;
         if let Some(v) = one(
             t,
             &[
@@ -205,8 +238,15 @@ pub(super) fn parse_on(t: &Words, old: Garment) -> Result<Option<Garment>, Compo
             prior
         };
         let lower = bottom.unwrap_or(if single { Bottom::Off } else { lower });
-        let short = short.unwrap_or(bottom.is_none() && !single && old.short_bottom());
+        let short = short.unwrap_or(
+            (bottom.is_none() || pleated && lower == old.pieces().1)
+                && !single
+                && old.short_bottom(),
+        );
         let mut g = old.with_clothes(upper, lower, short);
+        if bottom.is_some() {
+            g.pleats = if pleated { 16 } else { 0 };
+        }
         if change_top && (upper != prior || sleeve.is_some()) {
             g.cut.sleeve_length = match (upper, sleeve) {
                 (ShortSleeve, Some(true)) => 1.,

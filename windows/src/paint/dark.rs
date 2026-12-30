@@ -173,7 +173,7 @@ unsafe fn brush_slider(a: &App, dc: HDC, r: RECT, kind: Slider) {
             dyns.stabilizer,
         ),
         Slider::Layer => ("", a.layer_preview() as f32 / 255.),
-        Slider::Flow => (l.text("顏料量", "絵の具量", "Flow"), dyns.flow),
+        Slider::Flow => (l.text("流量", "流量", "Flow"), dyns.flow),
         Slider::Pressure => (
             l.text("濃度筆壓", "筆圧濃度", "Opacity pressure"),
             dyns.opacity_pressure,
@@ -581,6 +581,29 @@ unsafe fn items(a: &App, dc: HDC, d: &Dock, elements: Vec<Element>, floating: bo
                     continue;
                 } else if (0..DK_RAIL).contains(&x) {
                     icon(dc, r, "tools", DIM, bg, 17)
+                } else if key == "brush.groups" {
+                    let category = a.brush_group();
+                    let bg = if over { HOVER } else { SELECT };
+                    fill(dc, r, bg);
+                    icon(dc, rect(x + 1, y, 22, hh), category.code(), INK, bg, 17);
+                    let name = if ww >= 111 {
+                        format!("{}   {}", category.title(l), a.shelf.count(category))
+                    } else {
+                        category.title(l).into()
+                    };
+                    label(
+                        dc,
+                        rect(x + 25, y, ww - 43, hh),
+                        &name,
+                        INK,
+                        13,
+                        true,
+                        false,
+                    );
+                    icon(dc, rect(r.right - 18, y, 17, hh), "arrow", INK, bg, 12);
+                } else if key == "brush" && ww <= 28 {
+                    fill(dc, r, bg);
+                    icon(dc, r, "brush.options", INK, bg, 16);
                 } else if key == "brush" || key == "comic" {
                     fill(dc, r, SELECT);
                     icon(
@@ -652,7 +675,7 @@ unsafe fn items(a: &App, dc: HDC, d: &Dock, elements: Vec<Element>, floating: bo
                 }
             }
             Click::Tool(t) => {
-                let on = a.work.tool == t;
+                let on = a.brush_group() == t;
                 let bg = if on { ACTIVE } else { bg };
                 fill(dc, r, bg);
                 icon(
@@ -664,6 +687,35 @@ unsafe fn items(a: &App, dc: HDC, d: &Dock, elements: Vec<Element>, floating: bo
                     (hh - 3).clamp(14, 21),
                 );
             }
+            Click::LibraryBrush(id) => {
+                let Some(entry) = a.shelf.entry(id) else {
+                    continue;
+                };
+                let selected = a.work.imported_id() == Some(id);
+                let bg = if selected { SELECT } else { bg };
+                fill(dc, r, bg);
+                let start = ww * 45 / 100;
+                let height = ((start - 8) * 48 / 224).clamp(6, hh - 4);
+                a.shelf.draw(
+                    id,
+                    dc,
+                    rect(x + 3, y + (hh - height) / 2, start - 8, height),
+                    bg,
+                    0xf9f9fc,
+                );
+                label(
+                    dc,
+                    rect(x + start, y, ww - start - 4, hh),
+                    &entry.name,
+                    INK,
+                    12,
+                    selected,
+                    false,
+                );
+                if selected {
+                    fill(dc, rect(x, y + 3, 2, hh - 6), ACTIVE);
+                }
+            }
             Click::SubTool(t) => {
                 let bg = if t == a.work.tool && a.work.imported_id().is_none() {
                     SELECT
@@ -672,9 +724,11 @@ unsafe fn items(a: &App, dc: HDC, d: &Dock, elements: Vec<Element>, floating: bo
                 };
                 fill(dc, r, bg);
                 if t.paints() {
+                    let width = ww * 45 / 100 - 9;
+                    let height = (width / 5).clamp(6, hh - 4);
                     stroke(
                         dc,
-                        rect(x + 4, y + 2, ww * 59 / 100, hh - 4),
+                        rect(x + 4, y + (hh - height) / 2, width, height),
                         t,
                         bg,
                         0xf9f9fc,
@@ -682,13 +736,7 @@ unsafe fn items(a: &App, dc: HDC, d: &Dock, elements: Vec<Element>, floating: bo
                 } else {
                     icon(dc, rect(x + 4, y, 23, hh), t.code(), INK, bg, 17)
                 }
-                let start = if t.paints() && l != Lang::En {
-                    ww * 60 / 100
-                } else if t.paints() {
-                    ww * 48 / 100
-                } else {
-                    33
-                };
+                let start = if t.paints() { ww * 45 / 100 } else { 33 };
                 label(
                     dc,
                     rect(x + start, y, ww - start - 2, hh),
@@ -696,7 +744,7 @@ unsafe fn items(a: &App, dc: HDC, d: &Dock, elements: Vec<Element>, floating: bo
                     INK,
                     12,
                     false,
-                    true,
+                    !t.paints(),
                 );
             }
             Click::Slider(kind) => brush_slider(a, dc, r, kind),
@@ -770,6 +818,34 @@ unsafe fn items(a: &App, dc: HDC, d: &Dock, elements: Vec<Element>, floating: bo
                     continue;
                 }
                 match id {
+                    "brush.library" => {
+                        let panel = if over { HOVER } else { 0x2f3033 };
+                        boxy(dc, r, panel, 5);
+                        ring(
+                            dc,
+                            rect(x + 7, y + 5, 10, 10),
+                            if over { ACTIVE } else { DIM },
+                            2,
+                        );
+                        line(
+                            dc,
+                            x + 15,
+                            y + 13,
+                            x + 20,
+                            y + 18,
+                            if over { ACTIVE } else { DIM },
+                            2,
+                        );
+                        label(
+                            dc,
+                            rect(x + 26, y, ww - 28, hh),
+                            subtools::search_title(l),
+                            INK,
+                            12,
+                            false,
+                            false,
+                        );
+                    }
                     id if id.starts_with("comic.") => {
                         fill(dc, r, if over { HOVER } else { TOOLBAR });
                         label(
@@ -782,7 +858,6 @@ unsafe fn items(a: &App, dc: HDC, d: &Dock, elements: Vec<Element>, floating: bo
                             false,
                         );
                     }
-                    "workspace.light" => label(dc, r, "Irism", DIM, 14, true, true),
                     "view.focus" => {
                         fill(dc, r, if over { HOVER } else { CAP });
                         label(dc, r, "«", DIM, 15, false, true)
@@ -808,10 +883,16 @@ unsafe fn items(a: &App, dc: HDC, d: &Dock, elements: Vec<Element>, floating: bo
                     }
                     "palette.switch" => {
                         fill(dc, r, 0x535559);
+                        let group;
                         label(
                             dc,
                             r,
-                            if a.own_palette {
+                            if a.own_palette
+                                && let Some(set) = a.active_swatch_group()
+                            {
+                                group = format!("{}  ▾", set.name);
+                                &group
+                            } else if a.own_palette {
                                 l.text("自訂色板  ▾", "カスタム  ▾", "My swatches  ▾")
                             } else {
                                 l.text("標準色板  ▾", "標準セット  ▾", "Standard set  ▾")

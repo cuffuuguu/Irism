@@ -57,6 +57,8 @@ fn relative_prompts_work_in_all_ui_languages() {
 fn combined_edit_is_repeatable_preserves_low_angle_and_other_scene_data() {
     let mut s = Scene::default();
     assert!(s.apply(SceneEdit::Arms(0, Gesture3::Cup)));
+    assert!(s.props.is_empty());
+    s.props.push(Prop::handheld(&s.figures[0]).unwrap());
     assert!(!s.props.is_empty());
     s.camera.pitch = -10.;
     s.camera.roll = -3.;

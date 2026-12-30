@@ -239,10 +239,49 @@ fn close_removes_only_the_chosen_slot_and_a_cancelled_write_rolls_back() {
     a.close_confirmed().unwrap();
     assert_eq!(a.work.doc().current().name, "keep me");
     a.close_confirmed().unwrap();
-    assert_eq!(a.tab_count(), 1);
+    assert!(a.home.active);
+    assert_eq!(a.tab_count(), 0);
     assert_eq!(a.work.doc().tile_count(), 0);
     assert!(a.flush());
-    assert_eq!(App::init(dir.0.clone()).work.doc().id(), a.work.doc().id());
+    assert!(!a.session.exists());
+    let mut next=App::init(dir.0.clone());
+    next.prepare_launch();
+    assert!(next.home.active);
+    assert_eq!(next.tab_count(),0);
+}
+
+#[test]
+fn home_never_autosaves_an_empty_tab_and_never_hides_a_recovered_work() {
+    let dir=Fixture::new();
+    let mut app=App::init_workspace(dir.0.clone(),Engine::new(1,1,1).unwrap());
+    app.prepare_launch();
+    assert!(app.home.active);
+    assert!(app.screen.is_empty());
+    assert_eq!(app.tab_count(),0);
+    assert!(app.flush());
+    assert!(!app.session.exists());
+    assert!(!app.tick_documents());
+    let path=dir.0.join("first.irsp");
+    Engine::new(95,75,1).unwrap().doc().save(&path).unwrap();
+    unsafe { app.open_or_create(null_mut(),"file.open",Some(path.clone())).unwrap(); }
+    assert!(!app.home.active);
+    assert_eq!(app.tab_count(),1);
+    assert_eq!(app.documents.recent,[path]);
+    assert_eq!(app.screen.len(),95*75*4);
+    assert!(app.work.e.fill([5,6,7,255]));
+    assert!(app.flush());
+    drop(app);
+    let mut app=App::init_workspace(dir.0.clone(),Engine::new(1,1,1).unwrap());
+    app.prepare_launch();
+    assert!(!app.home.active);
+    assert_eq!(app.tab_count(),1);
+    assert_eq!(app.work.doc().pixel(0,0,0),[5,6,7,255]);
+    app.close_confirmed().unwrap();
+    assert!(app.home.active);
+    app.add_document(Engine::new(215,215,1).unwrap(),None,None,true).unwrap();
+    assert_eq!(app.tab_count(),1);
+    assert_eq!(app.documents.active,0);
+    assert_eq!(app.work.doc().width(),215);
 }
 
 #[test]

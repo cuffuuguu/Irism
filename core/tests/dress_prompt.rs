@@ -1,7 +1,7 @@
 use irism_core::reference::*;
 
 #[test]
-fn seated_sleeves_and_skirt_preserve_seat_and_handheld_prop() {
+fn seated_sleeves_and_skirt_preserve_gesture_without_adding_geometry() {
     for text in [
         "她穿寬鬆長袖和長裙，坐在椅上雙手捧杯",
         "坐在椅子上，穿寬鬆的長袖上衣和裙子，雙手捧杯",
@@ -30,9 +30,7 @@ fn seated_sleeves_and_skirt_preserve_seat_and_handheld_prop() {
             if text.contains("長裙") {
                 assert_eq!(f.garment.cut.lower_length, 0.);
             }
-            for kind in [PropKind::Chair, PropKind::Cup] {
-                assert_eq!(s.props.iter().filter(|p| p.kind == kind).count(), 1);
-            }
+            assert!(s.props.is_empty(), "{text}");
         }
     }
 }

@@ -71,6 +71,7 @@ pub enum Click {
     SampleColor(Rgb),
     Size(f32),
     SubTool(Tool),
+    LibraryBrush(i64),
     History(usize),
 }
 pub type Element = (RECT, Click);
@@ -97,9 +98,9 @@ impl App {
         if self.focus {
             0
         } else if self.painter() {
-            DARK_HEADER
+            DARK_HEADER + self.guide_height()
         } else {
-            HEADER + 22
+            HEADER + 22 + self.guide_height()
         }
     }
     pub fn bottom(&self) -> i32 {
@@ -194,7 +195,9 @@ impl App {
             return v;
         }
         if self.painter() {
-            return self.dock().elements(self);
+            let mut elements = self.dock().elements(self);
+            elements.extend(self.guide_elements());
+            return elements;
         }
         let panel = self.right();
         let available = self.w - 343;
@@ -324,6 +327,7 @@ impl App {
             rect(self.w - 140, self.h - STATUS, 140, STATUS),
             Click::Menu("pages"),
         ));
+        v.extend(self.guide_elements());
         v
     }
 }

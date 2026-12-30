@@ -7,6 +7,8 @@ use std::sync::Arc;
 mod geometry;
 mod menu;
 mod render;
+mod story;
+pub use story::StoryEntry;
 use geometry::*;
 pub const TEXT_PIXELS: usize = 16_777_216;
 pub const TEXT_UNITS: usize = 8192;
@@ -167,7 +169,20 @@ impl Lettering {
     pub fn object(&self) -> &ComicObject {
         &self.object
     }
-    fn transform(&self) -> DMat3 {
+    pub(crate) fn from_psd_text(
+        text: TextBlock,
+        source: [usize; 2],
+        bounds: [f32; 4],
+    ) -> Option<Self> {
+        let item = Self {
+            object: ComicObject::Text(text),
+            source,
+            matrix: DMat3::IDENTITY.to_cols_array(),
+            text_bounds: Some(bounds),
+        };
+        item.valid().then_some(item)
+    }
+    pub(crate) fn transform(&self) -> DMat3 {
         DMat3::from_cols_array(&self.matrix)
     }
     pub(crate) fn apply_transform(&mut self, tr: DMat3) {

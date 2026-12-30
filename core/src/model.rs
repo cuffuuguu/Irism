@@ -245,6 +245,7 @@ pub enum Kind {
     Glaze,
     Adjustment,
     Lettering,
+    Vector,
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct LayerInfo {
@@ -314,6 +315,8 @@ pub struct Extra {
     pub selection_layer: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lettering: Option<Lettering>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vector: Option<VectorDrawing>,
     /// An independent tint grid follows the ordinary four grids in IRSP2.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_pigment: bool,
@@ -399,6 +402,7 @@ impl Default for Settings {
 }
 #[derive(Clone, Debug)]
 pub struct Page {
+    pub(crate) comps: crate::delivery::LayerComps,
     pub(crate) w: usize,
     pub(crate) h: usize,
     pub(crate) layers: Vec<Layer>,
@@ -412,6 +416,7 @@ impl Page {
             return None;
         }
         Some(Self {
+            comps: Default::default(),
             w,
             h,
             layers: (1..=layers)
@@ -552,6 +557,8 @@ impl Page {
                 || l.adjustment.is_some_and(|op| !op.valid())
                 || (l.kind == Kind::Lettering) != l.extra.lettering.is_some()
                 || l.extra.lettering.as_ref().is_some_and(|o| !o.valid())
+                || (l.kind == Kind::Vector) != l.extra.vector.is_some()
+                || l.extra.vector.as_ref().is_some_and(|v| !v.valid())
                 || l.extra.flats.as_ref().is_some_and(|f| !f.valid())
             {
                 return false;
@@ -598,6 +605,7 @@ pub struct Snapshot {
     pub(crate) version: u64,
     pub(crate) settings: Settings,
     pub(crate) book: BookSettings,
+    pub(crate) workflow: WorkflowKind,
     pub(crate) rgb_profile: Arc<Vec<u8>>,
     pub(crate) proof_profile: Arc<Vec<u8>>,
 }
@@ -652,6 +660,7 @@ impl Snapshot {
             version: 0,
             settings: Settings::default(),
             book: BookSettings::default(),
+            workflow: WorkflowKind::Blank,
             rgb_profile: Arc::default(),
             proof_profile: Arc::default(),
         }

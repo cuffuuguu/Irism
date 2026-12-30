@@ -137,7 +137,9 @@ pub(super) fn choose(g: Garment, upper: bool, index: usize) -> Option<Garment> {
         Some(g.with_clothes(*TOPS.get(index)?, bottom, g.short_bottom()))
     } else if !dress(top) {
         let &(bottom, short) = BOTTOMS.get(index)?;
-        Some(g.with_clothes(top, bottom, short))
+        let mut selected = g.with_clothes(top, bottom, short);
+        selected.pleats = 0;
+        Some(selected)
     } else {
         None
     }
@@ -365,7 +367,9 @@ pub(super) fn panel(p: &mut Panel, a: &App, s: &Scene, editable: bool) {
         ],
     );
 }
-pub(super) fn read(path: &Path, l: Lang) -> Result<Garment, String> {
+#[cfg(test)]
+pub(super) fn read(path: &Path, l: Lang) -> Result<Garment,String>{ read_on(path,l,Garment::default()) }
+pub(super) fn read_on(path:&Path,l:Lang,base:Garment)->Result<Garment, String> {
     let err = l.text(
         "無法讀取衣著預設。",
         "衣装プリセットを読み込めません。",
@@ -381,7 +385,7 @@ pub(super) fn read(path: &Path, l: Lang) -> Result<Garment, String> {
     if text.len() > MAX as usize {
         return Err(err.into());
     }
-    Garment::from_json(&text).map_err(|_| err.into())
+    base.wear_json(&text).map_err(|e|format!("{err}  ·  {e}"))
 }
 pub(super) unsafe fn file(
     h: HWND,
@@ -389,24 +393,30 @@ pub(super) unsafe fn file(
     open: bool,
     g: Garment,
 ) -> Result<Option<Garment>, String> {
+    let slot=if open {"outfit"}else{
+        let labels=[l.text("整套衣著","衣装全体","Outfit"),l.text("上衣","トップス","Top"),l.text("下身","ボトムス","Bottom"),l.text("布料","生地","Fabric")];
+        let Some(i)=actions::select_item(h,labels,0)else{return Ok(None);};
+        ["outfit","top","bottom","fabric"][i]
+    };
+    let name=format!("irism-{slot}.json");
     let Some(path) = dialogs::choose_file(
         h,
         open,
         "Irism Outfit (*.json)\0*.json\0",
         "json",
-        if open { "" } else { "irism-outfit.json" },
+        if open { "" } else { &name },
     ) else {
         return Ok(None);
     };
     if open {
-        return read(&path, l).map(Some);
+        return read_on(&path, l,g).map(Some);
     }
     let err = l.text(
         "無法儲存衣著預設。",
         "衣装プリセットを保存できません。",
         "Cannot save the outfit preset.",
     );
-    let text = g.to_json().map_err(|_| err)?;
+    let text = g.export_json(slot).map_err(|e|format!("{err}  ·  {e}"))?;
     std::fs::write(path, text).map_err(|_| err)?;
     Ok(None)
 }

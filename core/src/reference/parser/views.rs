@@ -33,27 +33,31 @@ fn anchors(scene: &Scene) -> Vec<(Vec3, f32)> {
             };
             samples.push((f.world(f[j]), r * f.scale));
         }
-        if f.gesture == Gesture3::DrawCut {
-            samples.extend(mesh::draw_cut_ends(f).map(|p| (p, 0.054 * f.scale)));
-        }
-        if let Some(p) = Prop::handheld(f)
-            && p.kind == PropKind::Umbrella
-        {
-            samples.push((p.position + Vec3::Y * (0.65 * f.scale), 0.22 * f.scale));
-        }
     }
     samples
 }
 /// Solve the distance needed by every point in camera space, accounting
 /// for near-side foreshortening, then centre the projected bounds.
 pub(super) fn fit(s: &Scene, c: &mut Camera, pad: f32) {
-    let points = anchors(s);
+    fit_aspect(s,c,pad,1.31);
+}
+fn fit_aspect(s:&Scene,c:&mut Camera,pad:f32,aspect:f32){
+    let mut points = anchors(s);
+    if s.seat_guides {
+        for f in s.figures.iter().filter(|f|f.pose==Pose::Sit) {
+            let seat = f.world(f[Joint::Pelvis]).with_y(0.04*f.scale);
+            for x in [-0.22,0.22] {
+                for z in [-0.22,0.22] {points.push((seat+vec3(x,0.,z)*f.scale,0.045*f.scale));}
+            }
+        }
+    }
     if points.is_empty() {
         return;
     }
     let (u, v, axis) = c.basis();
     let k = (c.fov.to_radians() * 0.5).tan() / pad;
-    let (x, y) = (k * 1.31, k);
+    let height_scale=1f32.min(aspect*1.4).max(0.01);
+    let (x, y) = (k * aspect / height_scale, k/height_scale);
     let (mut lo, mut hi) = (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY));
     for &(p, r) in &points {
         lo = lo.min(p - Vec3::splat(r));
@@ -89,6 +93,31 @@ pub(super) fn fit(s: &Scene, c: &mut Camera, pad: f32) {
         c.focus += (u * (l + r) + v * (b + t)) * c.distance * 0.365;
     }
 }
+impl Scene {
+    /// Fit an initial shot to the actual page after sampling the bodies.
+    /// Existing scenes, crops, intentional close-ups and negative space are
+    /// never silently re-framed as the artist edits, switches or reopens them.
+    pub fn fit_new_study(&mut self, [w,h]:[usize;2]){
+        if self.locks.camera || w==0 || h==0 || self.figures.is_empty() || !self.props.is_empty() ||
+            self.registration.is_some() {return;}
+        let Ok(plan)=interpret_scene(&self.description) else{return};
+        let d=plan.plan.framing;
+        if (!plan.free_distance&&!d.full) || d.space!=0. || d.close || d.waist || d.portrait ||
+            d.cabin || d.moon || d.shoulder || d.tele {return;}
+        let near = self.figures.len()==1 && self.figures[0].peace.iter().any(Option::is_some)
+            && self.camera.distance < self.figures[0].scale*1.65 && !d.full;
+        if near {return;}
+        let mut c=self.camera;
+        let aspect=w as f32/h as f32;
+        fit_aspect(self,&mut c,1.13,aspect);
+        if d.low {
+            c.pitch=((0.12-c.focus.y)/c.distance).clamp(-0.88,-0.024).asin().to_degrees();
+            fit_aspect(self,&mut c,1.13,aspect);
+        }
+        floor(&mut c,0.055);
+        if c.valid(){self.camera=c;}
+    }
+}
 fn floor(c: &mut Camera, eye: f32) {
     let height = c.eye().y;
     if height < eye {
@@ -102,8 +131,8 @@ impl Direction {
     pub(super) fn frame(self, s: &Scene, c: &mut Camera, i: usize, allowed: CameraFreedom) {
         let single = s.figures.len() == 1;
         let lower = self.low;
-        let blade = s.figures.iter().any(|f| f.gesture == Gesture3::DrawCut);
-        let kinetic = self.dynamic || self.fight || blade;
+        let sweep = s.figures.iter().any(|f| f.gesture == Gesture3::DrawCut);
+        let kinetic = self.dynamic || self.fight || sweep;
         let yaw = |fallback| if allowed.direction { fallback } else { c.yaw };
         let pitch = |fallback| if allowed.elevation { fallback } else { c.pitch };
         let mut target = *c;
@@ -142,8 +171,10 @@ impl Direction {
             };
             target.focus =
                 head - v * (drop * scale) - u * if self.moon { 0.121 * scale } else { 0. };
-            target.distance = range * scale;
-            target.fov = if self.wide { 54. } else { 27. };
+            target.fov = if self.wide { [61., 55., 68.][i] } else { 27. };
+            // A change of lens keeps the requested portrait framing.
+            target.distance = range * scale * (13.5f32.to_radians().tan()
+                / (target.fov.to_radians() * 0.5).tan());
         } else if kinetic
             || self.rolled
             || self.low
@@ -162,7 +193,7 @@ impl Direction {
                 }
             } else if self.fight {
                 [18., -26., 5.][i]
-            } else if blade {
+            } else if sweep {
                 [6., 34., -27.][i]
             } else if single {
                 [27., -38., 8.][i]
@@ -171,7 +202,7 @@ impl Direction {
             });
             target.pitch = pitch(if self.fight {
                 [-10., 24., 6.][i]
-            } else if blade {
+            } else if sweep {
                 [-11., 32., 18.][i]
             } else if kinetic {
                 [-17., 34., -6.][i]

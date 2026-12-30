@@ -153,12 +153,7 @@ fn bus_stop_in_five_languages_keeps_the_source_caption() {
             assert_eq!(scene.figures.len(), 1);
             assert_eq!(scene.figures[0].pose, Pose::Sit, "{text}");
             assert_eq!(scene.figures[0].gesture, Gesture3::Cup, "{text}");
-            for kind in [PropKind::Shelter, PropKind::Bench, PropKind::Cup] {
-                assert!(
-                    scene.props.iter().any(|p| p.kind == kind),
-                    "{text} {kind:?}"
-                );
-            }
+            assert!(scene.props.is_empty(), "{text}");
         }
     }
 }

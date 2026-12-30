@@ -5,9 +5,9 @@ const OTS: &str = "過肩鏡頭|越肩|過肩視角|透過肩膀|肩越し|over 
 const BIRD: &str = "鳥瞰|鸟瞰|正上方拍|垂直俯拍|頂視|真俯瞰|真上から|bird's-eye|bird’s-eye|top-down|top down view|조감도";
 const TELE: &str = "長焦|望遠鏡頭|壓縮透視|长焦|望遠レンズ|telephoto|long lens|망원";
 const WAIST: &str = "腰部以上|腰上|半身像|半身構圖|半身照|上半身|ウェストショット|ウエストショット|waist up|waist-up|half body|half-body|허리 위";
-const DYNAMIC: &str = "動態視角|動態鏡頭|動態構圖|動態感|動感構圖|有動勢|有動感|動勢強|充滿動感|動作感|动态镜头|动态视角|动态鏡頭|动态构图|ダイナミック|躍動感|역동적인|역동적|dynamic|dramatic perspective|action shot";
+const DYNAMIC: &str = "誇張的姿勢|夸张的姿势|姿勢很誇張|姿势很夸张|誇張動作|夸张动作|動態視角|動態鏡頭|動態構圖|動態感|動感構圖|有動勢|有動感|動勢強|充滿動感|動作感|动态镜头|动态视角|动态鏡頭|动态构图|ダイナミック|躍動感|역동적인|역동적|dynamic|dramatic perspective|action shot";
 const ROLL: &str = "荷蘭角|荷兰角|傾斜鏡頭|斜構圖|歪斜鏡頭|傾斜構圖|ダッチアングル|dutch angle|canted angle|tilt the camera|더치 앵글";
-const LOW: &str = "貼地|貼近地面|地面往上|低機位|極低角度|鏡頭很低|鏡頭非常低|鏡頭放很低|鏡頭低|鏡位很低|低視點|低到地面|鏡頭壓低|地面視角|由下往上|貼地仰拍|贴地|低机位|地面すれすれ|地面から|very low|ground level|worm's-eye|worm’s-eye|worm's eye|지면에서";
+const LOW: &str = "視點壓低|视点压低|壓低視角|压低视角|貼地|貼近地面|貼近地板|贴近地面|贴近地板|地板高度|地面高度|膝蓋以下|膝盖以下|低於膝蓋|低于膝盖|足元から|床すれすれ|床から見上げ|from the pavement|from the asphalt|just above the ground|just above the asphalt|just above the pavement|at ground height|ground height|floor level|floor-level|ground-level|from the ground looking up|below knee height|ankle height|at their feet looking up|바닥에서 올려|발밑에서|地面往上|低機位|極低角度|鏡頭很低|鏡頭非常低|鏡頭放很低|鏡頭低|鏡位很低|低視點|低到地面|鏡頭壓低|地面視角|由下往上|貼地仰拍|贴地|低机位|地面すれすれ|地面から|very low|ground level|worm's-eye|worm’s-eye|worm's eye|지면에서";
 const CABIN: &str = "車子前座|車內前座|汽車前座|前排座位|車的前座|車前座|車裡前座|車子裡|車內|駕駛座|副駕駛|前座|车内|前排座椅|汽车前座|車の前席|車内|助手席|運転席|front seat|front seats|inside a car|car interior|앞좌석|운전석|조수석";
 const STREET: &str = "街上|街道|街角|街口|路口|馬路|人行道|街頭|街景|街边|街头|街を|街角|通り|街路|street|sidewalk|alley|crosswalk|길거리|거리에서|街邊";
 const CORNER: &str = "街角|街口|轉角|路口|轉彎處|转角|曲がり角|street corner|intersection|crossroads|길모퉁이|교차로";
@@ -16,7 +16,7 @@ const MOON: &str = "看著月光|看著月亮|看月亮|望著月|看向月|仰�
 const VARIED: &str = "不同的姿勢|不同姿勢|各自擺|不同動作|各擺|姿勢各異|各種姿勢|不同的動作|不同的姿势|不同姿势|それぞれ違う|別々のポーズ|different poses|unique poses|different stances|다른 자세|각기 다른";
 pub(super) const FIGHT: &str = "互相攻擊|互相出拳|相互攻擊|互毆|交手|對打|搏鬥|打鬥|格鬥|對拳|扭打|互相攻击|打斗|殴り合|戦っている|攻撃し合|fighting each other|attacking each other|sparring|trading punches|서로 공격|격투";
 pub(super) const DRAW: &str = "拔刀斬|拔刀術|拔刀姿勢|拔刀|居合斬|居合拔刀|居合抜き|居合斬り|抜刀斬り|抜刀|刀出鞘|拔劍斬|拔刀斩|拔剑斩|sword draw|draw cut|draw-cut|drawing a sword|draws a sword|draw a sword|sweeping slash|iaido|iai slash|발도술|발도 베기|발도";
-const WIDE: &str = "廣角|广角|超廣角|大透視|誇張透視|誇張的透視|強透視|透視感強|夸张透视|広角|パースを効かせ|wide angle|wide-angle|strong perspective|exaggerated perspective|광각";
+const WIDE: &str = "誇張的鏡頭|夸张的镜头|誇張鏡頭|夸张镜头|鏡頭很誇張|镜头很夸张|廣角|广角|超廣角|大透視|誇張透視|誇張的透視|強透視|透視感強|夸张透视|広角|パースを効かせ|wide lens|wide angle|wide-angle|wide-angle lens|ultrawide|ultra wide|strong perspective|exaggerated perspective|광각";
 pub(super) const GRID: &str = "格線|網格|グリッド|grid";
 
 #[derive(Clone, Copy, Default, Debug)]
@@ -163,23 +163,5 @@ impl Direction {
         f[Joint::Head] = neck + Quat::from_rotation_x(-0.52) * v;
         f.gaze = -47.;
         f.yaw = -34.;
-    }
-    pub fn set(self, s: &mut Scene) {
-        if self.cabin {
-            streets::cabin(s);
-        } else if self.street {
-            streets::street(s, self.corner);
-        }
-        if self.moon && !s.figures.is_empty() && s.props.len() < 48 {
-            // An emissive study sphere is an ordinary movable object.
-            let f = &s.figures[0];
-            let mut p = Prop::new(
-                PropKind::Sphere,
-                f.world(f[Joint::Head]) + vec3(-1.35, 0.965, -4.37),
-            );
-            p.scale = Vec3::splat(0.64);
-            p.tint = mesh::LAMP;
-            s.props.push(p);
-        }
     }
 }

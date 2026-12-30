@@ -142,7 +142,10 @@ impl Engine {
             || prev.h != self.state.h
             || prev.index != self.state.index
             || prev.page_count() != self.state.page_count()
-            || prev.settings != self.state.settings;
+            || prev.settings != self.state.settings
+            // Generated screen ink also covers tiles with no stored pixels.
+            || ((prev.has_screen() || self.state.has_screen())
+                && prev.layers.iter().map(|l| &l.info).ne(self.state.layers.iter().map(|l| &l.info)));
         let mut cost = 0;
         if global {
             cost = prev.tile_count().max(self.state.tile_count())

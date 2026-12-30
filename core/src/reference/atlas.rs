@@ -344,6 +344,12 @@ impl Catalog {
     pub fn stats(&self) -> Stats {
         self.stats
     }
+    /// Select only the geometry evidence for a paired evaluation.
+    #[must_use]
+    pub fn geometry_only(mut self)->Self{
+        self.lighting=None;
+        self
+    }
     pub fn usage(&self) -> (u64, u64, u64) {
         (
             self.reads.load(Ordering::Relaxed),

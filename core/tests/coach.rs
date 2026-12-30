@@ -6,6 +6,134 @@ fn capture(s: &Studio) -> Study {
 }
 
 #[test]
+fn artwork_trial_scales_the_mark_but_accepts_the_document_size() {
+    let mut work = Studio::new(Engine::new(1440, 960, 1).unwrap());
+    work.choose(Tool::Ink);
+    work.brush.rgb = [0; 3];
+    let study = capture(&work);
+    let mut pad = study.pad(&work);
+    assert_eq!(pad.doc().width(), 720);
+    pad.brush.diameter = 80.;
+    assert!(study.begin_trial(&mut pad, Sample::new(360., 240., 1.), false));
+    assert!(pad.finish());
+    assert!(pad.doc().pixel(0, 370, 240)[0] < 128);
+    assert_eq!(pad.doc().pixel(0, 390, 240)[0], 255);
+    assert!(accept_brush(&mut work, &pad));
+    assert_eq!(work.brush.diameter, 80.);
+    assert!(!work.e.can_undo());
+}
+
+#[test]
+fn scanned_lines_use_stable_tapered_strokes_and_ignore_negated_blur() {
+    let pixels = (0..128 * 88)
+        .flat_map(|i| {
+            let value = if (i % 128 == 30 && i / 128 % 10 != 0) || i % 107 == 0 {
+                40
+            } else {
+                245
+            };
+            [value, value, value, 255]
+        })
+        .collect::<Vec<u8>>();
+    let studio = Studio::new(Engine::from_rgba(128, 88, &pixels).unwrap());
+    let before = studio.doc().encode();
+    let area = capture(&studio);
+    let mut lessons = std::collections::HashSet::new();
+    for (l, phrase) in [
+        (Lang::Zh, "掃描進來的鉛筆線想清理乾淨，不要模糊"),
+        (Lang::ZhHans, "想把扫描线稿整理干净，不想用模糊笔"),
+        (Lang::Ja, "スキャンした線画をきれいにしたい。ぼかさないで"),
+        (
+            Lang::En,
+            "Clean up my scanned pencil sketch without blurring it",
+        ),
+        (
+            Lang::Ko,
+            "스캔한 선화를 깔끔하게 정리하고 싶어. 흐리게 하지 말고",
+        ),
+    ] {
+        let mut req = Request {
+            phrase: phrase.into(),
+            ..Default::default()
+        };
+        let advice = area.recommend(&req);
+        assert_eq!(
+            (advice.material, advice.stage, advice.effect),
+            (Material::LineArt, Stage::Detail, Effect::Sharp),
+            "{phrase}"
+        );
+        assert!(!advice.ambiguous);
+        assert!(advice.reason(l).is_some());
+        assert_eq!(
+            advice.offers.map(|o| o.tool),
+            [Tool::Ink, Tool::Pencil, Tool::Marker]
+        );
+        let nib = advice.offers[0];
+        assert!(nib.size <= 3. && nib.dynamics.stabilizer >= 0.3);
+        for offer in advice.offers {
+            assert!(offer.dynamics.valid());
+            assert!(lessons.insert(offer.practice(l, advice.material)));
+        }
+        req.edge = Edge::Soft;
+        assert_eq!(area.recommend(&req).offers[0].tool, Tool::Airbrush);
+    }
+    assert_eq!(studio.doc().encode(), before);
+}
+
+#[test]
+fn lift_hair_at_the_roots_before_adding_strands_and_respect_excluded_tools() {
+    let area = capture(&Studio::new(Engine::new(250, 250, 1).unwrap()));
+    for (l, phrase) in [
+        (Lang::Zh, "髮絲扁塌，想畫得更蓬鬆，不要噴槍"),
+        (Lang::ZhHans, "头发不够蓬松，不用喷枪"),
+        (Lang::Ja, "髪をふんわり。エアブラシは使わないで"),
+        (Lang::En, "My hair is not fluffy enough. No airbrush"),
+        (Lang::Ko, "머리카락을 풍성하게. 에어브러시 없이"),
+    ] {
+        let mut req = Request {
+            phrase: phrase.into(),
+            ..Default::default()
+        };
+        let a = area.recommend(&req);
+        assert_eq!(
+            (a.stage, a.material, a.effect),
+            (Stage::Model, Material::Hair, Effect::Volume),
+            "{phrase}"
+        );
+        assert_eq!(a.offers[0].tool, Tool::Flat);
+        assert!(a.offers.iter().all(|o| o.tool != Tool::Airbrush));
+        assert!(a.reason(l).is_some());
+        req.stage = Stage::Detail;
+        let b = area.recommend(&req);
+        assert_eq!(b.offers[0].tool, Tool::Ink);
+        assert!(a.offers[0].size > b.offers[0].size);
+        assert_ne!(
+            a.offers[0].practice(l, a.material),
+            b.offers[0].practice(l, b.material)
+        );
+    }
+    for (phrase, effect, material) in [
+        ("不要蓬鬆，想要俐落的髮絲", Effect::Sharp, Material::Hair),
+        (
+            "Not fluffy hair, but polished metal highlights",
+            Effect::Glint,
+            Material::Metal,
+        ),
+        ("想用冷暖藏色保持衣褶明暗", Effect::Tint, Material::Fabric),
+        ("臉頰想保持明度，只調冷暖", Effect::Tint, Material::Skin),
+    ] {
+        let a = area.recommend(&Request {
+            phrase: phrase.into(),
+            ..Default::default()
+        });
+        assert_eq!((a.effect, a.material), (effect, material), "{phrase}");
+        if effect == Effect::Tint {
+            assert_eq!(a.offers[0].tool, Tool::Glaze);
+        }
+    }
+}
+
+#[test]
 fn trial_copies_an_imported_nib_and_accepts_it_only_on_request() {
     let tip = image::RgbaImage::from_fn(24, 24, |x, _| {
         image::Rgba([45, 64, 33, if x < 8 { 255 } else { 0 }])

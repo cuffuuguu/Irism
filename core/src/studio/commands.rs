@@ -403,10 +403,17 @@ impl Studio {
             "brush.tilt" => self.dynamics.tilt = !self.dynamics.tilt,
             "brush.build" => self.dynamics.build_up = !self.dynamics.build_up,
             "brush.follow" | "brush.mirror_x" | "brush.mirror_y" | "brush.grain"
-            | "brush.grain_invert" | "brush.random" => {
+            | "brush.grain_invert" | "brush.random" | "brush.dual" => {
                 let b = self.imported.as_mut().ok_or_else(bad)?;
                 let mut controls = b.controls();
                 match id {
+                    "brush.dual" if b.has_secondary() => {
+                        let [depth, scale, angle] = numbers::<3>(arg).ok_or_else(bad)?;
+                        controls.dual_depth = depth / 100.;
+                        controls.dual_scale = scale / 100.;
+                        controls.dual_angle = angle % 360.;
+                    }
+                    "brush.dual" => return Err(bad()),
                     "brush.follow" => controls.follow = !controls.follow,
                     "brush.mirror_x" => controls.reverse_x = !controls.reverse_x,
                     "brush.mirror_y" => controls.reverse_y = !controls.reverse_y,
@@ -475,7 +482,7 @@ impl Studio {
                 self.bg = [255; 3]
             }
             "color.save" => {
-                if self.prefs.swatches.len() >= 128 {
+                if self.prefs.swatches.len() >= MAX_SWATCHES {
                     return Err(bad());
                 }
                 self.prefs.swatches.push(self.brush.rgb)

@@ -23,6 +23,74 @@ impl Registration {
     }
 }
 impl Scene {
+    /// Normalised rectangle and original image gate, including any canvas
+    /// crop or resampling performed after the 3D layer was placed.
+    pub fn projection_gate(&self, size:[usize;2])->([usize;2],[f64;4]){
+        let r=self.registration.unwrap_or_else(||Registration::new(size));
+        (r.gate,r.bounds)
+    }
+    pub(crate) fn study_image(&self,size:[usize;2], [w,h]:[usize;2])->Vec<u8>{
+        let ([gw,gh],[l,t,r,b])=self.projection_gate(size);
+        let s=w.max(h) as f64/gw.max(gh) as f64;
+        let xw=(gw as f64*s).round().max(1.) as usize;
+        let yh=(gh as f64*s).round().max(1.) as usize;
+        let rendered=self.render_layer(xw,yh,Quality::Preview);
+        if rendered.is_empty(){return vec![];}
+        let mut out=vec![0;w*h*4];
+        for y in 0..h{
+            let v=((y as f64+0.5)*size[1] as f64/h as f64-t)/(b-t);
+            if !(0.0..1.0).contains(&v){continue;}
+            for x in 0..w{
+                let u=((x as f64+0.5)*size[0] as f64/w as f64-l)/(r-l);
+                if !(0.0..1.0).contains(&u){continue;}
+                let a=(y*w+x)*4;
+                let k=(((v*yh as f64)as usize).min(yh-1)*xw+((u*xw as f64)as usize).min(xw-1))*4;
+                out[a..a+4].copy_from_slice(&rendered[k..k+4]);
+            }
+        }
+        out
+    }
+    /// Model joints are authored in the default rig's local metres, in Joint::ALL
+    /// order. Retarget on a scratch rig before touching the artist's figure.
+    /// This bypasses the gesture presets' handheld-prop creation logic.
+    pub fn apply_model_pose(&mut self, joints: [[f32; 3]; 20]) -> bool {
+        if self.locks.pose
+            || joints
+                .iter()
+                .flatten()
+                .any(|v| !v.is_finite() || v.abs() > 5.)
+        {
+            return false;
+        }
+        let mut rig = Figure::new(Pose::Stand, Gesture3::Relax);
+        for (joint, point) in Joint::ALL.into_iter().zip(joints) {
+            rig[joint] = Vec3::from_array(point);
+        }
+        if rig[Joint::Neck].distance_squared(rig[Joint::Pelvis]) < 1e-6
+            || rig[Joint::ShoulderL].distance_squared(rig[Joint::ShoulderR]) < 1e-6
+        {
+            return false;
+        }
+        if let Some(first) = self.figures.first() {
+            if first.shape() != rig.shape() && !rig.set_shape(first.shape()) {
+                return false;
+            }
+            let mut posed = first.clone();
+            posed.reach = None;
+            posed.gesture = Gesture3::Relax;
+            for joint in Joint::ALL {
+                posed[joint] = rig[joint];
+            }
+            if !posed.valid() || posed == *first || !posed.respects_limb_locks(first) {
+                return false;
+            }
+            self.figures[0] = posed;
+        } else {
+            self.figures.push(rig);
+        }
+        true
+    }
+
     pub(crate) fn register_resize(&mut self, src: [usize; 2], tr: Transform) {
         let reg = self
             .registration
@@ -46,6 +114,24 @@ pub struct SceneFrame {
     next: Scene,
     pixels: Ink,
 }
+/// A rendered insertion bound to its original draft, independent of its ink.
+/// Do not retain a copy of the user's drawing while waiting for pen-up.
+pub struct PreparedScene {
+    document: u128,
+    page: usize,
+    page_label: String,
+    other_pages: Vec<std::sync::Weak<Page>>,
+    size: [usize; 2],
+    settings: Settings,
+    rgb: Arc<Vec<u8>>,
+    proof: Arc<Vec<u8>>,
+    anchor: u32,
+    scene: Scene,
+    pixels: Ink,
+}
+fn scene_label_valid(label: &str) -> bool {
+    !label.trim().is_empty() && label.len() <= 1024 && !label.contains('\0')
+}
 fn raster(scene: &Scene, doc: &Snapshot, quality: Quality) -> Option<Ink> {
     let (w, h) = (doc.w, doc.h);
     let reg = scene
@@ -61,7 +147,7 @@ fn raster(scene: &Scene, doc: &Snapshot, quality: Quality) -> Option<Ink> {
     let ratio = (long / vw.max(vh) as f32).min(if quality == Quality::Fine { 2. } else { 1. });
     let rw = (vw as f32 * ratio).round().max(1.) as usize;
     let rh = (vh as f32 * ratio).round().max(1.) as usize;
-    let mut pixels = scene.render(scene.camera, rw, rh, quality);
+    let mut pixels = scene.render_layer(rw, rh, quality);
     if pixels.is_empty() {
         return None;
     }
@@ -112,6 +198,27 @@ fn raster(scene: &Scene, doc: &Snapshot, quality: Quality) -> Option<Ink> {
                     let b = (ay * rw + bx) * 4;
                     let c = (by * rw + ax) * 4;
                     let d = (by * rw + bx) * 4;
+                    if scene.figures_only && [a, b, c, d].iter().any(|&i| pixels[i + 3] != 255) {
+                        let x = fx as u32;
+                        let y = fy as u32;
+                        let weights = [(255 - x) * (255 - y), x * (255 - y), (255 - x) * y, x * y];
+                        let mut sum = [0u32; 3];
+                        let mut alpha = 0;
+                        for (src, weight) in [a, b, c, d].into_iter().zip(weights) {
+                            let a = pixels[src + 3] as u32 * weight;
+                            alpha += a;
+                            for k in 0..3 {
+                                sum[k] += pixels[src + k] as u32 * a;
+                            }
+                        }
+                        if alpha > 0 {
+                            for k in 0..3 {
+                                tile[p + k] = ((sum[k] + alpha / 2) / alpha) as u8;
+                            }
+                            tile[p + 3] = ((alpha + 32512) / 65025) as u8;
+                        }
+                        continue;
+                    }
                     for k in 0..3 {
                         tile[p + k] = mix(
                             mix(pixels[a + k], pixels[b + k], fx),
@@ -144,17 +251,62 @@ impl Page {
     }
 }
 impl Snapshot {
+    fn can_insert_scene(&self) -> bool {
+        self.layer_count() < MAX_LAYERS
+            && self.parent_unlocked(self.active)
+            && self.total_tiles() + self.span() <= MAX_TILES
+            && self.below_clip_chain(self.active).is_some()
+    }
+
+    /// Render on a worker from a cheap snapshot clone. A stroke completed
+    /// during rendering is allowed to advance the document revision.
+    pub fn prepare_new_scene(&self, scene: Scene) -> Option<PreparedScene> {
+        if !scene.valid() || !self.can_insert_scene() {
+            return None;
+        }
+        Some(PreparedScene {
+            document: self.id(),
+            page: self.page_index(),
+            page_label: self.label().to_owned(),
+            other_pages: self.others.iter().map(Arc::downgrade).collect(),
+            size: [self.w, self.h],
+            settings: self.settings.clone(),
+            rgb: self.rgb_profile.clone(),
+            proof: self.proof_profile.clone(),
+            anchor: self.current().id,
+            pixels: raster(&scene, self, Quality::Fine)?,
+            scene,
+        })
+    }
     pub fn prepare_scene(&self, id: u32, edit: SceneEdit, quality: Quality) -> Option<SceneFrame> {
+        self.prepare_scene_edits(id, &[edit], quality)
+    }
+    /// Validate the complete revision on an isolated rig. Rasterise only the
+    /// final arrangement and publish all adjustments as one undoable frame.
+    pub fn prepare_scene_edits(
+        &self,
+        id: u32,
+        edits: &[SceneEdit],
+        quality: Quality,
+    ) -> Option<SceneFrame> {
+        if edits.is_empty() || edits.len() > 64 {
+            return None;
+        }
         let idx = self.find(id)?;
         if !self.editable(idx) {
             return None;
         }
         let previous = self.scene(id)?.clone();
         let mut next = previous.clone();
-        if !next.apply(edit) {
+        for &edit in edits {
+            if !next.apply(edit) {
+                return None;
+            }
+        }
+        if next == previous {
             return None;
         }
-        let pixels = if matches!(edit, SceneEdit::Locks(_)) {
+        let pixels = if edits.iter().all(|edit| matches!(edit, SceneEdit::Locks(_))) {
             self.layers[idx].tiles.clone()
         } else {
             raster(&next, self, quality)?
@@ -195,23 +347,73 @@ impl Snapshot {
     }
 }
 impl Engine {
+    /// Update all twenty controls and the rendered reference in one undo step.
+    pub fn apply_model_pose(&mut self, id: u32, joints: [[f32; 3]; 20]) -> bool {
+        self.edit(|doc| {
+            let Some(row) = doc.find(id) else {
+                return false;
+            };
+            if !doc.editable(row) {
+                return false;
+            }
+            let Some(mut scene) = doc.scene(id).cloned() else {
+                return false;
+            };
+            if !scene.apply_model_pose(joints) {
+                return false;
+            }
+            let Some(pixels) = raster(&scene, doc, Quality::Fine) else {
+                return false;
+            };
+            let layer = &mut doc.layers[row];
+            layer.tiles = pixels;
+            Arc::make_mut(&mut layer.extra).scene = Some(scene);
+            true
+        })
+    }
+
     /// Add below the current draft without stealing its selection or breaking
     /// a clipping stack. A separate layer can be used for every composition.
     pub fn add_scene(&mut self, label: &str, scene: Scene, opacity: u8) -> Option<u32> {
-        if !scene.valid() || label.trim().is_empty() || label.len() > 1024 || label.contains('\0') {
+        if self.is_drawing() || self.quick_mask() || !scene_label_valid(label) {
+            return None;
+        }
+        let prepared = self.doc().prepare_new_scene(scene)?;
+        self.commit_new_scene(label, prepared, opacity)
+    }
+
+    /// Insert one reference in one history step. The UI waits until pen-up.
+    /// Layer IDs are page-local, so guard the page and book topology too.
+    pub fn commit_new_scene(
+        &mut self,
+        label: &str,
+        prepared: PreparedScene,
+        opacity: u8,
+    ) -> Option<u32> {
+        if !scene_label_valid(label) {
             return None;
         }
         let mut id = None;
-        self.edit(|s| {
-            if s.layer_count() >= MAX_LAYERS
-                || !s.parent_unlocked(s.active)
-                || s.total_tiles() + s.span() > MAX_TILES
+        let target = self.target();
+        let inserted = self.edit(|s| {
+            if prepared.document != s.id()
+                || prepared.page != s.page_index()
+                || prepared.page_label != s.label()
+                || prepared.other_pages.len() != s.others.len()
+                || prepared
+                    .other_pages
+                    .iter()
+                    .zip(&s.others)
+                    .any(|(a, b)| a.as_ptr() != Arc::as_ptr(b))
+                || prepared.size != [s.w, s.h]
+                || prepared.settings != s.settings
+                || !Arc::ptr_eq(&prepared.rgb, &s.rgb_profile)
+                || !Arc::ptr_eq(&prepared.proof, &s.proof_profile)
+                || prepared.anchor != s.current().id
+                || !s.can_insert_scene()
             {
                 return false;
             }
-            let Some(pixels) = raster(&scene, s, Quality::Fine) else {
-                return false;
-            };
             let p = &mut s.page;
             let parent = p.current().parent;
             let Some(i) = p.below_clip_chain(p.active) else {
@@ -222,15 +424,20 @@ impl Engine {
             l.role = Role::Reference;
             l.opacity = opacity;
             l.parent = parent;
-            l.tiles = pixels;
-            Arc::make_mut(&mut l.extra).scene = Some(scene);
+            l.tiles = prepared.pixels;
+            Arc::make_mut(&mut l.extra).scene = Some(prepared.scene);
             id = Some(l.id);
             p.layers.insert(i, l);
             p.active += 1;
             true
-        })
-        .then_some(id)
-        .flatten()
+        });
+        if !inserted {
+            return None;
+        }
+        // edit() resets the drawing target when the active row shifts.
+        // Its layer ID is unchanged, so restore an active mask or guard.
+        self.set_target(target);
+        id
     }
     pub fn scene_opacity(&mut self, id: u32, value: u8) -> bool {
         self.edit(|s| {
@@ -280,6 +487,7 @@ impl Engine {
                 }
                 scene.props.len() - 1
             };
+            scene.figures_only = false;
             if !scene.replace_asset(i, mesh) {
                 return false;
             }
@@ -293,7 +501,12 @@ impl Engine {
         })
     }
     pub fn commit_scene(&mut self, frame: SceneFrame) -> bool {
-        self.edit(|s| {
+        self.edit(|s| frame.install(s))
+    }
+}
+impl SceneFrame {
+    pub(crate) fn install(self, s:&mut Snapshot)->bool {
+            let frame=self;
             let Some(i) = s.find(frame.id) else {
                 return false;
             };
@@ -310,7 +523,6 @@ impl Engine {
             l.tiles = frame.pixels;
             Arc::make_mut(&mut l.extra).scene = Some(frame.next);
             true
-        })
     }
 }
 

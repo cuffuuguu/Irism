@@ -3,6 +3,8 @@
 use super::*;
 use windows_sys::Win32::UI::Controls::{DRAWITEMSTRUCT, SetScrollPos, SetScrollRange};
 
+pub(crate) mod vector;
+
 const PICTURE: u16 = 101;
 const SLIDER: u16 = 102;
 const LABEL: u16 = 103;

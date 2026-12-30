@@ -1,6 +1,61 @@
 use irism_core::{reference::*, *};
 
 #[test]
+fn new_scene_finishes_after_a_stroke_without_replacing_ink_or_selection() {
+    let mut e = Engine::new(80, 64, 1).unwrap();
+    let draft = e.doc().current().id;
+    let source = e.doc().clone();
+    let task = std::thread::spawn(move || source.prepare_new_scene(Scene::default()).unwrap());
+    assert!(e.begin(Brush::default(), Sample::new(4., 5., 1.)));
+    e.push(Sample::new(50., 24., 1.));
+    assert!(e.end());
+    assert!(e.add_mask(false));
+    assert!(e.set_target(Target::Mask));
+    assert!(e.select_rect([1, 2, 36, 40], false, Combine::Replace));
+    let selection = e.selection().cloned();
+    let pixels = e.doc().layer_rgba(0).unwrap();
+    let before = e.history_position().0;
+    let ready: irism_core::reference::PreparedScene = task.join().unwrap();
+    let id = e.commit_new_scene("3D", ready, 127).unwrap();
+    assert_eq!(e.history_position().0, before + 1);
+    assert_eq!(e.doc().current().id, draft);
+    assert_eq!(e.target(), Target::Mask);
+    assert_eq!(e.selection(), selection.as_ref());
+    assert_eq!(e.doc().layer_rgba(e.doc().active()).unwrap(), pixels);
+    assert_eq!(e.doc().find(id), Some(0));
+    assert_eq!(e.doc().info(0).unwrap().opacity, 127);
+    assert!(e.undo());
+    assert_eq!(e.doc().layer_count(), 1);
+    assert_eq!(e.doc().layer_rgba(0).unwrap(), pixels);
+    assert!(e.redo());
+    assert!(e.doc().scene(id).is_some());
+}
+
+#[test]
+fn new_scene_refuses_a_different_draft_page_canvas_or_profile() {
+    fn check(change: impl FnOnce(&mut Engine)) {
+        let mut e = Engine::new(48, 48, 2).unwrap();
+        assert!(e.add_page(true));
+        let ready = e.doc().prepare_new_scene(Scene::default()).unwrap();
+        change(&mut e);
+        let before = e.doc().encode();
+        let history = e.history_position();
+        assert!(e.commit_new_scene("3D", ready, 128).is_none());
+        assert_eq!(e.doc().encode(), before);
+        assert_eq!(e.history_position(), history);
+    }
+    check(|e| *e = Engine::new(48, 48, 2).unwrap());
+    check(|e| assert!(e.select(1)));
+    check(|e| assert!(e.switch_page(0)));
+    check(|e| assert!(e.resize_canvas(49, 48, 0, 0)));
+    check(|e| assert!(e.set_intent(Intent::Perceptual)));
+    check(|e| {
+        assert!(e.remove_page());
+        assert!(e.add_page(true));
+    });
+}
+
+#[test]
 fn text_edits_are_transactional_specific_and_lock_aware() {
     let scene = compose_scenes(RAIN[0]).unwrap().remove(1);
     for phrase in [
@@ -28,10 +83,9 @@ fn text_edits_are_transactional_specific_and_lock_aware() {
         interpret_edit(&scene, "背光，光源不要動").unwrap_err(),
         EditIssue::Protected
     );
-    assert_eq!(
-        interpret_edit(&scene, "raise both hands, keep the cup still").unwrap_err(),
-        EditIssue::Protected
-    );
+    let no_prop=interpret_edit(&scene, "raise both hands, keep the cup still").unwrap();
+    assert!(scene.props.is_empty() && no_prop.preview.props.is_empty());
+    assert_eq!(no_prop.preview.figures[0].gesture,Gesture3::Raise);
     let a = interpret_edit(&scene, "鎖定人偶和鏡頭").unwrap();
     assert_eq!(
         a.preview.locks,
@@ -68,15 +122,8 @@ fn weather_place_count_and_hands_survive_all_views_in_three_languages() {
             assert_eq!(s.figures.len(), 1);
             assert_eq!(s.figures[0].pose, Pose::Sit);
             assert_eq!(s.figures[0].gesture, Gesture3::Cup);
-            for k in [
-                PropKind::Bench,
-                PropKind::Shelter,
-                PropKind::Plane,
-                PropKind::Cup,
-            ] {
-                assert_eq!(s.props.iter().filter(|p| p.kind == k).count(), 1);
-            }
-            let mug = s.props.iter().find(|p| p.kind == PropKind::Cup).unwrap();
+            assert!(s.props.is_empty());
+            let mug = Prop::handheld(&s.figures[0]).unwrap();
             for joint in [Joint::HandR, Joint::HandL] {
                 let d = s.joint_world(0, joint).unwrap().distance(mug.position);
                 assert!((0.045..0.083).contains(&d), "{d}");
@@ -307,6 +354,9 @@ fn body_light_and_prop_edits_roundtrip_and_locks_protect_each_class() {
     let id = e
         .add_scene("Figure", compose_scenes(RAIN[0]).unwrap().remove(0), 150)
         .unwrap();
+    assert!(e.doc().scene(id).unwrap().props.is_empty());
+    assert!(e.edit_scene(id, SceneEdit::AddProp(PropKind::Bench)));
+    assert!(e.edit_scene(id, SceneEdit::AddProp(PropKind::Box)));
     let original = e.doc().scene(id).unwrap().clone();
     let shape = BodyShape {
         heads: 6.75,
@@ -378,13 +428,11 @@ fn replacing_a_handheld_proxy_preserves_its_anchor_across_edits_and_reopen() {
         .unwrap(),
     );
     let mut e = Engine::new(129, 97, 1).unwrap();
-    let scene = compose_scenes(RAIN[0]).unwrap().remove(1);
-    let cup = scene
-        .props
-        .iter()
-        .position(|p| p.kind == PropKind::Cup)
-        .unwrap();
-    let initial = scene.props[cup].clone();
+    let mut scene = compose_scenes(RAIN[0]).unwrap().remove(1);
+    assert!(scene.props.is_empty());
+    let initial = Prop::handheld(&scene.figures[0]).unwrap();
+    scene.props.push(initial.clone());
+    let cup = 0;
     let id = e.add_scene("Study", scene, 180).unwrap();
     assert!(e.import_scene_asset(id, Some(cup), mesh.clone()));
     let after = &e.doc().scene(id).unwrap().props[cup];

@@ -35,6 +35,7 @@ fn angle(e: Vec3, u: Vec3, v: Vec3) -> f32 {
 }
 struct Fold {
     ids: [usize; 4],
+    rest_angle: f32,
     limit: f32,
     alpha: f32,
     lambda: f32,
@@ -58,7 +59,7 @@ impl Fold {
         // its derivative in the XPBD update keeps this branch continuous.
         let theta = angle(e, u, v);
         let excess = (theta.abs() - self.limit).max(0.);
-        let err = theta + theta.signum() * (4. * excess * excess);
+        let err = theta - self.rest_angle + theta.signum() * (4. * excess * excess);
         let derivative = 1. + 8. * excess;
         let gc = u * (-l2.sqrt() / uu);
         let gd = v * (-l2.sqrt() / vv);
@@ -144,11 +145,29 @@ fn constraints(
             if h > 1e-5 {
                 diagonal = r.dot(r - e).abs() < 0.48 * u.length()
                     && s.dot(s - e).abs() < 0.48 * v.length();
+                // Keep the signed dihedrals along the warp of the pressed
+                // panel. This stores both mountain and valley directions
+                // while allowing wind and contact to unfold each hinge.
+                let pressed = g.pleats != 0
+                    && (g.pieces().1 == Bottom::Skirt
+                        || matches!(g.kind, GarmentKind::ShortDress | GarmentKind::LongDress))
+                    && [a, b, c, d].iter().all(|&j| nodes[j].part == Part::Skirt)
+                    && (b - a == g.pleats as usize * 4 || b - a == g.pleats as usize * 6);
+                let rest_angle = if pressed {
+                    angle(e, u, v).clamp(-1.32, 1.32)
+                } else {
+                    0.
+                };
                 folds.push(Fold {
                     ids: [a, b, c, d].map(|j| parent[j]),
+                    rest_angle,
                     limit: 1.42 - (0.008 * g.thickness / h).min(0.68),
                     // Angular gradients scale with inverse triangle altitude.
-                    alpha: bending / (h * h),
+                    alpha: if pressed {
+                        bending.min(1.8 - 1.4 * g.stiffness)
+                    } else {
+                        bending
+                    } / (h * h),
                     lambda: 0.,
                 });
             }
@@ -775,6 +794,7 @@ mod tests {
             let mut x = [Vec3::ZERO, Vec3::X, Vec3::Y, vec3(0., -1., sign * 0.5)];
             let mut fold = Fold {
                 ids: [0, 1, 2, 3],
+                rest_angle: 0.,
                 limit: 1.4,
                 alpha: 0.1,
                 lambda: 0.,

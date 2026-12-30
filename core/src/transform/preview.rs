@@ -105,7 +105,7 @@ impl Grid {
             src.read(doc.cols(), x, y, default)
         })
     }
-    fn moving<const C: usize>(&self, src: &Plane<C>, map: Map, default: u8) -> Plane<C> {
+    fn moving<const C: usize>(&self, src: &Plane<C>, map: Map<'_>, default: u8) -> Plane<C> {
         self.raster(
             Plane::default(),
             map.warp_bounds(src),
@@ -187,12 +187,24 @@ impl TransformPreview {
     }
 
     pub fn render(&mut self, tr: Transform, nearest: bool) -> io::Result<()> {
+        self.render_mapping(tr, nearest, None)
+    }
+    pub fn render_mesh(&mut self, mesh: &MeshWarp) -> io::Result<()> {
+        self.render_mapping(Transform::translate(0., 0.), false, Some(mesh))
+    }
+    fn render_mapping(
+        &mut self,
+        tr: Transform,
+        nearest: bool,
+        mesh: Option<&MeshWarp>,
+    ) -> io::Result<()> {
         if !tr.valid() {
             return Err(io::ErrorKind::InvalidInput.into());
         }
         let p = &self.source;
         let map = Map {
             inv: tr.inverse(),
+            mesh,
             src: [p.w, p.h],
             dst: [p.w, p.h],
             nearest,
@@ -212,7 +224,7 @@ impl TransformPreview {
             let original = p.layers[p.active].tint_input();
             let ink = self.grid.raster(
                 self.cut.clone(),
-                tr.aabb(sel.bounds(), p.w, p.h),
+                map.output_bounds(sel.bounds()),
                 0,
                 |x, y, mut base| {
                     let (c, _) = map.sample(original, x, y, 0, Some(sel));

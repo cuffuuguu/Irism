@@ -8,7 +8,7 @@ try {
     $notices = Join-Path $out 'notices'
     New-Item -ItemType Directory -Force -Path $notices | Out-Null
     Copy-Item -LiteralPath $bin.FullName -Destination $out
-    Copy-Item -LiteralPath 'QUICKSTART.md','QUICKSTART.zh-CN.md','QUICKSTART.ja.md','QUICKSTART.ko.md','QUICKSTART.en.md','LICENSE.md' -Destination $out
+    Copy-Item -LiteralPath 'tools/Import-CSP.cmd','README.md','README.zh-CN.md','README.ja.md','README.ko.md','README.en.md','LICENSE.md' -Destination $out
     $atlas = Join-Path $PWD 'target/m3/knowledge-v2'
     $verifier=Join-Path $PWD 'target/release/examples/build_relight.exe'
     if (!(Test-Path -LiteralPath $verifier)) {throw 'Build build_relight first'}
@@ -48,6 +48,7 @@ try {
         Copy-Item -LiteralPath "$rustdocs/licenses" -Destination $notices -Recurse -Force
     }
     Get-FileHash -LiteralPath "$out/Irism.exe" | ForEach-Object { "$($_.Hash)  Irism.exe" } | Set-Content "$out/SHA256.txt" -Encoding ASCII
+    if ($Version -eq "M3") { & "$PSScriptRoot/pose_lab/bundle.ps1" -Destination (Join-Path $out "pose") }
     # Keep each section streamable. Validate the package separately before sharing.
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive=Join-Path $PWD "dist/Irism-$Version-win-x64.zip"

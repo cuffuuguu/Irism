@@ -21,7 +21,15 @@ fi
 cd "$(dirname "$0")/.."
 root="$(pwd -P)"
 cd "$root"
-for tool in xcodebuild xcrun rustc cargo; do
+prebuilt=${IRISM_PREBUILT:-0}
+if [ "$prebuilt" = 1 ]; then
+    [ -s SHA256SUMS ] || fail "Missing prebuilt kit checksums."
+    shasum -a 256 -c SHA256SUMS >/dev/null || fail "Kit integrity check failed"
+    tools="xcodebuild xcrun"
+else
+    tools="xcodebuild xcrun rustc cargo"
+fi
+for tool in $tools; do
     command -v "$tool" >/dev/null || fail "Missing $tool"
 done
 [ -f core/include/studio.h ] && [ -f Cargo.lock ] || fail "Copy the full workspace with Cargo.lock."
@@ -48,13 +56,19 @@ logged() {
 }
 
 logged xcode xcodebuild -version
+if [ "$prebuilt" != 1 ]; then
 logged rust rustc -vV
 grep -q '^host: aarch64-apple-darwin$' "$run/rust.log" || fail "Expected native Apple Silicon Rust."
 logged cargo cargo --version
+fi
 logged project plutil -lint ipad/Studio.xcodeproj/project.pbxproj
 check_target() {
+    if [ "$prebuilt" = 1 ]; then
+        [ -s "$root/target/$1/release/libirism_core.a" ] || fail "Missing $1 archive"
+    else
     libdir="$(rustc --target "$1" --print target-libdir)"
     [ -d "$libdir" ] || fail "Missing preinstalled Rust target $1"
+    fi
     xcrun --sdk "$2" --show-sdk-path
 }
 inventory() {
@@ -65,6 +79,19 @@ inventory() {
 }
 
 host_test() {
+    if [ "$prebuilt" = 1 ]; then
+        check_target aarch64-apple-darwin macosx
+        mkdir -p "$run/target/smoke"
+        logged compile-mac xcrun --sdk macosx clang -arch arm64 -std=c11 tools/test_bridge.c \
+            target/aarch64-apple-darwin/release/libirism_core.a -lsqlite3 -liconv -lc++ -lz \
+            -framework CoreFoundation -framework Security -framework SystemConfiguration -o "$run/mac-bridge"
+        (cd "$run"; logged mac-bridge "$run/mac-bridge")
+        logged compile-swift xcrun --sdk macosx swiftc -swift-version 5 -import-objc-header core/include/studio.h \
+            ipad/BridgeSmoke.swift target/aarch64-apple-darwin/release/libirism_core.a -lsqlite3 -liconv -lc++ -lz \
+            -framework Security -framework SystemConfiguration -o "$run/mac-swift"
+        logged swift-handoff "$run/mac-swift" "$root/four-studies.irsp" "$run/returned-from-mac.irsp"
+        return
+    fi
     logged mac-bridge cargo test --frozen -p irism-core --lib apple_bridge_roundtrip_with_active_work
     grep -q 'apple_bridge_roundtrip_with_active_work .* ok' "$run/mac-bridge.log" || fail "Bridge test did not run"
 }
@@ -75,7 +102,9 @@ build_app() {
     variant=$3
     shift 3
     check_target "$triple" "$sdk"
-    logged "rust-$variant" cargo build --frozen --release -p irism-core --target "$triple"
+    if [ "$prebuilt" != 1 ]; then
+        logged "rust-$variant" cargo build --frozen --release -p irism-core --no-default-features --target "$triple"
+    fi
     [ -s "$CARGO_TARGET_DIR/$triple/release/libirism_core.a" ] || fail "Missing static library for $triple"
     # Separate SDKs and smoke builds. Keep Xcode intermediates out of the source directory.
     products="$out/$variant/products"
@@ -145,7 +174,7 @@ case "$mode" in
         check_target aarch64-apple-ios-sim iphonesimulator
         check_target aarch64-apple-ios iphoneos
         inventory
-        cargo metadata --frozen --format-version 1 --no-deps >"$run/workspace.json"
+        if [ "$prebuilt" != 1 ]; then cargo metadata --frozen --format-version 1 --no-deps >"$run/workspace.json"; fi
         printf 'Toolchain and workspace checks passed. Dependencies are tested during the actual build.\n'
         ;;
     mac) host_test ;;

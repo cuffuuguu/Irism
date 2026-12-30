@@ -18,6 +18,22 @@ impl TransformMode {
 }
 impl TransformUi {
     fn hint(&self, l: Lang) -> String {
+        if self.mesh.is_some() {
+            return if self.invalid {
+                l.text(
+                    "網格不可交叉，請縮小幅度",
+                    "交差しないように調整してください",
+                    "Grid would fold. Reduce the movement.",
+                )
+            } else {
+                l.text(
+                    "拖點或線　Ctrl 多選　Shift 45°　Alt 旋轉縮放",
+                    "点・線をドラッグ　Ctrl 複数選択　Shift 45°　Alt 回転拡縮",
+                    "Drag points or lines · Ctrl multi · Shift 45° · Alt rotate/scale",
+                )
+            }
+            .into();
+        }
         if self.invalid {
             return l
                 .text(
@@ -80,8 +96,8 @@ impl TransformUi {
     }
 }
 
-struct Strip {
-    card: RECT,
+pub(super) struct Strip {
+    pub(super) card: RECT,
     buttons: [(RECT, &'static str); 4],
 }
 impl App {
@@ -92,7 +108,7 @@ impl App {
         })
     }
 
-    fn strip(&self, q: Quad) -> Strip {
+    pub(super) fn strip(&self, q: Quad) -> Strip {
         let width = (self.right() - self.left() - 12).clamp(120, 384);
         let h = 56;
         let x = (self.center().0 - width / 2).max(self.left());
@@ -135,6 +151,13 @@ impl App {
     }
 
     pub(super) fn transform_button(&self, x: i32, y: i32) -> Option<(RECT, &'static str)> {
+        if let Some((r, id, _)) = self
+            .mesh_buttons()
+            .into_iter()
+            .find(|(r, _, _)| hit(*r, x, y))
+        {
+            return Some((r, id));
+        }
         let strip = self.strip(self.transform_screen());
         if !hit(strip.card, x, y) {
             return None;
@@ -161,6 +184,9 @@ impl App {
         }
         if self.transform_button(u, v).is_some() {
             return Some(IDC_HAND);
+        }
+        if s.mesh.is_some() {
+            return Some(IDC_CROSS);
         }
         let q = self.transform_screen();
         let part = hit_handle(q, [x as f64, y as f64], s.mode);
@@ -209,43 +235,47 @@ impl App {
             line(dc, x, y, u, v, 0x22283a, 3);
             line(dc, x, y, u, v, frame, 1);
         };
-        for i in 0..4 {
-            stroke(q[i], q[(i + 1) % 4]);
-        }
-        if s.moving {
-            let area = rect(self.center().0 - 122, self.bottom() - 35, 244, 27);
-            boxy(dc, area, panel, 6);
-            label(dc, area, &s.hint(l), ink, 12, false, true);
-            return;
-        }
-        let point = |p: P, rad: i32| {
-            rect(
-                p[0] as i32 - rad,
-                p[1] as i32 - rad,
-                rad * 2 + 1,
-                rad * 2 + 1,
-            )
-        };
-        if s.mode.rotates() {
-            let knob = rotate_knob(q);
-            stroke(edge(q, 0), knob);
-            boxy(dc, point(knob, 6), 0x23262c, 13);
-            ring(dc, point(knob, 4), frame, 2);
-        }
-        for i in 0..4 {
-            let handle = |p: P| {
-                boxy(dc, point(p, 5), 0x22283a, 2);
-                boxy(dc, point(p, 4), frame, 2);
-                boxy(dc, point(p, 2), 0xffffff, 2);
-            };
-            handle(q[i]);
-            if length(sub(q[i], q[(i + 1) % 4])) >= 34. {
-                handle(edge(q, i));
+        if let Some(m) = &s.mesh {
+            self.draw_mesh(dc, s, m, frame);
+        } else {
+            for i in 0..4 {
+                stroke(q[i], q[(i + 1) % 4]);
             }
+            if s.moving {
+                let area = rect(self.center().0 - 122, self.bottom() - 35, 244, 27);
+                boxy(dc, area, panel, 6);
+                label(dc, area, &s.hint(l), ink, 12, false, true);
+                return;
+            }
+            let point = |p: P, rad: i32| {
+                rect(
+                    p[0] as i32 - rad,
+                    p[1] as i32 - rad,
+                    rad * 2 + 1,
+                    rad * 2 + 1,
+                )
+            };
+            if s.mode.rotates() {
+                let knob = rotate_knob(q);
+                stroke(edge(q, 0), knob);
+                boxy(dc, point(knob, 6), 0x23262c, 13);
+                ring(dc, point(knob, 4), frame, 2);
+            }
+            for i in 0..4 {
+                let handle = |p: P| {
+                    boxy(dc, point(p, 5), 0x22283a, 2);
+                    boxy(dc, point(p, 4), frame, 2);
+                    boxy(dc, point(p, 2), 0xffffff, 2);
+                };
+                handle(q[i]);
+                if length(sub(q[i], q[(i + 1) % 4])) >= 34. {
+                    handle(edge(q, i));
+                }
+            }
+            let c = center(q);
+            stroke(sub(c, [5., 0.]), add(c, [6., 0.]));
+            stroke(sub(c, [0., 5.]), add(c, [0., 6.]));
         }
-        let c = center(q);
-        stroke(sub(c, [5., 0.]), add(c, [6., 0.]));
-        stroke(sub(c, [0., 5.]), add(c, [0., 6.]));
         let Strip { card, buttons } = self.strip(q);
         boxy(
             dc,
@@ -261,6 +291,7 @@ impl App {
         boxy(dc, card, panel, 6);
         for (r, id) in buttons {
             let text = match id {
+                "menu.transform" if s.mesh.is_some() => mesh::title(l),
                 "menu.transform" => s.mode.title(l),
                 "transform.reset" => l.text("重設", "リセット", "Reset"),
                 "transform.cancel" => l.text("取消", "取消", "Cancel"),

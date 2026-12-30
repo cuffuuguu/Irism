@@ -9,12 +9,20 @@ use std::{
 };
 
 mod adobe;
+mod csp;
+mod dual;
+mod edge;
+mod pattern;
+mod ribbon;
+mod spray;
+pub use dual::BrushNotice;
 mod library;
 mod mask;
 mod procreate;
 mod sut;
 pub use library::*;
 use mask::{Mask, Polarity};
+pub use sut::import_local_todb;
 
 const MIB: usize = 1024 * 1024;
 const MAX_FILE: usize = 256 * MIB;
@@ -81,9 +89,41 @@ impl BrushFormat {
     }
 }
 
+/// Normalized CSP paint settings. These are independent of opacity and flow.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CspPaint {
+    pub amount: f32,
+    pub density: f32,
+    pub stretch: f32,
+    pub bleed: f32,
+}
+impl CspPaint {
+    pub fn valid(self) -> bool {
+        [self.amount, self.density, self.stretch, self.bleed]
+            .into_iter()
+            .all(|p| (0.0..=1.).contains(&p))
+    }
+}
+impl Default for CspPaint {
+    fn default() -> Self {
+        Self {
+            amount: 0.7,
+            density: 0.77,
+            stretch: 0.44,
+            bleed: 0.001,
+        }
+    }
+}
+
 /// User-adjustable material settings, independent of the original import.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct TipControls {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub csp: Option<CspPaint>,
+    pub dual_depth: f32,
+    pub dual_scale: f32,
+    pub dual_angle: f32,
     pub grain_scale: f32,
     pub grain_angle: f32,
     pub grain_depth: f32,
@@ -96,7 +136,11 @@ pub struct TipControls {
 impl Default for TipControls {
     fn default() -> Self {
         Self {
+            csp: None,
             grain_scale: 1.,
+            dual_depth: 1.,
+            dual_scale: 1.,
+            dual_angle: 0.,
             grain_angle: 0.,
             grain_depth: 1.,
             invert_grain: false,
@@ -109,7 +153,11 @@ impl Default for TipControls {
 }
 impl TipControls {
     pub fn valid(self) -> bool {
-        (0.01..=100.).contains(&self.grain_scale)
+        self.csp.is_none_or(CspPaint::valid)
+            && (0.01..=100.).contains(&self.grain_scale)
+            && (0.0..=1.).contains(&self.dual_depth)
+            && (0.05..=10.).contains(&self.dual_scale)
+            && self.dual_angle.abs() <= 3600.
             && self.grain_angle.abs() <= 3600.
             && (0.0..=1.).contains(&self.grain_depth)
     }
@@ -118,6 +166,22 @@ impl TipControls {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Mapping {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    csp_icon: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dual: Option<dual::DualSettings>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    spray: Option<spray::SpraySettings>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ribbon: Option<ribbon::RibbonSettings>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    edge: Option<edge::EdgeSettings>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pattern: Option<pattern::PatternSettings>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    csp: Option<csp::CspMapping>,
+    notices: Vec<BrushNotice>,
+    secondary: Option<dual::Geometry>,
     controls: TipControls,
     size_curve: Vec<[f32; 2]>,
     opacity_curve: Vec<[f32; 2]>,
@@ -128,6 +192,15 @@ struct Mapping {
 impl Mapping {
     fn valid(&self) -> bool {
         self.controls.valid()
+            && self.dual.as_ref().is_none_or(|v| v.valid())
+            && self.spray.as_ref().is_none_or(|v| v.valid())
+            && self.ribbon.as_ref().is_none_or(|v| v.valid())
+            && self.edge.as_ref().is_none_or(|v| v.valid())
+            && self.pattern.as_ref().is_none_or(|v| v.valid())
+            && self.csp.as_ref().is_none_or(|c| c.valid())
+            && self
+                .secondary
+                .is_none_or(|g| (0.05..=1.).contains(&g.aspect))
             && [self.flow_pressure, self.angle_jitter, self.size_jitter]
                 .into_iter()
                 .all(|x| (0.0..=1.).contains(&x))
@@ -146,6 +219,7 @@ pub struct ImportedBrush {
     /// Some image data was absent or could only be read at preview resolution.
     pub partial: bool,
     shapes: Vec<Mask>,
+    secondary: Option<Mask>,
     grain: Option<Mask>,
     mapping: Mapping,
 }
@@ -167,6 +241,7 @@ impl ImportedBrush {
             format,
             partial: false,
             shapes: vec![],
+            secondary: None,
             grain: None,
             mapping: Mapping::default(),
         }
@@ -188,11 +263,19 @@ impl ImportedBrush {
             && !self.preset.name.is_empty()
             && self.mapping.valid()
             && self.shapes.len() <= 64
+            && self.mapping.dual.as_ref().map_or_else(
+                || {
+                    self.secondary.is_some() == self.mapping.secondary.is_some()
+                        && (self.secondary.is_none() || !self.shapes.is_empty())
+                },
+                |d| self.mapping.secondary.is_none() && d.pattern == self.secondary.is_some(),
+            )
     }
     fn memory(&self) -> usize {
         self.shapes
             .iter()
             .chain(self.grain.iter())
+            .chain(self.secondary.iter())
             .map(|m| m.bytes().len())
             .sum()
     }
@@ -206,6 +289,28 @@ impl ImportedBrush {
             ..Default::default()
         };
         let d = self.preset.dynamics;
+        // A blender with no pigment cannot mark a blank canvas. Give only
+        // the catalogue thumbnail a striped substrate, then display the
+        // difference it actually makes, not an invented opaque ink mark.
+        let substrate = if self
+            .controls()
+            .csp
+            .is_some_and(|p| p.amount == 0. || p.density == 0.)
+        {
+            for x in (0..224).step_by(12) {
+                let v = if x % 24 == 0 { 16 } else { 238 };
+                e.select_rect(
+                    [x, 0, (x + 12).min(224), 48],
+                    false,
+                    crate::Combine::Replace,
+                );
+                e.fill([v, v, v, 255]);
+            }
+            e.deselect();
+            Some(e.doc().rgba(false))
+        } else {
+            None
+        };
         let brush = Arc::new(self.clone());
         e.begin_imported(b, d, Sample::new(23., 24., 1.), Some(brush.clone()));
         e.end();
@@ -224,7 +329,12 @@ impl ImportedBrush {
             .as_chunks::<4>()
             .0
             .iter()
-            .map(|p| p[3])
+            .enumerate()
+            .map(|(i, p)| {
+                substrate
+                    .as_ref()
+                    .map_or(p[3], |old| p[0].abs_diff(old[i * 4]).saturating_mul(2))
+            })
             .collect()
     }
 }

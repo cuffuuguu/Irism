@@ -151,7 +151,7 @@ fn multilingual_cross_product() {
                 (View::Side, ["側面", "真横", "from the side"]),
                 (View::Rear, ["背面", "後ろから", "rear view"]),
             ] {
-                for (prop, object) in [
+                for (_prop, object) in [
                     (PropKind::Sphere, ["球體", "球体", "a sphere"]),
                     (PropKind::Table, ["桌子", "テーブル", "a desk"]),
                     (PropKind::Steps, ["樓梯", "階段", "a staircase"]),
@@ -159,7 +159,7 @@ fn multilingual_cross_product() {
                     matrix.check(phrase(&[side, angle, SOLO, object]), |s| {
                         s.figures.len() == 1
                             && framed(s, height, view)
-                            && s.props.iter().any(|p| p.kind == prop)
+                            && s.props.is_empty()
                     });
                 }
             }
@@ -204,11 +204,9 @@ fn multilingual_cross_product() {
                     if f.pose != pose || f.gesture != gesture {
                         return false;
                     }
-                    // A corresponding prop somewhere else in the scene is
-                    // insufficient. Its origin must be within arm's reach.
-                    let reach =
-                        f.joint(Joint::ShoulderR).distance(f.joint(Joint::ElbowR)) * f.scale;
-                    s.props.iter().any(|p| {
+                    // A compatible attachment point survives for manual imports.
+                    let reach = f.joint(Joint::ShoulderR).distance(f.joint(Joint::ElbowR)) * f.scale;
+                    s.props.is_empty() && Prop::handheld(f).is_some_and(|p| {
                         p.kind == prop
                             && [Joint::HandL, Joint::HandR]
                                 .into_iter()

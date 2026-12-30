@@ -83,6 +83,16 @@ impl RoundDab {
         dirty: &mut BTreeSet<u32>,
         active: &mut usize,
     ) -> bool {
+        self.paint_tiles(ink, keys, dirty, active, |buf, x, y| self.stamp(buf, x, y))
+    }
+    pub(crate) fn paint_tiles(
+        &self,
+        ink: &mut Ink,
+        keys: &mut BTreeSet<u32>,
+        dirty: &mut BTreeSet<u32>,
+        active: &mut usize,
+        stamp: impl Fn(&mut [u8], usize, usize) + Sync,
+    ) -> bool {
         let [x0, y0, x1, y1] = self.bounds;
         let tx = x0 / SIDE;
         let tx_end = (x1 - 1) / SIDE;
@@ -112,7 +122,7 @@ impl RoundDab {
         });
         let run = |(left, top, t): (usize, usize, &mut Tile)| {
             let pixels = Arc::make_mut(t);
-            self.stamp(pixels, left, top);
+            stamp(pixels, left, top);
         };
         let count = (tx_end + 1 - tx) * (ty_end + 1 - ty);
         if count >= 20

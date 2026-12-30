@@ -3,7 +3,11 @@
 use super::*;
 use std::io;
 mod export;
+mod comps;
+mod folio;
 mod manager;
+mod spread;
+mod team;
 
 pub(super) trait Panel {
     unsafe fn event(&mut self, h: HWND, message: u32, w: WPARAM, l: LPARAM) -> isize;
@@ -24,6 +28,7 @@ unsafe extern "system" fn on_dialog<T: Panel>(h: HWND, m: u32, w: WPARAM, l: LPA
     let context = &*ptr;
     if m == WM_INITDIALOG {
         apply_frame_theme(h, context.dark);
+        if context.dark { dialogs::style_children(h); }
     }
     if context.dark
         && matches!(

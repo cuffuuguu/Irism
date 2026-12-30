@@ -6,7 +6,43 @@ const MM: f32 = 0.001;
 const MAX_RING: usize = 80;
 type Rim = [Vertex; MAX_RING];
 
+#[derive(Clone, Copy)]
+enum Fingers {
+    Ordinary { cupped: bool, waving: bool },
+    Peace,
+}
+
 impl Sculpt {
+    // The wrist follows the bisector of the forearm and the palm so even
+    // a hand raised towards the lens has a tapered, unbroken carpal bridge.
+    fn join_wrist(&mut self, wrist: Vec3, along: Vec3, base: &[Vertex]) {
+        let seam = std::mem::take(&mut self.wrist);
+        let origin = self.vertex(wrist, along).point;
+        let hand = self.orientation * along;
+        let proximal = seam.iter().map(|v| v.point).sum::<Vec3>() / seam.len() as f32;
+        let arm = (origin - proximal).try_normalize().unwrap_or(hand);
+        let bend = (arm + hand).try_normalize().unwrap_or(hand);
+        let roll = Quat::from_rotation_arc(hand, bend);
+        let centre = base.iter().map(|v| v.point).sum::<Vec3>() / base.len() as f32;
+        let ring: Vec<_> = base
+            .iter()
+            .map(|v| {
+                let offset = (v.point - centre).reject_from_normalized(hand);
+                let normal = (roll * v.normal)
+                    .reject_from_normalized(bend)
+                    .normalize_or_zero();
+                Vertex {
+                    point: origin + roll * offset * 0.94,
+                    normal,
+                }
+            })
+            .collect();
+        self.join_rims(&seam, &ring);
+        for i in 0..base.len() {
+            let j = (i + 1) % base.len();
+            self.quad([ring[i], ring[j], base[j], base[i]], PORCELAIN);
+        }
+    }
     fn finger_sides(&self) -> usize {
         if self.fine {
             20
@@ -44,7 +80,57 @@ impl Sculpt {
         cupped: bool,
         waving: bool,
     ) {
+        self.open_palm(
+            wrist,
+            palm,
+            thumb_axis,
+            inward,
+            Fingers::Ordinary { cupped, waving },
+        );
+    }
+
+    /// The wrist and metacarpal centre define the long axis. Project the
+    /// authored view onto its normal plane so foreshortening cannot shorten
+    /// the fingers. Mirroring the thumb side leaves the flexors facing out.
+    pub(super) fn peace_hand(&mut self, wrist: Vec3, palm: Vec3, toward: Vec3, left: bool) {
+        let along = (palm - wrist).try_normalize().unwrap_or(Vec3::Y);
+        let flex = toward
+            .reject_from_normalized(along)
+            .try_normalize()
+            .unwrap_or_else(|| along.any_orthonormal_vector());
+        let thumb = along.cross(flex) * if left { -1. } else { 1. };
+        let start = self.faces.len();
+        self.open_palm(wrist, palm, thumb, flex, Fingers::Peace);
+        if self.detail {
+            let radial = Quat::from_axis_angle(along, self.wrist_roll) * thumb;
+            let origin = self.vertex(wrist, along).point;
+            let unit = self.scale.x;
+            fair_thenar(
+                &mut self.faces[start..],
+                origin,
+                self.orientation * radial,
+                self.orientation * along,
+                unit,
+            );
+        }
+    }
+
+    fn open_palm(
+        &mut self,
+        wrist: Vec3,
+        palm: Vec3,
+        thumb_axis: Vec3,
+        inward: Vec3,
+        pose: Fingers,
+    ) {
+        let (cupped, waving, peace) = match pose {
+            Fingers::Ordinary { cupped, waving } => (cupped, waving, false),
+            Fingers::Peace => (false, false, true),
+        };
         let (_, along, radial) = Self::frame(wrist, palm, thumb_axis);
+        let roll = Quat::from_axis_angle(along, self.wrist_roll);
+        let radial = roll * radial;
+        let inward = roll * inward;
         let face = radial.cross(along);
         let sign = if face.dot(inward) < 0. { -1. } else { 1. };
         let flex = face * sign;
@@ -99,15 +185,36 @@ impl Sculpt {
             } else {
                 (depth + pad) * (round + (flat - round) * weight)
             };
-            at(
-                t - recession + if k == last { 0.045 * wave } else { 0. },
-                width * u,
-                hollow + side * thickness,
-            )
+            let mut rise = t - recession + if k == last { 0.045 * wave } else { 0. };
+            if peace && side > 0. && i < span / 2 {
+                // The palm-side crease retreats as the ulnar pair bends.
+                // Keep the interdigital web vertices shared with the palm.
+                rise -= wave
+                    * match k {
+                        8 => 0.042,
+                        9 => 0.144,
+                        _ => 0.,
+                    };
+            }
+            let thenar = if peace && side > 0. && k < last {
+                let bulge = |x: f32| (1. - x * x).max(0.).powi(2);
+                8.5 * bulge((u - 0.48) / 0.60) * bulge((t - 0.39) / 0.41)
+                    + 3.4 * bulge((u + 0.60) / 0.49) * bulge((t - 0.55) / 0.44)
+            } else {
+                0.
+            };
+            at(rise, width * u, hollow + side * thickness + thenar)
         };
         let count = 2 * span;
         let mut prev = [Vertex::default(); MAX_RING];
-        for k in 0..=last {
+        let start = if self.wrist.is_empty() { 0 } else { 3 };
+        let (lo, hi) = if sign > 0. {
+            (span - half - half / 2, span + half / 4)
+        } else {
+            (span - half / 4, span + half + half / 2)
+        };
+        let mut socket = Vec::new();
+        for k in start..=last {
             let mut ring = [Vertex::default(); MAX_RING];
             for (j, v) in ring[..count].iter_mut().enumerate() {
                 let across = surface(k, (j + 1) % count) - surface(k, (j + count - 1) % count);
@@ -115,7 +222,17 @@ impl Sculpt {
                 let normal = if k == 0 { -along } else { across.cross(slope) };
                 *v = self.vertex(surface(k, j), normal);
             }
-            if k != 0 {
+            if peace && (3..=6).contains(&k) {
+                socket.push(ring[lo..=hi].to_vec());
+            }
+            if peace && (4..=6).contains(&k) {
+                for j in (0..lo).chain(hi..count) {
+                    let next = (j + 1) % count;
+                    self.quad([prev[j], prev[next], ring[next], ring[j]], PORCELAIN);
+                }
+            } else if k == start && start != 0 {
+                self.join_wrist(wrist, along, &ring[..count]);
+            } else if k != 0 {
                 self.hand_strip(&prev, &ring, count);
             }
             prev = ring;
@@ -133,7 +250,10 @@ impl Sculpt {
                 *v = prev[idx % count];
             }
             let anchor = (surface(last, i * half) + surface(last, (i + 1) * half)) * 0.5;
-            let spread: f32 = if waving {
+            let spread: f32 = if peace {
+                // From little finger to index. Abduction starts at the MCP.
+                [-1., 1., -20., 15.][i]
+            } else if waving {
                 [-18., -6., 3., 14.][i]
             } else if cupped {
                 [-2., -0.6, 0.3, 1.5][i]
@@ -143,7 +263,14 @@ impl Sculpt {
             let direction = (along + radial * spread.to_radians().tan()).normalize();
             let hinge = direction.cross(face).normalize();
             // Absolute flexion of proximal, middle and distal phalanges.
-            let angles: [f32; 3] = if waving {
+            let angles: [f32; 3] = if peace {
+                [
+                    [79., 171., 231.],
+                    [73., 166., 230.],
+                    [-2., 2., 7.],
+                    [-5., 0., 5.],
+                ][i]
+            } else if waving {
                 [[5., 12., 17.], [2., 7., 10.], [0., 3., 5.], [-3., 2., 5.]][i]
             } else if cupped {
                 [
@@ -165,10 +292,62 @@ impl Sculpt {
                 direction * t + flex * s
             });
             let length = [58., 73., 80., 73.][i] * MM;
-            let radius = [8.15, 9.15, 9.55, 9.4][i] * MM;
+            let radius = if peace {
+                [8.75, 9.55, 9.55, 9.4][i]
+            } else {
+                [8.15, 9.15, 9.55, 9.4][i]
+            } * MM;
             let pip = anchor + a * (length * 0.455);
             let dip = pip + b * (length * 0.295);
             let tip = dip + c * (length * 0.25);
+            if peace && i < 2 {
+                // The tightly folded fingers sweep around the hinge over
+                // several rings. A sharp elbow at PIP would pinch the pad
+                // through the adjoining segment at 95 degrees of flexion.
+                let arc = |joint: Vec3, from: Vec3, to: Vec3, t: f32, r: f32| {
+                    let axis = from.cross(to).normalize();
+                    let theta = from.dot(to).clamp(-1., 1.).acos();
+                    let start = joint - from * (r * (theta * 0.5).tan());
+                    let tangent = Quat::from_axis_angle(axis, theta * t) * from;
+                    (start + axis.cross(from - tangent) * r, tangent)
+                };
+                let pip_at = |t| arc(pip, a, b, t, radius * 1.08);
+                let dip_at = |t| arc(dip, b, c, t, radius * 0.99);
+                let (p0, t0) = pip_at(0.);
+                let (p1, t1) = pip_at(0.28);
+                let (p2, t2) = pip_at(0.56);
+                let (p3, t3) = pip_at(0.82);
+                let (p4, t4) = pip_at(1.);
+                let (d0, v0) = dip_at(0.);
+                let (d1, v1) = dip_at(0.5);
+                let (d2, v2) = dip_at(1.);
+                self.hand_finger(
+                    root,
+                    n,
+                    hinge,
+                    radius,
+                    &[
+                        (
+                            anchor.lerp(p0, 0.59),
+                            (direction * 0.35 + a).normalize(),
+                            1.,
+                            1.,
+                        ),
+                        (p0, t0, 0.96, 0.91),
+                        (p1, t1, 0.98, 0.96),
+                        (p2, t2, 1.01, 1.0),
+                        (p3, t3, 0.95, 0.92),
+                        (p4, t4, 0.90, 0.84),
+                        (d0, v0, 0.84, 0.81),
+                        (d1, v1, 0.88, 0.84),
+                        (d2, v2, 0.82, 0.79),
+                        (tip - c * radius * 0.54, c, 0.76, 0.65),
+                        (tip - c * radius * 0.17, c, 0.55, 0.46),
+                        (tip, c, 0., 0.),
+                    ],
+                );
+                continue;
+            }
             self.hand_finger(
                 root,
                 n,
@@ -192,6 +371,63 @@ impl Sculpt {
         // Oppose the thumb from the heel of the hand instead of curling it
         // around the same axis as the four fingers. The broad base is buried
         // in the thenar pad and tapers toward its single interphalangeal joint.
+        if peace {
+            // Join the whole thenar mound to the palm perimeter, leaving
+            // no buried cap or separate solid at the thumb's saddle joint.
+            let mut rim = socket[0].clone();
+            for row in &socket[1..] {
+                rim.push(row[hi - lo]);
+            }
+            rim.extend(socket[3][..hi - lo].iter().rev().copied());
+            rim.extend([socket[2][0], socket[1][0]]);
+            let saddle = at(0.415, 27., 25.);
+            let knuckle = at(0.569, 30., 33.);
+            let joint = at(0.735, 12., 45.);
+            let end = at(0.842, -12., 49.);
+            let a = (knuckle - saddle).normalize();
+            let b = (joint - knuckle).normalize();
+            let c = (end - joint).normalize();
+            let hinge = a.cross(b).normalize();
+            let root_normal = hinge.cross(a);
+            let mut root = [Vertex::default(); MAX_RING];
+            for (j, v) in root[..n].iter_mut().enumerate() {
+                let (s, h) = (TAU * j as f32 / n as f32).sin_cos();
+                let offset = root_normal * s * 0.019 - hinge * h * 0.017;
+                *v = self.vertex(saddle + offset, offset.normalize() + a * 0.38);
+            }
+            self.join_rims(&rim, &root[..n]);
+            let between = (a + b).normalize();
+            self.hand_finger(
+                root,
+                n,
+                hinge,
+                0.0125,
+                &[
+                    (saddle.lerp(knuckle, 0.45), a, 1.26, 1.27),
+                    (
+                        saddle.lerp(knuckle, 0.77),
+                        (a + between).normalize(),
+                        1.19,
+                        1.21,
+                    ),
+                    (knuckle + (b - a) * 0.003, between, 1.12, 1.13),
+                    (
+                        knuckle.lerp(joint, 0.32),
+                        (b + between).normalize(),
+                        1.02,
+                        1.03,
+                    ),
+                    (knuckle.lerp(joint, 0.68), b, 0.91, 0.94),
+                    (joint, (b + c).normalize(), 0.96, 0.9),
+                    (joint.lerp(end, 0.39), c, 0.92, 0.86),
+                    (end - c * 0.008, c, 0.85, 0.78),
+                    (end - c * 0.004, c, 0.75, 0.67),
+                    (end - c * 0.0014, c, 0.45, 0.43),
+                    (end, c, 0., 0.),
+                ],
+            );
+            return;
+        }
         let base = at(0.18, 12., 4.);
         let saddle = at(0.39, 25., 10.);
         let [knuckle, joint, end] = if cupped {
@@ -230,6 +466,9 @@ impl Sculpt {
     /// The handle is a 14 mm radius cylinder through the palm contact.
     pub(super) fn closed_hand(&mut self, wrist: Vec3, palm: Vec3, grip_axis: Vec3, inward: Vec3) {
         let (_, along, shaft) = Self::frame(wrist, palm, grip_axis);
+        let roll = Quat::from_axis_angle(along, self.wrist_roll);
+        let shaft = roll * shaft;
+        let inward = roll * inward;
         let face = shaft.cross(along);
         let sign = if face.dot(inward) < 0. { -1. } else { 1. };
         let flex = face * sign;
@@ -285,7 +524,8 @@ impl Sculpt {
             centre + along * y + (shaft * x + flex * z) * MM
         };
         let mut prev = [Vertex::default(); MAX_RING];
-        for k in 0..=last {
+        let start = if self.wrist.is_empty() { 0 } else { 3 };
+        for k in start..=last {
             let mut ring = [Vertex::default(); MAX_RING];
             for (j, v) in ring[..count].iter_mut().enumerate() {
                 let tangent = surface(k, (j + 1) % count) - surface(k, (j + count - 1) % count);
@@ -293,7 +533,9 @@ impl Sculpt {
                 let normal = if k == 0 { -along } else { tangent.cross(slope) };
                 *v = self.vertex(surface(k, j), normal);
             }
-            if k > 0 {
+            if k == start && start != 0 {
+                self.join_wrist(wrist, along, &ring[..count]);
+            } else if k > 0 {
                 self.hand_strip(&prev, &ring, count);
             }
             prev = ring;
@@ -400,9 +642,203 @@ impl Sculpt {
     }
 }
 
+// Relax the saddle around the first metacarpal. Its boundary is cut from
+// a much broader sheet than the thumb cross-sections. Accumulate by shared
+// position so neither side of the weld can move independently.
+fn fair_thenar(faces: &mut [Face], origin: Vec3, radial: Vec3, up: Vec3, unit: f32) {
+    let mut ids = std::collections::HashMap::new();
+    let mut points = Vec::new();
+    let mut weights = Vec::new();
+    let indices: Vec<_> = faces
+        .iter()
+        .map(|face| {
+            face.verts.map(|v| {
+                let key = v
+                    .point
+                    .to_array()
+                    .map(|x| if x == 0. { 0 } else { x.to_bits() });
+                *ids.entry(key).or_insert_with(|| {
+                    let p = (v.point - origin) / unit;
+                    let side = ((p.dot(radial) - 0.004) / 0.014).clamp(0., 1.);
+                    let zone = (1. - ((p.dot(up) - 0.048) / 0.034).powi(2)).max(0.);
+                    points.push(v.point);
+                    weights.push(side * zone);
+                    points.len() - 1
+                })
+            })
+        })
+        .collect();
+    // A sharply bent forearm may extend into the zone. Preserve every
+    // vertex at the open wrist rim no matter how the hand is rotated.
+    let mut edge = vec![0usize; points.len()];
+    for &[a, b, c] in &indices {
+        for (i, j, k) in [(a, b, c), (b, c, a), (c, a, b)] {
+            edge[i] ^= j ^ k;
+        }
+    }
+    for (i, &border) in edge.iter().enumerate() {
+        if border != 0 {
+            weights[i] = 0.;
+        }
+    }
+    let mut accum = vec![(Vec3::ZERO, 0.); points.len()];
+    for _ in 0..4 {
+        accum.fill((Vec3::ZERO, 0.));
+        for &[a, b, c] in &indices {
+            for (i, j, k) in [(a, b, c), (b, c, a), (c, a, b)] {
+                accum[i].0 += points[j] + points[k];
+                accum[i].1 += 2.;
+            }
+        }
+        for (i, p) in points.iter_mut().enumerate() {
+            if weights[i] > 0. {
+                *p = p.lerp(accum[i].0 / accum[i].1, weights[i] * 0.39);
+            }
+        }
+    }
+    let mut normals = vec![Vec3::ZERO; points.len()];
+    for &[a, b, c] in &indices {
+        let n = (points[b] - points[a])
+            .cross(points[c] - points[a])
+            .normalize_or_zero();
+        for i in [a, b, c] {
+            normals[i] += n;
+        }
+    }
+    for (face, tri) in faces.iter_mut().zip(indices) {
+        for (v, i) in face.verts.iter_mut().zip(tri) {
+            if weights[i] > 0. {
+                v.point = points[i];
+                v.normal = v
+                    .normal
+                    .lerp(normals[i].normalize_or_zero(), weights[i] * 0.78)
+                    .try_normalize()
+                    .unwrap_or(v.normal);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn raised_wrist_and_ankle_seams_are_welded_to_the_skin() {
+        let mut f = Figure::new(Pose::Stand, Gesture3::Point);
+        f[HandR] = f[WristR] + Vec3::Y * 0.105;
+        f.peace[0] = Some(Vec3::Z);
+        f.limb_roll = [22., -14., 0., 0.];
+        for quality in [Quality::Drag, Quality::Preview, Quality::Fine] {
+            let mut mesh = Sculpt::new(quality);
+            let mut rims = mesh.anatomy(&f, false);
+            for i in 0..2 {
+                mesh.wrist = std::mem::take(&mut rims[2 * i]);
+                mesh.wrist_roll = f.limb_roll[i].to_radians();
+                let [_, _, wrist, palm] = ARMS[i].map(|j| f[j]);
+                if i == 0 {
+                    mesh.peace_hand(wrist, palm, Vec3::Z, false);
+                } else {
+                    mesh.hand(wrist, palm, Vec3::Z, -Vec3::X, false, false);
+                }
+                mesh.foot(&f, i, &rims[2 * i + 1]);
+            }
+            let mut edges = std::collections::HashSet::new();
+            for face in mesh.faces {
+                let points = face.verts.map(|v| {
+                    assert!(v.point.is_finite() && v.normal.is_finite());
+                    v.point
+                        .to_array()
+                        .map(|x| if x == 0. { 0 } else { x.to_bits() })
+                });
+                for i in 0..3 {
+                    let a = points[i];
+                    let b = points[(i + 1) % 3];
+                    assert_ne!(a, b);
+                    assert!(edges.insert((a, b)));
+                }
+            }
+            assert!(edges.iter().all(|&(a, b)| edges.contains(&(b, a))));
+        }
+    }
+
+    #[test]
+    fn two_mirrored_fingers_clear_the_palm_in_the_authored_view() {
+        let wrist = vec3(0.209, 1.371, 0.154);
+        for q in [
+            Quat::IDENTITY,
+            Quat::from_rotation_y(-0.86) * Quat::from_rotation_z(0.43),
+        ] {
+            let up = q * Vec3::Y;
+            let front = q * Vec3::Z;
+            let eye = (front + up * 0.37).normalize();
+            for left in [false, true] {
+                let toward_thumb = q * Vec3::X * if left { -1. } else { 1. };
+                for quality in [Quality::Drag, Quality::Preview, Quality::Fine] {
+                    let mut mesh = Sculpt::new(quality);
+                    mesh.peace_hand(wrist, wrist + up * 0.105, eye, left);
+                    let mut tips = [Vec3::ZERO; 2];
+                    let mut depth = 0_f32;
+                    let mut curled = [false; 2];
+                    for triangle in &mesh.faces {
+                        for v in triangle.verts {
+                            assert!(v.normal.is_normalized() && v.point.is_finite());
+                            let p = v.point - wrist;
+                            let local = vec3(p.dot(toward_thumb), p.dot(up), p.dot(front));
+                            depth = depth.max(local.z);
+                            if local.y > 0.142 {
+                                // No webbing or extra extended digit in
+                                // the central opening above the knuckles.
+                                assert!(local.x < 0.008 || local.x > 0.028, "{local:?}");
+                                let i = usize::from(local.x > 0.018);
+                                if local.y > tips[i].y {
+                                    tips[i] = local;
+                                }
+                            }
+                            if local.y > 0.079 && local.y < 0.115 && local.z > 0.027 && local.x < 0.
+                            {
+                                curled[usize::from(local.x > -0.019)] = true;
+                            }
+                        }
+                    }
+                    let [middle, index] = tips;
+                    assert!((0.172..0.182).contains(&middle.y));
+                    assert!((0.165..0.175).contains(&index.y));
+                    assert!((0.059..0.071).contains(&(index.x - middle.x)));
+                    assert!(middle.y > index.y && curled == [true, true]);
+                    assert!((0.051..0.069).contains(&depth), "thumb depth {depth}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn peace_mesh_stays_closed_when_the_view_is_end_on() {
+        for left in [false, true] {
+            let mut s = Sculpt::new(Quality::Fine);
+            s.peace_hand(Vec3::ZERO, Vec3::Y * 0.105, Vec3::Y, left);
+            let mut edges = std::collections::BTreeSet::new();
+            for face in &s.faces {
+                let points = face.verts.map(|v| {
+                    assert!(v.point.is_finite() && v.normal.is_normalized());
+                    v.point
+                        .to_array()
+                        .map(|n| if n == 0. { 0 } else { n.to_bits() })
+                });
+                for i in 0..3 {
+                    let a = points[i];
+                    let b = points[(i + 1) % 3];
+                    assert_ne!(a, b);
+                    assert!(edges.insert((a, b)));
+                }
+            }
+            assert!(edges.iter().all(|&(a, b)| edges.contains(&(b, a))));
+            // The thumb must belong to the same closed surface, not be a
+            // separately capped solid poking through the palm.
+            let vertices: std::collections::BTreeSet<_> = edges.iter().map(|&(a, _)| a).collect();
+            assert_eq!(vertices.len() + s.faces.len(), edges.len() / 2 + 2);
+        }
+    }
 
     #[test]
     fn grip_surrounds_the_tool_and_keeps_a_clear_bore() {

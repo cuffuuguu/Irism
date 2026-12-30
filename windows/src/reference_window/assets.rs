@@ -19,6 +19,26 @@ pub(super) fn read_mesh(path: &Path, l: Lang) -> Result<Arc<MeshAsset>, String> 
         .map_err(|e| e.message(l).into())
 }
 impl App {
+    /// The inline guide owns its target. An independent observer may be
+    /// inspecting a different scene, so do not infer this ID from its tab.
+    pub(crate) unsafe fn import_reference_mesh(
+        &mut self,
+        owner: HWND,
+        id: u32,
+    ) -> Result<(), String> {
+        if self.work.doc().scene(id).is_none()
+            || !self.choose_scene_asset(owner, Some(id), false)?
+        {
+            return Ok(());
+        }
+        self.work.helpers = true;
+        let l = self.work.lang();
+        let dark = self.painter();
+        let d = self.work.doc();
+        self.observer.version = Some((d.id(), d.version(), d.page_index(), dark, l));
+        self.observer.start(self.hwnd, l, dark)
+    }
+
     pub(super) unsafe fn choose_scene_asset(
         &mut self,
         owner: HWND,
@@ -93,7 +113,7 @@ impl App {
         Ok(true)
     }
 
-    pub(super) fn load_scene_asset(
+    pub(crate) fn load_scene_asset(
         &mut self,
         target: Option<u32>,
         replacing: Option<usize>,
@@ -133,5 +153,42 @@ impl App {
         self.observer.tab = Tab::Props;
         self.observer.compact = false;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn importing_from_the_guide_targets_its_reference_even_with_no_objects() {
+        let mut a =
+            App::init(std::env::temp_dir().join(format!("irism-mesh-{}", blank().doc().id())));
+        a.work.install(Engine::new(144, 120, 1).unwrap());
+        let scene = Scene {
+            figures_only: true,
+            ..Scene::default()
+        };
+        let id = a.work.e.add_scene("A", scene.clone(), 128).unwrap();
+        let mut other = Scene::default();
+        other.props.push(Prop::new(PropKind::Box, Vec3::ZERO));
+        let second = a.work.e.add_scene("B", other.clone(), 128).unwrap();
+        a.observer.choose(a.work.doc(), second);
+        let mesh=Arc::new(MeshAsset::parse(b"v -2 0 2\nv 2 0 2\nv 2 0 -2\nv -2 0 -2\nv 0 4 0\nf 1 2 5\nf 2 3 5\nf 3 4 5\nf 4 1 5\nf 4 3 2 1\n").unwrap());
+        a.load_scene_asset(Some(id), None, mesh.clone()).unwrap();
+        let loaded = a.work.doc().scene(id).unwrap();
+        assert_eq!(loaded.props.len(), 1);
+        assert_eq!(loaded.props[0].asset.as_ref(), Some(&mesh));
+        assert!(!loaded.figures_only);
+        assert_eq!(loaded.figures, scene.figures);
+        assert_eq!(loaded.camera, scene.camera);
+        assert_eq!(a.observer.linked(a.work.doc()), Some(id));
+        assert_eq!(a.observer.tab, Tab::Props);
+        assert_eq!(a.work.doc().scene(second), Some(&other));
+        assert!(a.work.e.undo());
+        assert_eq!(a.work.doc().scene(id), Some(&scene));
+        a.load_scene_asset(Some(second), None, mesh).unwrap();
+        assert_eq!(a.work.doc().scene(second).unwrap().props[0], other.props[0]);
+        assert_eq!(a.observer.prop, 1);
     }
 }

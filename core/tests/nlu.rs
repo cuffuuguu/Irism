@@ -23,9 +23,7 @@ fn rainy_wait_in_three_languages() {
             let normal = Figure::new(Pose::Sit, Gesture3::Cup);
             assert!(f[Joint::Head].z > normal[Joint::Head].z);
             assert!(s.light.warmth > 0.);
-            for kind in [PropKind::Cup, PropKind::Bench, PropKind::Shelter] {
-                assert_eq!(s.props.iter().filter(|p| p.kind == kind).count(), 1);
-            }
+            assert!(s.props.is_empty(), "{text}");
         }
     }
 }
@@ -45,7 +43,7 @@ fn each_role_binds_its_pose_and_gesture() {
             assert_eq!((f[0].pose, f[0].gesture), (Pose::Stand, Gesture3::Fold));
             assert_eq!((f[1].pose, f[1].gesture), (Pose::Sit, Gesture3::Cup));
             assert_eq!((f[2].pose, f[2].gesture), (Pose::Stand, Gesture3::Umbrella));
-            assert!(s.props.contains(&Prop::handheld(&f[2]).unwrap()));
+            assert!(s.props.is_empty(), "{text}");
         }
     }
 }
@@ -158,10 +156,10 @@ fn revisions_preserve_unrequested_fields() {
     );
     let mut locked = s.clone();
     locked.locks.objects = true;
-    assert_eq!(
-        interpret_edit(&locked, "舉起雙手").unwrap_err(),
-        EditIssue::Locked
-    );
+    // Locking absent props must not lock the arms of a figure.
+    let raised=interpret_edit(&locked,"舉起雙手").unwrap();
+    assert_eq!(raised.preview.props,locked.props);
+    assert_eq!(raised.preview.figures[0].gesture,Gesture3::Raise);
 }
 #[test]
 fn index_does_not_change_scene_source() {
@@ -202,13 +200,7 @@ fn short_prompts_give_editable_starting_poses() {
             assert!(s.valid());
             let f = &s.figures[0];
             assert_eq!((f.pose, f.gesture), (pose, gesture), "{text}");
-            if pose == Pose::Balance {
-                assert!(
-                    s.props
-                        .iter()
-                        .any(|p| p.kind == PropKind::Wall && p.position.z.abs() < 0.3)
-                )
-            }
+            assert!(s.props.is_empty(), "{text}");
             if pose == Pose::Run {
                 assert!(f.gaze.abs() > 60.)
             }

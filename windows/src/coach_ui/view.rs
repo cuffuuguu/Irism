@@ -311,7 +311,9 @@ impl Panel {
                 advice.effect.title(l)
             ),
         );
-        if advice.ambiguous {
+        if self.current.unwrap_or(0) == 0 && let Some(reason) = advice.reason(l) {
+            s.note(rect(X, 245, COLUMN, 39), reason);
+        } else if advice.ambiguous {
             s.note(
                 rect(X, 245, COLUMN, 39),
                 l.text(

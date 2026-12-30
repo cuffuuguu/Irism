@@ -69,7 +69,7 @@ impl Surface {
         }
     }
 
-    fn render(mut self, sculpt: &mut Sculpt, marks: bool) {
+    fn render(mut self, sculpt: &mut Sculpt, marks: bool) -> [Vec<Vertex>; 4] {
         // Relax only the transition loops and the nearby tissue. Wrist and
         // ankle anchors must keep their exact positions under IK changes.
         let mut sum = vec![Vec3::ZERO; self.points.len()];
@@ -144,14 +144,22 @@ impl Surface {
                 previous = row;
             }
         }
-        // Close all five terminal loops inside the head, hands and feet.
-        for end in self.ends {
+        // Forward the exact subdivided boundaries to their distal meshes.
+        // Only the separate garment-contact proxy needs four internal caps.
+        let mut rims: [Vec<Vertex>; 4] = Default::default();
+        for (id, end) in self.ends.into_iter().enumerate() {
             let center = end.iter().map(|&i| verts[i].point).sum::<Vec3>() / end.len() as f32;
             for i in 0..end.len() {
                 let a = verts[end[i]];
                 let b = verts[end[(i + 1) % end.len()]];
                 for k in 0..n {
                     let l = sample(a, b, k, n);
+                    if id != 0 {
+                        rims[id - 1].push(l);
+                        if !sculpt.contact_caps {
+                            continue;
+                        }
+                    }
                     let r = sample(a, b, k + 1, n);
                     let normal = (l.point - center)
                         .cross(r.point - center)
@@ -190,6 +198,7 @@ impl Surface {
                 }
             }
         }
+        rims
     }
 }
 
@@ -199,8 +208,8 @@ fn bump(t: f32, center: f32, width: f32) -> f32 {
 }
 
 impl Sculpt {
-    pub(super) fn anatomy(&mut self, f: &Figure, marks: bool) {
-        Surface::build(f, self.detail).render(self, marks);
+    pub(super) fn anatomy(&mut self, f: &Figure, marks: bool) -> [Vec<Vertex>; 4] {
+        Surface::build(f, self.detail).render(self, marks)
     }
 }
 
@@ -244,6 +253,7 @@ impl Surface {
                         // cage. Shoulder and hip landmarks stay in place.
                         if c > 0. {
                             (0.012 - 0.006 * form)
+                                * f.pectoral_weight()
                                 * bump(t, 0.382 + 0.022 * form, 0.115)
                                 * bump(s.abs(), 0.43, 0.67)
                                 + 0.003 * clavicle
@@ -278,8 +288,31 @@ impl Surface {
                 })
                 .collect();
             if let Some(last) = trunk.last() {
+                // Extra local stations capture the lower return and the
+                // change of slope towards the clavicle. Keep the armholes
+                // and all non-stylised topology unchanged.
+                let mut previous = last;
+                let intermediate: Vec<usize>;
+                if detail && stylized && f.base == BodyBase::Female && (10..=12).contains(&k) {
+                    let t0 = profile[k - 1].0;
+                    intermediate = (0..n)
+                        .map(|j| {
+                            let (s, c) = (TAU * j as f32 / n as f32).sin_cos();
+                            let p = surface.points[last[j]].lerp(surface.points[row[j]], 0.5);
+                            let corr = if c > 0. {
+                                f.bust_relief((t0 + t) * 0.5, s)
+                                    - 0.5 * (f.bust_relief(t0, s) + f.bust_relief(t, s))
+                            } else {
+                                0.
+                            };
+                            surface.add(p + z * corr, 0.09)
+                        })
+                        .collect();
+                    surface.strip(last, &intermediate, |_| false, false);
+                    previous = &intermediate;
+                }
                 surface.strip(
-                    last,
+                    previous,
                     &row,
                     |j| (13..=16).contains(&k) && (span..3 * span).contains(&(j % (n / 2))),
                     guide,
@@ -383,9 +416,7 @@ impl Surface {
                 (1.47, 0.054, 0.064, -0.017),
                 (1.62, 0.043, 0.052, -0.012),
                 (1.778, 0.033, 0.042, -0.006),
-                (1.91, 0.032, 0.038, 0.),
-                (2., 0.034, 0.037, 0.),
-                (2.071, 0.008, 0.009, 0.),
+                (1.908, 0.0295, 0.035, -0.003),
             ]
         } else {
             &[
@@ -402,9 +433,7 @@ impl Surface {
                 (1.394, 0.042, 0.041, 0.),
                 (1.624, 0.034, 0.034, 0.),
                 (1.809, 0.028, 0.031, 0.),
-                (1.975, 0.024, 0.029, 0.),
-                (2.061, 0.02, 0.023, 0.),
-                (2.106, 0.005, 0.006, 0.),
+                (1.90, 0.0255, 0.029, 0.),
             ]
         };
         for (k, &(t, rx, rz, d)) in profile.iter().enumerate() {

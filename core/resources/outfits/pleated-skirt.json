@@ -1,0 +1,9 @@
+{
+  "format": "irism-clothes-v2",
+  "bottom": {
+    "kind": "Skirt",
+    "pleats": 16,
+    "lower_length": -0.72,
+    "flare": 0.16
+  }
+}

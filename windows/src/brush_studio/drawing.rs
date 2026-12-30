@@ -75,7 +75,7 @@ impl Panel {
                 if c == Apply { t.on_accent } else { t.accent },
             )
         }
-        if matches!(c, Tilt | Buildup) {
+        if matches!(c, Tilt | Buildup | MixEnabled | ColourCard) {
             let x = r.left + 9;
             let y = r.top + 6;
             boxy(dc, rect(x, y, 14, 14), if on { t.accent } else { t.bar }, 3);
@@ -109,17 +109,41 @@ impl Panel {
         let val = self.s.value(k);
         let hot = |c| self.hover == Some(c) || self.focus == Some(c);
         let active = hot(Slider(k)) || hot(Value(k));
-        let title = if active { t.accent } else { t.text };
+        let enabled = self.enabled(Slider(k));
+        let title = if !enabled {
+            t.muted
+        } else if active {
+            t.accent
+        } else {
+            t.text
+        };
         label(
             dc,
-            rect(18, y, 138, 27),
+            rect(18 + offset(k), y, 138, 27),
             k.title(self.lang),
             title,
             13,
             false,
             false,
         );
-        slide(dc, t, SLIDER_X, y + 13, SLIDER_W, k.position(val), active);
+        let track = if enabled {
+            t
+        } else {
+            Theme {
+                accent: t.rule,
+                text: t.muted,
+                ..t
+            }
+        };
+        slide(
+            dc,
+            track,
+            SLIDER_X + offset(k),
+            y + 13,
+            SLIDER_W,
+            k.position(val),
+            active && enabled,
+        );
         let r = Value(k).area();
         boxy(dc, r, if hot(Value(k)) { t.hover } else { t.surface }, 5);
         label(
@@ -246,19 +270,24 @@ impl Panel {
             title.push_str(l.text("  ·  透明色", "  ·  透明色", "  ·  Transparent"))
         }
         label(dc, rect(55, 7, 352, 34), &title, t.text, 17, true, false);
-        label(
-            dc,
-            rect(432, 7, 268, 34),
-            l.text(
-                "點數值可精確輸入",
-                "数値をクリックして直接入力",
-                "Click a value for precise input",
-            ),
-            t.muted,
-            13,
-            false,
-            false,
-        );
+        if self.s.csp_supported() {
+            self.button(dc, t, MixPage);
+            self.button(dc, t, PressurePage);
+        } else {
+            label(
+                dc,
+                rect(432, 7, 268, 34),
+                l.text(
+                    "點數值可精確輸入",
+                    "数値をクリックして直接入力",
+                    "Click a value for precise input",
+                ),
+                t.muted,
+                13,
+                false,
+                false,
+            );
+        }
 
         label(
             dc,
@@ -282,9 +311,7 @@ impl Panel {
         for k in Knob::ALL {
             self.track(dc, t, k)
         }
-        for c in [
-            Tilt, Buildup, Demo, Undo, Clear, Soft, Linear, Firm, Reset, Save, Cancel, Apply,
-        ] {
+        for c in [Tilt, Buildup, Demo, Undo, Clear, Reset, Save, Cancel, Apply] {
             self.button(dc, t, c)
         }
 
@@ -345,17 +372,49 @@ impl Panel {
             false,
             false,
         );
-        label(
-            dc,
-            rect(432, 303, 144, 26),
-            Graph.label(l),
-            t.text,
-            14,
-            true,
-            false,
-        );
-        self.graph(dc, t);
+        if self.mixing {
+            for c in [MixEnabled, MixRestore, ColourCard] {
+                self.button(dc, t, c);
+            }
+            for k in Knob::CSP {
+                self.track(dc, t, k);
+            }
+        } else {
+            for c in [Soft, Linear, Firm] {
+                self.button(dc, t, c);
+            }
+            label(
+                dc,
+                rect(432, 303, 144, 26),
+                Graph.label(l),
+                t.text,
+                14,
+                true,
+                false,
+            );
+            self.graph(dc, t);
+        }
         let note = match self.hover.or(self.focus) {
+            _ if self.mixing && self.s.csp().is_none() => five(
+                l,
+                [
+                    "啟用後可調整混色，或重新匯入原始 SUT。",
+                    "启用后可调整混色，或重新导入原始 SUT。",
+                    "混色を有効にするか元の SUT を再読込。",
+                    "Enable mixing or reimport the original SUT.",
+                    "혼색을 켜거나 원본 SUT를 다시 가져오세요.",
+                ],
+            ),
+            _ if self.mixing => five(
+                l,
+                [
+                    "點數值輸入。套用後保留於本機筆刷庫。",
+                    "点击数值输入。应用后保留在本机笔刷库。",
+                    "数値をクリック。適用するとライブラリに保存。",
+                    "Click a value to edit. Apply saves mixing locally.",
+                    "값을 클릭하세요. 적용 시 혼색 설정을 저장합니다.",
+                ],
+            ),
             Some(Tilt) if !self.s.tilt_supported() => l.text(
                 "此筆尖不支援傾斜",
                 "この先端では傾きを使用できません",

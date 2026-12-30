@@ -242,7 +242,7 @@ impl App {
             });
         }
         let index = Index {
-            active: rows[self.documents.active].slot,
+            active: rows.get(self.documents.active).map_or(0, |row|row.slot),
             rows,
         };
         write_json(&self.session.with_file_name(INDEX), &index)
@@ -266,7 +266,6 @@ impl App {
             .collect();
         let l = self.work.lang();
         let index = load::<Index>(&dir.join(INDEX))
-            .filter(|v| !v.rows.is_empty())
             .unwrap_or_else(|| Index {
                 active: 0,
                 rows: existing_slots(dir)

@@ -5,10 +5,15 @@
 use super::*;
 use glam::Vec2;
 
-pub(super) const HALO: usize = 44;
+// Never exceed one tile: local invalidation includes the adjacent ring.
+pub(super) const HALO: usize = SIDE;
 const N: usize = SIDE + 2 * HALO;
 const MIN: u8 = 9;
-const MAX_BAND: usize = 26;
+const MAX_BAND: usize = 46;
+const FADE: usize = 5;
+const MARGIN: usize = FADE + 4;
+const PAD: usize = HALO - FADE;
+const SPAN: usize = SIDE + 2 * FADE;
 #[derive(Clone, Copy, Default)]
 struct Support {
     count: u16,
@@ -16,7 +21,9 @@ struct Support {
 }
 pub(super) struct Fit {
     pub reduction: [u8; AREA],
-    pub scan: [bool; AREA],
+    /// Zero denotes transparent ink. An opaque scan fades towards the
+    /// measured paper on both sides of this ridge, never arbitrary white.
+    pub paper: [Rgb; AREA],
     pub uncertain: [bool; AREA],
 }
 pub(super) struct Hints<'a> {
@@ -137,8 +144,10 @@ struct Band {
     center: f32,
     width: f32,
     peak: u8,
+    soft: f32,
     nib: f32,
     dense_width: f32,
+    fringe: Option<(usize, usize)>,
     uncertain: bool,
     usable: bool,
 }
@@ -153,9 +162,9 @@ fn sections(
     transpose: bool,
     scan: bool,
 ) -> Vec<Vec<Band>> {
-    let mut rows = vec![Vec::new(); HALO - 4];
-    rows.reserve(SIDE + 8);
-    for v in HALO - 4..HALO + SIDE + 4 {
+    let mut rows = vec![Vec::new(); HALO - MARGIN];
+    rows.reserve(SIDE + 2 * MARGIN);
+    for v in HALO - MARGIN..HALO + SIDE + MARGIN {
         let mut row = Vec::<Band>::new();
         let read = |u| signal[at_axis(u, v, transpose)];
         let mut u = 0;
@@ -173,7 +182,7 @@ fn sections(
                 let a = read(u);
                 peak = peak.max(a);
                 mass += a as u32;
-                moment += a as u32 * u as u32;
+                moment += a as u32 * (u - lo) as u32;
                 if !hits.is_empty() {
                     let candidate = hits[at_axis(u, v, transpose)];
                     if candidate.count > support.count {
@@ -183,7 +192,9 @@ fn sections(
                 u += 1;
             }
             let hi = u;
-            let center = moment as f32 / mass as f32;
+            // Use a local origin and a common subpixel grid so moving an
+            // identical contour across a tile does not change a fit decision.
+            let center = lo as f32 + (moment as f32 * 2048. / mass as f32).round() / 2048.;
             let width = mass as f32 / peak as f32;
             let mut uncertain = false;
             if let Some(prev) = row.last_mut()
@@ -204,7 +215,28 @@ fn sections(
             // dark core. Require two samples on *both* sides and a distinct
             // step, so ordinary antialiased edges and soft ramps survive.
             let mut dense_width = 0.;
-            if usable && hi - lo >= 6 && peak >= 120 {
+            let mut fringe = None;
+            // Record evidence of a pressure-softened profile. A broad,
+            // solid marker or flat fill has no intermediate shoulders.
+            let soft = if usable && hi - lo >= 14 && peak < 240 {
+                let inv = 1. / peak as f32;
+                // Fractional votes avoid an on/off change when just one
+                // antialiased pixel crosses the shoulder threshold.
+                let count = (lo..hi)
+                    .map(|i| {
+                        let a = read(i) as f32 * inv;
+                        gate((a - 0.055) / 0.14) * gate((0.956 - a) / 0.18)
+                    })
+                    .sum::<f32>();
+                gate((count - 1.6) / 4.)
+                    * gate((width - 12.5) / 7.5)
+                    * gate((MAX_BAND as f32 + 1. - (hi - lo) as f32) / 6.)
+                    * gate((peak as f32 - 42.) / 52.)
+                    * gate((240. - peak as f32) / 45.)
+            } else {
+                0.
+            };
+            if usable && hi - lo >= 5 && peak >= 120 {
                 let core = mul(peak, 205);
                 let mut a = lo;
                 let mut b = hi;
@@ -225,6 +257,24 @@ fn sections(
                     && (a..b).all(|j| read(j) >= core)
                 {
                     dense_width = (b - a) as f32;
+                } else if b >= a + 3 && (a..b).all(|j| read(j) >= core) {
+                    // A light construction stroke may protrude on just one
+                    // side of a darker final pass. Require a flat ledge and
+                    // a steep transition; leave gradual brush falloff alone.
+                    let side = if a == lo {
+                        b..hi
+                    } else if b == hi {
+                        lo..a
+                    } else {
+                        0..0
+                    };
+                    if (2..=6).contains(&side.len()) && side.len() <= b - a {
+                        let low = side.clone().map(read).min().unwrap();
+                        let high = side.map(read).max().unwrap();
+                        if low >= 24 && high <= mul(peak, 130) && high - low <= 20 {
+                            fringe = Some((a, b));
+                        }
+                    }
                 }
             }
             row.push(Band {
@@ -233,7 +283,9 @@ fn sections(
                 center,
                 width,
                 dense_width,
+                fringe,
                 peak,
+                soft,
                 nib: if support.count >= 3 {
                     support.diameter / support.count as f32
                 } else {
@@ -248,9 +300,188 @@ fn sections(
     rows
 }
 
+fn gate(x: f32) -> f32 {
+    let t = x.clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+
+// Track broad, soft strokes independently of the narrow-line fit. A second
+// pencil pass can shift the centroid far enough to invalidate a quadratic,
+// even though its faint shoulder continues for many neighbouring sections.
+// Fade along the stroke before crossings, narrow gaps and abrupt endpoints.
+fn broad_weight(rows: &[Vec<Band>], v: usize, b: Band) -> f32 {
+    if b.soft == 0. || b.uncertain || b.nib > 0. {
+        return 0.;
+    }
+    let mut total = b.soft * 5.;
+    let mut travel = 0.;
+    let mut steps: f32 = 0.;
+    for direction in [-1isize, 1] {
+        let mut previous = b;
+        for k in 1..=4 {
+            let row = &rows[(v as isize + direction * k) as usize];
+            let Some(&q) = row.iter().find(|q| {
+                q.usable
+                    && !q.uncertain
+                    && (q.center - previous.center).abs() <= 3.5
+                    && (q.width - previous.width).abs() < previous.width * 0.35 + 1.
+            }) else {
+                break;
+            };
+            total += q.soft * (5 - k) as f32;
+            travel += (q.center - previous.center).abs();
+            steps += 1.;
+            previous = q;
+        }
+    }
+    let perpendicular = gate((1.52 - travel / steps.max(1.)) / 0.52);
+    total / 25. * gate(steps / 5.) * perpendicular
+}
+
+/// Normalised convolution of confidence and local peak, never of the art.
+/// A scanline with a poor centre fit can borrow evidence from its neighbours
+/// without painting across a gap, copying colours, or changing the pen path.
+#[derive(Clone, Copy, Default)]
+struct Vote {
+    weight: u8, // 255 marks protected strands and crossings.
+    peak: u8,
+    paper: Rgb,
+}
+
+#[derive(Default)]
+struct SoftField {
+    votes: Vec<Vote>,
+    active: bool,
+}
+impl SoftField {
+    fn record(&mut self, band: Band, v: usize, transpose: bool, broad: f32, paper: Rgb) {
+        let weight = if band.uncertain {
+            255
+        } else {
+            (254. * broad).round() as u8
+        };
+        self.active |= weight > 0 && weight < 255;
+        if self.votes.is_empty() {
+            self.votes.resize(SPAN * SPAN, Vote::default());
+        }
+        for u in band.lo.max(PAD)..band.hi.min(PAD + SPAN) {
+            let (x, y) = if transpose { (v, u) } else { (u, v) };
+            let vote = &mut self.votes[(y - PAD) * SPAN + x - PAD];
+            if (weight, band.peak) > (vote.weight, vote.peak) {
+                *vote = Vote {
+                    weight,
+                    peak: band.peak,
+                    paper,
+                };
+            }
+        }
+    }
+    fn finish(self, signal: &[u8], out: &mut Fit) {
+        if !self.active {
+            return;
+        }
+        // A separable tent kernel costs two short walks per pixel. Integer
+        // sums keep the result axis-symmetric and identical on tile seams.
+        let mut horizontal = vec![[0u32; 3]; SPAN * SIDE];
+        const NORMAL: f32 = (FADE + 1).pow(4) as f32;
+        let tap = |n: usize| (FADE + 1 - n.abs_diff(FADE)) as u32;
+        for y in 0..SPAN {
+            for x in 0..SIDE {
+                let sums = &mut horizontal[y * SIDE + x];
+                for n in 0..=2 * FADE {
+                    let v = self.votes[y * SPAN + x + n];
+                    if v.weight == 255 {
+                        sums[2] += tap(n);
+                    } else {
+                        let w = tap(n) * v.weight as u32;
+                        sums[0] += w;
+                        sums[1] += w * v.peak as u32;
+                    }
+                }
+            }
+        }
+        for j in 0..AREA {
+            let (x, y) = (j % SIDE, j / SIDE);
+            let v = self.votes[(y + FADE) * SPAN + x + FADE];
+            if v.peak == 0 || v.weight == 255 || out.uncertain[j] {
+                continue;
+            }
+            let mut sums = [0u32; 3];
+            for n in 0..=2 * FADE {
+                let a = horizontal[j + n * SIDE];
+                for k in 0..3 {
+                    sums[k] += tap(n) * a[k];
+                }
+            }
+            let [weight, total, protected] = sums;
+            if weight == 0 {
+                continue;
+            }
+            let peak = total as f32 / weight as f32;
+            let ink = signal[(y + HALO) * N + x + HALO] as f32;
+            let confidence = (weight as f32 / (NORMAL * 215.)).min(1.)
+                * gate(1. - protected as f32 / (NORMAL * 0.19));
+            let ratio = ink / (0.83 * peak + 0.17 * v.peak as f32);
+            // A dense, pressure-tapered final ink is much less likely to be
+            // a stray pencil pass than a light build-up of translucent marks.
+            let ink_guard = 1. - 0.7 * gate((peak - 143.) / 23.);
+            let fade = 185.
+                * confidence
+                * ink_guard
+                * gate((0.98 - ratio) / 0.415)
+                * gate((ink - MIN as f32) / 14.);
+            let amount = fade.round() as u8;
+            if amount > out.reduction[j] {
+                out.reduction[j] = amount;
+                out.paper[j] = v.paper;
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Treatment {
+    // Only use a new silhouette when independent strokes or a sustained,
+    // clearly defined secondary contour justify one.
+    Consolidate { center: f32, width: f32 },
+    // In a raster we have the actual brush profile but no pressure history.
+    // Move its two existing edges by fractions of a pixel independently.
+    Trim { left: f32, right: f32 },
+}
+
+impl Treatment {
+    fn reduction(self, b: Band, u: usize, read: impl Fn(usize) -> u8) -> u8 {
+        let ink = read(u);
+        let target = match self {
+            Self::Consolidate { center, width } => {
+                let dist = (u as f32 - center).abs();
+                (0.5 + width * 0.5 - dist).clamp(0., 1.) * b.peak as f32
+            }
+            Self::Trim { left, right } => {
+                // Interpolate existing adjacent samples, retaining the
+                // original soft falloff. A flat interior stays untouched.
+                let (step, outer) = if (u as f32) < b.center {
+                    (left, read(u - 1))
+                } else {
+                    (right, read(u + 1))
+                };
+                let edge = ((u as f32 - b.center).abs() / (b.width * 0.45)).min(1.);
+                ink as f32 - step * edge * ink.saturating_sub(outer) as f32
+            }
+        };
+        let fade = ink.saturating_sub(target.round() as u8);
+        let amount = ((fade as u32 * 255) / ink as u32) as u8;
+        if b.fringe.is_some() {
+            amount.min(192)
+        } else {
+            amount
+        }
+    }
+}
+
 /// Least-squares projection on 1, t and t² for t = -4..4. The centre is
 /// the Savitzky–Golay estimate. Pressure taper follows the observed width.
-fn fit_ridge(rows: &[Vec<Band>], v: usize, b: Band) -> Option<(f32, f32)> {
+fn fit_ridge(rows: &[Vec<Band>], v: usize, b: Band) -> Option<Treatment> {
     if !b.usable || b.uncertain {
         return None;
     }
@@ -289,6 +520,7 @@ fn fit_ridge(rows: &[Vec<Band>], v: usize, b: Band) -> Option<(f32, f32)> {
     let mut slope = 0.;
     let mut bend = 0.;
     let mut width = 0.;
+    let mut width_delta = 0.;
     let mut repeats = 0;
     let mut nib = 0.;
     for (i, q) in window.iter().enumerate() {
@@ -298,6 +530,7 @@ fn fit_ridge(rows: &[Vec<Band>], v: usize, b: Band) -> Option<(f32, f32)> {
         slope += c * t / 60.;
         bend += c * (t * t - 20. / 3.) / 308.;
         width += q.width / 9.;
+        width_delta += (b.width - q.width) * (59. - 5. * t * t) / 231.;
         repeats += usize::from(q.nib > 0.);
         nib += q.nib;
     }
@@ -312,15 +545,67 @@ fn fit_ridge(rows: &[Vec<Band>], v: usize, b: Band) -> Option<(f32, f32)> {
         residual += diff * diff;
         roughness += (q.width - width).abs();
     }
-    if residual > 6. || b.width < width * 0.55 || b.width > width * 1.55 {
+    if b.width < width * 0.55 || b.width > width * 1.55 {
         return None;
+    }
+    if residual > 6. {
+        // A broad raster contour can jump back and forth by one pixel
+        // about its centre on each scanline. The ordinary quadratic rejects
+        // that signal as a corner. Allow only a complete, isolated window
+        // of two stable, interleaved tracks. Keep the rejection for tapers,
+        // narrow strands, gaps, genuine bends and irregular excursions.
+        if observations != 9 || width < 4. || roughness > 1.5 || residual > 9. {
+            return None;
+        }
+        let swing = window[1].center - window[0].center;
+        if !(1.5..=2.1).contains(&swing.abs())
+            || !window.iter().enumerate().all(|(i, q)| {
+                (q.center - window[i % 2].center).abs() <= 0.25 && (q.width - width).abs() <= 0.4
+            })
+        {
+            return None;
+        }
+        // A symmetric average cancels the alternating component without
+        // letting a fitted quadratic overshoot the opposite edge.
+        center = 0.25 * (window[3].center + window[5].center - 2. * b.center);
     }
     // A regular, isolated contour is already a finished line. Consolidate
     // strongly only with evidence of three independent overlapping passes.
     let repeated = repeats >= 5;
-    let shoulders = b.dense_width > 0. && window.iter().filter(|q| q.dense_width > 0.).count() >= 6;
-    if !repeated && !shoulders && (width < 2.2 || residual < 0.32 && roughness < 3.) {
+    if !repeated && let Some((lo, hi)) = b.fringe {
+        let side = lo == b.lo;
+        if observations == 9
+            && window
+                .iter()
+                .filter(|q| q.fringe.is_some_and(|(a, _)| (a == q.lo) == side))
+                .count()
+                >= 7
+        {
+            // Keep every pixel of the dark core, including its true offset.
+            return Some(Treatment::Consolidate {
+                center: (lo + hi - 1) as f32 * 0.5,
+                width: (hi - lo) as f32,
+            });
+        }
         return None;
+    }
+    let shoulders = b.dense_width > 0. && window.iter().filter(|q| q.dense_width > 0.).count() >= 6;
+    if !repeated && !shoulders && residual <= 6. {
+        // A fixed percentage contraction causes white notches whenever
+        // detection switches on and off across a taper or intersection.
+        // Fit each edge to the neighbouring contour instead. A straight
+        // line, linear pressure ramp and smooth quadratic need no trimming.
+        if width < 2.2 {
+            return None;
+        }
+        let weight = gate((width - 2.2) / 1.5)
+            * gate((1.15 - slope.abs()) / 0.4)
+            * gate((0.115 - bend.abs()) / 0.045)
+            * gate((b.peak as f32 - 32.) / 64.);
+        let trim = |excess: f32| (excess - 0.035).clamp(0., 0.62) * weight;
+        let left = trim(0.5 * width_delta + center);
+        let right = trim(0.5 * width_delta - center);
+        return (left.max(right) > 0.002).then_some(Treatment::Trim { left, right });
     }
     let observed = b.width * 0.6 + width * 0.4;
     let fitted = if repeated {
@@ -331,20 +616,42 @@ fn fit_ridge(rows: &[Vec<Band>], v: usize, b: Band) -> Option<(f32, f32)> {
     } else {
         observed * 0.85
     };
-    Some((b.center + center.clamp(-1., 1.), fitted.max(1.25)))
+    Some(Treatment::Consolidate {
+        center: b.center + center.clamp(-1., 1.),
+        width: fitted.max(1.25),
+    })
 }
 
 pub(super) fn analyze(l: &Layer, k: u32, [w, h]: [usize; 2], traces: &Hints<'_>) -> Fit {
     let mut out = Fit {
         reduction: [0; AREA],
-        scan: [false; AREA],
+        paper: [[0; 3]; AREA],
         uncertain: [false; AREA],
     };
+    // A solid tile is wider than any eligible ridge in either direction.
+    // Large scans often contain many white tiles. Skip the halo, trace
+    // rasterisation and auxiliary buffers for them in both preview and commit.
+    let Some(tile) = l.tiles.get(&k) else {
+        return out;
+    };
+    let pixels = tile.as_chunks::<4>().0;
+    let first = pixels[0];
+    let paper_pixel = |[r, g, b, a]: Rgba| a == 255 && r.min(g).min(b) > 255 - MIN;
+    let blank = if paper_pixel(first) {
+        pixels.iter().copied().all(paper_pixel)
+    } else {
+        pixels.iter().all(|px| *px == first)
+    };
+    if blank {
+        return out;
+    }
     let cols = w.div_ceil(SIDE);
     let x = k as usize % cols * SIDE;
     let y = k as usize / cols * SIDE;
     let mut alpha = vec![0u8; N * N];
     let mut optical = vec![0u8; N * N];
+    let mut neutral = Vec::<Rgb>::new();
+    let mut coloured = Vec::<bool>::new();
     let mut paper = false;
     let mut transparent = false;
     // Copy contiguous tile runs. Out-of-canvas samples are left empty.
@@ -357,9 +664,24 @@ pub(super) fn analyze(l: &Layer, k: u32, [w, h]: [usize; 2], traces: &Hints<'_>)
                 let i = (yy + HALO - y) * N + xx + HALO - x;
                 for (u, &[r, g, b, a]) in t.as_chunks::<4>().0[j..j + run].iter().enumerate() {
                     alpha[i + u] = a;
+                    if a >= MIN && r.max(g).max(b) - r.min(g).min(b) > 28 {
+                        if coloured.is_empty() {
+                            coloured.resize(N * N, false);
+                        }
+                        coloured[i + u] = true;
+                    }
                     if a == 255 {
-                        optical[i + u] = 255 - grey([r, g, b]);
+                        optical[i + u] = 255 - if r == g && g == b { r } else { grey([r, g, b]) };
                         paper |= optical[i + u] < MIN;
+                        if optical[i + u] >= MIN
+                            && r.min(g).min(b) >= 205
+                            && r.max(g).max(b) - r.min(g).min(b) <= 24
+                        {
+                            if neutral.is_empty() {
+                                neutral.resize(N * N, [0; 3]);
+                            }
+                            neutral[i + u] = [r, g, b];
+                        }
                     } else {
                         transparent = true;
                     }
@@ -371,42 +693,88 @@ pub(super) fn analyze(l: &Layer, k: u32, [w, h]: [usize; 2], traces: &Hints<'_>)
         }
     }
     let hits = traces.overlaps(Vec2::new(x as f32 - HALO as f32, y as f32 - HALO as f32));
-    for scan in [false, true] {
-        if scan && !paper
-            || !scan
-                && !transparent
-                && x >= HALO
-                && y >= HALO
-                && x + SIDE + HALO <= w
-                && y + SIDE + HALO <= h
-        {
+    // The normal white pass preserves even very pale pencil marks. Retry
+    // only the darker ink on off-white paper, requiring locally matching
+    // paper on both sides and no saturated colour in the candidate band.
+    let tinted = (!neutral.is_empty()).then(|| {
+        neutral
+            .iter()
+            .zip(&optical)
+            .map(|(c, d)| if c[0] == 0 { *d } else { 0 })
+            .collect::<Vec<_>>()
+    });
+    for (scan, off_white) in [(false, false), (true, false), (true, true)] {
+        if off_white && tinted.is_none() || scan && !off_white && !paper || !scan && !transparent {
             continue;
         }
-        let signal = if scan { &optical } else { &alpha };
+        let signal = if off_white {
+            tinted.as_ref().unwrap()
+        } else if scan {
+            &optical
+        } else {
+            &alpha
+        };
+        // Keep paper and transparent channels separate. The winning
+        // adjustment and its own paper colour are always installed together.
+        let mut field = SoftField::default();
         for transpose in [false, true] {
             let rows = sections(signal, &alpha, &hits, transpose, scan);
-            for v in HALO..HALO + SIDE {
+            for v in PAD..PAD + SPAN {
                 for &b in &rows[v] {
-                    if b.hi <= HALO || b.lo >= HALO + SIDE {
+                    if b.hi <= PAD || b.lo >= PAD + SPAN {
                         continue;
                     }
-                    let result = fit_ridge(&rows, v, b);
-                    if result.is_none() && !(b.uncertain && b.usable) {
+                    let inside = (HALO..HALO + SIDE).contains(&v);
+                    let result = if inside { fit_ridge(&rows, v, b) } else { None };
+                    let broad = broad_weight(&rows, v, b);
+                    let candidate =
+                        b.usable && b.nib == 0. && b.width >= 11. && (42..240).contains(&b.peak);
+                    if result.is_none() && !candidate && !(b.uncertain && b.usable) {
+                        continue;
+                    }
+                    let mut stock = if scan { [255; 3] } else { [0; 3] };
+                    if (off_white || b.fringe.is_some() || candidate)
+                        && !coloured.is_empty()
+                        && (b.lo..b.hi).any(|u| coloured[at_axis(u, v, transpose)])
+                    {
+                        continue;
+                    }
+                    if off_white {
+                        if b.lo < 3 || b.hi + 2 >= N {
+                            continue;
+                        }
+                        let left = at_axis(b.lo - 1, v, transpose);
+                        let right = at_axis(b.hi, v, transpose);
+                        let a = neutral[left];
+                        let z = neutral[right];
+                        if a[0] == 0
+                            || z[0] == 0
+                            || (0..3).any(|c| a[c].abs_diff(z[c]) > 8)
+                            || (1..=2).any(|offset| {
+                                let l = neutral[at_axis(b.lo - 1 - offset, v, transpose)];
+                                let r = neutral[at_axis(b.hi + offset, v, transpose)];
+                                (0..3).any(|c| a[c].abs_diff(l[c]) > 6 || z[c].abs_diff(r[c]) > 6)
+                            })
+                        {
+                            continue;
+                        }
+                        stock = std::array::from_fn(|c| a[c].midpoint(z[c]));
+                    }
+                    if candidate || b.uncertain {
+                        field.record(b, v, transpose, broad, stock);
+                    }
+                    if !inside || result.is_none() && !b.uncertain {
                         continue;
                     }
                     for u in b.lo.max(HALO)..b.hi.min(HALO + SIDE) {
                         let i = at_axis(u, v, transpose);
                         let j = (i / N - HALO) * SIDE + (i % N - HALO);
-                        if let Some((center, width)) = result {
-                            let dist = (u as f32 - center).abs();
-                            let target = ((0.5 + width * 0.5 - dist).clamp(0., 1.) * b.peak as f32)
-                                .round() as u8;
-                            let reduction = ((signal[i].saturating_sub(target) as u32 * 255)
-                                / signal[i] as u32)
-                                as u8;
+                        if let Some(treatment) = result {
+                            let reduction =
+                                treatment.reduction(b, u, |n| signal[at_axis(n, v, transpose)]);
                             if reduction > out.reduction[j] {
                                 out.reduction[j] = reduction;
-                                out.scan[j] = scan;
+                                out.paper[j] = stock;
                             }
                         } else {
                             out.uncertain[j] = true;
@@ -415,6 +783,7 @@ pub(super) fn analyze(l: &Layer, k: u32, [w, h]: [usize; 2], traces: &Hints<'_>)
                 }
             }
         }
+        field.finish(signal, &mut out);
     }
     for (r, &uncertain) in out.reduction.iter_mut().zip(&out.uncertain) {
         if uncertain {

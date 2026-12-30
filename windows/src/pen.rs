@@ -125,6 +125,26 @@ pub fn ink_sample(reported: bool, raw: u32) -> (Source, f32) {
 mod tests {
     use super::*;
     #[test]
+    fn ink_zero_differs_from_missing_pressure_and_meter_resets_between_devices() {
+        let mut meter = Meter::default();
+        let (source, force) = ink_sample(true, 0);
+        assert_eq!((source, force), (Source::Ink, 0.));
+        meter.begin(source, force);
+        assert_eq!(meter.count, 0);
+        for raw in [128, 1024, u32::MAX, 0] {
+            meter.sample(ink_sample(true, raw).1);
+        }
+        assert_eq!((meter.low, meter.high, meter.now, meter.count), (0.125, 1., 0., 3));
+        let (source, force) = ink_sample(false, 0);
+        assert_eq!((source, force), (Source::InkUnreported, 1.));
+        meter.begin(source, force);
+        assert_eq!((meter.count, meter.high, meter.now), (0, 0., 0.));
+        assert!(!meter.label(false).contains('%'));
+        meter.begin(Source::WinTab, 0.625);
+        assert_eq!((meter.low, meter.high, meter.count), (0.625, 0.625, 1));
+    }
+
+    #[test]
     fn show_the_actual_source_and_keep_last_range() {
         let mut m = Meter::default();
         m.begin(Source::Mouse, 1.);

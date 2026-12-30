@@ -231,6 +231,7 @@ impl Studio {
             "transform.perspective",
             tr!("遠近歪斜", "遠近ゆがみ", "Perspective"),
         );
+        m.add("transform.mesh",tr!("網格變形","メッシュ変形","Mesh transform")).divider=true;
         m.add("flip.x", tr!("左右反轉", "左右反転", "Flip horizontally"))
             .divider = true;
         m.add("flip.y", tr!("上下反轉", "上下反転", "Flip vertically"));
@@ -465,25 +466,6 @@ impl Studio {
         m.mark("lang.ja", "日本語", l == Lang::Ja);
         m.mark("lang.ko", "한국어", l == Lang::Ko);
         m.mark("lang.en", "English", l == Lang::En);
-        m.mark(
-            "workspace.painter",
-            tr!(
-                "深色 · 繪師工作區",
-                "ダーク・制作ワークスペース",
-                "Dark · Painter workspace"
-            ),
-            self.prefs.painter,
-        )
-        .divider = true;
-        m.mark(
-            "workspace.light",
-            tr!(
-                "淺色 · 精簡工作區",
-                "ライト・コンパクト",
-                "Light · Compact workspace"
-            ),
-            !self.prefs.painter,
-        );
         m.mark("keys.csp", "CSP", !self.prefs.ps).divider = true;
         m.mark("keys.ps", "Photoshop", self.prefs.ps);
         m.add(
@@ -656,6 +638,17 @@ impl Studio {
                 "Tip and texture"
             );
             let c = brush.controls();
+            if brush.has_secondary() {
+                m.field(
+                    "brush.dual",
+                    tr!(
+                        "副筆尖濃度 %、縮放 %、角度",
+                        "副先端の濃度 %、倍率 %、角度",
+                        "Secondary tip depth %, scale %, angle"
+                    ),
+                    format!("{:.1} {:.1} {:.1}", c.dual_depth * 100., c.dual_scale * 100., c.dual_angle),
+                );
+            }
             m.mark(
                 "brush.follow",
                 tr!("依筆觸方向旋轉", "描画方向に回転", "Rotate along stroke"),
@@ -774,9 +767,11 @@ impl Studio {
         );
         m.add("color.reset", tr!("黑白", "黒と白", "Black / white"));
         m.add("color.save", tr!("加入色票", "色を登録", "Add swatch"));
-        for (i, c) in self.prefs.swatches.iter().enumerate() {
+        // Keep the quick menu bounded. The scrollable palette shows all colours.
+        let first = self.prefs.swatches.len().saturating_sub(128);
+        for (i, c) in self.prefs.swatches.iter().enumerate().skip(first) {
             m.mark(&format!("swatch.{i}"), &hex_color(*c), self.brush.rgb == *c)
-                .divider = i == 0
+                .divider = i == first
         }
         let m = group!("export", "匯出", "書き出し", "Export");
         m.add(
@@ -889,6 +884,14 @@ fn publishing_items(m: &mut Menu, l: Lang) {
             "ページ一括書き出し…",
             "Batch page images…",
         ),
+    );
+    m.add(
+        "publish.comps",
+        match l {
+            Lang::ZhHans => "图层构图与批量导出…",
+            Lang::Ko => "레이어 구성 및 일괄 내보내기…",
+            _ => l.text("圖層構圖與批次輸出…", "レイヤーカンプと一括書き出し…", "Layer comps and batch export…"),
+        },
     );
     m.add(
         "publish.webtoon",

@@ -3,7 +3,9 @@
 use crate::*;
 use glam::{DMat3, DVec2, DVec3};
 use std::sync::Arc;
+mod mesh;
 mod preview;
+pub use mesh::{MeshGrid, MeshWarp};
 pub use preview::TransformPreview;
 
 #[derive(Clone, Copy, Debug)]
@@ -100,8 +102,9 @@ pub struct Clipboard {
     pub rgba: Arc<Vec<u8>>,
 }
 #[derive(Clone, Copy)]
-struct Map {
+struct Map<'a> {
     inv: Transform,
+    mesh: Option<&'a MeshWarp>,
     src: [usize; 2],
     dst: [usize; 2],
     nearest: bool,
@@ -115,6 +118,7 @@ pub(crate) fn warp_lettering<const N: usize>(
 ) -> Plane<N> {
     Map {
         inv: Transform(transform.inverse()),
+        mesh: None,
         src,
         dst,
         nearest: false,
@@ -122,7 +126,13 @@ pub(crate) fn warp_lettering<const N: usize>(
     }
     .warp(tiles, 0)
 }
-impl Map {
+impl Map<'_> {
+    fn output_bounds(self, src: [usize; 4]) -> [usize; 4] {
+        if let Some(grid) = self.mesh {
+            return grid.bounds(self.dst[0], self.dst[1]);
+        }
+        self.inv.inverse().aabb(src, self.dst[0], self.dst[1])
+    }
     fn sample<const C: usize>(
         self,
         input: &Plane<C>,
@@ -132,11 +142,32 @@ impl Map {
         selection: Option<&Selection>,
     ) -> ([u8; C], u8) {
         let [w, h] = self.src;
-        let [sx, sy] = self.inv.point(x as f64 + 0.5, y as f64 + 0.5);
+        let center = [x as f64 + 0.5, y as f64 + 0.5];
+        let [sx, sy] = if let Some(grid) = self.mesh {
+            let [l, t, r, b] = grid.grid().bounds();
+            let Some(p) = grid.inverse(center) else {
+                // Channels such as a mask can extend beyond the visible ink.
+                if selection.is_none() && (!(l..r).contains(&x) || !(t..b).contains(&y)) {
+                    return (input.read(w.div_ceil(SIDE), x, y, default), 0);
+                }
+                return ([default; C], 0);
+            };
+            // The mapped pixel centre is inside the deformed surface. Clamp
+            // the filter footprint, not the geometry, at the outer edge.
+            [p[0].clamp(l as f64+0.5,r as f64-0.5),p[1].clamp(t as f64+0.5,b as f64-0.5)]
+        } else {
+            self.inv.point(center[0], center[1])
+        };
         if sx < -0.5 || sy < -0.5 || sx > w as f64 + 0.5 || sy > h as f64 + 0.5 {
             return ([default; C], 0);
         }
         let get = |a: isize, b: isize| {
+            if let Some(mesh) = self.mesh {
+                let [l, t, r, bot] = mesh.grid().bounds();
+                if a < l as isize || a >= r as isize || b < t as isize || b >= bot as isize {
+                    return ([default; C], 0);
+                }
+            }
             let (a, b) = if self.edge {
                 (
                     a.clamp(0, w as isize - 1) as usize,
@@ -211,12 +242,46 @@ impl Map {
             src[2] = src[2].max((x + SIDE + 1).min(self.src[0]));
             src[3] = src[3].max((y + SIDE + 1).min(self.src[1]))
         }
-        self.inv.inverse().aabb(src, self.dst[0], self.dst[1])
+        let [l, t, r, b] = self.output_bounds(src);
+        if self.mesh.is_some() {
+            [l.min(src[0]), t.min(src[1]), r.max(src[2]), b.max(src[3])]
+        } else {
+            [l, t, r, b]
+        }
     }
     fn warp<const C: usize>(self, input: &Plane<C>, default: u8) -> Plane<C> {
         let mut result = Plane::default();
         let w = self.dst[0];
         let [l, t, r, b] = self.warp_bounds(input);
+        if self.mesh.is_some() {
+            use rayon::prelude::*;
+            let cols = w.div_ceil(SIDE);
+            let tiles: Vec<_> = (t / SIDE..b.div_ceil(SIDE))
+                .flat_map(|ty| (l / SIDE..r.div_ceil(SIDE)).map(move |tx| (tx, ty)))
+                .collect();
+            let sample = |&(tx, ty): &(usize, usize)| {
+                let mut buffer = vec![default; AREA * C];
+                for y in (ty * SIDE).max(t)..((ty + 1) * SIDE).min(b) {
+                    for x in (tx * SIDE).max(l)..((tx + 1) * SIDE).min(r) {
+                        let value = self.sample(input, x, y, default, None).0;
+                        let j = (y % SIDE * SIDE + x % SIDE) * C;
+                        buffer[j..j + C].copy_from_slice(&value);
+                    }
+                }
+                buffer
+                    .iter()
+                    .any(|&x| x != default)
+                    .then(|| ((ty * cols + tx) as u32, Arc::new(buffer)))
+            };
+            let parts: Vec<_> = match crate::parallel::workers() {
+                Some(workers) if tiles.len() >= 8 => {
+                    workers.install(|| tiles.par_iter().filter_map(sample).collect())
+                }
+                _ => tiles.iter().filter_map(sample).collect(),
+            };
+            result.extend(parts);
+            return result;
+        }
         for y in t..b {
             for x in l..r {
                 let (c, _) = self.sample(input, x, y, default, None);
@@ -227,8 +292,20 @@ impl Map {
         }
         result
     }
-    fn layer(self, l: &mut Layer) {
-        l.tiles = self.warp(&l.tiles, 0);
+    fn layer(self, l: &mut Layer) -> bool {
+        if let Some(vector) = &mut Arc::make_mut(&mut l.extra).vector {
+            let transformed = if let Some(m) = self.mesh {
+                vector.mesh_transform(m.grid(), self.dst)
+            } else {
+                vector.transform(self.inv.inverse(), self.dst)
+            };
+            let Some(ink) = transformed else {
+                return false;
+            };
+            l.tiles = ink;
+        } else {
+            l.tiles = self.warp(&l.tiles, 0);
+        }
         l.pigment = self.warp(&l.pigment, 0);
         l.mask = self.warp(&l.mask, l.mask_default);
         l.guard = self.warp(&l.guard, l.influence_default());
@@ -238,8 +315,20 @@ impl Map {
         }
         .warp(&l.divider, 0);
         let forward = self.inv.inverse();
+        let point = |x, y| {
+            self.mesh
+                .map_or_else(|| forward.point(x, y), |m| m.grid().point([x, y]))
+        };
         if let Some(flats) = &mut Arc::make_mut(&mut l.extra).flats {
-            flats.transform(forward);
+            if self.mesh.is_none() {
+                flats.transform(forward);
+            } else {
+                for hint in &mut flats.hints {
+                    for p in &mut Arc::make_mut(hint).path {
+                        *p = point(p[0] as f64, p[1] as f64).map(|v| v as f32);
+                    }
+                }
+            }
         }
         if let Some(scene) = &mut Arc::make_mut(&mut l.extra).scene {
             scene.register_resize(self.src, forward);
@@ -249,11 +338,12 @@ impl Map {
         }
         for t in &mut Arc::make_mut(&mut l.extra).traces {
             for p in &mut Arc::make_mut(t).path {
-                let [x, y] = forward.point(p.x as f64, p.y as f64);
+                let [x, y] = point(p.x as f64, p.y as f64);
                 p.x = x as f32;
                 p.y = y as f32;
             }
         }
+        true
     }
 }
 impl Engine {
@@ -327,6 +417,33 @@ impl Engine {
         }
     }
     pub fn transform(&mut self, tr: Transform, nearest: bool) -> bool {
+        self.warp_transform(tr, nearest, None)
+    }
+    pub fn can_mesh_transform(&self) -> bool {
+        if !self.can_transform() {
+            return false;
+        }
+        let p = self.doc();
+        let (first, last) = p.cleanup_block(p.active);
+        p.layers[first..=last]
+            .iter()
+            .all(|l| !matches!(l.kind, Kind::Scene | Kind::Lettering))
+    }
+    pub fn mesh_transform(&mut self, mesh: &MeshWarp) -> bool {
+        let [_, _, r, b] = mesh.grid().bounds();
+        if !self.can_mesh_transform()
+            || !mesh.grid().changed()
+            || r > self.doc().w
+            || b > self.doc().h
+            || self
+                .selection()
+                .is_some_and(|s| s.bounds() != mesh.grid().bounds())
+        {
+            return false;
+        }
+        self.warp_transform(Transform::translate(0., 0.), false, Some(mesh))
+    }
+    fn warp_transform(&mut self, tr: Transform, nearest: bool, mesh: Option<&MeshWarp>) -> bool {
         if !tr.valid() || !self.can_transform() {
             return false;
         }
@@ -337,6 +454,7 @@ impl Engine {
             let (w, h, cols) = (p.w, p.h, p.cols());
             let map = Map {
                 inv: tr.inverse(),
+                mesh,
                 src: [w, h],
                 dst: [w, h],
                 nearest,
@@ -358,7 +476,7 @@ impl Engine {
                     }
                     ink.set(cols, x, y, c, 0)
                 }
-                let [a, b, r, bot] = tr.aabb(sel.bounds(), w, h);
+                let [a, b, r, bot] = map.output_bounds(sel.bounds());
                 let mut next = vec![0; w * h];
                 for y in b..bot {
                     for x in a..r {
@@ -384,7 +502,9 @@ impl Engine {
                     return false;
                 }
                 for l in &mut p.layers[first..=last] {
-                    map.layer(l)
+                    if !map.layer(l) {
+                        return false;
+                    }
                 }
             }
             true
@@ -430,6 +550,7 @@ impl Engine {
             let p = &mut d.page;
             let map = Map {
                 inv: tr.inverse(),
+                mesh: None,
                 src: [p.w, p.h],
                 dst: [w, h],
                 nearest,
@@ -437,7 +558,9 @@ impl Engine {
             };
             let mut count = 0;
             for l in &mut p.layers {
-                map.layer(l);
+                if !map.layer(l) {
+                    return false;
+                }
                 count += l.count();
                 if count > MAX_TILES {
                     return false;

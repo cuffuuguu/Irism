@@ -9,6 +9,9 @@ use std::{
 };
 
 mod pdf;
+mod comps;
+pub(crate) use comps::LayerComps;
+pub use comps::LayerCompError;
 mod render;
 pub use render::PageThumbnail;
 
@@ -142,6 +145,7 @@ pub struct DeliverySheet {
 
 /// The snapshot and validated settings stay paired while a worker renders.
 pub struct DeliveryPlan {
+    comp_names: Vec<String>,
     doc: Snapshot,
     options: DeliveryOptions,
     sheets: Vec<DeliverySheet>,
@@ -275,6 +279,7 @@ impl Snapshot {
             options.digits = options.digits.max(last.to_string().len() as u8);
         }
         Ok(DeliveryPlan {
+            comp_names: Vec::new(),
             doc: self.clone(),
             options,
             sheets,
@@ -308,6 +313,9 @@ impl DeliveryPlan {
             return Ok(vec![base.to_path_buf()]);
         }
         let stem = base.file_stem().ok_or(io::ErrorKind::InvalidInput)?;
+        if !self.comp_names.is_empty() {
+            return Ok(self.comp_paths(base, stem));
+        }
         let digits = self.options.digits as usize;
         Ok((0..self.outputs)
             .map(|i| {

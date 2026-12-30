@@ -3,6 +3,7 @@
 use super::*;
 use crate::view::{Projection, RULER, SCROLL};
 mod symmetry;
+mod perspective;
 #[cfg(test)]
 mod tests;
 
@@ -188,6 +189,7 @@ pub(super) unsafe fn marks(a: &App, dc: HDC, proj: &Projection) {
         }
     }
     symmetry::draw(a, dc, proj);
+    perspective::draw(a, dc, proj);
     if let Some(g) = a.drag_guide() {
         axis_line(dc, proj, g, 0x00445a, PS_DASH);
         if let Some((x, y)) = a.hover {

@@ -65,6 +65,8 @@ const LEGS: &[(f32, &str)] = &[
 ];
 
 const BUST: &[(f32, &str)] = &[
+    (0., "平胸|胸部平坦|胸部最小|胸を最小|胸が平ら|flat chest|flat-chested|minimum bust|가슴 최소"),
+    (1., "巨乳|胸部最大|胸部非常豐滿|胸部非常丰满|胸を最大|バスト最大|maximum bust|fullest bust|가슴 최대"),
     (
         0.2,
         "胸部較小|胸部较小|胸部小一點|胸部小一点|胸部偏小|小胸|小さめの胸|胸を小さく|胸が小さい|バスト小さめ|small bust|smaller bust",

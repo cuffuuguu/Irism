@@ -31,6 +31,48 @@ fn tap(a: &mut App, kind: Control) {
 }
 
 #[test]
+fn custom_swatches_reach_last_slot_in_docked_and_floating_views() {
+    let mut a = scene(&[Pane::Swatches]);
+    a.work.prefs.painter = true;
+    a.work.prefs.swatches = (0..MAX_SWATCHES)
+        .map(|i| [(i >> 8) as u8, i as u8, 77])
+        .collect();
+    a.work.prefs.swatch_groups = vec![SwatchGroup {
+        name: "Test".into(),
+        indices: (0..199).map(|i| (MAX_SWATCHES - 1 - i) as u16).collect(),
+    }];
+    let bytes = serde_json::to_vec_pretty(&a.work.prefs).unwrap();
+    assert!(Preferences::parse(&bytes).is_some());
+    for floating in [false, true] {
+        if floating {
+            a.spaces.current.float(Pane::Swatches, 290, 220);
+        }
+        a.select_palette(true, None);
+        let r = a.dock().area(Pane::Swatches);
+        let (x, y) = center(r);
+        for _ in 0..100 {
+            a.dock_scroll(x, y, -120);
+        }
+        assert_eq!(a.visible_swatches().last(), Some(MAX_SWATCHES - 1));
+        let bar = a.panel_track(Pane::Swatches, &a.dock()).unwrap();
+        assert_eq!(bar.thumb.bottom, bar.rail.bottom);
+        let last = a.dock().palette_cell(127);
+        assert!(last.right <= bar.rail.left);
+        let (x, y) = center(last);
+        down(&mut a, x, y);
+        a.finish(false);
+        assert_eq!(a.work.brush.rgb, a.work.prefs.swatches[MAX_SWATCHES - 1]);
+        a.select_palette(true, Some(0));
+        assert_eq!(a.visible_swatches().next(), Some(MAX_SWATCHES - 1));
+        a.panel_start(Pane::Swatches, bar.rail.bottom - 1);
+        a.finish(false);
+        assert_eq!(a.visible_swatches().last(), Some(MAX_SWATCHES - 199));
+        a.select_palette(false, None);
+        assert!(a.panel_track(Pane::Swatches, &a.dock()).is_none());
+    }
+}
+
+#[test]
 fn workspace_migrates_and_resizes_optional_panels() {
     let mut original = Workspaces::default();
     original.current.hidden.clear();

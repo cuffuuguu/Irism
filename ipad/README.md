@@ -1,6 +1,6 @@
 # Irism(IriSpectrum) 在 Mac 測試 iPad 原型
 
-Mac 可執行共用 Rust 核心的測試，也可透過 Xcode 跑 iPad Simulator 和部署到真機。目前沒有 macOS 原生繪圖視窗、Catalyst 目標或已簽署的 IPA。這一版只在 Windows 做過腳本語法和專案接線靜態檢查，尚未在 Mac 編譯、啟動或驗證 Pencil。
+Mac 可執行共用 Rust 核心的測試，也可透過 Xcode 跑 iPad Simulator 和部署到真機。目前沒有 macOS 原生繪圖視窗、Catalyst 目標或已簽署的 IPA。目前已從 Windows 交叉編譯三個 Apple ARM64 靜態庫並測試合成稿的 C 介面往返。原生連結、啟動和 Pencil 尚待實機確認。使用預編譯驗收包可直接執行 `sh verify.sh`，請見[驗收包說明](TEST-KIT.md)。下列步驟供完整原始碼工作區使用。
 
 ## 準備
 

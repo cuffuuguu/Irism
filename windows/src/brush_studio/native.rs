@@ -427,8 +427,8 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> isize {
                     y: (l >> 16) as i16 as i32,
                 },
             );
-            if let Some(c) = locate(x as i32, y as i32) {
-                let mut p = d.panel.borrow_mut();
+            let mut p = d.panel.borrow_mut();
+            if let Some(c) = p.locate(x as i32, y as i32) {
                 if p.drag.is_none() {
                     p.adjust(c, ((w >> 16) as i16).signum() as f32)
                 }
@@ -445,15 +445,36 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> isize {
 
 impl App {
     pub(crate) unsafe fn edit_brush(&mut self, h: HWND) -> Result<(), String> {
+        self.edit_selected_brush(h, None).map(|_| ())
+    }
+    pub(crate) unsafe fn edit_selected_brush(
+        &mut self,
+        h: HWND,
+        target: Option<ImportedBrush>,
+    ) -> Result<bool, String> {
         let l = self.work.lang();
-        let panel = Panel::new(&self.work, self.transparent, self.painter()).ok_or_else(|| {
-            l.text(
-                "請先選取筆刷。",
-                "ブラシを選択してください。",
-                "Select a brush first.",
-            )
-            .to_owned()
-        })?;
+        let mut trial;
+        let source = if let Some(brush) = target.as_ref() {
+            trial = Studio::new(Engine::new(16, 16, 1).unwrap());
+            trial.prefs.gamma = self.work.prefs.gamma;
+            trial.prefs.lang = l;
+            trial.brush.rgb = self.work.brush.rgb;
+            trial
+                .select_brush(brush.clone())
+                .map_err(|e| e.message(l).to_string())?;
+            &trial
+        } else {
+            &self.work
+        };
+        let panel = Panel::new(source, self.transparent && target.is_none(), self.painter())
+            .ok_or_else(|| {
+                l.text(
+                    "請先選取筆刷。",
+                    "ブラシを選択してください。",
+                    "Select a brush first.",
+                )
+                .to_owned()
+            })?;
         let dialog = Dialog::new(
             panel,
             self.work.prefs.favorites.len() < 64,
@@ -471,6 +492,12 @@ impl App {
         self.mouse_start = None;
         self.last_pen = Some(Instant::now());
         if accepted? {
+            if let Some(brush) = target {
+                self.work
+                    .select_brush(brush)
+                    .map_err(|e| e.message(l).to_string())?;
+                self.transparent = false;
+            }
             let name = dialog.favourite.into_inner();
             dialog
                 .panel
@@ -490,7 +517,8 @@ impl App {
                 )
             };
             self.remember();
+            return Ok(true);
         }
-        Ok(())
+        Ok(false)
     }
 }

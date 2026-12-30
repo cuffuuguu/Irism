@@ -102,6 +102,11 @@ impl App {
         let d = self.dock();
         let up = delta.signum();
         match d.regions.zone(x, y).map(|z| z.pane) {
+            Some(Pane::Swatches) if self.own_palette => {
+                let limit = self.swatch_rows().saturating_sub(8);
+                let row = self.colors.swatch_row.min(limit);
+                self.colors.swatch_row = (row as i32 - 3 * up).clamp(0, limit as i32) as usize;
+            }
             Some(p @ (Pane::ColorHistory | Pane::SubView)) => {
                 self.scroll_colors(p, d.area(p), x, y, delta)
             }
@@ -127,10 +132,9 @@ impl App {
                     as usize
             }
             Some(Pane::Brush) => {
-                self.sub_scroll = (self.sub_scroll as i32 - 2 * up).clamp(
-                    0,
-                    Dock::subtools(self).len().saturating_sub(d.brush_rows) as i32,
-                ) as usize
+                self.sub_scroll = (self.sub_scroll as i32 - 2 * up)
+                    .clamp(0, self.subtool_count().saturating_sub(d.brush_rows) as i32)
+                    as usize
             }
             Some(Pane::Properties) if !self.work.tool.comic() => {
                 self.work.brush.diameter = (self.work.brush.diameter * 1.15f32.powf(up as f32))
@@ -156,8 +160,12 @@ impl Dock {
         let regions = a.regions();
         let h = (a.h - STATUS).max(350);
         let height = |p| regions.area(p).map_or(0, |r| r.bottom - r.top);
-        let sub_row = (h / 36).clamp(22, 33);
-        let brush_rows = ((height(Pane::Brush) - 73) / sub_row).max(0) as usize;
+        let sub_row = if a.work.tool.paints() {
+            (h / 24).clamp(31, 42)
+        } else {
+            (h / 36).clamp(22, 33)
+        };
+        let brush_rows = ((height(Pane::Brush) - 99) / sub_row).max(0) as usize;
         let size_rows = ((height(Pane::Sizes) - 26) / 31).clamp(1, 7) as usize;
         let size_row = ((height(Pane::Sizes) - 26) / size_rows as i32).clamp(18, 57);
         let prop_row = ((height(Pane::Properties) - 65) / PROP.len() as i32).clamp(16, 44);
@@ -220,7 +228,7 @@ impl Dock {
     }
     pub fn palette_cell(&self, index: usize) -> RECT {
         let r = self.area(Pane::Swatches);
-        let size = ((r.right - r.left - 14) / 16)
+        let size = ((r.right - r.left - 26) / 16)
             .min((r.bottom - r.top - 71) / 8)
             .max(1);
         rect(
@@ -266,7 +274,8 @@ impl Dock {
             Line | Box | Oval => vec![Line, Box, Oval],
             Gradient | Radial | Bucket => vec![Bucket, Gradient, Radial],
             tool if tool.comic() => Tool::COMICS.to_vec(),
-            _ => Tool::BRUSHES.to_vec(),
+            t if t.paints() => vec![a.brush_group()],
+            t => vec![t],
         }
     }
 
@@ -279,11 +288,7 @@ impl Dock {
         for (i, id) in DK_TOP.into_iter().enumerate() {
             v.push((
                 rect(5 + i as i32 * mwidth, 0, mwidth - 1, 26),
-                if id == "help" {
-                    Click::Cmd("help")
-                } else {
-                    Click::Menu(id)
-                },
+                Click::Menu(id),
             ))
         }
         v.push((rect(w - 126, 1, 118, 24), Click::Menu("flow")));
@@ -360,39 +365,56 @@ impl Dock {
         }
         match p {
             Pane::Brush => {
-                v.push((
-                    rect(x + 3, y + 23, w - 6, 24),
-                    Click::Menu(if a.work.tool.comic() {
-                        "comic"
+                let category = a.brush_group();
+                let grouped = category.paints();
+                if grouped {
+                    v.push((rect(x + 3, y + 23, w - 32, 24), Click::Menu("brush.groups")));
+                    v.push((rect(r.right - 28, y + 23, 25, 24), Click::Menu("brush")));
+                } else {
+                    v.push((
+                        rect(x + 3, y + 23, w - 6, 24),
+                        Click::Menu(if a.work.tool.comic() {
+                            "comic"
+                        } else {
+                            "brush"
+                        }),
+                    ));
+                }
+                if h >= 99 {
+                    v.push((rect(x + 3, y + 49, w - 6, 24), Click::Cmd("brush.library")));
+                }
+                let ts = if grouped {
+                    Vec::new()
+                } else {
+                    Self::subtools(a)
+                };
+                let count = if grouped {
+                    a.shelf.count(category)
+                } else {
+                    ts.len()
+                };
+                let offset = a.sub_scroll.min(count.saturating_sub(self.brush_rows));
+                for i in 0..self.brush_rows.min(count.saturating_sub(offset)) {
+                    let item = if grouped {
+                        a.shelf.row(category, offset + i).unwrap()
                     } else {
-                        "brush"
-                    }),
-                ));
-                let ts = Self::subtools(a);
-                let offset = a.sub_scroll.min(ts.len().saturating_sub(self.brush_rows));
-                for (i, t) in ts.iter().skip(offset).take(self.brush_rows).enumerate() {
+                        Click::SubTool(ts[offset + i])
+                    };
                     v.push((
                         rect(
                             x + 3,
-                            y + 49 + i as i32 * self.sub_row,
+                            y + 75 + i as i32 * self.sub_row,
                             w - 16,
                             self.sub_row - 1,
                         ),
-                        Click::SubTool(*t),
+                        item,
                     ))
                 }
                 if h > 75 {
-                    let library = if w >= 138 { 25 } else { 0 };
                     v.push((
-                        rect(x + 4, r.bottom - 24, w - 32 - library, 20),
+                        rect(x + 4, r.bottom - 24, w - 32, 20),
                         Click::Menu("favorites"),
                     ));
-                    if library > 0 {
-                        v.push((
-                            rect(r.right - 28 - library, r.bottom - 24, library - 1, 20),
-                            Click::Cmd("brush.library"),
-                        ));
-                    }
                     v.push((
                         rect(r.right - 28, r.bottom - 24, 24, 20),
                         Click::Cmd("favorite.add"),
@@ -466,8 +488,8 @@ impl Dock {
                 ));
                 if h > 92 {
                     if a.own_palette {
-                        for (i, _) in a.work.prefs.swatches.iter().take(128).enumerate() {
-                            v.push((self.palette_cell(i), Click::Swatch(i)))
+                        for (slot, i) in a.visible_swatches().enumerate() {
+                            v.push((self.palette_cell(slot), Click::Swatch(i)))
                         }
                     } else {
                         for i in 0..128 {

@@ -3,6 +3,8 @@
 use crate::*;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeSet, sync::Arc};
+mod screen;
+pub use screen::ScreenTone;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ToneAdjustment {
@@ -17,6 +19,7 @@ pub enum ToneAdjustment {
     Invert,
     Posterize(u8),
     Threshold(u8),
+    Screen(ScreenTone),
 }
 
 #[derive(Clone, Copy)]
@@ -28,7 +31,7 @@ pub struct ToneControl {
 }
 
 impl ToneAdjustment {
-    pub const PRESETS: [(&'static str, Self); 9] = [
+    pub const PRESETS: [(&'static str, Self); 10] = [
         ("tone.brightness", Self::Brightness(0, 0)),
         ("tone.hsv", Self::Hsv(0, 0, 0)),
         ("tone.levels", Self::Levels(0, 255, 100, 0, 255)),
@@ -38,6 +41,7 @@ impl ToneAdjustment {
         ("tone.invert", Self::Invert),
         ("tone.posterize", Self::Posterize(6)),
         ("tone.threshold", Self::Threshold(128)),
+        ("tone.screen", Self::Screen(ScreenTone::DEFAULT)),
     ];
     pub fn preset(key: &str) -> Option<Self> {
         Self::PRESETS
@@ -64,6 +68,11 @@ impl ToneAdjustment {
             Self::Invert => l.text("色調反轉", "階調の反転", "Invert"),
             Self::Posterize(_) => l.text("色階分離", "階調化", "Posterize"),
             Self::Threshold(_) => l.text("二值化", "二値化", "Threshold"),
+            Self::Screen(_) => match l {
+                Lang::ZhHans => "网点图层",
+                Lang::Ko => "망점 레이어",
+                _ => l.text("網點圖層", "トーンレイヤー", "Screentone layer"),
+            },
         }
     }
     pub fn controls(self, l: Lang) -> Vec<ToneControl> {
@@ -163,6 +172,7 @@ impl ToneAdjustment {
             }
             Self::Posterize(v) => add(l.text("色階數", "階調数", "Levels"), v.into(), 2, 255),
             Self::Threshold(v) => add(l.text("臨界值", "しきい値", "Threshold"), v.into(), 0, 255),
+            Self::Screen(t) => return t.controls(l),
             Self::Greyscale | Self::Invert => {}
         }
         out
@@ -185,6 +195,10 @@ impl ToneAdjustment {
             Self::Balance(_) => Self::Balance(std::array::from_fn(|j| v[j] as _)),
             Self::Posterize(_) => Self::Posterize(v[0] as _),
             Self::Threshold(_) => Self::Threshold(v[0] as _),
+            Self::Screen(t) => {
+                Self::Screen(ScreenTone::new(v[0] as _, v[1] as _, v[2] as _, v[3], v[4]))
+                    .at_dpi(t.dpi())
+            }
             _ => self,
         };
         op.valid().then_some(op)
@@ -197,6 +211,7 @@ impl ToneAdjustment {
             Self::Levels(b, w, g, ..) => b < w && (5..=1200).contains(&g),
             Self::Balance(o) => o.iter().all(|x| (-255..=255).contains(x)),
             Self::Posterize(n) => n >= 2,
+            Self::Screen(t) => t.valid(),
             _ => true,
         }
     }
@@ -255,7 +270,10 @@ impl ToneAdjustment {
             }
         })
     }
-    pub(crate) fn apply(self, pixels: &mut [u8], layer: &Layer, k: u32) {
+    pub(crate) fn apply(self, pixels: &mut [u8], layer: &Layer, k: u32, page: &Page) {
+        if let Self::Screen(t) = self {
+            return t.apply(pixels, layer, k, page);
+        }
         let mask = layer.info.mask && layer.mask_enabled;
         let tile = mask.then(|| layer.mask.get(&k)).flatten();
         let fallback = if mask { layer.mask_default } else { 255 };
@@ -334,6 +352,7 @@ impl Engine {
     ) -> bool {
         let selection = self.selection.clone();
         self.edit(|d| {
+            let op = op.at_dpi(d.settings.dpi);
             let p = &mut d.page;
             if edit {
                 if !op.valid()
@@ -372,6 +391,8 @@ impl Engine {
 /// adjustment. Sampling is done once per open dialog, never per slider tick.
 pub struct TonePreview {
     page: Page,
+    dpi: u16,
+    origin: [usize; 2],
     paper: Rgb,
     original: Option<ToneAdjustment>,
     glaze: Option<crate::glaze::Tone>,
@@ -388,27 +409,45 @@ impl TonePreview {
             }
             None
         };
-        Self::sample(&mut p, e, edit, size);
+        let detail = matches!(op, ToneAdjustment::Screen(_));
+        let origin = Self::sample_area(&mut p, e, edit, size, detail);
         let glaze = (p.current().parent.is_some() && p.layers.iter().any(|l| l.extra.has_pigment))
             .then(|| crate::glaze::Tone::new(d));
         Some(Self {
             page: p,
+            dpi: d.settings.dpi,
+            origin,
             paper: d.settings.paper,
             original,
             glaze,
         })
     }
     pub(crate) fn sample(p: &mut Page, e: &Engine, edit: bool, size: usize) {
+        Self::sample_area(p, e, edit, size, false);
+    }
+    fn sample_area(p: &mut Page, e: &Engine, edit: bool, size: usize, detail: bool) -> [usize; 2] {
         let d = e.doc();
         let scale = size.clamp(1, 384).min(p.w.max(p.h));
-        let (w, h) = (
-            (p.w * scale / p.w.max(p.h)).max(1),
-            (p.h * scale / p.w.max(p.h)).max(1),
-        );
+        let (w, h) = if detail {
+            (p.w.min(scale), p.h.min(scale))
+        } else {
+            (
+                (p.w * scale / p.w.max(p.h)).max(1),
+                (p.h * scale / p.w.max(p.h)).max(1),
+            )
+        };
+        let origin = if detail {
+            screen::preview_origin(p, e, edit, w, h)
+        } else {
+            [0, 0]
+        };
         let cols = w.div_ceil(SIDE);
         let src_cols = d.cols();
         let coords = (0..w * h)
             .map(|i| {
+                if detail {
+                    return (origin[0] + i % w, origin[1] + i / w);
+                }
                 (
                     ((2 * (i % w) + 1) * d.w) / (2 * w),
                     ((2 * (i / w) + 1) * d.h) / (2 * h),
@@ -416,6 +455,9 @@ impl TonePreview {
             })
             .collect::<Vec<_>>();
         for (index, layer) in p.layers.iter_mut().enumerate() {
+            if detail {
+                layer.adjustment = layer.adjustment.map(|op| op.at_origin(origin));
+            }
             let mut ink = Ink::default();
             let mut pigment = Ink::default();
             let mut mask = Matte::default();
@@ -465,16 +507,20 @@ impl TonePreview {
         }
         p.w = w;
         p.h = h;
+        origin
     }
     pub fn dimensions(&self) -> (usize, usize) {
         (self.page.w, self.page.h)
+    }
+    pub fn dpi(&self) -> u16 {
+        self.dpi
     }
     pub fn render(&mut self, op: Option<ToneAdjustment>) -> Vec<u8> {
         let p = &mut self.page;
         let op = op.filter(|v| v.valid()).or(self.original);
         let l = &mut p.layers[p.active];
         l.hidden = op.is_none();
-        l.adjustment = op;
+        l.adjustment = op.map(|v| v.at_dpi(self.dpi).at_origin(self.origin));
         // The adjustment can sit inside a group that drives a second layer.
         if let Some(tone) = &self.glaze {
             crate::glaze::refresh_page(p, None, tone, &mut BTreeSet::new());
@@ -495,7 +541,7 @@ impl Page {
     pub(crate) fn baked_pixels(&self, paper: Option<Rgb>, view: View) -> Ink {
         let mut ink = Ink::default();
         let mut t = vec![0; BYTES];
-        let keys: BTreeSet<_> = if paper.is_some() {
+        let keys: BTreeSet<_> = if paper.is_some() || self.has_screen() {
             (0..self.span() as u32).collect()
         } else {
             self.layers

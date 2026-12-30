@@ -310,6 +310,8 @@ impl App {
             }
         }
         aids.add("menu.value_light", &glaze.title);
+        aids.add("values.study",l.text("明暗小稿…","明暗ラフ…","Value studies…"));
+        aids.add("photo.pose",photo_pose::title(l)).enabled=self.work.prefs.assists;
         aids.add(
             "coach.brush",
             l.text(

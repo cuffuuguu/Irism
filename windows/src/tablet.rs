@@ -292,6 +292,81 @@ impl Tablet {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // A virtual-device driver reporting the pressure axis on device zero only.
+    // Returning the wrong byte count for orientation must force pressure-only.
+    unsafe extern "system" fn fake_info(
+        category: u32,
+        field: u32,
+        out: *mut std::ffi::c_void,
+    ) -> u32 {
+        if field == DVC_ORIENTATION {
+            return 32;
+        }
+        if field != DVC_NPRESSURE || category != WTI_DEVICES {
+            return 0;
+        }
+        if !out.is_null() {
+            out.cast::<[i32; 4]>().write([64, 8256, 0, 1]);
+        }
+        16
+    }
+
+    #[test]
+    fn virtual_device_falls_back_without_reading_a_short_orientation_record() {
+        let (lo, hi) = unsafe { axis(fake_info, u32::MAX) }.unwrap();
+        assert_eq!((lo, hi), (64, 8256));
+        assert_eq!(normal_pressure(lo, hi, 63), 0.);
+        assert_eq!(normal_pressure(lo, hi, 4160), 0.5);
+        assert_eq!(normal_pressure(lo, hi, 9999), 1.);
+        assert!(unsafe { orientation(fake_info, u32::MAX) }.is_none());
+    }
+
+    #[test]
+    fn wintab_packet_rejects_foreign_context_and_preserves_inverted_end() {
+        unsafe extern "system" fn packet(_: Context, serial: u32, p: *mut Packet) -> i32 {
+            if serial == 0 {
+                return 0;
+            }
+            p.write(Packet {
+                status: if serial == 2 { 0x10 } else { 0x01 },
+                x: -840,
+                y: 480,
+                pressure: 2048,
+                orientation: [2700, -450, 0],
+            });
+            1
+        }
+        unsafe extern "system" fn close(_: Context) -> i32 {
+            1
+        }
+        unsafe extern "system" fn enable(_: Context, _: i32) -> i32 {
+            1
+        }
+        // No module is loaded: do not call a real FreeLibrary on the sentinel.
+        let ctx: Context = std::ptr::dangling_mut::<u8>().cast();
+        let tablet = std::mem::ManuallyDrop::new(Tablet {
+            _dll: Library(null_mut()),
+            ctx,
+            low: 0,
+            max: 4096,
+            device: 0,
+            mapping: [-1920, 0, 1920, -1080],
+            tilt_range: Some([3600, 900]),
+            packet,
+            close,
+            enable,
+            overlap: enable,
+        });
+        unsafe {
+            assert!(tablet.read(2, 0).is_none());
+            assert!(tablet.read(0, ctx as isize).is_none());
+            assert!(!tablet.read(1, ctx as isize).unwrap().2);
+            let (pt, p, eraser, (x, y)) = tablet.read(2, ctx as isize).unwrap();
+            assert_eq!((pt.x, pt.y, p, eraser), (-840, 480, 0.5, true));
+            assert!((x + 45.).abs() < 0.01 && y.abs() < 0.01);
+        }
+    }
     #[test]
     fn context_layout_and_category() {
         assert_eq!(size_of::<Log>(), 212);

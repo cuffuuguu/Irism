@@ -6,6 +6,7 @@ use rust_motion_psd::{
     LayerSpec, MaskData, MaskSpec, PixelData, PsdBuilder, PsdFile, Rect, Version,
 };
 use std::{collections::BTreeSet, io, path::Path, sync::Arc};
+mod type_layer;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Photoshop {
@@ -211,13 +212,25 @@ impl Snapshot {
         if self.page_count() > 1 {
             r.note(Warning::Pages)
         }
-        if self.layers.iter().any(|l| {
-            !matches!(
-                l.kind,
+        for (i, layer) in self.layers.iter().enumerate() {
+            if matches!(
+                layer.kind,
                 Kind::Paint | Kind::Group | Kind::Scene | Kind::Adjustment
-            ) && l.role == Role::Artwork
-        }) {
-            r.note(Warning::SpecialLayers)
+            ) || !allowed(&self.page, i)
+            {
+                continue;
+            }
+            if let Some(item) = self.page.lettering(i)
+                && matches!(item.object(), ComicObject::Text(_))
+            {
+                r.note(if type_layer::supported(item, kind) {
+                    Warning::PsdText
+                } else {
+                    Warning::RasterText
+                });
+            } else {
+                r.note(Warning::SpecialLayers);
+            }
         }
         if kind == Photoshop::Parts {
             r.note(Warning::Parts)
@@ -295,10 +308,17 @@ impl Snapshot {
         if file.layers().len() != order.len() {
             return Err(invalid_art());
         }
+        let mut text_index = 0;
         for (rec, index) in file.layers_mut().iter_mut().zip(order) {
             let Some(i) = index else { continue };
             let l = &p.layers[i];
             rec.flags.set_transparency_protected(l.alpha_lock);
+            if let Some(item) = p.lettering(i)
+                && type_layer::supported(item, kind)
+            {
+                rec.blocks.push(type_layer::encode(item, text_index));
+                text_index += 1;
+            }
             if l.kind == Kind::Group {
                 rec.clipping = u8::from(l.clip);
                 if let Some(mask) = mask_spec(p, l) {
@@ -452,9 +472,7 @@ fn receive_nodes(
         if rec.blocks.iter().any(|b| {
             matches!(
                 &b.key,
-                b"TySh"
-                    | b"tySh"
-                    | b"lfx2"
+                b"lfx2"
                     | b"lrFX"
                     | b"vmsk"
                     | b"vsms"
@@ -499,6 +517,22 @@ fn receive_nodes(
                 &image.data,
                 0,
             )?;
+        }
+        if let Some(block) = rec
+            .blocks
+            .iter()
+            .find(|b| matches!(&b.key, b"TySh" | b"tySh"))
+        {
+            if !node.is_group()
+                && !rec.rect.is_empty()
+                && let Some(text) = type_layer::decode(block, dims, rec.rect)
+            {
+                dst.kind = Kind::Lettering;
+                Arc::make_mut(&mut dst.extra).lettering = Some(text);
+                report.note(Warning::PsdText);
+            } else {
+                report.note(Warning::RasterText);
+            }
         }
         if rec.layer_mask().is_some() {
             if !rect_ok(rec.channel_rect(-2)) || !rect_ok(rec.channel_rect(-3)) {

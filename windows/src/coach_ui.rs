@@ -312,7 +312,14 @@ impl Panel {
                     self.action = Action::TakeSample(sampled);
                     return true;
                 }
-                if self.original || !self.pad.begin(p, eraser, None) {
+                if self.original {
+                    return false;
+                }
+                let started = match (&self.study, self.art) {
+                    (Some(study), true) => study.begin_trial(&mut self.pad, p, eraser),
+                    _ => self.pad.begin(p, eraser, None),
+                };
+                if !started {
                     return false;
                 }
             }

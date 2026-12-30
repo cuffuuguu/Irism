@@ -146,15 +146,15 @@ pub(super) fn template(l: Lang) -> Form {
         225,
         227,
         l.text(
-            "附加禁止 AI 訓練聲明",
-            "AI 学習禁止の声明を添付",
-            "Include a no-AI-training notice",
+            "附加禁止 AI 訓練聲明（每次另存需勾選）",
+            "AI 学習禁止の声明を添付（毎回選択）",
+            "Attach no-training notice for this export",
         ),
     );
     f.label(-1,[266,244,227,42],l.text(
-        "ID 可公開讀取與偽造，請勿填個資。裁切、壓縮或編輯可能使追溯失效。浮水印和聲明無法證明著作權或保證阻止 AI 學習。",
-        "ID は公開され偽造できます。個人情報は避けてください。切り抜きや圧縮で失われる場合があります。透かしや声明は権利の証明や AI 学習の防止を保証しません。",
-        "IDs are public and can be copied. Avoid personal data. Cropping or compression may erase them. Marks and notices cannot prove ownership or guarantee protection against AI training."));
+        "ID 可讀取或偽造，留空不會移除舊 ID。轉檔可能遺失聲明，請檢查最終圖檔。標記無法證明著作權或保證阻止 AI 學習。",
+        "ID は公開情報です。空欄でも元の ID は残る場合があります。変換後に声明を確認してください。権利の証明や AI 学習の防止は保証されません。",
+        "IDs are public. A blank field may leave an existing ID. Check the final file after conversion. Marks cannot prove ownership or prevent AI training."));
     f.button(
         IDOK,
         [325, 290, 95, 20],

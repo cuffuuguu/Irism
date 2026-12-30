@@ -57,6 +57,8 @@ mod selection_ops;
 mod storage;
 mod studio;
 pub use studio::*;
+mod value_sheet;
+pub use value_sheet::*;
 mod symmetry;
 pub use symmetry::*;
 mod transform;

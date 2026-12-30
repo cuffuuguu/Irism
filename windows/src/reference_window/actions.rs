@@ -67,6 +67,9 @@ impl App {
             };
         }
         let v = self.work.doc().version();
+        if matches!(action, "view"|"pose"|"objects"|"face"|"clothes"|"light"|"compact") {
+            self.observer.limb=None;
+        }
         let mut edit = None;
         let id = self.observer.linked(self.work.doc());
         let error = t!(
@@ -253,7 +256,9 @@ impl App {
                         )
                         .into());
                     }
-                    if !self.work.e.edit_scene(id.unwrap(), update.edit) {
+                    let mut edits=vec![update.edit];edits.extend_from_slice(&b.inferred);
+                    let frame=self.work.doc().prepare_scene_edits(id.unwrap(),&edits,Quality::Fine);
+                    if !frame.is_some_and(|frame|self.work.e.commit_scene(frame)) {
                         return Err(error.into());
                     }
                     self.observer.study = None;
@@ -334,6 +339,9 @@ impl App {
                     "Position XYZ in metres"
                 );
                 match action {
+                    k if limb_ui::command(k) => {
+                        edit=limb_ui::execute(o,s,k,doc.find(id).is_some_and(|i|doc.editable(i)));
+                    }
                     "face" | "face_front" | "face_side" => {
                         if o.tab != Tab::Face {
                             o.face.previous = Some(c);
@@ -421,7 +429,9 @@ impl App {
                         )[0]
                     }
                     "frame" => edit = Some(SceneEdit::Camera(c)),
+                    "solo" => edit=Some(SceneEdit::FiguresOnly(!s.figures_only)),
                     "grid" => edit = Some(SceneEdit::Grid(!s.grid)),
+                    "seat_guides" => edit = Some(SceneEdit::SeatGuides(!s.seat_guides)),
                     "marks" => edit = Some(SceneEdit::Construction(!s.construction)),
                     "actor" => {
                         o.figure = pick!(select_item(
@@ -432,6 +442,7 @@ impl App {
                                 .map(|(i, f)| model::actor_label(f, i, l)),
                             pose
                         ));
+                        o.limb=None;
                         if o.tab == Tab::Face
                             && let Some(f) = s.figures.get(o.figure)
                         {
@@ -521,20 +532,24 @@ impl App {
                     "addfig" => edit = Some(SceneEdit::AddFigure),
                     "rmfig" => edit = Some(SceneEdit::RemoveFigure(pose)),
                     "posemenu" => {
+                        let available=super::pose_choices();
+                        let current=pick!(f).pose;
                         let i = pick!(select_item(
                             h,
-                            Pose::ALL.map(|p| p.name(l)),
-                            pick!(f).pose as usize
+                            available.iter().map(|p| p.name(l)),
+                            available.iter().position(|p| *p==current).unwrap_or(usize::MAX)
                         ));
-                        edit = Some(SceneEdit::Pose(pose, Pose::ALL[i]));
+                        edit = Some(SceneEdit::Pose(pose, available[i]));
                     }
                     "arms" => {
+                        let available=super::arm_choices();
+                        let current=pick!(f).gesture;
                         let i = pick!(select_item(
                             h,
-                            Gesture3::ALL.map(|p| p.name(l)),
-                            pick!(f).gesture as usize
+                            available.iter().map(|p| p.name(l)),
+                            available.iter().position(|p| *p==current).unwrap_or(usize::MAX)
                         ));
-                        edit = Some(SceneEdit::Arms(pose, Gesture3::ALL[i]));
+                        edit = Some(SceneEdit::Arms(pose, available[i]));
                     }
                     "natural_style" | "anime_style" | "simple_face" => {
                         edit = model::edit(action, pose, pick!(f));
@@ -664,9 +679,10 @@ impl App {
                         edit = Some(SceneEdit::Figure(pose, pos.into(), f.yaw, f.scale))
                     }
                     "joint" => {
-                        let j = Joint::ALL
-                            [pick!(select_item(h, Joint::ALL.map(|j| j.name(l)), usize::MAX))];
                         let f = pick!(f);
+                        let joints: Vec<_> = Joint::ALL.into_iter().filter(|&j|!f.joint_locked(j)).collect();
+                        if s.locks.pose || joints.is_empty() {return Ok(());}
+                        let j = joints[pick!(select_item(h, joints.iter().map(|j| j.name(l)), usize::MAX))];
                         let pos = values!(
                             &format!("{} · {}", j.name(l), xyz),
                             f.world(f.joint(j)).to_array()
@@ -889,6 +905,9 @@ impl App {
             if let Some(s) = self.work.doc().scene(id) {
                 let o = &mut self.observer;
                 let last = s.figures.len().saturating_sub(1);
+                if matches!(edit,SceneEdit::AddFigure|SceneEdit::RemoveFigure(_)) {
+                    o.limb=None;
+                }
                 o.figure = if matches!(edit, SceneEdit::AddFigure) {
                     last
                 } else {

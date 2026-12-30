@@ -182,8 +182,15 @@ impl DeliveryPlan {
         mut emit: impl FnMut(&[u8]) -> io::Result<()>,
     ) -> io::Result<()> {
         let mut done = 0;
-        for sheet in &self.sheets {
+        for index in 0..self.sheets.len() * self.comp_names.len().max(1) {
+            let sheet = &self.sheets[index % self.sheets.len()];
+            let copy;
             let mut rows = Rows::new(self, sheet);
+            if let Some(name) = self.comp_names.get(index / self.sheets.len()) {
+                check(done)?;
+                copy = self.comp_page(sheet.index, name);
+                rows.page = &copy;
+            }
             let (w, h) = (sheet.width, sheet.height);
             match self.options.mode {
                 DeliveryMode::Pdf { .. } => unreachable!(),

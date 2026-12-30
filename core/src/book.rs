@@ -1,7 +1,15 @@
 //! Book metadata never modifies the underlying sheets or export numbering.
 use crate::*;
+mod workflow_kind;
+pub use workflow_kind::WorkflowKind;
+mod team;
+pub use team::{TeamIssue, TeamMerge, TeamPage};
+mod spread;
+pub use spread::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+mod folio;
+pub use folio::{Folio, FolioSettings};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -10,6 +18,8 @@ pub struct BookSettings {
     pub first_number: usize,
     pub right_bound: bool,
     pub single_cover: bool,
+    #[serde(default, skip_serializing_if = "FolioSettings::is_default")]
+    pub folio: FolioSettings,
 }
 impl Default for BookSettings {
     fn default() -> Self {
@@ -18,6 +28,7 @@ impl Default for BookSettings {
             first_number: 1,
             right_bound: false,
             single_cover: true,
+            folio: FolioSettings::default(),
         }
     }
 }
@@ -27,6 +38,7 @@ impl BookSettings {
     }
     pub(crate) fn valid(&self) -> bool {
         (1..=999999).contains(&self.first_number)
+            && (1..=999999).contains(&self.folio.start)
             && self.title.chars().count() <= 128
             && !self.title.chars().any(char::is_control)
     }
@@ -201,6 +213,7 @@ mod tests {
             first_number: 101,
             right_bound: true,
             single_cover: false,
+            ..Default::default()
         };
         assert!(e.set_book(book.clone()));
         assert_eq!(

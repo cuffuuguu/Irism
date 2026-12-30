@@ -15,6 +15,7 @@ fn preset(
     source: &BrushDescriptor,
     tip: Option<Mask>,
     grains: &HashMap<String, Mask>,
+    tips: &HashMap<String, Mask>,
 ) -> ImportedBrush {
     let mut b = ImportedBrush::new(name, BrushFormat::Abr);
     let geom = source.computed.as_ref();
@@ -83,14 +84,143 @@ fn preset(
         b.grain = grains.get(id).cloned();
         b.partial = b.grain.is_none();
     }
-    b.partial |= source.use_dual_brush
-        || source.use_color_dynamics
-        || source.wet_edges
-        || size > 2048.
-        || source.scatter_amount_pct.is_some_and(|x| x > 0.)
-        || source.spacing_pct.is_some_and(|x| x > 100.);
     b.shapes = tip.into_iter().collect();
+    use BrushNotice::*;
+    let positive = |x: Option<f64>| x.is_some_and(|v| v > 0.);
+    let tool = source.tool_options.as_ref();
+    for (condition, notice) in [
+        (b.partial, Texture),
+        (source.use_color_dynamics, Colour),
+        (source.wet_edges, Wet),
+        (!(0.25..=2048.).contains(&size), Size),
+        (
+            positive(source.scatter_amount_pct) || positive(source.count_jitter_pct),
+            Scatter,
+        ),
+        (
+            source
+                .spacing_pct
+                .is_some_and(|x| !(1.0..=100.).contains(&x)),
+            Spacing,
+        ),
+        (
+            tool.is_some_and(|t| t.tool == "MixB")
+                || positive(source.mix_jitter_pct)
+                || positive(source.wetness_jitter_pct),
+            Mixer,
+        ),
+        (positive(source.opacity_jitter_pct), Opacity),
+        (positive(source.flow_jitter_pct), Flow),
+        (source.use_brush_pose || source.brush_projection, Pose),
+        (
+            positive(source.roundness_jitter_pct) || source.roundness_control.unwrap_or(0) != 0,
+            Roundness,
+        ),
+        (source.noise, Noise),
+        (
+            source.flip_x_jitter == Some(true) || source.flip_y_jitter == Some(true),
+            Flip,
+        ),
+        (
+            tool.and_then(|t| t.blend_mode.as_deref())
+                .is_some_and(|m| !matches!(m, "Nrml" | "normal")),
+            Blend,
+        ),
+        (
+            positive(source.texture_depth_jitter_pct)
+                || source.texture_depth_control.unwrap_or(0) != 0
+                || source.texture_blend_mode.is_some(),
+            TextureDynamics,
+        ),
+        (
+            [
+                source.flow_control,
+                source.pressure_opacity_control,
+                source.pressure_size_control,
+            ]
+            .into_iter()
+            .flatten()
+            .any(|c| !matches!(c, 0 | 2))
+                || !matches!(source.angle_control.unwrap_or(0), 0 | 6),
+            Control,
+        ),
+    ] {
+        if condition {
+            b.mapping.notices.push(notice);
+        }
+    }
+    if source.use_dual_brush {
+        if let Some(dual) = source.dual.as_ref()
+            && let Some(mask) = dual
+                .uuid
+                .as_ref()
+                .and_then(|id| tips.get(id))
+                .cloned()
+                .or_else(|| {
+                    dual.computed
+                        .as_ref()
+                        .and_then(|g| computed_tip(g.hardness_pct))
+                })
+        {
+            if b.shapes.is_empty() {
+                b.shapes
+                    .push(computed_tip(Some(100.)).expect("fixed dimensions"));
+            }
+            let geom = dual.computed.as_ref();
+            let scale = finite(
+                dual.diameter_px
+                    .or_else(|| geom.and_then(|g| g.diameter_px)),
+                size,
+            ) / b.preset.size;
+            b.mapping.controls.dual_scale = scale.clamp(0.05, 10.);
+            b.mapping.controls.dual_angle = (-finite(
+                dual.shape_angle_deg
+                    .or_else(|| geom.and_then(|g| g.angle_deg)),
+                0.,
+            ) - b.preset.dynamics.angle)
+                % 360.;
+            b.mapping.secondary = Some(dual::Geometry {
+                aspect: percent(
+                    dual.shape_roundness_pct
+                        .or_else(|| geom.and_then(|g| g.roundness_pct)),
+                    1.,
+                )
+                .max(0.05),
+                flip_x: dual.tip_flip_x.unwrap_or(false) ^ dual.flip.unwrap_or(false),
+                flip_y: dual.tip_flip_y.unwrap_or(false),
+            });
+            b.secondary = Some(mask);
+            b.mapping.notices.push(DualMultiply);
+            if dual
+                .blend_mode
+                .as_deref()
+                .is_some_and(|m| !matches!(m, "Mltp" | "multiply"))
+                && !b.mapping.notices.contains(&Blend)
+            {
+                b.mapping.notices.push(Blend);
+            }
+            if dual.use_scatter {
+                b.mapping.notices.push(DualScatter);
+            }
+        } else {
+            b.mapping.notices.push(DualMissing);
+        }
+    }
+    b.partial = !b.mapping.notices.is_empty();
     b
+}
+
+fn computed_tip(hardness: Option<f64>) -> Option<Mask> {
+    let softness = (1. - percent(hardness, 1.)).max(1. / 128.);
+    let data = (0..256 * 256)
+        .map(|i| {
+            let dx = (i % 256) as f32 - 127.5;
+            let dy = (i / 256) as f32 - 127.5;
+            let t = ((1. - dx.hypot(dy) / 128.) / softness).clamp(0., 1.);
+            (255. * t * t * (3. - 2. * t)).round() as u8
+        })
+        .collect();
+    Mask::new(256, 256, data).ok()
 }
 
 pub(super) fn decode(bytes: &[u8], fallback: &str) -> Result<BrushPack> {
@@ -100,18 +230,30 @@ pub(super) fn decode(bytes: &[u8], fallback: &str) -> Result<BrushPack> {
         return Err(BrushIssue::TooLarge);
     }
     let mut grains = HashMap::new();
-    if parser
+    let mut dual_ids = std::collections::HashSet::new();
+    let mut patterns = false;
+    for d in parser
         .pack
         .brushes
         .iter()
         .map(|b| &b.descriptor)
         .chain(parser.pack.computed_presets.iter().map(|b| &b.descriptor))
-        .any(|d| d.texture_pattern_id.is_some())
     {
+        patterns |= d.texture_pattern_id.is_some();
+        if let Some(id) = d.dual.as_ref().and_then(|d| d.uuid.as_ref()) {
+            dual_ids.insert(id.clone());
+        }
+    }
+    if patterns || !dual_ids.is_empty() {
         if parser.up_front_decoded_len() > MAX_BITMAPS {
             return Err(BrushIssue::TooLarge);
         }
-        parser = parse_abr_deferred(bytes).map_err(|_| BrushIssue::Invalid)?;
+        parser = if patterns {
+            parse_abr_deferred(bytes)
+        } else {
+            brushkit_abr::parse_abr_deferred_without_patterns(bytes)
+        }
+        .map_err(|_| BrushIssue::Invalid)?;
         let mut used = 0;
         for p in parser.pack.patterns.drain(..) {
             used += p.gray.len();
@@ -124,6 +266,29 @@ pub(super) fn decode(bytes: &[u8], fallback: &str) -> Result<BrushPack> {
         }
     }
     let pack = &parser.pack;
+    let mut tips = HashMap::new();
+    for (id, tip) in pack.brushes.iter().map(|b| (&b.uuid, &b.tip)).chain(
+        pack.dropped_tip_details
+            .iter()
+            .map(|d| (&d.uuid, &d.bitmap)),
+    ) {
+        let Some(id) = id else { continue };
+        if !dual_ids.contains(id) || tips.contains_key(id) || tip.data.is_empty() {
+            continue;
+        }
+        let (w, h) = (tip.width as usize, tip.height as usize);
+        if Mask::check(w, h).is_err() {
+            continue;
+        }
+        let bytes = match tip.depth {
+            8 => tip.data.clone(),
+            16 => tip.data.chunks_exact(2).map(|p| p[0]).collect(),
+            _ => continue,
+        };
+        if bytes.iter().any(|&x| x != 0) {
+            tips.insert(id.clone(), Mask::new(w, h, bytes)?);
+        }
+    }
     let name = |s: &str, i: usize| {
         if s.trim().is_empty() {
             format!("{fallback} · {}", i + 1)
@@ -154,15 +319,27 @@ pub(super) fn decode(bytes: &[u8], fallback: &str) -> Result<BrushPack> {
         }
         let tip = Mask::new(w, h, pixels)?;
         let pos = s.preset_index.unwrap_or(i);
-        let b = preset(&name(&s.name, pos), &s.descriptor, Some(tip), &grains);
+        let b = preset(
+            &name(&s.name, pos),
+            &s.descriptor,
+            Some(tip),
+            &grains,
+            &tips,
+        );
+        used += b.memory() - w * h;
+        if used > MAX_BITMAPS {
+            return Err(BrushIssue::TooLarge);
+        }
         entries.push((pos, b));
     }
     for c in &pack.computed_presets {
         let pos = c.preset_index.unwrap_or(entries.len());
-        entries.push((
-            pos,
-            preset(&name(&c.name, pos), &c.descriptor, None, &grains),
-        ));
+        let b = preset(&name(&c.name, pos), &c.descriptor, None, &grains, &tips);
+        used += b.memory();
+        if used > MAX_BITMAPS {
+            return Err(BrushIssue::TooLarge);
+        }
+        entries.push((pos, b));
     }
     entries.sort_by_key(|(order, _)| *order);
     let skipped = pack
@@ -177,4 +354,38 @@ pub(super) fn decode(bytes: &[u8], fallback: &str) -> Result<BrushPack> {
         out.push(b)?
     }
     Ok(out)
+}
+
+#[test]
+fn dual_tip_descriptor_restores_mask_and_reports_missing_features() {
+    let source = BrushDescriptor {
+        dual: Some(brushkit_abr::DualBrush {
+            uuid: Some("bars".into()),
+            use_scatter: true,
+            diameter_px: Some(24.),
+            ..Default::default()
+        }),
+        use_dual_brush: true,
+        wet_edges: true,
+        diameter_px: Some(48.),
+        ..Default::default()
+    };
+    let mask = Mask::new(4, 4, vec![255; 16]).unwrap();
+    let read = |tips: &HashMap<String, Mask>| {
+        preset("Dual", &source, Some(mask.clone()), &HashMap::new(), tips)
+    };
+    let missing = read(&HashMap::new());
+    assert!(!missing.has_secondary());
+    assert!(missing.notices().contains(&BrushNotice::DualMissing));
+    let valid = read(&HashMap::from([("bars".into(), mask.clone())]));
+    assert!(valid.has_secondary() && valid.partial);
+    assert_eq!(valid.controls().dual_scale, 0.5);
+    for issue in [
+        BrushNotice::DualScatter,
+        BrushNotice::DualMultiply,
+        BrushNotice::Wet,
+    ] {
+        assert!(valid.notices().contains(&issue));
+    }
+    assert_ne!(valid.preview(), missing.preview());
 }

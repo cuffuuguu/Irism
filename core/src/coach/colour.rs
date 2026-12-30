@@ -1,4 +1,5 @@
 use super::*;
+use crate::color::{decode_channel, encode_channel};
 
 /// Same relative warm/cool axis as the canvas Temperature preview.
 /// Neither skin detection nor a judgement about appropriate colour.
@@ -23,6 +24,71 @@ pub struct Reading {
     pub edges: u8,
 }
 
+/// Estimate light available at the selection boundary. Run once on the
+/// bounded study crop, not on every colour-picker update. A two-pass chamfer
+/// distance handles narrow contours, disconnected islands and interior holes.
+fn neighbour_weights(pixels: &[Rgba], w: usize, mask: &[u8], paper: Rgb) -> Option<Vec<u8>> {
+    if w == 0 || mask.len() != pixels.len() || mask.iter().all(|&a| a == 255) {
+        return None;
+    }
+    // A faint antialiased selection can have no fully covered samples.
+    let seed = mask.iter().copied().max()?.clamp(1, 128);
+    let mut distance: Vec<u16> = mask
+        .iter()
+        .map(|&a| if a >= seed { 0 } else { u16::MAX / 2 })
+        .collect();
+    let n = distance.len();
+    for reverse in [false, true] {
+        for k in 0..n {
+            let i = if reverse { n - 1 - k } else { k };
+            if distance[i] == 0 {
+                continue;
+            }
+            let x = k % w;
+            let previous = |offset| if reverse { i + offset } else { i - offset };
+            let mut d = distance[i];
+            if x > 0 {
+                d = d.min(distance[previous(1)] + 3);
+            }
+            if k >= w {
+                d = d.min(distance[previous(w)] + 3);
+                if x > 0 {
+                    d = d.min(distance[previous(w + 1)] + 4);
+                }
+                if x + 1 < w {
+                    d = d.min(distance[previous(w - 1)] + 4);
+                }
+            }
+            distance[i] = d;
+        }
+    }
+    let area = mask.iter().map(|&a| u32::from(a)).sum::<u32>() as f32 / 255.;
+    let radius = (area.sqrt() / 36.).clamp(1.25, 6.);
+    Some(
+        distance
+            .into_iter()
+            .zip(mask)
+            .zip(pixels)
+            .map(|((d, &a), p)| {
+                if a == 255 {
+                    return 0;
+                }
+                let t = (d as f32 / 3. - 1.).max(0.) / radius;
+                // White paper and very dark outlines provide little colour evidence.
+                // Keep some weight so a genuinely monochrome surround stays neutral.
+                let confidence = if p[..3].iter().zip(paper).all(|(&x, y)| x.abs_diff(y) <= 3) {
+                    0.12
+                } else if p[..3].iter().all(|&v| v <= 20) {
+                    0.18
+                } else {
+                    1.
+                };
+                ((255 - a) as f32 * confidence / (1. + t * t).powi(2)).round() as u8
+            })
+            .collect(),
+    )
+}
+
 impl Reading {
     pub(super) fn measure(
         pixels: &[u8],
@@ -32,6 +98,13 @@ impl Reading {
         paper: Rgb,
     ) -> Option<Self> {
         let pixels = pixels.as_chunks::<4>().0;
+        let surround;
+        let mask = if invert {
+            surround = neighbour_weights(pixels, w, mask, paper)?;
+            surround.as_slice()
+        } else {
+            mask
+        };
         let mut counts = [0u64; 256];
         let mut sums = [[0u64; 3]; 256];
         let mut total = 0;
@@ -41,10 +114,7 @@ impl Reading {
         let mut coverage = 0;
         let mut edges = 0;
         let mut pairs = 0;
-        let weight = |i: usize| -> u64 {
-            let a = mask.get(i).copied().unwrap_or(255);
-            u64::from(if invert { 255 - a } else { a })
-        };
+        let weight = |i: usize| u64::from(mask.get(i).copied().unwrap_or(255));
         let mut row = vec![0; w];
         for (i, &[r, g, b, _]) in pixels.iter().enumerate() {
             let a = weight(i);
@@ -163,7 +233,11 @@ impl ColourUse {
     }
 }
 fn blend(a: Rgb, b: Rgb, f: u8) -> Rgb {
-    std::array::from_fn(|j| mix(a[j], b[j], f))
+    // Blend light in the same linear RGB space used by the value lock.
+    let t = f as f32 / 255.;
+    std::array::from_fn(|j| {
+        encode_channel(decode_channel(a[j]) * (1. - t) + decode_channel(b[j]) * t)
+    })
 }
 impl Study {
     pub fn lighting(&self, light: Option<Rgb>, bounce: Option<Rgb>) -> (Rgb, Rgb) {
@@ -184,8 +258,16 @@ impl Study {
         let local = self.local;
         let (key, ambient) = self.lighting(light, bounce);
         let base = blend(local.mean, guess, 126);
-        let shade = local.low.min(local.value.saturating_sub(24));
-        let bright = local.high.max(local.value.saturating_add(24));
+        // Reserve tonal headroom for colour at both ends. A patch spanning
+        // black ink and white paper should not force achromatic suggestions.
+        let shade = local
+            .low
+            .min(local.value.saturating_sub(24))
+            .max(local.value / 6);
+        let bright = local
+            .high
+            .max(local.value.saturating_add(24))
+            .min(255 - (255 - local.value) / 6);
         let middle = [local.value; 3];
         let shadow = blend(local.dark, blend(base, ambient, 100), 166);
         let direct = blend(base, key, 133);

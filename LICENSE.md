@@ -15,3 +15,5 @@ Lawful recipients may use Irism free of charge, read its source, compile it on t
 The right to distribute the original or modified software, source, project-authored data and documentation is reserved. Sharing or publishing these materials requires separate permission from the rights holder. All other rights are reserved.
 
 These terms place no restrictions on your own artwork, including paid commissions and publication. Third-party works remain subject to their respective terms. See the bundled notices and [colour profile information](core/resources/PROFILES.md).
+
+This software is based in part on the work of the Independent JPEG Group.

@@ -60,6 +60,14 @@ impl Engine {
             l.info != old
         })
     }
+    /// An eye click targets a row, independently of the current paint or mask target.
+    pub fn toggle_row(&mut self, row: usize) -> bool {
+        self.edit(|s| {
+            let Some(layer) = s.page.layers.get_mut(row) else {return false;};
+            layer.info.hidden = !layer.info.hidden;
+            true
+        })
+    }
     pub fn toggle(&mut self) -> bool {
         self.prop(|l| l.hidden = !l.hidden)
     }
@@ -560,6 +568,7 @@ impl Engine {
                 return false;
             }
             s.settings.dpi = dpi;
+            s.sync_screen_dpi();
             true
         })
     }

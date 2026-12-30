@@ -2,6 +2,10 @@
 //! Joint coordinates are figure-local. IK preserves segment lengths and
 //! transports hands and feet when a chain moves.
 use super::*;
+mod reach;
+mod arm_drag;
+mod limb;
+pub use reach::ReachGrip;
 
 macro_rules! named {
     ($name:ident, $count:literal, $( $key:ident $zh:literal $ja:literal $en:literal ),* $(,)?) => {
@@ -49,7 +53,7 @@ named!(Pose, 13,
     Recline "仰躺" "仰向け" "Lying down",
     Lunge "弓步" "踏み込む" "Lunge",
     Stretch "側身伸展" "横に伸ばす" "Side stretch",
-    DrawCut "拔刀步" "居合の踏み込み" "Draw-cut stance",
+    DrawCut "跨步扭身" "踏み込みとひねり" "Twisting step",
 );
 named!(Gesture3, 14,
     Relax "自然放鬆" "自然に下ろす" "Relaxed",
@@ -63,7 +67,7 @@ named!(Gesture3, 14,
     Umbrella "右手撐傘" "右手で傘を差す" "Hold umbrella",
     Point "右手向前" "右手を前に伸ばす" "Reach forward",
     Open "雙臂張開" "両腕を広げる" "Arms out",
-    DrawCut "拔刀斬" "居合斬り" "Draw cut",
+    DrawCut "橫向揮臂" "腕を横に振る" "Arm sweep",
     Strike "出拳" "パンチ" "Punch",
     Counter "反擊" "カウンター" "Counter",
 );
@@ -184,6 +188,17 @@ impl BodyShape {
 pub struct Figure {
     pub pose: Pose,
     pub gesture: Gesture3,
+    /// Palm normals in rig space, indexed by ARMS (right, left).
+    #[serde(default,skip_serializing_if="no_sign")]
+    pub peace: [Option<Vec3>; 2],
+    /// In character order: right arm, left arm, right leg, left leg.
+    #[serde(default, skip_serializing_if="limb::unlocked")]
+    pub limb_locks: [bool; 4],
+    /// Axial twist around the wrist → palm or ankle → toe axis, in degrees.
+    #[serde(default, skip_serializing_if="limb::neutral")]
+    pub limb_roll: [f32; 4],
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub reach:Option<ReachGrip>,
     pub position: Vec3,
     pub yaw: f32,
     pub scale: f32,
@@ -211,6 +226,14 @@ pub struct Figure {
 struct StoredFigure {
     pose: Pose,
     gesture: Gesture3,
+    #[serde(default)]
+    peace: [Option<Vec3>; 2],
+    #[serde(default)]
+    limb_locks: [bool; 4],
+    #[serde(default)]
+    limb_roll: [f32; 4],
+    #[serde(default)]
+    reach:Option<ReachGrip>,
     position: Vec3,
     yaw: f32,
     scale: f32,
@@ -230,11 +253,16 @@ struct StoredFigure {
     joints: [Vec3; Joint::ALL.len()],
 }
 
+fn no_sign(sign:&[Option<Vec3>;2])->bool{ *sign == [None;2] }
 impl From<StoredFigure> for Figure {
     fn from(raw: StoredFigure) -> Self {
         let StoredFigure {
             pose,
             gesture,
+            peace,
+            limb_locks,
+            limb_roll,
+            reach,
             position,
             yaw,
             scale,
@@ -263,6 +291,10 @@ impl From<StoredFigure> for Figure {
         Self {
             pose,
             gesture,
+            peace,
+            limb_locks,
+            limb_roll,
+            reach,
             position,
             yaw,
             scale,
@@ -294,7 +326,7 @@ impl std::ops::IndexMut<Joint> for Figure {
 
 /// Analytic two-link chain. The pole chooses the bending side, and a
 /// small angular limit keeps the plane defined at full extension.
-fn solve(base: Vec3, target: Vec3, pole: Vec3, a: f32, b: f32) -> (Vec3, Vec3) {
+pub(super) fn solve(base: Vec3, target: Vec3, pole: Vec3, a: f32, b: f32) -> (Vec3, Vec3) {
     let v = target - base;
     let n = v.try_normalize().unwrap_or(Vec3::NEG_Y);
     let d = v.length().clamp((a - b).abs() + 0.011, a + b - 0.0003);
@@ -311,6 +343,10 @@ impl Figure {
         let mut f = Self {
             pose,
             gesture,
+            peace: [None; 2],
+            limb_locks: [false; 4],
+            limb_roll: [0.; 4],
+            reach:None,
             position: Vec3::ZERO,
             yaw: 0.,
             scale: 1.,
@@ -339,6 +375,8 @@ impl Figure {
     }
     pub(super) fn valid(&self) -> bool {
         finite(self.position, 32.)
+            && self.limb_roll.iter().all(|v| (-180.0..=180.0).contains(v))
+            && self.peace.iter().flatten().all(|v| v.is_finite() && (0.99..=1.01).contains(&v.length_squared()))
             && self.yaw.abs() <= 3600.
             && (0.25..=4.).contains(&self.scale)
             && self.gaze.abs() <= 95.
@@ -346,6 +384,7 @@ impl Figure {
             && (0.0..=1.).contains(&self.bust)
             && self.shape.valid()
             && self.face.valid()
+            && (self.reach.is_none() || self.gesture==Gesture3::Point)
             && self.garment.valid()
             && self.joints.iter().all(|&v| finite(v, 5.))
     }
@@ -356,6 +395,30 @@ impl Figure {
     /// Forward displacement in metres. Apply on the front half only, after
     /// evaluating the base rib cage. Skin and fabric use this same profile.
     pub(super) fn bust_relief(&self, t: f32, s: f32) -> f32 {
+        self.chest_profile(t, s, true)
+    }
+
+    /// The pattern is measured upright, even when its wearer is reclining.
+    pub(super) fn bust_cut(&self, t: f32, s: f32) -> f32 {
+        self.chest_profile(t, s, false)
+    }
+
+    pub(super) fn chest_expansion(&self) -> f32 {
+        if self.style == ModelStyle::Anime && self.base == BodyBase::Female {
+            (2. * self.bust - 1.).max(0.)
+        } else {
+            0.
+        }
+    }
+
+    pub(super) fn pectoral_weight(&self) -> f32 {
+        if self.style == ModelStyle::Anime && self.base == BodyBase::Female {
+            0.18 + 0.82 * (2. * self.bust).min(1.)
+        } else {
+            1.
+        }
+    }
+    fn chest_profile(&self, t: f32, s: f32, posed: bool) -> f32 {
         if self.base != BodyBase::Female || self.bust <= 0. {
             return 0.;
         }
@@ -364,7 +427,36 @@ impl Figure {
         let y = weight((t - level) / (0.098 + 0.019 * self.bust));
         let side = weight((s.abs() - 0.47) / (0.425 + 0.045 * self.bust));
         let bridge = weight(s / 0.80);
-        0.042 * self.bust * self.build.sqrt() * y * (0.91 * side + 0.19 * bridge)
+        let original = 0.042 * self.bust * self.build.sqrt() * y * (0.91 * side + 0.19 * bridge);
+        let extra = self.chest_expansion();
+        if extra == 0. {
+            return original;
+        }
+        // A long upper slope and shorter lower return share the rib cage.
+        // The additional volume settles towards the waist when upright;
+        // reclining spreads it laterally and reduces forward projection.
+        let axis = if posed { self.axes() } else { Quat::IDENTITY };
+        let upright = (axis * Vec3::Y).y.clamp(-1., 1.);
+        let lift = (axis * Vec3::Z).y.clamp(-1., 1.);
+        let apex = 0.362 - 0.039 * extra * upright;
+        let height = if t < apex {
+            0.096 + 0.012 * extra
+        } else {
+            0.485 - apex
+        };
+        // Redistribute the additional volume on both sides of the crest.
+        // Keeping a small curvature there avoids a point under taut fabric.
+        let u = (t - apex) / height;
+        let longitudinal = weight(u) * (1. + 1.63 * u * u);
+        let lateral = weight((s.abs() - 0.46 - 0.038 * lift.max(0.)) / 0.49);
+        let transverse = 0.86 * lateral + 0.30 * weight(s / 0.80);
+        original
+            + 0.091
+                * extra.powf(1.48)
+                * self.build.sqrt()
+                * (1. - 0.29 * lift.max(0.))
+                * longitudinal
+                * transverse
     }
 
     pub(super) fn head_scale(&self) -> f32 {
@@ -451,6 +543,7 @@ impl Figure {
     /// Retarget the current pose without discarding hand-placed controls.
     /// Preserve the seat height when sitting and the support ankle otherwise.
     pub fn set_shape(&mut self, shape: BodyShape) -> bool {
+        if self.limb_locks.contains(&true) {return false;}
         let prev = self.shape;
         let base = if shape == BodyShape::MALE {
             BodyBase::Male
@@ -527,6 +620,7 @@ impl Figure {
         true
     }
     pub fn set_pose(&mut self, pose: Pose, gesture: Gesture3) {
+        if self.limb_locks.contains(&true) {return;}
         use Pose::*;
         // Pose coordinates are authored for the original unscaled skeleton.
         let shape = std::mem::replace(&mut self.shape, BodyShape::REST);
@@ -680,13 +774,18 @@ impl Figure {
             };
             self[toe] = e + toe_axis.normalize() * FOOT;
         }
+        let keep=self.reach.filter(|_|gesture==Gesture3::Point);
         self.set_gesture(gesture);
         self.set_shape(shape);
+        if let Some(grip)=keep {self.set_reach(grip);}
     }
     pub fn set_gesture(&mut self, gesture: Gesture3) {
+        if self.limb_locks[..2].contains(&true) {return;}
         use Gesture3::*;
+        self.peace = [None; 2];
         let axis = self.axes();
-        self.gesture = gesture;
+        self.gesture=gesture;
+        self.reach=None;
         for (i, &s) in [-1., 1.].iter().enumerate() {
             let [shoulder, elbow, wrist, palm] = ARMS[i];
             let q = |x: f32, y: f32, z: f32| vec3(x * s, y, z);
@@ -839,10 +938,10 @@ impl Figure {
         Quat::from_mat3(&glam::Mat3::from_cols(up.cross(forward), up, forward))
     }
     /// Move one control to a local point. Moving the central spine transports
-    /// its children. Wrists and ankles are IK handles, elbows and knees can
+    /// its children. Wrists, palms and ankles are IK handles, elbows and knees can
     /// be positioned directly while the attached extremity follows.
     pub fn move_joint(&mut self, j: Joint, target: Vec3) -> bool {
-        if !finite(target, 5.) || self[j].distance_squared(target) < 1e-10 {
+        if self.joint_locked(j) || !finite(target, 5.) || self[j].distance_squared(target) < 1e-10 {
             return false;
         }
         let old = self.clone();
@@ -871,11 +970,12 @@ impl Figure {
             } else {
                 ARMS[(index - 4) / 4]
             };
-            let (a, b, t) = if leg {
-                (THIGH * self.shape.leg(), SHIN * self.shape.leg(), FOOT)
-            } else {
-                (UPPER_ARM, FOREARM, HAND)
-            };
+            // The model and manually adjusted rigs can have non-preset lengths.
+            let (a,b,t)=(self[anchor].distance(self[bend]), self[bend].distance(self[end]),
+                         self[end].distance(self[tip]));
+            if a.min(b) <= 0.006 {
+                return false;
+            }
             let root = self[anchor];
             if j == anchor {
                 let socket = if leg { self[Pelvis] } else { self[Chest] };
@@ -889,24 +989,42 @@ impl Figure {
                 let delta = self[bend] - old[bend];
                 self[end] += delta;
                 self[tip] += delta;
-            } else if j == end {
+            } else if j == end || !leg {
+                // The palm is a second grab point on the wrist chain. Moving
+                // it should not be limited to one hand length around the wrist.
+                let target = target - (old[j] - old[end]);
                 // Transport the existing bend plane with the handle direction.
                 // Direct projection of the old elbow can reverse its pole
                 // after even a small drag near full extension.
                 let from = unit(root, self[end]);
                 let to = (target - root).try_normalize().unwrap_or(from);
                 let rotation = Quat::from_rotation_arc(from, to);
-                let pole = root + rotation * (self[bend] - root);
                 let reach = target.distance(root).max(0.00001);
+                let mut pole = root + rotation * (self[bend] - root);
+                if !leg {
+                    // On a deep fold the elbow hangs below and to the outside
+                    // of the rib cage. Keep the transported pole near extension.
+                    let side = if anchor == ShoulderL { 1. } else { -1. };
+                    let down = self.axes() * vec3(0.46 * side, -1., -0.15);
+                    let bias = (1. - reach / (a + b)).clamp(0., 0.65);
+                    pole += down * a * bias;
+                }
                 let (m, e) = solve(root, root + to * reach, pole, a, b);
                 self[bend] = m;
                 self[end] = e;
-                self[tip] += e - old[end];
+                if !leg && j == end {
+                    let aligned = Quat::from_rotation_arc(unit(old[bend], old[end]), unit(m, e));
+                    self[tip] = e + aligned * (old[tip] - old[end]);
+                    let side=(index-4)/4;
+                    self.peace[side]=old.peace[side].map(|n|(aligned*n).normalize_or_zero());
+                } else {
+                    self[tip] += e - old[end];
+                }
             } else {
                 self[tip] = self[end] + unit(self[end], target) * t;
             }
         }
-        if !self.valid() {
+        if !self.valid() || !self.respects_limb_locks(&old) {
             *self = old;
             return false;
         }

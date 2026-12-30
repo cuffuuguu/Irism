@@ -2,11 +2,13 @@
 //! Every visible form is geometry in the same world as the shadow pass.
 use super::*;
 mod cloth;
+mod foot;
 mod gesture;
 mod hand;
-pub(super) use gesture::ends as draw_cut_ends;
+
 mod head;
 mod imported;
+mod seat;
 mod skin;
 use Joint::*;
 use std::f32::consts::{PI, TAU};
@@ -41,6 +43,9 @@ struct Sculpt {
     steps: usize,
     detail: bool,
     fine: bool,
+    contact_caps: bool,
+    wrist: Vec<Vertex>,
+    wrist_roll: f32,
 }
 impl Sculpt {
     fn new(quality: Quality) -> Self {
@@ -53,6 +58,9 @@ impl Sculpt {
             steps: if detail { 20 } else { 10 },
             detail,
             fine: quality == Quality::Fine,
+            contact_caps: false,
+            wrist: Vec::new(),
+            wrist_roll: 0.,
         }
     }
     fn vertex(&self, p: Vec3, n: Vec3) -> Vertex {
@@ -71,6 +79,37 @@ impl Sculpt {
             verts: [a, c, d],
             color,
         });
+    }
+    // Register two rings by shortest total seam length, then zip them
+    // monotonically. Different tessellation rates need no extra T-junctions.
+    fn join_rims(&mut self, start: &[Vertex], end: &[Vertex]) {
+        let (m, n) = (start.len(), end.len());
+        let cost = |shift: usize| {
+            (0..n)
+                .map(|i| {
+                    let j = (shift + (i * m + n / 2) / n) % m;
+                    start[j].point.distance_squared(end[i].point)
+                })
+                .sum::<f32>()
+        };
+        let shift = (0..m).min_by(|&a, &b| cost(a).total_cmp(&cost(b))).unwrap();
+        let mut i = 0;
+        let mut j = 0;
+        while i < m || j < n {
+            let a = start[(i + shift) % m];
+            let b = end[j % n];
+            let verts = if j == n || (i < m && (2 * i + 1) * n <= (2 * j + 1) * m) {
+                i += 1;
+                [a, start[(i + shift) % m], b]
+            } else {
+                j += 1;
+                [a, end[j % n], b]
+            };
+            self.faces.push(Face {
+                verts,
+                color: PORCELAIN,
+            });
+        }
     }
     fn solid(&mut self, center: Vec3, size: Vec3, color: Rgb) {
         let radii = size * 0.5;
@@ -164,12 +203,13 @@ impl Sculpt {
         let front = axis * Vec3::Z;
         let up = axis * Vec3::Y;
         let side = axis * Vec3::X;
-        self.anatomy(f, marks);
+        let mut rims = self.anatomy(f, marks);
         let trunk_end = self.faces.len();
         self.head(f, marks);
         for (i, &s) in [-1., 1.].iter().enumerate() {
             let [_, _, wrist, palm] = ARMS[i].map(|j| f[j]);
-            let [_, knee, ankle, toe] = LEGS[i].map(|j| f[j]);
+            self.wrist = std::mem::take(&mut rims[2 * i]);
+            self.wrist_roll = f.limb_roll[i].to_radians();
             let thumb_axis = match f.gesture {
                 Gesture3::Wave if i == 0 => side * -s,
                 Gesture3::WaveLeft if i == 1 => side * -s,
@@ -185,10 +225,14 @@ impl Sculpt {
                 Gesture3::Raise => front,
                 _ => side * -s,
             };
-            if matches!(
-                f.gesture,
-                Gesture3::DrawCut | Gesture3::Strike | Gesture3::Counter
-            ) {
+            if let Some(toward) = f.peace[i] {
+                self.peace_hand(wrist, palm, toward, i == 1);
+            } else if f.reach.is_some_and(|g| g.paired || g.left as usize == i)
+                || matches!(
+                    f.gesture,
+                    Gesture3::DrawCut | Gesture3::Strike | Gesture3::Counter
+                )
+            {
                 self.action_hand(f, i);
             } else {
                 self.hand(
@@ -202,54 +246,7 @@ impl Sculpt {
                         || (i == 1 && f.gesture == Gesture3::WaveLeft),
                 );
             }
-            let foot_top = (knee - ankle).normalize_or_zero();
-            self.loft(
-                ankle,
-                toe,
-                foot_top,
-                &[
-                    (-0.34, 0., 0., -0.033),
-                    (-0.299, 0.026, 0.032, -0.039),
-                    (-0.214, 0.034, 0.047, -0.037),
-                    (0., 0.039, 0.051, -0.026),
-                    (0.206, 0.04, 0.046, -0.014),
-                    (0.419, 0.042, 0.038, -0.011),
-                    (0.641, 0.048, 0.036, -0.01),
-                    (0.869, 0.05, 0.033, -0.005),
-                    (0.942, 0.048, 0.027, -0.004),
-                    (0.995, 0.037, 0.019, -0.005),
-                    (1.036, 0., 0., -0.006),
-                ],
-                PORCELAIN,
-                if self.fine { 32 } else { self.steps },
-            );
-            // The wide toe lies on the medial edge. A shared foot frame
-            // keeps the toe fan attached when an ankle or toe handle moves.
-            let (across, ahead, top) = Self::frame(ankle, toe, foot_top);
-            for (offset, length, width) in [
-                (0.033, 0.033, 0.014),
-                (0.009, 0.032, 0.011),
-                (-0.011, 0.028, 0.010),
-                (-0.029, 0.024, 0.009),
-                (-0.043, 0.02, 0.008),
-            ] {
-                let center =
-                    toe + across * (offset * s) + ahead * (length - 0.034) - top * (0.027 - width);
-                self.oval(
-                    center,
-                    ahead,
-                    top,
-                    vec3(width, length, width * 1.12),
-                    PORCELAIN,
-                    if self.fine {
-                        16
-                    } else if self.detail {
-                        10
-                    } else {
-                        6
-                    },
-                );
-            }
+            self.foot(f, i, &rims[2 * i + 1]);
         }
         trunk_end
     }
@@ -481,6 +478,15 @@ impl Sculpt {
     }
 }
 
+pub(super) fn head_probe(f: &Figure) -> Vec<Face> {
+    let mut s = Sculpt::new(Quality::Drag);
+    s.offset = f.position;
+    s.orientation = Quat::from_rotation_y(f.yaw.to_radians());
+    s.scale = Vec3::splat(f.scale);
+    s.head(f, false);
+    s.faces
+}
+
 #[cfg(test)]
 pub(super) fn geometry(scene: &Scene, detail: bool) -> Vec<Face> {
     geometry_at(scene, if detail { Quality::Fine } else { Quality::Drag })
@@ -498,11 +504,22 @@ pub(super) fn geometry_at(scene: &Scene, quality: Quality) -> Vec<Face> {
             + scene.props.len() * 150,
     );
     for f in &scene.figures {
-        mesh.mannequin(f, scene.construction);
+        let start = mesh.faces.len();
+        let skin_end = mesh.mannequin(f, scene.construction);
         mesh.garment(f, &scene.props);
+        if scene.seat_guides && f.pose == Pose::Sit {
+            let visible = if scene.figures_only {
+                &[][..]
+            } else {
+                scene.props.as_slice()
+            };
+            mesh.seat_guide(f, start..skin_end, visible);
+        }
     }
-    for p in &scene.props {
-        mesh.prop(p)
+    if !scene.figures_only {
+        for p in &scene.props {
+            mesh.prop(p)
+        }
     }
     mesh.faces
 }
@@ -531,6 +548,7 @@ pub(super) fn collision_surface(f: &Figure) -> (Vec<Vec3>, Vec<[usize; 3]>, usiz
     local.yaw = 0.;
     local.scale = 1.;
     let mut mesh = Sculpt::new(Quality::Fine);
+    mesh.contact_caps = true;
     let trunk_end = mesh.mannequin(&local, false);
     let mut points = Vec::with_capacity(mesh.faces.len() / 2);
     let mut triangles = Vec::with_capacity(mesh.faces.len());
@@ -583,7 +601,8 @@ mod density_tests {
         );
         assert!(drag < preview && preview < 30_000 && fine > 2 * old_emitted);
         let (positions, triangles, n) = collision_surface(&f);
-        assert_eq!(triangles.len(), fine);
+        // Only the collision proxy closes the two wrist and ankle rings.
+        assert_eq!(triangles.len(), fine + 4 * 24 * 3);
         assert!(positions.iter().all(|p| p.is_finite()));
         let mut edges = std::collections::HashSet::new();
         for tri in &triangles[..n] {

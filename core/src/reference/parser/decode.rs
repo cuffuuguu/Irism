@@ -88,7 +88,20 @@ pub(super) fn interpret_expanded(
     let t = Words::new(literal);
     terms(&t, semantic::MOODS);
     let has = |group: &str| phrase(&t, group).is_some();
-    let direction = direction::Direction::read(&t, no_roll);
+    let mut direction = direction::Direction::read(&t, no_roll);
+    let walking =
+        side_by_side_walk(original) && !direction.fight && !direction.cabin && !direction.shoulder;
+    if walking {
+        walking::mark(&t);
+        if has(walking::SCHOOL)
+            && !has("室內|室内|教室|屋內|indoors|classroom|教室|실내")
+            && !exclusions
+                .iter()
+                .any(|s| s.contains("街") || s.contains("street"))
+        {
+            direction.street = true;
+        }
+    }
     let rain = has("雨|rain|rainy|raining|downpour|drizzle|drizzling|rainstorm");
     if dry && rain {
         return Err(CompositionIssue::Weather);
@@ -117,11 +130,14 @@ pub(super) fn interpret_expanded(
         return Err(CompositionIssue::Pose);
     }
     let mut contact = interaction::choose(&t)?;
+    if walking && contact == Some(interaction::Interaction::Talk) {
+        contact = None;
+    }
     if direction.shoulder && contact.is_none() {
         contact = Some(interaction::Interaction::Talk);
     }
     let mut cast = actors::cast(&t)?;
-    if (direction.fight || contact.is_some()) && cast.count.is_none() {
+    if (walking || direction.fight || contact.is_some()) && cast.count.is_none() {
         cast.count = Some(2);
         cast.actors.resize(2, actors::Actor::default());
     }
@@ -133,6 +149,9 @@ pub(super) fn interpret_expanded(
         environment = Environment::Night;
     }
     let mut poses = terms(&t, POSES);
+    if walking && poses.is_empty() {
+        poses.push(Pose::Walk);
+    }
     if direction.cabin && !poses.is_empty() && !poses.contains(&Pose::Sit) {
         return Err(CompositionIssue::Pose);
     }
@@ -255,7 +274,6 @@ pub(super) fn interpret_expanded(
         gestures: &gestures,
         banned_poses: &banned_poses,
         banned_gestures: &banned_gestures,
-        excluded: &excluded,
         direction,
         contact,
         no_up,
@@ -264,7 +282,7 @@ pub(super) fn interpret_expanded(
         looking_back,
         knocking,
     };
-    let layout = cues.arrange(base, &t, props)?;
+    let layout = cues.arrange(base, &t, props.contains(&PropKind::Shelter))?;
     let mut options = Vec::new();
     for i in 0..3 {
         let mut s = layout.base.clone();
@@ -302,16 +320,6 @@ pub(super) fn interpret_expanded(
                 && !looking_back
                 && poses.is_empty()
                 && gestures.is_empty()
-                && !layout.base.props.iter().any(|p| {
-                    matches!(
-                        p.kind,
-                        PropKind::Bench
-                            | PropKind::Chair
-                            | PropKind::Book
-                            | PropKind::Cup
-                            | PropKind::Umbrella
-                    )
-                })
                 && !cast
                     .actors
                     .iter()

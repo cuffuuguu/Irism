@@ -5,6 +5,7 @@ use super::*;
 use GarmentKind::*;
 use Joint::*;
 use std::f32::consts::TAU;
+mod pleat;
 mod trousers;
 
 #[derive(Default)]
@@ -166,14 +167,19 @@ fn cut(f: &Figure, detail: bool, seat: Option<body::Seat>) -> Pattern {
 // their tangents to start the shirt outside the waistband and lap. Do not
 // sew the two hems together or constrain how far they can slide afterwards.
 fn layer_shirt(p: &mut Pattern, shirt: Grid, start: usize, f: &Figure) {
+    let lower_cols = if f.garment.bottom == Bottom::Skirt {
+        pleat::columns(f.garment.pleats, shirt.cols / 20)
+    } else {
+        shirt.cols
+    };
     let lower = Grid {
         start,
-        cols: shirt.cols,
+        cols: lower_cols,
         rows: p.nodes[start..]
             .iter()
             .take_while(|node| node.part == Part::Skirt)
             .count()
-            / shirt.cols,
+            / lower_cols,
     };
     if lower.rows < 2 {
         return;
@@ -188,13 +194,14 @@ fn layer_shirt(p: &mut Pattern, shirt: Grid, start: usize, f: &Figure) {
     let both = flex[0].min(flex[1]);
     for c in 0..shirt.cols {
         let (s, h) = (TAU * c as f32 / shirt.cols as f32).sin_cos();
+        let lower_c = (c * lower.cols + shirt.cols / 2) / shirt.cols;
         let local_flex = if s < 0. { flex[0] } else { flex[1] };
         // A raised thigh shortens the free vertical run of the front
         // panel. Start it above the hip crease rather than between the
         // legs. The full warp length remains available to buckle and slide.
         let bridge = both.max(local_flex * s * s) * ramp(-0.27, 0.70, h);
         let mut r = 0;
-        let waist_height = p.nodes[lower.at(0, c)].rest.y;
+        let waist_height = p.nodes[lower.at(0, lower_c)].rest.y;
         // Start below the armhole so its sewn edge stays coincident.
         for upper in (6 * shirt.cols / 20 + 1)..shirt.rows {
             let index = shirt.at(upper, c);
@@ -205,15 +212,16 @@ fn layer_shirt(p: &mut Pattern, shirt: Grid, start: usize, f: &Figure) {
             if y + gather > waist_height + 0.02 {
                 continue;
             }
-            while r + 2 < lower.rows && p.nodes[lower.at(r + 1, c)].rest.y > y + gather {
+            while r + 2 < lower.rows && p.nodes[lower.at(r + 1, lower_c)].rest.y > y + gather {
                 r += 1;
             }
-            let a = p.nodes[lower.at(r, c)];
-            let b = p.nodes[lower.at(r + 1, c)];
+            let a = p.nodes[lower.at(r, lower_c)];
+            let b = p.nodes[lower.at(r + 1, lower_c)];
             let fraction =
                 ((a.rest.y - y - gather) / (a.rest.y - b.rest.y).max(0.0001)).clamp(0., 1.);
             let along = b.p - a.p;
-            let across = p.nodes[lower.at(r, c + 1)].p - p.nodes[lower.at(r, c + lower.cols - 1)].p;
+            let across = p.nodes[lower.at(r, lower_c + 1)].p
+                - p.nodes[lower.at(r, lower_c + lower.cols - 1)].p;
             let normal = along.cross(across).normalize_or_zero();
             // Follow the silhouette, not the shape of the trouser crotch.
             // On an upright body, offset horizontally so the shirt hem can
@@ -374,7 +382,8 @@ fn bodice(pattern: &mut Pattern, f: &Figure, fine: usize, dress: bool) -> Grid {
         );
         // Size only the front panel for the chest. Bridge the two crests
         // with ease rather than tracing the groove in the underlying skin.
-        let fullness = f.bust_relief(t, 0.47);
+        let fullness = f.bust_cut(t, 0.47);
+        let expansion = f.chest_expansion();
         let front = ramp(0.32, 0.75, h);
         let allowance = front
             * (fullness
@@ -384,7 +393,7 @@ fn bodice(pattern: &mut Pattern, f: &Figure, fine: usize, dress: bool) -> Grid {
                     0.009 * overlap
                 });
         let rest = edge.lerp(band, rib)
-            + Vec3::Z * (allowance * 0.78)
+            + Vec3::Z * (allowance * (0.78 + 0.145 * expansion))
             + Vec3::X * (s * allowance * 0.19)
             + Vec3::Y * (t * spine_scale + (t - 0.41).min(0.) * (0.014 + 0.059 * g.looseness));
         // Start the panel on the correct side of the shoulder bridge. Its
@@ -394,7 +403,9 @@ fn bodice(pattern: &mut Pattern, f: &Figure, fine: usize, dress: bool) -> Grid {
         let clearance = vec3(
             0.,
             0.,
-            0.028 * h.signum() * across * socket * depth + allowance
+            0.028 * h.signum() * across * socket * depth
+                + allowance
+                + front * (f.bust_relief(t, 0.47) - fullness)
                 - 0.012 * overlap * ramp(-0.13, -0.72, h),
         );
         let mut p = spine(f, t) + axis * (edge + clearance);
@@ -636,7 +647,7 @@ fn skirt(
             (thigh + shin * 1.028 - base).max(0.),
         );
     let sitting = ramp(0.46, 0.93, down.dot(front)) * ramp(0.26, 0.88, -lower.y);
-    let cols = 20 * fine;
+    let cols = pleat::columns(g.pleats, fine);
     let rows = (length * 20. * fine as f32).round() as usize + 1;
     let depth = f.build.sqrt();
     let waist = spine(f, 0.155);
@@ -669,11 +680,12 @@ fn skirt(
         // A straight waistband takes up the extra width cut into the skirt
         // below it. Flare is measured from the hip line, not the waist.
         let gather = ramp(0.018, 0.091, travel) * (1. - transition) * (0.012 + 0.094 * g.looseness);
-        let spread = 0.118 + 0.274 * g.looseness;
+        let spread = 0.118 + 0.274 * g.looseness + if g.pleats > 0 { 0.064 } else { 0. };
         let flare = (d + 0.026).max(0.) * (spread + asymmetric(g.cut.flare, spread - 0.025, 0.238));
         let hip = vec3(s * hip_width, 0., h * hip_depth - 0.009);
+        let press = pleat::offset(g, cols, c, travel, u, flare);
         let rest = belt_edge.lerp(hip, transition) * (1. + gather)
-            + vec3(s * flare, 0., h * flare * 0.88)
+            + vec3(s * (flare + press), 0., h * (flare * 0.88 + press))
             - Vec3::Y * (travel * (1. + 0.016 * g.looseness) - belt_height);
         let start = waist + axis * belt_edge;
         // Draping about a moving pair of legs leaves a free span between
@@ -690,7 +702,8 @@ fn skirt(
         let leg = right.lerp(left, factor);
         let offset = side * (s * (0.103 * f.build + flare * 0.47))
             + front * (h * (0.135 * depth + flare * 0.36));
-        let standing = (start - up * travel).lerp(leg + turn * offset, transition);
+        let standing = (start - up * travel).lerp(leg + turn * offset, transition)
+            + turn * (side * s + front * h) * press;
         if sitting <= 0. || r == 0 {
             return (rest, standing, r == 0 && c % fine == 0);
         }
@@ -724,11 +737,20 @@ fn skirt(
         let spread = (f[KneeL] - f[KneeR]).dot(across).abs() * 0.5;
         let width = (hip_width + 0.008).max(spread + 0.083 * depth) + flare * 0.49;
         let around = mid + across * (s * width);
-        let seated = (start - Vec3::Y * travel).lerp(around, ramp(0.015, 0.151, travel));
+        // Press the inside of a seated fold flat against the board. On
+        // the lap and beyond the knees the fabric can open again.
+        let drape = Vec3::Y.lerp(forward, ramp(thigh - 0.15, thigh + 0.06, d));
+        let seated = (start - Vec3::Y * travel).lerp(around, ramp(0.015, 0.151, travel))
+            + (across * s + drape * h.max(0.)) * press;
         (rest, standing.lerp(seated, sitting), false)
     });
-    pattern.stitch(skirt, false, true, |_, _| false);
+    let adapt = shirt.is_some_and(|top| top.cols != cols);
+    pattern.stitch(skirt, false, true, |r, _| adapt && r == 0);
     if let Some(top) = shirt {
+        if adapt {
+            pleat::join(pattern, top, skirt);
+            return;
+        }
         for c in 0..cols {
             pattern
                 .seams
@@ -769,6 +791,73 @@ fn cape(pattern: &mut Pattern, f: &Figure, fine: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stylised_fit_retains_the_default_and_uses_the_same_cut_in_gravity() {
+        let mut f = Figure::new(Pose::Stand, Gesture3::Relax);
+        f.set_shape(BodyBase::Female.shape());
+        f.garment.kind = ShortSleeve;
+        let baseline = f.bust_relief(0.37, 0.47);
+        f.style = ModelStyle::Anime;
+        assert_eq!(baseline, f.bust_relief(0.37, 0.47));
+        let mut peaks = vec![];
+        for bust in [0., 0.25, 0.5, 0.75, 1.] {
+            f.bust = bust;
+            let apex = (230..490)
+                .map(|i| f.bust_relief(i as f32 * 0.001, 0.47))
+                .fold(0., f32::max);
+            peaks.push(apex);
+        }
+        assert!(peaks.windows(2).all(|w| w[0] < w[1]));
+        assert!(peaks[4] > 0.115);
+        let standing = cut(&f, true, None);
+        f.set_pose(Pose::Recline, Gesture3::Relax);
+        assert!(f.bust_relief(0.33, 0.47) < f.bust_cut(0.33, 0.47));
+        let reclined = cut(&f, true, None);
+        for (a, b) in standing.nodes.iter().zip(reclined.nodes) {
+            assert_eq!(a.rest, b.rest);
+        }
+    }
+
+    #[test]
+    fn extreme_front_panel_clears_the_rendered_rib_cage() {
+        let mut f = Figure::new(Pose::Stand, Gesture3::Relax);
+        f.set_shape(BodyBase::Female.shape());
+        f.style = ModelStyle::Anime;
+        f.bust = 1.;
+        f.garment.kind = ShortSleeve;
+        let shirt = make(&f, true, None);
+        let (skin, faces, trunk) = crate::reference::mesh::collision_surface(&f);
+        let dir = f.axes() * Vec3::Z;
+        for station in [0.315, 0.342, 0.37, 0.403] {
+            for x in [-0.061, 0., 0.061] {
+                let origin = spine(&f, station) + f.axes() * Vec3::X * x;
+                let depth = |p: &[Vec3], triangles: &[[usize; 3]]| {
+                    let mut far = 0_f32;
+                    for &[a, b, c] in triangles {
+                        let (e, h, t) = (p[b] - p[a], p[c] - p[a], origin - p[a]);
+                        let d = dir.cross(h);
+                        let det = e.dot(d);
+                        if det.abs() < 1e-10 {
+                            continue;
+                        }
+                        let u = t.dot(d) / det;
+                        let v = dir.dot(t.cross(e)) / det;
+                        if u >= -0.00001 && v >= -0.00001 && u + v <= 1.00001 {
+                            far = far.max(h.dot(t.cross(e)) / det);
+                        }
+                    }
+                    far
+                };
+                let skin_depth = depth(&skin, &faces[..trunk]);
+                let cloth_depth = depth(&shirt.points, &shirt.faces);
+                assert!(
+                    skin_depth > 0.075 && cloth_depth > skin_depth,
+                    "station {station} x {x}: skin {skin_depth}, shirt {cloth_depth}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn folding_the_arms_leaves_the_front_panel_behind_the_forearms() {

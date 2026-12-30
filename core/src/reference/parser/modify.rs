@@ -2,6 +2,8 @@
 //! change. The editor shows the proposed delta before applying the command.
 use super::*;
 mod relative;
+mod revision;
+pub use revision::interpret_revision;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EditIssue {
@@ -81,6 +83,7 @@ impl SceneAdjustment {
             }
         };
         let title = match self.edit {
+            SceneEdit::WalkTogether => l.text("並肩同行", "肩を並べて歩く", "Walk side by side").into(),
             SceneEdit::Bust(i, v) => format!(
                 "#{} · {} · {:.0}%",
                 i + 1,
@@ -299,7 +302,13 @@ pub fn interpret_edit(scene: &Scene, text: &str) -> Result<SceneAdjustment, Edit
     if lock && unlock && has("lock|鎖住|全鎖") {
         return Err(EditIssue::Ambiguous);
     }
-    if let Some(camera) = relative::adjust(scene, &changes)? {
+    if !lock && !unlock && let Some(gesture)=signs::revision(scene,&request) {
+        edits.extend(gesture?);
+    } else if !lock && !unlock && side_by_side_walk(&request) {
+        if scene.figures.len()<2 {return Err(EditIssue::Figure);}
+        if relative::adjust(scene, &changes)?.is_some() {return Err(EditIssue::Ambiguous);}
+        edits.push(SceneEdit::WalkTogether);
+    } else if let Some(camera) = relative::adjust(scene, &changes)? {
         if lock || unlock {
             return Err(EditIssue::Ambiguous);
         }
@@ -586,7 +595,8 @@ pub fn interpret_edit(scene: &Scene, text: &str) -> Result<SceneAdjustment, Edit
     let touches = |locks: Locks| match edit {
         SceneEdit::Light(_) | SceneEdit::Environment(_) | SceneEdit::Rain(_) => locks.light,
         SceneEdit::Camera(_) => locks.camera,
-        SceneEdit::Pose(..)
+        SceneEdit::WalkTogether | SceneEdit::Pose(..)
+        | SceneEdit::Sign(..) | SceneEdit::AdjustLimb(..)
         | SceneEdit::Arms(..)
         | SceneEdit::Joint(..)
         | SceneEdit::Garment(..)
@@ -610,7 +620,7 @@ pub fn interpret_edit(scene: &Scene, text: &str) -> Result<SceneAdjustment, Edit
                 || preserve_top
                     && (upper != new_upper || old.cut.sleeve_length != g.cut.sleeve_length)
                 || preserve_bottom
-                    && (lower != new_lower || old.cut.lower_length != g.cut.lower_length)
+                    && (lower != new_lower || old.cut.lower_length != g.cut.lower_length || old.pleats != g.pleats)
                 || (preserve_top || preserve_bottom)
                     && (old.looseness != g.looseness
                         || old.thickness != g.thickness
@@ -629,7 +639,7 @@ pub fn interpret_edit(scene: &Scene, text: &str) -> Result<SceneAdjustment, Edit
     if scene.locks.objects
         && matches!(
             edit,
-            SceneEdit::Arms(..) | SceneEdit::Pose(..) | SceneEdit::Body(..) | SceneEdit::Figure(..)
+            SceneEdit::WalkTogether | SceneEdit::Arms(..) | SceneEdit::Pose(..) | SceneEdit::Body(..) | SceneEdit::Figure(..)
         )
     {
         let mut probe = scene.clone();
@@ -644,7 +654,7 @@ pub fn interpret_edit(scene: &Scene, text: &str) -> Result<SceneAdjustment, Edit
     if preserve_hands
         && scene.figures.iter().zip(&preview.figures).any(|(a, b)| {
             use Joint::*;
-            a.gesture != b.gesture
+            a.gesture != b.gesture || a.peace!=b.peace
                 || [
                     ShoulderR, ShoulderL, ElbowR, ElbowL, WristR, WristL, HandR, HandL,
                 ]

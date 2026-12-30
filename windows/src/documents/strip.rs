@@ -22,7 +22,7 @@ impl App {
 
     fn document_buttons(&self) -> Vec<(RECT, TabButton)> {
         let mut buttons = Vec::new();
-        if self.focus || !self.flow.tabs && self.tab_count() == 1 {
+        if self.home.active || self.focus || !self.flow.tabs && self.tab_count() == 1 {
             return buttons;
         }
         let r = self.tab_strip();

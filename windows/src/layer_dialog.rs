@@ -2,6 +2,7 @@
 //! No application pointer is held by a window procedure during a nested loop.
 use super::*;
 use windows_sys::Win32::UI::Controls::DRAWITEMSTRUCT;
+mod screen;
 
 const FIELD: i32 = 101;
 const OPACITY: i32 = 102;
@@ -231,6 +232,8 @@ impl ToneEditor {
             )
         ) {
             t.item(STATIC, GRAPH, OWNER_DRAW, [10, 146, 142, 39], "");
+        } else if let LayerEffect::Tone(ToneAdjustment::Screen(op), preview) = &self.effect {
+            screen::add_hint(&mut t, l, preview.dpi(), op.lpi);
         } else {
             t.label(
                 [10, 150, 142, 32],
@@ -309,6 +312,9 @@ impl ToneEditor {
             ((value * 255 + 50) / 100) as u8
         };
         set_text(h, NOTE, "");
+        if let LayerEffect::Tone(ToneAdjustment::Screen(op), preview) = &self.effect {
+            screen::update_hint(h, l, preview.dpi(), op.lpi);
+        }
         true
     }
     unsafe fn redraw(&mut self, h: HWND) {
@@ -929,6 +935,41 @@ mod tests {
                     },
                 );
             }
+        }
+        assert_eq!(e.doc().encode(), before);
+    }
+    #[test]
+    fn native_screen_shows_print_pitch_and_validates_phase() {
+        let mut e = Engine::new(40, 40, 1).unwrap();
+        assert!(e.dpi(600));
+        let before = e.doc().encode();
+        let op = ToneAdjustment::preset("tone.screen").unwrap();
+        let editor = ToneEditor::new(&e, Lang::En, op, false).unwrap();
+        assert_eq!(editor.controls.len(), 6);
+        unsafe {
+            hidden(
+                Dialog {
+                    lang: Lang::En,
+                    dark: true,
+                    panel: Panel::Tone(Box::new(editor)),
+                },
+                |h, cell| {
+                    assert!(control_text(h, 38220).contains("10.00 px"));
+                    set_text(h, VALUE, "40");
+                    set_text(h, VALUE + 3, "-4100");
+                    assert!(!cell.borrow_mut().accept(h, false));
+                    set_text(h, VALUE + 3, "-12");
+                    assert!(cell.borrow_mut().accept(h, false));
+                    assert!(control_text(h, 38220).contains("15.00 px"));
+                    SendMessageW(h, WM_TIMER, 1, 0);
+                    let dlg = cell.borrow();
+                    let Panel::Tone(ref editor) = dlg.panel else {
+                        unreachable!()
+                    };
+                    assert!(editor.pixels.chunks_exact(4).any(|p| p[0] == 0));
+                    assert!(editor.pixels.chunks_exact(4).any(|p| p[0] == 255));
+                },
+            )
         }
         assert_eq!(e.doc().encode(), before);
     }

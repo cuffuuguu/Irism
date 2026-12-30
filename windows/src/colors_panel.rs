@@ -4,6 +4,7 @@ use super::*;
 use serde::{Deserialize, Serialize};
 mod mixing;
 mod reference;
+mod swatches;
 #[cfg(test)]
 mod tests;
 use self::reference::Reference;
@@ -71,6 +72,8 @@ pub struct PanelState {
     pub reference: Option<Reference>,
     pub sample_view: bool,
     pub(super) offset: usize,
+    pub(super) swatch_row: usize,
+    pub(super) swatch_group: Option<usize>,
     previous: (i32, i32),
     picked: bool,
 }

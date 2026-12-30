@@ -13,13 +13,13 @@ const COVER: i32 = 204;
 
 struct SettingsPanel<'a>(&'a mut Studio);
 fn settings_form(l: Lang, b: &BookSettings) -> Form {
-    let mut f = Form::new(l.text("書籍設定", "作品設定", "Book settings"), 310, 180);
+    let mut f = Form::new(l.text("書籍設定", "作品設定", "Book settings"), 310, 226);
     f.label(-1, [10, 12, 96, 13], l.text("書名", "タイトル", "Title"));
     f.edit(TITLE, [106, 10, 194, 17], &b.title);
     f.label(
         -1,
         [10, 36, 96, 13],
-        l.text("起始頁碼", "開始番号", "First number"),
+        folio::management_label(l),
     );
     f.edit(START, [106, 34, 60, 17], &b.first_number.to_string());
     f.label(-1, [174, 36, 122, 13], "1 – 999999");
@@ -45,11 +45,11 @@ fn settings_form(l: Lang, b: &BookSettings) -> Form {
             "Show first sheet alone as cover, then pair pages",
         ),
     );
-    f.label(-1,[10,101,290,38],l.text("書頁編號從首頁開始，僅用於管理與翻閱，不會印在畫面上。批次輸出範圍仍從第 1 頁算起。","番号は先頭から始まり、管理とプレビューのみに使用します。画像には印字されません。書き出し範囲は 1 から数えます。","Numbers start on the first sheet and appear only in the manager and preview. Export ranges still start at 1."));
-    f.button(IDOK, [168, 151, 64, 18], l.text("套用", "適用", "Apply"));
+    folio::controls(&mut f, l, b.folio);
+    f.button(IDOK, [168, 197, 64, 18], l.text("套用", "適用", "Apply"));
     f.button(
         IDCANCEL,
-        [236, 151, 64, 18],
+        [236, 197, 64, 18],
         l.text("取消", "キャンセル", "Cancel"),
     );
     f
@@ -67,13 +67,16 @@ impl Panel for SettingsPanel<'_> {
                 SendDlgItemMessageW(h, TITLE, EM_SETLIMITTEXT, 256, 0);
                 SendDlgItemMessageW(h, RTL, BM_SETCHECK, b.right_bound as usize, 0);
                 SendDlgItemMessageW(h, COVER, BM_SETCHECK, b.single_cover as usize, 0);
+                folio::init(h, b.folio, COVER);
             }
+            WM_COMMAND if folio::changed(h, w as u16 as i32, COVER) => {}
             WM_COMMAND if w as u16 as i32 == IDOK => {
                 let b = BookSettings {
                     title: value(h, TITLE),
                     first_number: value(h, START).parse().unwrap_or(0),
                     right_bound: SendDlgItemMessageW(h, RTL, BM_GETCHECK, 0, 0) != 0,
                     single_cover: SendDlgItemMessageW(h, COVER, BM_GETCHECK, 0, 0) != 0,
+                    folio: folio::read(h),
                 };
                 if self.0.doc().book() == &b {
                     EndDialog(h, 0);
@@ -197,9 +200,10 @@ impl Reader<'_> {
             let text = slot
                 .map(|i| {
                     format!(
-                        "{}  {:03}    {}",
+                        "{}  {:03}{}    {}",
                         l.text("選取", "選択", "Select"),
                         self.doc.book_number(i).unwrap(),
+                        self.doc.folio(i).map(|f| format!("  ·  p. {}", f.number)).unwrap_or_default(),
                         self.doc.sheet(i).unwrap().label().replace('&', "&&")
                     )
                 })
@@ -248,7 +252,7 @@ impl Reader<'_> {
                     spread.first,
                     spread.slots.map(|i| {
                         i.map(|n| {
-                            doc.page_thumbnail(n, 512).map(|mut pic| {
+                            doc.folio_preview(n, 512).map(|mut pic| {
                                 for p in pic.rgba.as_chunks_mut::<4>().0 {
                                     p.swap(0, 2);
                                 }

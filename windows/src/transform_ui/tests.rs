@@ -319,3 +319,77 @@ fn full_canvas_strip_keeps_handles_accessible_and_capture_loss_discards_move() {
     assert!(a.transform_ui.is_none());
     assert_eq!(a.work.e.history_position(), h);
 }
+
+fn lattice(a: &App) -> &mesh::Lattice {
+    a.transform_ui.as_ref().unwrap().mesh.as_ref().unwrap()
+}
+#[test]
+fn mesh_grips_density_and_cancel_are_local_until_enter() {
+    let mut a = sheet();
+    a.work.angle = 22.;
+    a.work.mirror_x = true;
+    let saved = a.work.doc().encode();
+    let initial_pixels = a.work.doc().rgba(false);
+    let before = a.work.e.history_position();
+    invoke(&mut a, "transform.mesh");
+    assert_eq!(lattice(&a).map.grid().dimensions(), [4, 4]);
+    let start = lattice(&a).map.grid().clone();
+    let [x, y] = start.knots()[0];
+    let p = screen(&a, x as f32, y as f32);
+    let q = screen(&a, x as f32 - 4., y as f32 - 3.);
+    drag(&mut a, p, q);
+    assert_ne!(lattice(&a).map.grid(), &start);
+    assert_eq!(lattice(&a).selected, vec![0]);
+    a.refresh_transform();
+    assert!(a.transform_pixels().is_some());
+    assert!(a.work.doc().encode() == saved);
+    invoke(&mut a, "undo");
+    assert_eq!(lattice(&a).map.grid(), &start);
+    invoke(&mut a, "redo");
+    assert_ne!(lattice(&a).map.grid(), &start);
+    invoke(&mut a, "transform.mesh.x+");
+    assert_eq!(lattice(&a).map.grid().dimensions(), [5, 4]);
+    let smooth = lattice(&a).map.grid().smooth;
+    invoke(&mut a, "transform.mesh.smooth");
+    assert_ne!(lattice(&a).map.grid().smooth, smooth);
+    key(&mut a, VK_ESCAPE);
+    assert_eq!(a.work.e.history_position(), before);
+    assert!(a.work.doc().encode() == saved);
+    invoke(&mut a, "transform.mesh");
+    drag(&mut a, p, q);
+    key(&mut a, VK_RETURN);
+    assert!(a.transform_ui.is_none());
+    assert_eq!(a.work.e.history_position().0, before.0 + 1);
+    assert!(a.work.doc().encode() != saved);
+    assert!(a.work.e.undo());
+    // Undo restores the drawing, while the document revision advances.
+    assert!(a.work.doc().rgba(false) == initial_pixels);
+    assert_eq!(a.work.e.history_position().0, before.0);
+}
+
+#[test]
+fn mesh_multi_selection_is_not_lost_when_dragging_inside_the_group() {
+    let mut a = sheet();
+    invoke(&mut a, "transform.mesh");
+    let start = lattice(&a).map.grid().clone();
+    for &i in &[0, 1] {
+        let [x, y] = start.knots()[i];
+        let s = screen(&a, x as f32, y as f32);
+        a.mesh_down(s[0] as f32, s[1] as f32, Source::Mouse, true);
+    }
+    assert_eq!(lattice(&a).selected, vec![0, 1]);
+    let [x, y] = start.knots()[0];
+    let p = screen(&a, x as f32, y as f32);
+    let q = screen(&a, x as f32, y as f32 - 4.);
+    drag(&mut a, p, q);
+    let next = lattice(&a).map.grid().knots();
+    assert_eq!(&next[2..], &start.knots()[2..]);
+    assert!((next[0][1] - next[1][1]).abs() < 1e-5);
+    assert!(next[0][1] < y - 3.);
+    let before = next.to_vec();
+    let p = screen(&a, next[0][0] as f32, next[0][1] as f32);
+    down(&mut a, p);
+    a.transform_motion(q[0] as f32, q[1] as f32 - 2., false, false, false);
+    a.finish(true);
+    assert_eq!(lattice(&a).map.grid().knots(), &before);
+}

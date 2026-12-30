@@ -4,6 +4,96 @@ fn panel() -> Panel {
     let work = Studio::new(Engine::new(48, 48, 1).unwrap());
     Panel::new(&work, false, true).unwrap()
 }
+
+#[test]
+fn csp_watercolor_controls_follow_the_live_tab_and_leave_the_canvas_untouched() {
+    let mut work = Studio::new(Engine::new(96, 96, 1).unwrap());
+    // An in-memory mask with no imported paint settings models a legacy tip.
+    let mut pixels = vec![255u8; 32 * 32 * 4];
+    for (i, pixel) in pixels.chunks_exact_mut(4).enumerate() {
+        pixel[..3].fill(0);
+        if (i as f32 % 32. - 15.5).hypot((i / 32) as f32 - 15.5) > 15. {
+            pixel[3] = 0;
+        }
+    }
+    let bytes = Engine::from_rgba(32, 32, &pixels)
+        .unwrap()
+        .doc()
+        .raster_bytes(Raster::Png, false)
+        .unwrap();
+    let mut brush = decode_brushes(Path::new("Watercolor.png"), &bytes)
+        .unwrap()
+        .brushes
+        .remove(0);
+    brush.format = BrushFormat::Sut;
+    brush.preset.tool = Tool::Water;
+    brush.preset.dynamics.nib = Nib::Water;
+    brush.preset.size = 48.;
+    work.select_brush(brush).unwrap();
+    let original = work.doc().encode();
+    let mut p = Panel::new(&work, false, true).unwrap();
+    assert!(p.mixing);
+    assert!(!p.enabled(Slider(Knob::CspAmount)));
+    p.activate(MixEnabled);
+    assert!(p.selected(MixEnabled));
+    assert!(p.selected(ColourCard));
+    assert_eq!(value(Knob::CspBleed, p.s.value(Knob::CspBleed)), "0.1");
+    let baseline = p.s.pixels().to_vec();
+    for l in [Lang::Zh, Lang::ZhHans, Lang::Ja, Lang::En, Lang::Ko] {
+        p.lang = l;
+        for tab in [PressurePage, MixPage] {
+            p.activate(tab);
+            for c in p.controls() {
+                let r = c.area();
+                assert!(!c.label(l).is_empty());
+                assert!(r.left >= 0 && r.right <= WIDTH && r.top >= 0 && r.bottom <= HEIGHT);
+                assert_eq!(
+                    p.controls()
+                        .filter(|k| hit(k.area(), r.left, r.top))
+                        .count(),
+                    1
+                );
+                assert_eq!(p.locate(r.right - 1, r.bottom - 1), Some(c));
+            }
+        }
+    }
+    for knob in Knob::CSP {
+        let c = Slider(knob);
+        assert!(p.enabled(c));
+        let point = center(c);
+        p.begin(Device::Mouse, point, false);
+        p.motion(Device::Mouse, Sample::new(625., point.y, 1.));
+        p.end(Device::Mouse, 625, point.y as i32, false);
+        assert!(p.s.value(knob) > 0. && p.s.value(knob) < 100.);
+    }
+    assert_ne!(baseline, p.s.pixels());
+    p.adjust(Value(Knob::CspBleed), 1.);
+    p.activate(ColourCard);
+    assert!(!p.selected(ColourCard));
+    p.activate(ColourCard);
+    p.activate(Reset);
+    assert!(p.s.csp().is_none());
+    p.activate(MixEnabled);
+    assert_eq!(p.s.csp(), Some(CspPaint::default()));
+    if let Some(dir) = std::env::var_os("IRISM_GUIDE_PREVIEW").filter(|v| !v.is_empty()) {
+        let dir = PathBuf::from(dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        p.lang = Lang::Zh;
+        unsafe {
+            crate::flow::export_dib(&dir.join("csp-watercolor.png"), WIDTH, HEIGHT, |dc| {
+                p.draw(dc)
+            });
+        }
+    }
+    assert_eq!(BrushStudio::new(&work, false).unwrap().csp(), None);
+    p.s.apply(&mut work, None).unwrap();
+    assert_eq!(
+        BrushStudio::new(&work, false).unwrap().csp(),
+        Some(CspPaint::default())
+    );
+    assert_eq!(work.doc().encode(), original);
+    assert!(!work.e.can_undo());
+}
 fn center(c: Control) -> Sample {
     let r = c.area();
     Sample::new(
@@ -119,4 +209,29 @@ fn pad_owns_one_contact_and_cancel_does_not_add_a_trial() {
     let s = p.sample(Device::Mouse, point);
     assert_eq!((s.x, s.y, s.pressure), (192., 88., 0.25));
     assert_eq!(p.sample(pen, point).pressure, 0.4);
+}
+
+#[test]
+#[ignore = "Read-only check of the installed brush. Uses an isolated document."]
+fn csp_local_water_panel_preview() {
+    let path = PathBuf::from(std::env::var_os("IRISM_CSP_PATH").unwrap());
+    let name = std::env::var("IRISM_CSP_NAME").unwrap();
+    let dir = PathBuf::from(std::env::var_os("IRISM_CSP_OUT").unwrap());
+    let mut work = Studio::new(Engine::new(96, 96, 1).unwrap());
+    let b = import_local_todb(&path, &mut (256 * 1024 * 1024))
+        .unwrap()
+        .brushes
+        .into_iter()
+        .find(|b| b.preset.name == name)
+        .unwrap();
+    work.select_brush(b).unwrap();
+    let original = work.doc().encode();
+    let mut p = Panel::new(&work, false, true).unwrap();
+    p.lang = Lang::Zh;
+    assert!(p.mixing && p.selected(MixEnabled) && p.selected(ColourCard));
+    assert_eq!(p.s.csp(), Some(CspPaint::default()));
+    unsafe {
+        crate::flow::export_dib(&dir.join("50px.png"), WIDTH, HEIGHT, |dc| p.draw(dc));
+    }
+    assert!(original == work.doc().encode());
 }

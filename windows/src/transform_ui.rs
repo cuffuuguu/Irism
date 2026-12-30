@@ -2,12 +2,14 @@
 //! writes the document. The preview and local undo stack are disposable.
 use super::*;
 mod geometry;
+mod mesh;
 mod overlay;
 #[cfg(test)]
 mod tests;
 use geometry::{Grip, Handle, Mode as TransformMode, P, Quad, add, center, rect_quad, sub};
 
 pub(super) struct TransformUi {
+    mesh: Option<mesh::Lattice>,
     bounds: [usize; 4],
     quad: Quad,
     mode: TransformMode,
@@ -29,6 +31,7 @@ impl TransformUi {
     fn new(s: &Studio, mode: TransformMode, moving: bool) -> Self {
         let bounds = s.active_bounds();
         Self {
+            mesh: None,
             bounds,
             quad: rect_quad(bounds),
             mode,
@@ -43,6 +46,9 @@ impl TransformUi {
         }
     }
     fn changed(&self) -> bool {
+        if let Some(mesh) = &self.mesh {
+            return mesh.map.grid().changed();
+        }
         self.quad
             .into_iter()
             .zip(rect_quad(self.bounds))
@@ -158,19 +164,76 @@ impl App {
                 } else {
                     self.work.e.can_transform()
                 };
-                item.checked = active.is_some_and(|s| TransformMode::command(id) == Some(s.mode));
+                if id == "transform.mesh" {
+                    item.enabled = self.work.e.can_mesh_transform()
+                        && active.is_none_or(|s| s.mesh.is_some() || !s.changed());
+                    item.checked = active.is_some_and(|s| s.mesh.is_some());
+                } else {
+                    item.checked = active.is_some_and(|s| {
+                        s.mesh.is_none() && TransformMode::command(id) == Some(s.mode)
+                    });
+                    if let Some(s) = active
+                        && s.mesh.is_some()
+                        && (matches!(id, "transform.values" | "warp")
+                            || s.changed() && TransformMode::command(id).is_some())
+                    {
+                        item.enabled = false;
+                    }
+                }
             } else if active.is_some() && m.key == "edit" {
                 item.enabled = match id {
-                    "undo" => active.is_some_and(|s| !s.undo.is_empty()),
-                    "redo" => active.is_some_and(|s| !s.redo.is_empty()),
+                    "undo" => active.is_some_and(|s| {
+                        s.mesh
+                            .as_ref()
+                            .map_or(!s.undo.is_empty(), |m| !m.undo.is_empty())
+                    }),
+                    "redo" => active.is_some_and(|s| {
+                        s.mesh
+                            .as_ref()
+                            .map_or(!s.redo.is_empty(), |m| !m.redo.is_empty())
+                    }),
                     _ => false,
                 };
             }
         }
     }
     pub(super) unsafe fn transform_command(&mut self, h: HWND, id: &str) -> bool {
+        if id == "transform.mesh" {
+            if self.transform_ui.as_ref().is_some_and(|s| s.mesh.is_some()) {
+                return true;
+            }
+            if self.transform_ui.as_ref().is_some_and(|s| s.changed()) {
+                self.transform_notice();
+                return true;
+            }
+            if !self.work.e.can_mesh_transform() {
+                self.status = self
+                    .work
+                    .lang()
+                    .text(
+                        "請選取未鎖定的點陣或向量圖層",
+                        "ロックされていないラスターまたはベクターレイヤーを選択",
+                        "Select an unlocked raster or vector layer",
+                    )
+                    .into();
+                return true;
+            }
+            if self.transform_start(TransformMode::Free, false) {
+                let s = self.transform_ui.as_mut().unwrap();
+                s.mesh = mesh::Lattice::new(s.bounds);
+                if s.mesh.is_none() {
+                    self.end_transform(false);
+                }
+            }
+            return true;
+        }
         if let Some(mode) = TransformMode::command(id) {
             if let Some(s) = self.transform_ui.as_mut() {
+                if s.mesh.is_some() && s.changed() {
+                    self.transform_notice();
+                    return true;
+                }
+                s.mesh = None;
                 s.mode = mode;
                 s.invalid = false;
             } else {
@@ -181,6 +244,20 @@ impl App {
         let Some(s) = self.transform_ui.as_deref_mut() else {
             return false;
         };
+        if let Some(mesh) = s.mesh.as_mut() {
+            if matches!(
+                id,
+                "undo" | "redo" | "transform.reset" | "flip.x" | "flip.y"
+            ) || id.starts_with("transform.mesh.")
+            {
+                s.invalid = !mesh.action(id);
+                return true;
+            }
+            if matches!(id, "warp" | "transform.values") {
+                self.transform_notice();
+                return true;
+            }
+        }
         match id {
             "menu.transform" | "view.fit" | "view.actual" | "view.in" | "view.out"
             | "view.focus" => return false,
@@ -300,6 +377,8 @@ impl App {
             } else if !id.is_empty() {
                 self.invoke(h, id);
             }
+        } else if s.mesh.is_some() {
+            self.mesh_down(x, y, source, pressed(VK_CONTROL));
         } else if let Some(handle) =
             geometry::hit_handle(self.transform_screen(), [x as f64, y as f64], s.mode)
         {
@@ -308,6 +387,10 @@ impl App {
     }
     pub(super) fn transform_motion(&mut self, x: f32, y: f32, shift: bool, ctrl: bool, alt: bool) {
         let to = self.document_point(x, y);
+        if self.transform_ui.as_ref().is_some_and(|s| s.mesh.is_some()) {
+            self.mesh_motion(to, shift, alt);
+            return;
+        }
         let to = if let Some(g) = self.transform_ui.as_ref().and_then(|s| s.grip)
             && g.handle != Handle::Rotate
         {
@@ -332,6 +415,11 @@ impl App {
         let Some(s) = self.transform_ui.as_mut() else {
             return;
         };
+        if let Some(m) = s.mesh.as_mut() {
+            m.release(cancel || s.invalid);
+            s.invalid = false;
+            return;
+        }
         if let Some(grip) = s.grip.take() {
             if cancel {
                 s.quad = grip.start;
@@ -362,7 +450,13 @@ impl App {
             .into();
             return true;
         }
-        if s.source != identity(&self.work) || !self.work.e.transform(s.mapping(), s.moving) {
+        if s.source != identity(&self.work)
+            || !if let Some(m) = &s.mesh {
+                self.work.e.mesh_transform(&m.map)
+            } else {
+                self.work.e.transform(s.mapping(), s.moving)
+            }
+        {
             self.status = l
                 .text(
                     "無法套用變形，已保留原稿",
@@ -409,6 +503,25 @@ impl App {
         if self.drag != Drag::Idle {
             return true;
         }
+        if let Some(mesh) = self.transform_ui.as_mut().and_then(|s| s.mesh.as_mut())
+            && pressed(VK_CONTROL)
+        {
+            match k {
+                0x41 => {
+                    mesh.action("transform.mesh.all");
+                    return true;
+                }
+                0x44 => {
+                    mesh.action("transform.mesh.none");
+                    return true;
+                }
+                0x5a | 0x59 => {
+                    mesh.history(k == 0x59 || pressed(VK_SHIFT));
+                    return true;
+                }
+                _ => {}
+            }
+        }
         let d = if pressed(VK_SHIFT) { 10. } else { 1. };
         let delta = match k {
             VK_LEFT => [-d, 0.],
@@ -418,7 +531,11 @@ impl App {
             _ => return false,
         };
         let s = self.transform_ui.as_mut().unwrap();
-        s.propose(s.quad.map(|p| add(p, delta)));
+        if let Some(m) = s.mesh.as_mut() {
+            s.invalid = !m.offset(delta);
+        } else {
+            s.propose(s.quad.map(|p| add(p, delta)));
+        }
         true
     }
 
@@ -457,13 +574,20 @@ impl App {
             s.preview = TransformPreview::new(&self.work, area);
             s.rendered = None;
         }
-        if s.rendered == Some(s.quad) {
+        if s.rendered == Some(s.quad) && !s.mesh.as_ref().is_some_and(|m| m.dirty) {
             return;
         }
         let tr = s.mapping();
         if let Some(p) = s.preview.as_mut()
-            && p.render(tr, s.moving).is_ok()
+            && if let Some(m) = &s.mesh {
+                p.render_mesh(&m.map).is_ok()
+            } else {
+                p.render(tr, s.moving).is_ok()
+            }
         {
+            if let Some(m) = s.mesh.as_mut() {
+                m.dirty = false;
+            }
             s.rendered = Some(s.quad);
         } else {
             s.preview = None;

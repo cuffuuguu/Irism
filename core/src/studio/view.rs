@@ -2,6 +2,9 @@
 //! are local to an open document. Neither belongs to compositing or undo.
 use super::*;
 mod menus;
+mod perspective;
+pub use perspective::{PerspectiveRuler, PerspectiveMode, AxisTarget, Lens};
+pub(super) use perspective::PerspectiveStroke;
 mod symmetry;
 
 pub const QUICK_COMMANDS: [&str; 9] = [
@@ -77,6 +80,7 @@ pub struct Guide {
 }
 
 pub struct CanvasAids {
+    pub perspective: PerspectiveRuler,
     pub symmetry: Symmetry,
     pub mirror_y: bool,
     pub grid: bool,
@@ -98,6 +102,7 @@ pub struct CanvasAids {
 impl Default for CanvasAids {
     fn default() -> Self {
         Self {
+            perspective: PerspectiveRuler::default(),
             symmetry: Symmetry::default(),
             mirror_y: false,
             grid: false,
@@ -121,7 +126,8 @@ impl Default for CanvasAids {
 impl CanvasAids {
     pub fn snaps(&self) -> bool {
         self.snap_enabled
-            && (self.snap_canvas
+            && (self.perspective.enabled
+                || self.snap_canvas
                 || self.grid && self.snap_grid
                 || self.show_guides && self.snap_guides
                 || (self.trim || self.safety) && self.snap_frame)
@@ -210,6 +216,9 @@ impl Studio {
     }
 
     pub(super) fn view_action(&mut self, id: &str, arg: &str) -> Option<()> {
+        if id.starts_with("view.perspective.") {
+            return self.perspective_command(id, arg);
+        }
         if id.starts_with("view.sym.") {
             return self.symmetry_command(id, arg);
         }

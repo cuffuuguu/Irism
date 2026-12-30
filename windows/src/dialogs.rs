@@ -1,120 +1,78 @@
 //! Native, DPI-aware dialogs. File I/O always uses a snapshot or a new Engine.
 use super::*;
-use std::io;
+mod create;
+pub(crate) use create::chrome::style_children;
+
+#[derive(Default)]
 struct Input {
-    value: String,
-    accepted: bool,
+    result: Option<String>,
 }
-unsafe extern "system" fn dialog_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> isize {
-    match m {
-        WM_INITDIALOG => {
-            SetWindowLongPtrW(h, GWLP_USERDATA, l);
-            let input = &*(l as *const Input);
-            SetDlgItemTextW(h, 100, wide(&input.value).as_ptr());
-            let control = GetDlgItem(h, 100);
-            SendMessageW(control, 0x00c5, 2048, 0);
-            SendMessageW(control, 0x00b1, 0, -1);
-            SetFocus(control);
-            0
-        }
-        WM_COMMAND if w as u16 == IDOK as u16 => {
-            let input = GetWindowLongPtrW(h, GWLP_USERDATA) as *mut Input;
-            if !input.is_null() {
-                let mut buf = [0u16; 2049];
-                let n = GetDlgItemTextW(h, 100, buf.as_mut_ptr(), 2049);
-                (*input).value = String::from_utf16_lossy(&buf[..n as usize]);
-                (*input).accepted = true;
+impl publishing::Panel for Input {
+    unsafe fn event(&mut self, h: HWND, m: u32, w: WPARAM, _: LPARAM) -> isize {
+        match m {
+            WM_INITDIALOG => {
+                use windows_sys::Win32::UI::Controls::{EM_SETLIMITTEXT, EM_SETSEL};
+                let field = GetDlgItem(h, 100);
+                SendMessageW(field, EM_SETLIMITTEXT, 2048, 0);
+                SetFocus(field);
+                SendMessageW(field, EM_SETSEL, 0, -1);
+                return 0;
             }
-            EndDialog(h, 1);
-            1
+            WM_COMMAND if w as u16 == IDOK as u16 => {
+                // Retain intentional spaces in captions and text layers.
+                let mut buf = [0u16; 2049];
+                let n = GetDlgItemTextW(h, 100, buf.as_mut_ptr(), buf.len() as i32);
+                self.result = Some(String::from_utf16_lossy(&buf[..n as usize]));
+                EndDialog(h, 1);
+            }
+            WM_CLOSE => { EndDialog(h, 0); }
+            WM_COMMAND if w as u16 == IDCANCEL as u16 => { EndDialog(h, 0); }
+            _ => return 0,
         }
-        WM_COMMAND if w as u16 == IDCANCEL as u16 => {
-            EndDialog(h, 0);
-            1
-        }
-        WM_CLOSE => {
-            EndDialog(h, 0);
-            1
-        }
-        _ => 0,
+        1
     }
 }
-/// Windows DLGTEMPLATE is a packed stream of words, each item starts on a DWORD.
+
+fn input_form(lang: Lang, title: &str, value: &str) -> publishing::Form {
+    let name = match lang {
+        Lang::Zh => "調整設定",
+        Lang::ZhHans => "调整设置",
+        Lang::Ja => "設定",
+        Lang::En => "Settings",
+        Lang::Ko => "설정",
+    };
+    let mut form = publishing::Form::new(name, 290, 94);
+    form.label(99, [12, 10, 266, 22], title);
+    form.edit(100, [12, 33, 266, 17], value);
+    form.button(IDCANCEL, [146, 63, 62, 20], lang.text("取消", "キャンセル", "Cancel"));
+    form.button(IDOK, [215, 63, 63, 20], lang.text("確定", "決定", "OK"));
+    form
+}
 pub(super) unsafe fn prompt(h: HWND, lang: Lang, title: &str, value: &str) -> Option<String> {
-    let mut t = Vec::<u16>::new();
-    let style = WS_POPUP
-        | WS_CAPTION
-        | WS_SYSMENU
-        | DS_SETFONT as u32
-        | DS_CENTER as u32
-        | DS_MODALFRAME as u32;
-    t.extend([
-        style as u16,
-        (style >> 16) as u16,
-        0,
-        0,
-        4,
-        0,
-        0,
-        303,
-        87,
-        0,
-        0,
-    ]);
-    t.extend(wide("Irism"));
-    t.push(10);
-    t.extend(wide("Microsoft JhengHei UI"));
-    let mut control = |cls: u16, id: u16, style: u32, rect: [u16; 4], text: &str| {
-        let bits = style | WS_CHILD | WS_VISIBLE;
-        if !t.len().is_multiple_of(2) {
-            t.push(0)
-        }
-        t.extend([bits as u16, (bits >> 16) as u16, 0, 0]);
-        t.extend(rect);
-        t.extend([id, 0xffff, cls]);
-        t.extend(wide(text));
-        t.push(0);
-    };
-    control(0x82, 99, 0, [10, 8, 284, 14], title);
-    control(
-        0x81,
-        100,
-        WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL as u32,
-        [10, 26, 283, 18],
-        "",
-    );
-    control(
-        0x80,
-        IDOK as _,
-        WS_TABSTOP | BS_DEFPUSHBUTTON as u32,
-        [164, 57, 61, 20],
-        lang.text("確定", "OK", "OK"),
-    );
-    control(
-        0x80,
-        IDCANCEL as _,
-        WS_TABSTOP,
-        [232, 57, 61, 20],
-        lang.text("取消", "キャンセル", "Cancel"),
-    );
-    let mut words = vec![0u32; t.len().div_ceil(2)];
-    std::ptr::copy_nonoverlapping(t.as_ptr(), words.as_mut_ptr().cast(), t.len());
-    let mut input = Input {
-        value: value.into(),
-        accepted: false,
-    };
-    let result = DialogBoxIndirectParamW(
-        GetModuleHandleW(null_mut()),
-        words.as_ptr().cast(),
-        h,
-        Some(dialog_proc),
-        (&mut input as *mut Input) as _,
-    );
-    if result < 0 {
-        msg(h, &io::Error::last_os_error().to_string(), MB_ICONERROR);
+    let mut input = Input::default();
+    match input_form(lang, title, value).show(h, true, &mut input) {
+        Ok(1) => input.result,
+        Ok(_) => None,
+        Err(err) => { msg(h, &err, MB_ICONERROR); None }
     }
-    input.accepted.then_some(input.value)
 }
+#[test]
+fn dark_prompt_preserves_unicode_whitespace_and_cancel() {
+    unsafe {
+        for lang in [Lang::Zh, Lang::ZhHans, Lang::Ja, Lang::En, Lang::Ko] {
+            for action in [IDOK, IDCANCEL] {
+                let mut input=Input::default();
+                publishing::test_form(input_form(lang,"胸部 (0–100%)","50.000"),&mut input,true,|h,_|{
+                    assert_eq!(publishing::value(h,100),"50.000");
+                    publishing::caption(h,100,"  指先 한글  ");
+                    SendMessageW(h,WM_COMMAND,action as usize,0);
+                });
+                assert_eq!(input.result.as_deref(),(action==IDOK).then_some("  指先 한글  "));
+            }
+        }
+    }
+}
+
 pub(super) unsafe fn choose_file(
     h: HWND,
     open: bool,
@@ -208,16 +166,7 @@ pub(super) unsafe fn popup(h: HWND, menu: &Menu, pos: Option<POINT>) -> Option<I
     } else {
         ClientToScreen(h, &mut p);
     }
-    let choice = TrackPopupMenu(
-        root,
-        TPM_NONOTIFY | TPM_RETURNCMD | TPM_RIGHTBUTTON,
-        p.x,
-        p.y,
-        0,
-        h,
-        null_mut(),
-    );
-    DestroyMenu(root);
+    let choice = crate::menu_skin::track(h,root,p);
     if choice > 0 {
         menu.items.get(choice as usize - 1).cloned()
     } else {
@@ -249,6 +198,19 @@ impl App {
             return;
         }
         let l = self.work.lang();
+        if let Some(note)=self.updates.command(id,l) {
+            self.status=note;
+            if !h.is_null(){InvalidateRect(h,null_mut(),0);}
+            return;
+        }
+        if id==migration::handbook::COMMAND {
+            match migration::handbook::show(h,l) {
+                Ok(Some(action)) => self.invoke(h, action),
+                Ok(None)=>{},
+                Err(error)=>{msg(h,&error,MB_ICONERROR);},
+            }
+            return;
+        }
         let version = self.work.doc().version();
         let before_session = self.session.clone();
         let size = (
@@ -270,6 +232,10 @@ impl App {
                     .into());
             }
             match id {
+                migration::COMMAND => migration::manual(self, h)?,
+                "assets.place" => self.place_imported_asset(h)?,
+                "values.study" => self.open_studies(h,None)?,
+                "photo.pose" => self.start_photo_pose(h)?,
                 "coach.brush" | "coach.colour" => self.open_coach(id == "coach.colour"),
                 "assist" => {
                     self.work.action(id, "")?;
@@ -296,7 +262,7 @@ impl App {
                         PostMessageW(h, WM_CLOSE, 0, 0);
                     }
                 }
-                "file.print" => self.print_page(h)?,
+                "file.print" | "file.print_order" => self.print_page(h, id == "file.print_order")?,
                 "file.pagesetup" => self.page_setup(h),
                 "file.fitpage" | "file.actual" => self.printer.actual = id == "file.actual",
                 "file.copy" => {
@@ -339,6 +305,7 @@ impl App {
                 }
                 s if s.starts_with("tone.") => self.layer_dialog(h, s)?,
                 s if s.starts_with("comic.") => self.comic_command(h, s)?,
+                s if s.starts_with("vector.") => self.vector_command(s)?,
                 s if s.starts_with("cleanup.") => self.cleanup_command(h, s)?,
                 "file.new" | "file.open" | "file.place" => self.open_or_create(h, id, None)?,
                 "file.clipboard" | "file.close" | "file.revert" => self.document_action(h, id)?,
@@ -397,16 +364,12 @@ impl App {
                     .map_err(|e| e.to_string())?;
                 }
                 "page.manager" => self.manage_pages(h)?,
+                "page.team" => self.merge_offline(h)?,
+                "page.spread" => self.draw_spread(h)?,
                 s if s.starts_with("publish.") => self.publish(h, s)?,
                 s if s.starts_with("out.") => self.export_as(h, s)?,
                 s if self.view_zoom_command(s) => (),
                 "view.focus" => self.focus = !self.focus,
-                "workspace.painter" | "workspace.light" => {
-                    self.work.prefs.painter = id == "workspace.painter";
-                    self.windows_dirty = true;
-                    apply_frame_theme(h, self.painter());
-                    self.remember();
-                }
                 s if s.starts_with("ws.") => {
                     match s {
                         "ws.save" => {
@@ -523,7 +486,7 @@ impl App {
                     self.history_scroll = (self.work.e.history_position().1 + 1)
                         .saturating_sub(self.dock().history_rows)
                 }
-                "palette.switch" => self.own_palette = !self.own_palette,
+                "palette.switch" => self.choose_palette(h),
                 "transparent" => self.transparent = !self.transparent,
                 "cursor.shape" | "cursor.round" | "cursor.cross" => {
                     self.flow.cursor = match id {
@@ -570,11 +533,14 @@ impl App {
                     );
                 }
                 "help" => {
-                    msg(h,l.text(
-     "Irism(IriSpectrum)  ·  Windows\n\nP 沾水筆　N 鉛筆　E 橡皮擦　[ ] 尺寸\nAlt 取色　空白鍵平移　滾輪縮放　R 旋轉\nTab 隱藏面板　F 鏡像檢視　Ctrl+0 適合畫面\nCtrl+Z 復原　Ctrl+Shift+N 新增圖層\nM 選取　L 套索　K 移動　Ctrl+T 變形\nShift 加選　Alt 在選區工具中減選\nF6 切換壓感來源　Shift+F6 自動\n\n使用檔案選單另存 .irsp，交稿前檢查匯出副本。",
-     "Irism(IriSpectrum)  ·  Windows\n\nP ペン　N 鉛筆　E 消しゴム　[ ] サイズ\nAlt スポイト　Space 移動　ホイール 拡大縮小　R 回転\nTab パレット　F 左右反転表示　Ctrl+0 全体\nCtrl+Z 取り消し　Ctrl+Shift+N 新規レイヤー\nM 選択　L 投げなわ　K 移動　Ctrl+T 変形\nF6 筆圧入力を切り替え　Shift+F6 自動\n\n.irsp 形式で保存し、書き出したファイルを確認してください。",
-     "Irism(IriSpectrum)  ·  Windows\n\nP Ink   N Pencil   E Eraser   [ ] Brush size\nAlt Sample   Space Pan   Wheel Zoom   R Rotate\nTab Panels   F Mirror view   Ctrl+0 Fit\nCtrl+Z Undo   Ctrl+Shift+N New layer\nM Marquee   L Lasso   K Move   Ctrl+T Transform\nShift adds to selection. Alt subtracts.\nF6 Switch pen input   Shift+F6 Automatic\n\nSave a .irsp master. Check export copies before delivery."
-    ),MB_OK);
+                    let guide = match l {
+                        Lang::Zh => "開始創作\nCtrl+N 新建作品　Ctrl+O 打開檔案\n插畫可直接落筆，或在畫布上方描述場景、人物與初期明暗，按 Enter 送出。\n之後按 Enter 描述微調，Shift+Enter 另起構圖，Ctrl+Enter 採用當前建議。\n「‹」或 Ctrl+Shift+Enter 回到上一步，不會撤銷筆跡。\n構圖 → 草稿 → 清稿 → 底色 → 上色 → 光影 → 打磨\n從「檔案」匯入 CSP 筆刷與設定，再到「輔助工具」按筆種找筆刷。\n\nCSP 預設快捷鍵（自訂後以目前設定為準）\nP 沾水筆　N 鉛筆　E 橡皮擦　[ ] 筆刷尺寸\nAlt 取色　空白鍵平移　滾輪縮放　R 旋轉\nTab 隱藏面板　F 鏡像檢視　Ctrl+0 適合畫面\nCtrl+Z 復原　Ctrl+Shift+N 新增圖層\nM 選取　L 套索　K 移動　Ctrl+T 變形\nShift 加選　Alt 在選區工具中減選\nF6 切換壓感來源　Shift+F6 自動\n\n以 .irsp 保存原稿，交稿前檢查匯出副本。",
+                        Lang::ZhHans => "开始创作\nCtrl+N 新建作品　Ctrl+O 打开文件\n插画可直接落笔，或在画布上方描述场景、人物与初期明暗，按 Enter 发送。\n之后按 Enter 描述微调，Shift+Enter 另起构图，Ctrl+Enter 采用当前建议。\n按 ‹ 或 Ctrl+Shift+Enter 返回上一步，保留笔迹。\n构图 → 草稿 → 清稿 → 底色 → 上色 → 光影 → 打磨\n从“文件”导入 CSP 笔刷与设置，再到“辅助工具”按笔种查找笔刷。\n\nCSP 默认快捷键（自定义后以当前设置为准）\nP 沾水笔　N 铅笔　E 橡皮擦　[ ] 笔刷大小\nAlt 取色　空格键平移　滚轮缩放　R 旋转\nTab 隐藏面板　F 镜像视图　Ctrl+0 适合画面\nCtrl+Z 撤销　Ctrl+Shift+N 新建图层\nM 选取　L 套索　K 移动　Ctrl+T 变形\nShift 加选　Alt 在选区工具中减选\nF6 切换压感来源　Shift+F6 自动\n\n以 .irsp 保存原稿，交稿前检查导出副本。",
+                        Lang::Ja => "制作を始める\nCtrl+N 新規作成　Ctrl+O ファイルを開く\nイラストでは、すぐに描き始めるか、場面や人物、明暗を入力して Enter で送信します。\nその後は Enter で調整内容を入力、Shift+Enter で別の構図を作成、Ctrl+Enter で提案を適用できます。\n‹ または Ctrl+Shift+Enter で絵を残したまま前の工程に戻れます。\n構図 → ラフ → 清書 → 下塗り → 彩色 → 光と影 → 仕上げ\n「ファイル」から CSP のブラシと設定を読み込むと、「サブツール」に種類別で表示されます。\n\nCSP 配置の初期設定（変更後は現在の設定が優先されます）\nP ペン　N 鉛筆　E 消しゴム　[ ] サイズ\nAlt スポイト　Space 手のひら　ホイール 拡大縮小　R 回転\nTab パレット　F 左右反転表示　Ctrl+0 全体表示\nCtrl+Z 取り消し　Ctrl+Shift+N 新規レイヤー\nM 選択　L 投げなわ　K 移動　Ctrl+T 変形\nShift 選択範囲を追加　Alt 選択範囲を削除\nF6 筆圧入力の切り替え　Shift+F6 自動\n\n原稿は .irsp で保存し、納品前に書き出したファイルを確認してください。",
+                        Lang::Ko => "작업 시작\nCtrl+N 새로 만들기　Ctrl+O 파일 열기\n일러스트에서는 바로 그리거나 장면과 인물, 명암을 입력하고 Enter로 전송하세요.\n이후 Enter로 수정 내용을 입력하고 Shift+Enter로 새 구도를 만들거나 Ctrl+Enter로 현재 제안을 적용할 수 있습니다.\n‹ 또는 Ctrl+Shift+Enter로 그림을 유지하고 이전 단계로 돌아갑니다.\n구도 → 스케치 → 선 정리 → 밑색 → 채색 → 빛과 그림자 → 마무리\n파일 메뉴에서 CSP 브러시와 설정을 가져오면 보조 도구에 브러시가 종류별로 표시됩니다.\n\nCSP 기본 단축키 (변경한 경우 현재 설정이 우선합니다)\nP 펜　N 연필　E 지우개　[ ] 브러시 크기\nAlt 색상 추출　Space 화면 이동　휠 확대/축소　R 회전\nTab 패널 숨기기　F 좌우 반전 보기　Ctrl+0 화면에 맞추기\nCtrl+Z 실행 취소　Ctrl+Shift+N 새 레이어\nM 영역 선택　L 올가미　K 이동　Ctrl+T 변형\nShift 선택 영역 추가　Alt 선택 영역 빼기\nF6 필압 입력 전환　Shift+F6 자동\n\n원본은 .irsp로 저장하고 제출 전에 내보낸 사본을 확인하세요.",
+                        Lang::En => "Start drawing\nCtrl+N New document    Ctrl+O Open file\nIn Illustration, start drawing or describe the scene, people and lighting above the canvas. Press Enter to submit.\nThen press Enter to describe a change, Shift+Enter for a new composition or Ctrl+Enter to use the current suggestion.\n‹ or Ctrl+Shift+Enter goes back one step without undoing your work.\nCompose → Sketch → Clean lines → Flats → Colour → Light → Polish\nImport CSP brushes and settings from File. Find brushes by type in Sub tool.\n\nCSP layout defaults (your custom shortcuts take priority)\nP Ink   N Pencil   E Eraser   [ ] Brush size\nAlt Sample   Space Pan   Wheel Zoom   R Rotate\nTab Panels   F Mirror view   Ctrl+0 Fit\nCtrl+Z Undo   Ctrl+Shift+N New layer\nM Marquee   L Lasso   K Move   Ctrl+T Transform\nShift adds to a selection. Alt subtracts.\nF6 Switch pen input   Shift+F6 Automatic\n\nSave a .irsp master. Check export copies before delivery.",
+                    };
+                    msg(h, guide, MB_OK);
                 }
                 _ => {
                     let item = self
@@ -599,7 +565,10 @@ impl App {
                     } else {
                         String::new()
                     };
-                    let ok = if id.starts_with("view.") {
+                    let ok = if let Some(tool)=id.strip_prefix("tool.").and_then(|code|Tool::BRUSHES.into_iter().find(|t|t.code()==code)){
+                        self.choose_group(tool,true);
+                        true
+                    } else if id.starts_with("view.") {
                         self.apply_view_command(id, &arg)?
                     } else {
                         self.work.action(id, &arg)?
@@ -631,7 +600,8 @@ impl App {
                         self.sub_scroll = 0;
                     }
                     if id == "color.save" && ok {
-                        self.own_palette = true
+                        self.select_palette(true, None);
+                        self.colors.swatch_row = self.swatch_rows().saturating_sub(8);
                     }
                     if !ok
                         || self.work.status == self.work.glaze_warning()
@@ -669,6 +639,11 @@ impl App {
         }
         if self.session == before_session {
             self.reconcile(size, version);
+        }
+        if matches!(id,"brush.library"|"brush.import"|"brush.studio"|migration::COMMAND){
+            self.reload_subtools();
+        }else if id.starts_with("favorite.") || id.starts_with("desk.") || id.starts_with("tool."){
+            self.reveal_subtool();
         }
         self.hover = None;
         if !h.is_null() {
@@ -750,26 +725,10 @@ impl App {
         let mut source = None;
         let mut opened = None;
         let e = if id == "file.new" {
-            let Some(arg) = prompt(
-                h,
-                l,
-                l.text(
-                    "新增畫布　寬、高、dpi",
-                    "新規　幅、高さ、dpi",
-                    "New canvas · width, height, dpi",
-                ),
-                "2048 2048 300",
-            ) else {
+            let Some(engine) = create::choose(h,l)? else {
                 return Ok(());
             };
-            new_canvas(&arg).ok_or_else(|| {
-                l.text(
-                    "請輸入有效尺寸，總計最多 9,600 萬像素。",
-                    "寸法を確認してください。上限は 9600 万画素です。",
-                    "Check dimensions. Maximum 96 million pixels.",
-                )
-                .to_owned()
-            })?
+            engine
         } else {
             let Some(p)=path.or_else(||choose_file(h,true,"Irism / Images\0*.irsp;*.irsp.bak;*.gwh;*.gwh.bak;*.png;*.jpg;*.jpeg;*.tif;*.tiff;*.webp;*.psd;*.psb;*.clip;*.procreate\0Irism\0*.irsp;*.irsp.bak;*.gwh;*.gwh.bak\0Procreate\0*.procreate\0","irsp",""))else{return Ok(())};
             let p = std::path::absolute(p).map_err(|e| e.to_string())?;
@@ -842,6 +801,9 @@ impl App {
             .map(|v| v.to_string_lossy().into_owned());
         let clean = opened.is_none() || source.is_some();
         self.add_document(e, title, source, clean)?;
+        if id == "file.new" && self.work.doc().workflow() == WorkflowKind::Illustration {
+            self.begin_narrative(h, false);
+        }
         if let Some(p) = opened {
             self.note_recent(&p);
         }

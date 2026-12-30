@@ -6,6 +6,8 @@ use rayon::prelude::*;
 use std::{collections::BTreeSet, sync::Arc};
 mod fit;
 mod manual;
+mod vector;
+pub use vector::*;
 mod preview;
 pub use manual::LineRepair;
 pub use preview::CleanupPreview;
@@ -160,14 +162,14 @@ impl Snapshot {
 
 /// The candidate only attenuates existing support. On a white scan it removes
 /// optical density, on transparent ink it removes coverage.
-fn apply_pixel(pixel: &mut Rgba, reduction: u8, scan: bool, amount: u8) {
+fn apply_pixel(pixel: &mut Rgba, reduction: u8, paper: Rgb, amount: u8) {
     let fade = mul(reduction, amount);
     if fade == 0 {
         return;
     }
-    if scan {
-        for ch in &mut pixel[..3] {
-            *ch = mix(*ch, 255, fade)
+    if paper != [0; 3] {
+        for (ch, background) in pixel[..3].iter_mut().zip(paper) {
+            *ch = mix(*ch, background, fade)
         }
     } else {
         pixel[3] = mul(pixel[3], 255 - fade);
@@ -207,42 +209,19 @@ fn affected(prev: &Page, page: &Page, source: &Layer, fx: &Layer) -> BTreeSet<u3
     {
         let mut touched = BTreeSet::new();
         a.tiles.diff(&source.tiles, &mut touched);
-        // Include the adjacent tiles only when a changed sample can enter
-        // their fit halo. Cold tiles keep their original copy-on-write Arcs.
+        // The fit halo is exactly one tile. Comparing the existing byte
+        // slices suffices; finding the per-pixel bounds would give the
+        // same ring for any actual change.
+        const { assert!(fit::HALO == SIDE) };
         let cols = page.cols();
         for k in touched {
-            let mut low = [SIDE; 2];
-            let mut high = [0; 2];
-            if let (Some(before), Some(after)) = (a.tiles.get(&k), source.tiles.get(&k)) {
-                for (i, (a, b)) in before
-                    .as_chunks::<4>()
-                    .0
-                    .iter()
-                    .zip(after.as_chunks::<4>().0)
-                    .enumerate()
-                {
-                    if a != b {
-                        low[0] = low[0].min(i % SIDE);
-                        low[1] = low[1].min(i / SIDE);
-                        high[0] = high[0].max(i % SIDE);
-                        high[1] = high[1].max(i / SIDE);
-                    }
-                }
-                if low[0] == SIDE {
-                    continue;
-                }
-            } else {
-                low = [0; 2];
-                high = [SIDE - 1; 2];
+            if a.tiles.get(&k) == source.tiles.get(&k) {
+                continue;
             }
             let cx = k as usize % cols;
             let cy = k as usize / cols;
-            for ty in cy.saturating_sub(usize::from(low[1] < fit::HALO))
-                ..=(cy + usize::from(high[1] + fit::HALO >= SIDE)).min(page.h.div_ceil(SIDE) - 1)
-            {
-                for tx in cx.saturating_sub(usize::from(low[0] < fit::HALO))
-                    ..=(cx + usize::from(high[0] + fit::HALO >= SIDE)).min(cols - 1)
-                {
+            for ty in cy.saturating_sub(1)..=(cy + 1).min(page.h.div_ceil(SIDE) - 1) {
+                for tx in cx.saturating_sub(1)..=(cx + 1).min(cols - 1) {
                     keys.insert((ty * cols + tx) as u32);
                 }
             }
@@ -280,7 +259,7 @@ fn fitted_tile(
             apply_pixel(
                 &mut Arc::make_mut(&mut out).as_chunks_mut::<4>().0[i],
                 r,
-                fit.scan[i],
+                fit.paper[i],
                 v,
             );
         }

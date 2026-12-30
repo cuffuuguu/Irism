@@ -1,9 +1,8 @@
 use irism_core::reference::*;
 
 #[test]
-fn furniture_supports_each_seated_person_without_cutting_through_standers() {
+fn seating_phrases_preserve_sitters_and_standers_without_furniture() {
     use Pose::Sit;
-    use PropKind::{Bench, Chair};
     for (text, count) in [
         (
             "三人，左邊男生穿 T 恤和長褲站著抱胸，中間女生穿襯衫和長裙坐著看書，右邊女生穿 T 恤和短褲站著揮手",
@@ -11,7 +10,7 @@ fn furniture_supports_each_seated_person_without_cutting_through_standers() {
         ),
         ("三人，左邊坐著看書，中間站著抱胸，右邊坐著捧杯", 2),
         ("三人，左邊坐在長椅上，中間站著，右邊坐著", 2),
-        ("雨夜，候車亭，兩人坐在長椅上，左邊看書、右邊捧杯", 1),
+        ("雨夜，候車亭，兩人坐在長椅上，左邊看書、右邊捧杯", 2),
         (
             "六人並排，第一位站著，第二位站著，第三位坐著，第四位站著，第五位站著，第六位站著",
             1,
@@ -20,23 +19,11 @@ fn furniture_supports_each_seated_person_without_cutting_through_standers() {
         let scenes = compose_scenes(text).unwrap_or_else(|e| panic!("{text} {e:?}"));
         assert_eq!(scenes.len(), 3);
         for s in scenes {
-            let seats = s
-                .props
-                .iter()
-                .filter(|p| matches!(p.kind, Chair | Bench))
-                .collect::<Vec<_>>();
-            assert_eq!(seats.len(), count, "{text}");
+            assert!(s.props.is_empty(), "{text}");
+            assert_eq!(s.figures.iter().filter(|f| f.pose == Sit).count(), count, "{text}");
             for f in &s.figures {
                 let pelvis = f.world(f[Joint::Pelvis]);
-                let in_seat = seats.iter().any(|p| {
-                    let half = if p.kind == Bench { 1.14 } else { 0.2465 };
-                    (pelvis.x - p.position.x).abs() < half * p.scale.x + 0.11
-                        && (pelvis.z - p.position.z).abs() < 0.241 * p.scale.z + 0.09
-                });
-                assert_eq!(in_seat, f.pose == Sit, "{text} {f:?}");
-                if let Some(item) = Prop::handheld(f) {
-                    assert!(s.props.contains(&item));
-                }
+                assert_eq!(pelvis.y < 0.7, f.pose == Sit, "{text} {f:?}");
             }
         }
     }

@@ -2,6 +2,43 @@
 //! device space until replay so pressure and stabilization remain editable.
 use super::*;
 
+impl Studio {
+    /// Capture a reusable local preset. A transient tip has no stable library
+    /// id and must not turn into a built-in nib after restart. Keep the
+    /// effective material overrides, even when the library had none saved.
+    pub fn brush_snapshot(&self) -> Option<StoredBrush> {
+        if self.busy() || !self.tool.paints() {
+            return None;
+        }
+        let mut brush = self.current_brush(self.brush_title().to_owned());
+        if let Some(tip) = self.imported.as_ref() {
+            brush.library_id?;
+            brush.tip_controls = Some(tip.controls());
+        }
+        brush.valid().then_some(brush)
+    }
+
+    /// Apply only an explicitly selected preset, not global tablet
+    /// calibration, the foreground colour, or any favourite slot.
+    pub fn use_brush_snapshot(&mut self, preset: &StoredBrush) -> Result<(), BrushIssue> {
+        if self.busy() || !preset.valid() {
+            return Err(BrushIssue::Invalid);
+        }
+        if let Some(id) = preset.library_id {
+            let mut tip = self.brush_library()?.get(id)?;
+            if tip.preset.tool != preset.tool {
+                return Err(BrushIssue::Invalid);
+            }
+            tip.preset.tip_controls = preset.tip_controls.or(tip.preset.tip_controls);
+            tip.preset.size = preset.size;
+            tip.preset.opacity = preset.opacity;
+            tip.preset.dynamics = preset.dynamics;
+            return self.select_brush(tip);
+        }
+        self.apply_brush(preset)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BrushKnob {
     Diameter,
@@ -15,8 +52,18 @@ pub enum BrushKnob {
     Pressure,
     Stabilizer,
     Curve,
+    CspAmount,
+    CspDensity,
+    CspStretch,
+    CspBleed,
 }
 impl BrushKnob {
+    pub const CSP: [Self; 4] = [
+        Self::CspAmount,
+        Self::CspDensity,
+        Self::CspStretch,
+        Self::CspBleed,
+    ];
     pub const ALL: [Self; 11] = [
         Self::Diameter,
         Self::Hardness,
@@ -31,7 +78,32 @@ impl BrushKnob {
         Self::Curve,
     ];
     pub fn title(self, l: Lang) -> &'static str {
+        let five = |words: [&'static str; 5]| {
+            words[match l {
+                Lang::Zh => 0,
+                Lang::ZhHans => 1,
+                Lang::Ja => 2,
+                Lang::En => 3,
+                Lang::Ko => 4,
+            }]
+        };
         match self {
+            Self::CspAmount => five(["顏料量", "颜料量", "絵の具量", "Amount of paint", "물감량"]),
+            Self::CspDensity => five([
+                "顏料濃度",
+                "颜料浓度",
+                "絵の具濃度",
+                "Paint density",
+                "물감 농도",
+            ]),
+            Self::CspStretch => five(["色延伸", "色延伸", "色延び", "Color stretch", "색 늘이기"]),
+            Self::CspBleed => five([
+                "滲出強度",
+                "渗出强度",
+                "にじみの強さ",
+                "Bleed strength",
+                "번짐 강도",
+            ]),
             Self::Diameter => l.text("筆刷尺寸", "ブラシサイズ", "Size"),
             Self::Hardness => l.text("硬度", "硬さ", "Hardness"),
             Self::Spacing => l.text("間距", "間隔", "Spacing"),
@@ -67,6 +139,7 @@ impl BrushKnob {
     pub fn step(self) -> f32 {
         match self {
             Self::Curve => 0.01,
+            Self::CspBleed => 0.1,
             Self::Diameter => 0.25,
             _ => 1.,
         }
@@ -78,6 +151,7 @@ impl BrushKnob {
         let [lo, hi] = self.limits();
         let v = match self {
             Self::Diameter => lo * (hi / lo).powf(t),
+            Self::CspBleed => 100. * t * t,
             Self::Curve => {
                 if t < 0.5 {
                     lo.powf(1. - 2. * t)
@@ -94,6 +168,7 @@ impl BrushKnob {
         let v = v.clamp(lo, hi);
         match self {
             Self::Diameter => (v / lo).ln() / (hi / lo).ln(),
+            Self::CspBleed => (v / 100.).sqrt(),
             Self::Curve => {
                 if v < 1. {
                     0.5 - 0.5 * v.ln() / lo.ln()
@@ -123,6 +198,12 @@ pub struct BrushStudio {
     edit: Settings,
     pad: Studio,
     blank: Snapshot,
+    coloured: Option<Snapshot>,
+    use_colour: bool,
+    original_tip: Option<TipControls>,
+    original_mix: Option<CspPaint>,
+    last_mix: CspPaint,
+    restore_mix: bool,
     transparent: bool,
     strokes: Vec<Trial>,
     pending: Option<Trial>,
@@ -185,11 +266,50 @@ impl BrushStudio {
             dynamics: work.dynamics,
         };
         let blank = pad.e.snapshot()?;
+        let original_tip = work
+            .imported
+            .as_ref()
+            .and_then(|tip| tip.preset.tip_controls);
+        let original_mix = work.imported.as_ref().and_then(|tip| tip.controls().csp);
+        let source_mix = work.imported.as_ref().and_then(|t| t.original_csp());
+        let coloured = if work.imported.as_ref().is_some_and(|tip| {
+            tip.format == BrushFormat::Sut && tip.preset.dynamics.nib == Nib::Water
+        }) {
+            // Real paint on the editable trial layer, not just a background
+            // texture. Both the sample and pen trials cross the same colours.
+            let mut card = Engine::from_snapshot(blank.clone());
+            for (x, rgb) in [
+                (91., [35, 119, 181]),
+                (202., [211, 84, 94]),
+                (313., [242, 181, 62]),
+            ] {
+                card.shape(
+                    Shape::Line,
+                    [x + 16., 0.],
+                    [x - 16., 176.],
+                    Brush {
+                        diameter: 48.,
+                        rgb,
+                        ..Default::default()
+                    },
+                    Dynamics::default(),
+                );
+            }
+            Some(card.snapshot()?)
+        } else {
+            None
+        };
         let mut session = Self {
             original,
             edit: original,
             pad,
             blank,
+            coloured,
+            use_colour: original_mix.is_some() && !erasing,
+            original_tip,
+            original_mix,
+            last_mix: original_mix.or(source_mix).unwrap_or_default(),
+            restore_mix: false,
             transparent,
             strokes: vec![],
             pending: None,
@@ -209,10 +329,62 @@ impl BrushStudio {
     pub fn dynamics(&self) -> Dynamics {
         self.edit.dynamics
     }
+    pub fn csp_supported(&self) -> bool {
+        self.coloured.is_some()
+    }
+    pub fn csp(&self) -> Option<CspPaint> {
+        self.pad.imported.as_ref()?.controls().csp
+    }
+    pub fn coloured_pad(&self) -> bool {
+        self.use_colour && self.csp_supported()
+    }
+    pub fn set_coloured_pad(&mut self, on: bool) {
+        if self.pending.is_none() && self.csp_supported() {
+            self.use_colour = on;
+            self.replay = true;
+        }
+    }
+    fn set_mix(&mut self, mix: Option<CspPaint>) -> bool {
+        if self.pending.is_some() || !self.csp_supported() || mix.is_some_and(|m| !m.valid()) {
+            return false;
+        }
+        let Some(tip) = self.pad.imported.as_mut() else {
+            return false;
+        };
+        let tip = Arc::make_mut(tip);
+        let mut controls = tip.controls();
+        controls.csp = mix;
+        tip.preset.tip_controls = if mix == self.original_mix {
+            self.original_tip
+        } else {
+            Some(controls)
+        };
+        if let Some(paint) = mix {
+            self.last_mix = paint;
+        }
+        self.replay = true;
+        true
+    }
+    pub fn enable_csp(&mut self, enabled: bool) {
+        if self.set_mix(enabled.then_some(self.last_mix)) && enabled && !self.transparent {
+            self.use_colour = true;
+        }
+    }
+    pub fn reset_csp(&mut self) {
+        let source = self.pad.imported.as_ref().and_then(|t| t.original_csp());
+        if self.set_mix(source) {
+            self.last_mix = source.unwrap_or_default();
+            self.restore_mix = true;
+        }
+    }
     pub fn value(&self, k: BrushKnob) -> f32 {
         let b = self.edit.brush;
         let d = self.edit.dynamics;
         match k {
+            BrushKnob::CspAmount => self.last_mix.amount * 100.,
+            BrushKnob::CspDensity => self.last_mix.density * 100.,
+            BrushKnob::CspStretch => self.last_mix.stretch * 100.,
+            BrushKnob::CspBleed => self.last_mix.bleed * 100.,
             BrushKnob::Diameter => b.diameter,
             BrushKnob::Opacity => 100. * b.opacity as f32 / 255.,
             BrushKnob::Angle => {
@@ -239,6 +411,22 @@ impl BrushStudio {
         }
         let d = &mut self.edit.dynamics;
         match k {
+            BrushKnob::CspAmount
+            | BrushKnob::CspDensity
+            | BrushKnob::CspStretch
+            | BrushKnob::CspBleed => {
+                let Some(mut paint) = self.csp() else {
+                    return false;
+                };
+                let field = match k {
+                    BrushKnob::CspAmount => &mut paint.amount,
+                    BrushKnob::CspDensity => &mut paint.density,
+                    BrushKnob::CspStretch => &mut paint.stretch,
+                    _ => &mut paint.bleed,
+                };
+                *field = v / 100.;
+                return self.set_mix(Some(paint));
+            }
             BrushKnob::Diameter => self.edit.brush.diameter = v,
             BrushKnob::Opacity => self.edit.brush.opacity = (v * 255. / 100.).round().max(1.) as u8,
             BrushKnob::Angle => d.angle = v,
@@ -313,6 +501,15 @@ impl BrushStudio {
     pub fn reset(&mut self) {
         if self.pending.is_none() {
             self.edit = self.original;
+            if self.csp_supported() {
+                self.set_mix(self.original_mix);
+                self.last_mix = self
+                    .original_mix
+                    .or_else(|| self.pad.imported.as_ref().and_then(|t| t.original_csp()))
+                    .unwrap_or_default();
+                self.restore_mix = false;
+                self.use_colour = self.original_mix.is_some() && !self.transparent;
+            }
             self.replay = true;
         }
     }
@@ -364,7 +561,12 @@ impl BrushStudio {
         if !self.replay {
             return;
         }
-        self.pad.install(Engine::from_snapshot(self.blank.clone()));
+        let base = if self.use_colour {
+            self.coloured.as_ref().unwrap_or(&self.blank)
+        } else {
+            &self.blank
+        };
+        self.pad.install(Engine::from_snapshot(base.clone()));
         self.pad.brush = self.edit.brush;
         self.pad.brush.diameter *= self.preview_scale();
         self.pad.dynamics = self.edit.dynamics;
@@ -461,8 +663,13 @@ impl BrushStudio {
                 )
                 .into());
         }
-        if let Some(name) = favorite {
+        let pending_favourite = if let Some(name) = favorite {
             let mut preset = work.current_brush(name.trim().into());
+            preset.tip_controls = self
+                .pad
+                .imported
+                .as_ref()
+                .and_then(|b| b.preset.tip_controls);
             preset.size = self.edit.brush.diameter;
             preset.opacity = self.edit.brush.opacity;
             preset.dynamics = self.edit.dynamics;
@@ -496,6 +703,24 @@ impl BrushStudio {
                     )
                     .into());
             }
+            Some(preset)
+        } else {
+            None
+        };
+        if self.csp_supported() && (self.restore_mix || self.csp() != self.original_mix) {
+            if let Some(tip) = self
+                .pad
+                .imported
+                .as_deref()
+                .filter(|b| b.preset.library_id.is_some())
+            {
+                work.brush_library()
+                    .and_then(|db| db.update_csp(tip))
+                    .map_err(|e| e.message(l).to_owned())?;
+            }
+            work.imported.clone_from(&self.pad.imported);
+        }
+        if let Some(preset) = pending_favourite {
             work.prefs.favorites.push(preset);
         }
         work.brush.diameter = self.edit.brush.diameter;

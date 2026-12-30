@@ -529,12 +529,8 @@ pub(super) fn command(a: &App, id: &str) -> Option<Tip> {
             ),
         ),
         "brush.library" => Tip::new(
-            l.text("筆刷庫", "ブラシライブラリ", "Brush library"),
-            l.text(
-                "管理、匯入與套用筆刷。",
-                "ブラシを管理、読み込み、適用します。",
-                "Manage, import and apply brushes.",
-            ),
+            subtools::search_title(l),
+            match l { Lang::Zh=>"輸入名稱或尺寸（例如 50px），跨分類搜尋並雙擊選用。",Lang::ZhHans=>"输入名称或尺寸（例如 50px），跨分类搜索并双击使用。",Lang::Ja=>"名前やサイズ（例 50px）で全種類から検索し、ダブルクリックで選択。",Lang::Ko=>"이름 또는 크기(예 50px)로 전체 검색 후 두 번 클릭해 선택하세요.",Lang::En=>"Search all categories by name or size (e.g. 50px). Double-click to use." },
         ),
         "favorite.add" => Tip::new(
             l.text("加入常用筆刷", "お気に入りに追加", "Add favourite"),

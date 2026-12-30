@@ -165,8 +165,22 @@ fn torso(f: &Figure) -> Sweep {
     let axis = f.axes();
     let (x, up, z) = (axis * Vec3::X, axis * Vec3::Y, axis * Vec3::Z);
     let hips = (f[HipL] - f[HipR]).try_normalize().unwrap_or(x);
-    let rings = f
-        .torso_profile()
+    let profile = f.torso_profile();
+    let mut stations = Vec::with_capacity(22);
+    for (i, &row) in profile.iter().enumerate() {
+        if f.style == ModelStyle::Anime && f.base == BodyBase::Female && (10..=12).contains(&i) {
+            let (a, b, c, d, _) = profile[i - 1];
+            stations.push((
+                (a + row.0) * 0.5,
+                (b + row.1) * 0.5,
+                (c + row.2) * 0.5,
+                (d + row.3) * 0.5,
+                false,
+            ));
+        }
+        stations.push(row);
+    }
+    let rings = stations
         .into_iter()
         .skip(2)
         .map(|(t, rx, rz, offset, _)| {
@@ -190,7 +204,7 @@ fn torso(f: &Figure) -> Sweep {
             let peak = |centre: f32, span: f32| (1. - ((t - centre) / span).powi(2)).max(0.);
             let stylized = f.style == ModelStyle::Anime;
             let front = if stylized {
-                (0.012 - 0.006 * form) * peak(0.382 + 0.022 * form, 0.115)
+                (0.012 - 0.006 * form) * f.pectoral_weight() * peak(0.382 + 0.022 * form, 0.115)
                     + 0.003 * peak(0.488, 0.04)
                     + 0.003 * peak(0.122, 0.115)
             } else {

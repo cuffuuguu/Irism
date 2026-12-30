@@ -23,7 +23,7 @@ try {
                 $total += $file.Length
             }
             if ($kind -eq 'win-x64' -and $Version -eq 'M3') {
-                foreach($file in 'Irism.exe','LICENSE.md','QUICKSTART.md','QUICKSTART.zh-CN.md','QUICKSTART.ko.md','QUICKSTART.en.md'){
+                foreach($file in 'Irism.exe','Import-CSP.cmd','pose/runtime/python.exe','pose/runtime/THIRD-PARTY.txt','pose/model.safetensors','pose/tokenizer.json','pose/motion.safetensors','pose/language.safetensors','pose/predict.py','pose/MODEL-NOTICES.md','LICENSE.md','README.md','README.zh-CN.md','README.ja.md','README.ko.md','README.en.md'){
                     if(!$map.ContainsKey($file)){throw "Missing item $file"}
                 }
                 if(@($map.Keys | Where-Object { $_ -match '^knowledge/(?:pose-\d\d\.irsa|light-\d\d\.irsl)$'}).Count -ne 26){throw 'Atlas pages missing'}

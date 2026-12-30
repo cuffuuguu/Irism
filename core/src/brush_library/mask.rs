@@ -2,7 +2,7 @@ use super::*;
 use std::sync::OnceLock;
 
 #[derive(Clone, Debug)]
-pub(super) struct Mask(Arc<Plane>);
+pub(super) struct Mask(Arc<Plane>, bool);
 #[derive(Debug)]
 struct Plane {
     w: usize,
@@ -50,10 +50,26 @@ impl Plane {
     fn sample(&self, x: f32, y: f32) -> f32 {
         let x = x.clamp(0., (self.w - 1) as f32);
         let y = y.clamp(0., (self.h - 1) as f32);
+        self.bilinear(x, y, false)
+    }
+    #[inline]
+    fn bilinear(&self, x: f32, y: f32, repeat: bool) -> f32 {
         let ix = x as usize;
         let iy = y as usize;
-        let jx = (ix + 1).min(self.w - 1);
-        let jy = (iy + 1).min(self.h - 1);
+        let jx = if ix + 1 < self.w {
+            ix + 1
+        } else if repeat {
+            0
+        } else {
+            ix
+        };
+        let jy = if iy + 1 < self.h {
+            iy + 1
+        } else if repeat {
+            0
+        } else {
+            iy
+        };
         let fx = x - ix as f32;
         let fy = y - iy as f32;
         let row = |y| {
@@ -85,7 +101,10 @@ impl Mask {
         if bytes.len() != w * h {
             return Err(BrushIssue::Invalid);
         }
-        Ok(Self(Arc::new(Plane::new(w, h, bytes))))
+        Ok(Self(Arc::new(Plane::new(w, h, bytes)), false))
+    }
+    pub(super) fn lost_colour(&self) -> bool {
+        self.1
     }
     pub(super) fn bytes(&self) -> &[u8] {
         &self.0.pixels
@@ -156,11 +175,21 @@ impl Mask {
         if !matches!(polarity, Polarity::Grain) && values.iter().all(|v| *v == 0) {
             return Err(BrushIssue::MissingTip);
         }
-        Self::new(w, h, values)
+        let mut result = Self::new(w, h, values)?;
+        // A constant RGB tint under an alpha silhouette is a single-ink
+        // stamp. Warn only when converting to coverage removes colour detail.
+        let mut visible=pixels.iter().filter(|p|p[3]>0);
+        if !matches!(polarity, Polarity::Grain) && let Some(first)=visible.next() {
+            let chroma=|p:&[u8;4]| p[0].max(p[1]).max(p[2])-p[0].min(p[1]).min(p[2])>8;
+            result.1=visible.any(|p| (chroma(first)||chroma(p))
+                && (0..3).any(|i|p[i].abs_diff(first[i])>8));
+        }
+        Ok(result)
     }
 }
 
 pub(crate) struct CustomDab<'a> {
+    secondary: Option<Second<'a>>,
     shape: Option<&'a Plane>,
     scale_x: f32,
     scale_y: f32,
@@ -169,6 +198,9 @@ pub(crate) struct CustomDab<'a> {
     grain_s: f32,
     grain_depth: f32,
     invert: bool,
+    pattern: Option<&'a pattern::PatternSettings>,
+    density_noise: f32,
+    exhausted: bool,
 }
 impl CustomDab<'_> {
     #[inline]
@@ -177,26 +209,72 @@ impl CustomDab<'_> {
     }
     #[inline]
     pub(crate) fn shape(&self, u: f32, v: f32) -> f32 {
+        if self.exhausted {
+            return 0.;
+        }
         let Some(mask) = self.shape else { return 1. };
         let x = u * self.scale_x + 0.5;
         let y = v * self.scale_y + 0.5;
         if !(0.0..1.).contains(&x) || !(0.0..1.).contains(&y) {
             return 0.;
         }
-        mask.sample(x * mask.w as f32 - 0.5, y * mask.h as f32 - 0.5)
+        let alpha = mask.sample(x * mask.w as f32 - 0.5, y * mask.h as f32 - 0.5);
+        if let Some(second) = &self.secondary {
+            let [a, b, c, d] = second.transform;
+            let x = u * a + v * b + 0.5;
+            let y = u * c + v * d + 0.5;
+            let mask = second.plane;
+            let other = if (0.0..1.).contains(&x) && (0.0..1.).contains(&y) {
+                mask.sample(x * mask.w as f32 - 0.5, y * mask.h as f32 - 0.5)
+            } else {
+                0.
+            };
+            alpha * (1. - second.depth * (1. - other))
+        } else {
+            alpha
+        }
     }
     #[inline]
-    pub(crate) fn texture(&self, x: usize, y: usize) -> f32 {
-        let Some(grain) = self.grain else { return 1. };
+    pub(crate) fn apply_texture(&self, x: usize, y: usize, alpha: f32, pressure: f32) -> f32 {
+        let alpha = alpha.clamp(0., 1.);
+        if alpha == 0. || self.exhausted {
+            return 0.;
+        }
+        let Some(grain) = self.grain else {
+            return alpha;
+        };
         let x = x as f32;
         let y = y as f32;
         let u = (x * self.grain_c + y * self.grain_s).rem_euclid(grain.w as f32);
         let v = (y * self.grain_c - x * self.grain_s).rem_euclid(grain.h as f32);
-        let val = grain.sample(u, v);
-        1. - self.grain_depth * if self.invert { val } else { 1. - val }
+        if let Some(settings) = self.pattern {
+            // A filtered paper tile wraps across the last texel, whereas
+            // an isolated tip extends the edge value during filtering.
+            let val = grain.bilinear(
+                if u < grain.w as f32 { u } else { 0. },
+                if v < grain.h as f32 { v } else { 0. },
+                true,
+            );
+            settings.texture(
+                alpha,
+                if self.invert { 1. - val } else { val },
+                self.grain_depth,
+                pressure,
+                self.density_noise,
+            )
+        } else {
+            // Preserve ABR, Procreate and older library behaviour.
+            let val = grain.sample(u, v);
+            alpha * (1. - self.grain_depth * if self.invert { val } else { 1. - val })
+        }
     }
 }
-fn curve(points: &[[f32; 2]], pressure: f32) -> f32 {
+struct Second<'a> {
+    plane: &'a Plane,
+    transform: [f32; 4],
+    depth: f32,
+}
+pub(super) fn curve(points: &[[f32; 2]], pressure: f32) -> f32 {
     if points.is_empty() {
         return pressure;
     }
@@ -232,18 +310,37 @@ impl ImportedBrush {
                 * (crate::brush::noise(0, 61, seed) - 0.5)
                 * std::f32::consts::TAU
     }
-    pub(crate) fn tip_slot(&self, serial: u32) -> usize {
+    fn frame(&self, serial: u32) -> (usize, [bool; 2], bool) {
         let m = self.controls();
         let count = self.shapes.len().max(1);
-        if m.random_tips {
-            (crate::brush::noise(0, 17, serial) * count as f32) as usize % count
+        let (index, [x, y], exhausted) = if let Some(pattern) = &self.mapping.pattern {
+            let (slot, reverse, end) = pattern.frame(serial, count, m.random_tips);
+            (slot, pattern.flips(serial, reverse), end)
+        } else if m.random_tips {
+            (
+                (crate::brush::noise(0, 17, serial) * count as f32) as usize % count,
+                [false; 2],
+                false,
+            )
         } else {
-            serial.wrapping_sub(1) as usize % count
-        }
+            (serial.wrapping_sub(1) as usize % count, [false; 2], false)
+        };
+        (index, [x ^ m.reverse_x, y ^ m.reverse_y], exhausted)
+    }
+    pub(crate) fn tip_slot(&self, serial: u32) -> usize {
+        self.frame(serial).0
+    }
+    // The cursor caches one outline per frame. Mirrored instances and
+    // a finished one-shot stroke must invalidate it, even on one-tip pens.
+    pub(crate) fn tip_cache_key(&self, serial: u32) -> usize {
+        let (slot, [x, y], end) = self.frame(serial);
+        slot | ((x as usize) << 6) | ((y as usize) << 7) | ((end as usize) << 8)
     }
     pub(crate) fn dab(&self, diameter: f32, serial: u32) -> CustomDab<'_> {
         let m = self.controls();
-        let shape = self.shapes.get(self.tip_slot(serial));
+        let (slot, [flip_x, flip_y], exhausted) = self.frame(serial);
+        let shape = self.shapes.get(slot);
+        let pattern = self.mapping.pattern.as_ref();
         let [w, h] = shape.map_or([1, 1], Mask::size);
         let scale = w.max(h) as f32 / diameter;
         let (s, c) = m.grain_angle.to_radians().sin_cos();
@@ -254,14 +351,35 @@ impl ImportedBrush {
             _ => 1.,
         };
         CustomDab {
+            secondary: self
+                .secondary
+                .as_ref()
+                .zip(self.mapping.secondary)
+                .filter(|_| m.dual_depth > 0.)
+                .map(|(mask, g)| {
+                    let diameter = diameter * m.dual_scale;
+                    let [w, h] = mask.size();
+                    let (s, c) = m.dual_angle.to_radians().sin_cos();
+                    let factor = w.max(h) as f32 / diameter;
+                    let x = if g.flip_x { -factor } else { factor } / w as f32;
+                    let y = if g.flip_y { -factor } else { factor } / (h as f32 * g.aspect);
+                    Second {
+                        plane: mask.0.level(diameter),
+                        transform: [x * c, x * s, -y * s, y * c],
+                        depth: m.dual_depth,
+                    }
+                }),
             shape: shape.map(|s| s.0.level(diameter)),
-            scale_x: if m.reverse_x { -scale } else { scale } / w as f32,
-            scale_y: if m.reverse_y { -scale } else { scale } / h as f32,
+            scale_x: if flip_x { -scale } else { scale } / w as f32,
+            scale_y: if flip_y { -scale } else { scale } / h as f32,
             grain: tile,
             grain_c: c * gscale,
             grain_s: s * gscale,
             grain_depth: m.grain_depth,
             invert: m.invert_grain,
+            pattern,
+            density_noise: pattern.map_or(1., |v| v.density_noise(serial)),
+            exhausted,
         }
     }
 }

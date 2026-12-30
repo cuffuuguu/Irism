@@ -220,7 +220,7 @@ impl History {
                 if self.origin == Origin::Initial {
                     return false;
                 }
-                let Ok(study) = interpret_scene(&b.text) else {
+                let Ok(study) = crate::pose_bridge::v5::parse(&b.text) else {
                     return false;
                 };
                 let (standard, next) = Self::start(b.text.clone(), study, l, false);
@@ -245,7 +245,7 @@ impl History {
                     let Ok(study) = explore_scene(&b.text, seed) else {
                         break;
                     };
-                    if study.scenes.is_empty() {
+                    if study.scenes.is_empty() || study.scenes[0].figures.len()!=b.slides[0].figures.len(){
                         break;
                     }
                     if study.scenes == b.slides {
@@ -306,7 +306,7 @@ impl History {
                     fit: None,
                     text: b.text.clone(),
                     slides,
-                    update: None,
+                    update: None,inferred:vec![],
                     index: 0,
                     description: b.description.clone(),
                     freedom,
@@ -365,6 +365,8 @@ impl Session {
         freedom: String,
         l: Lang,
     ) -> Self {
+        let mut study=study;
+        let source=crate::pose_bridge::v5::apply(&text,&mut study,l);
         let mut description = study.scenes[0].brief(l);
         if !study.exclusions.is_empty() {
             description.push_str("   ·   ");
@@ -383,13 +385,13 @@ impl Session {
                 study.unsupported.join(" · ")
             )
         };
-        let notes = study.notes(l);
+        let notes = format!("{source}  {}",study.notes(l));
         Self {
             fit: None,
             text,
             slides: study.scenes,
             index: 0,
-            update: None,
+            update: None,inferred:vec![],
             description,
             freedom,
             warnings,
@@ -455,7 +457,7 @@ mod tests {
             fit: None,
             text: String::new(),
             slides: parsed.scenes,
-            update: None,
+            update: None,inferred:vec![],
             index: 0,
             description: String::new(),
             freedom: String::new(),

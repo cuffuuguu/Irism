@@ -3,6 +3,7 @@ use super::*;
 mod editor;
 pub(crate) mod fonts;
 mod handles;
+mod story;
 #[cfg(test)]
 mod tests;
 
@@ -318,6 +319,9 @@ impl App {
     /// Commands in the dock operate on a compatible selected object, otherwise
     /// on defaults for the next gesture. "New object settings" always edits defaults.
     pub(super) unsafe fn comic_command(&mut self, h: HWND, id: &str) -> Result<(), String> {
+        if id == "comic.story" {
+            return self.story_editor(h);
+        }
         let lang = self.work.lang();
         if matches!(id, "comic.mask" | "comic.raster") {
             let ok = if id == "comic.raster" {

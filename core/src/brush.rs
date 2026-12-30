@@ -1,4 +1,9 @@
+mod auxiliary;
+mod edge;
+mod ribbon;
+mod spray;
 mod symmetry;
+mod wet;
 use crate::*;
 mod freestyle;
 pub use freestyle::*;
@@ -258,7 +263,16 @@ pub(crate) fn dab_geometry(
     }
 }
 pub(crate) struct Stroke {
+    distance: f32,
+    total_distance: f32,
+    dab_serial: u32,
+    edge_coverage: Matte,
+    ribbon: ribbon::Ribbon,
+    dual: auxiliary::DualStroke,
+    secondary_rgb: Rgb,
+    seed: u32,
     brush: Brush,
+    wet: Vec<wet::Load>,
     dynamics: Dynamics,
     imported: Option<Arc<ImportedBrush>>,
     to_next: f32,
@@ -309,15 +323,26 @@ impl Engine {
         &mut self,
         b: Brush,
         d: Dynamics,
+        p: Sample,
+        imported: Option<Arc<ImportedBrush>>,
+        ruler: Symmetry,
+    ) -> bool {
+        self.begin_coloured(b, d, p, imported, ruler, [255; 3])
+    }
+    pub(crate) fn begin_coloured(
+        &mut self,
+        b: Brush,
+        d: Dynamics,
         mut p: Sample,
         imported: Option<Arc<ImportedBrush>>,
         ruler: Symmetry,
+        secondary_rgb: Rgb,
     ) -> bool {
         if !ruler.valid() {
             return false;
         }
         if self.quick.is_some() {
-            return self.edit_quick(|q| q.begin_symmetric(b, d, p, imported, ruler));
+            return self.edit_quick(|q| q.begin_coloured(b, d, p, imported, ruler, secondary_rgb));
         }
         if self.is_drawing()
             || !self.state.editable(self.state.active)
@@ -342,7 +367,16 @@ impl Engine {
         self.limit_hit = false;
         p.pressure = p.pressure.clamp(0., 1.);
         let mut stroke = Stroke {
+            distance: 0.,
+            total_distance: 0.,
+            dab_serial: 0,
+            edge_coverage: Matte::default(),
+            ribbon: Default::default(),
+            dual: Default::default(),
+            secondary_rgb,
+            seed: self.state.version() as u32,
             brush: b,
+            wet: Vec::new(),
             dynamics: d,
             imported,
             to_next: 0.,
@@ -372,12 +406,7 @@ impl Engine {
                 .collect(),
             touched: 0,
         };
-        self.stamp(&mut stroke, p);
-        if let Some(brush) = &stroke.imported
-            && p.pressure > 0.
-        {
-            stroke.to_next = imported_spacing(brush, b, d, p.pressure);
-        }
+        self.first_stamp(&mut stroke, p);
         self.preview_cleanup_stroke(
             &stroke.initial,
             &mut stroke.lookup,
@@ -416,9 +445,28 @@ impl Engine {
         let a = s.last;
         let dist = (p.x - a.x).hypot(p.y - a.y);
         let factor = 1. - s.dynamics.stabilizer * 0.91 / (1. + dist / 95.);
+        let previous_input = s.raw;
         s.raw = p;
         let mut to = if s.dynamics.stabilizer == 0. {
             p
+        } else if s
+            .imported
+            .as_ref()
+            .is_some_and(|b| b.format == BrushFormat::Sut)
+            && (1..=100).contains(&p.ms.wrapping_sub(previous_input.ms))
+        {
+            let dt = p.ms.wrapping_sub(previous_input.ms) as f32;
+            let velocity = (p.x - previous_input.x).hypot(p.y - previous_input.y) / dt;
+            let level = s
+                .imported
+                .as_ref()
+                .unwrap()
+                .csp_stabilizer(s.dynamics.stabilizer, velocity);
+            if level > 0. {
+                wet::smooth(a, previous_input, p, level)
+            } else {
+                p
+            }
         } else {
             a.interp(p, factor)
         };
@@ -456,22 +504,53 @@ impl Engine {
         if let Some(brush) = s.imported.clone() {
             // Carry the next stamp across tablet packets. Otherwise, slowly
             // moving the pen will collapse a spaced pattern into a solid line.
+            let start_distance = s.distance;
+            let is_ribbon = brush.is_ribbon();
             if dist > 0. {
                 s.heading = (p.y - a.y).atan2(p.x - a.x);
-                let mut offset = s.to_next;
+                let mut offset = if is_ribbon { f32::INFINITY } else { s.to_next };
+                let mut aux = if s.dual.enabled {
+                    s.dual.next
+                } else {
+                    f32::INFINITY
+                };
+                if s.dual.number == 0 && aux == 0. {
+                    aux = dist.min(0.42);
+                }
                 if s.serial == 0 && offset == 0. {
                     offset = dist.min(0.42);
                 }
-                for _ in 0..750_000 {
-                    if offset > dist || self.limit_hit {
+                for _ in 0..1_500_000 {
+                    let station = offset.min(aux);
+                    if station > dist || self.limit_hit {
                         break;
                     }
-                    let point = a.interp(p, offset / dist);
-                    self.stamp(s, point);
-                    offset += imported_spacing(&brush, s.brush, d, point.pressure);
+                    let point = a.interp(p, station / dist);
+                    s.distance = start_distance + station;
+                    if aux <= offset {
+                        self.secondary_stamp(s, point);
+                        aux += brush
+                            .dual_step(s.brush.diameter, point.pressure.powf(d.gamma))
+                            .unwrap_or(0.42);
+                    } else {
+                        self.stamp(s, point);
+                        offset += imported_spacing(&brush, s.brush, d, point.pressure);
+                    }
                 }
                 s.to_next = (offset - dist).max(0.);
-            } else if p.pressure > a.pressure {
+                s.dual.next = (aux - dist).max(0.);
+                if is_ribbon {
+                    s.distance = start_distance;
+                    self.ribbon_segment(s, a, p);
+                }
+                s.distance = start_distance + dist;
+            } else if p.pressure > a.pressure && !is_ribbon {
+                if s.dual.enabled && !s.dual.frozen {
+                    self.secondary_stamp(s, p);
+                    s.dual.next = brush
+                        .dual_step(s.brush.diameter, p.pressure.powf(d.gamma))
+                        .unwrap_or(0.42);
+                }
                 self.stamp(s, p);
                 s.to_next = imported_spacing(&brush, s.brush, d, p.pressure);
             }
@@ -510,20 +589,51 @@ impl Engine {
             p.pressure.powf(d.gamma)
         };
         let imported = s.imported.as_deref();
-        let geometry = dab_geometry(b, d, q, [p.tilt_x, p.tilt_y], imported, s.serial, s.heading);
+        let mut geometry =
+            dab_geometry(b, d, q, [p.tilt_x, p.tilt_y], imported, s.serial, s.heading);
+        if let Some(brush) = imported {
+            let scale = brush.csp_envelope(s.distance, s.total_distance)[0];
+            if scale <= 0. {
+                return;
+            }
+            geometry.radius = (geometry.radius * scale).max(0.5);
+            if brush.is_spray() {
+                self.spray_stamp(s, p, q, &geometry);
+                return;
+            }
+        }
+        s.dab_serial = s.serial;
+        self.deposit(s, p, q, &geometry)
+    }
+    fn deposit(&mut self, s: &mut Stroke, p: Sample, q: f32, geometry: &DabGeometry) {
         for arm in 0..=s.copies.len() {
             if self.limit_hit {
                 break;
             }
             if !s.repeats(p, arm, geometry.aspect) {
-                self.stamp_arm(s, p, q, &geometry, arm);
+                self.stamp_arm(s, p, q, geometry, arm);
             }
         }
     }
     fn stamp_arm(&mut self, s: &mut Stroke, p: Sample, q: f32, geometry: &DabGeometry, arm: usize) {
-        let b = s.brush;
+        let mut b = s.brush;
         let d = s.dynamics;
         let imported = s.imported.as_deref();
+        let mut alpha_scale = 1.;
+        if let Some(brush) = imported {
+            b.rgb = brush.pattern_color_seeded(b.rgb, s.secondary_rgb, s.dab_serial, q, s.seed);
+            alpha_scale = brush.csp_envelope(s.distance, s.total_distance)[1];
+        }
+        let second = if s.dual.secondary {
+            let brush = imported.unwrap();
+            let taper = brush.csp_envelope(s.distance, s.total_distance)[0];
+            brush.dual_mask(b.diameter * taper, q, s.dual.number, s.heading)
+        } else {
+            None
+        };
+        let edge = imported.is_some_and(|v| v.has_water_edge())
+            && b.tip != Tip::Eraser
+            && self.target == Target::Pixels;
         let DabGeometry {
             radius: rad,
             aspect,
@@ -531,10 +641,12 @@ impl Engine {
         } = *geometry;
         let copy = arm.checked_sub(1).map(|i| s.copies[i]);
         let p = copy.map_or(p, |m| m.position(p));
-        let custom = imported.map(|v| v.dab(rad * 2., s.serial));
+        let custom = imported.map(|v| v.dab(rad * 2., s.dab_serial));
         let shaped = custom.as_ref().is_some_and(|v| v.shaped());
         // A rotated rectangular mask can extend outside the inscribed circle.
-        let range = if shaped {
+        let range = if second.is_some() {
+            rad + 0.5
+        } else if shaped {
             rad * std::f32::consts::SQRT_2 + 0.5
         } else {
             rad + 0.5
@@ -554,7 +666,8 @@ impl Engine {
         let [cs, sn] = copy.map_or([cs, sn], |m| m.vector([cs, sn]));
         let reflected = copy.is_some_and(|m| m.reflected);
         let opacity = imported.map_or(q, |v| v.opacity_at(q));
-        let peak = b.opacity as f32
+        let peak = alpha_scale
+            * b.opacity as f32
             * d.flow
             * (1. - d.opacity_pressure * (1. - opacity))
             * imported.map_or(1., |v| v.flow_at(q));
@@ -578,9 +691,31 @@ impl Engine {
             }
             (if linked { &layer.pigment } else { &layer.tiles }).read(cols, x, y, 0)
         };
+        let wet = if !erase
+            && self.target == Target::Pixels
+            && d.nib == Nib::Water
+            && let Some(cfg) = imported.and_then(|v| v.csp_paint_at(q))
+        {
+            if s.wet.len() <= arm {
+                s.wet.resize_with(arm + 1, wet::Load::default);
+            }
+            Some(s.wet[arm].prepare(p, rad, b.rgb, cfg, |x, y| {
+                if x < 0. || y < 0. || x >= page.w as f32 || y >= page.h as f32 {
+                    return [0; 4];
+                }
+                let (x, y) = (x as usize, y as usize);
+                let mut c = original.read(cols, x, y, 0);
+                if let Some(sel) = &self.selection {
+                    c[3] = mul(c[3], sel.sample(x, y));
+                }
+                c
+            }))
+        } else {
+            None
+        };
         let mut color = b.rgb;
         let mut carry = None;
-        if !erase && matches!(d.nib, Nib::Water | Nib::Smudge) {
+        if wet.is_none() && !erase && matches!(d.nib, Nib::Water | Nib::Smudge) {
             let c = sample(if d.nib == Nib::Smudge {
                 copy.map_or(s.last, |m| m.position(s.last))
             } else {
@@ -615,7 +750,11 @@ impl Engine {
                 || d.nib == Nib::Chalk
                 || imported.is_some());
         if !fixed
-            && imported.is_none()
+            && !edge
+            && !s.dual.enabled
+            && s.ribbon.slice.is_none()
+            && (imported.is_none()
+                || wet.is_some() && !shaped && imported.is_some_and(|v| v.grain_size().is_none()))
             && self.target == Target::Pixels
             && self.selection.is_none()
             && !lock
@@ -625,7 +764,7 @@ impl Engine {
             && aspect == 1.
             && b.tip == Tip::Ink
             && matches!(d.nib, Nib::Water | Nib::Airbrush | Nib::Round)
-            && rad >= 32.
+            && (rad >= 32. || wet.is_some())
         {
             let dab = crate::parallel::RoundDab {
                 px: p.x,
@@ -638,20 +777,41 @@ impl Engine {
                 cols,
             };
             s.touched |= 1 << arm;
-            if !dab.paint(
-                &mut layer.tiles,
-                &mut s.keys,
-                &mut self.dirty,
-                &mut self.active_tiles,
-            ) {
+            let ok = if let Some(w) = wet.as_ref() {
+                dab.paint_tiles(
+                    &mut layer.tiles,
+                    &mut s.keys,
+                    &mut self.dirty,
+                    &mut self.active_tiles,
+                    |buf, x, y| w.tile(&dab, buf, x, y),
+                )
+            } else {
+                dab.paint(
+                    &mut layer.tiles,
+                    &mut s.keys,
+                    &mut self.dirty,
+                    &mut self.active_tiles,
+                )
+            };
+            if !ok {
                 self.limit_hit = true
             }
             if s.live_source && !self.limit_hit {
-                // Keep large dabs on the existing SIMD path. The preview
-                // shares the affected keys and is discarded before commit.
+                // Match the preview to the stroke without picking up the
+                // temporary cleanup layer as a second paint source.
                 let temporary = &mut page.layers[index + 1].tiles;
                 let mut active = temporary.len();
-                dab.paint(temporary, &mut s.keys, &mut self.dirty, &mut active);
+                if let Some(w) = &wet {
+                    dab.paint_tiles(
+                        temporary,
+                        &mut s.keys,
+                        &mut self.dirty,
+                        &mut active,
+                        |buf, x, y| w.tile(&dab, buf, x, y),
+                    );
+                } else {
+                    dab.paint(temporary, &mut s.keys, &mut self.dirty, &mut active);
+                }
             }
             return;
         }
@@ -704,6 +864,17 @@ impl Engine {
                     } else {
                         None
                     };
+                let mut edge_mask = edge.then(|| s.edge_coverage.edit(k, 0));
+                let applying_second = s.dual.secondary;
+                let mut pair = if s.dual.enabled {
+                    let Some(masks) = s.dual.tile(arm, k) else {
+                        self.limit_hit = true;
+                        return;
+                    };
+                    Some(masks)
+                } else {
+                    None
+                };
                 let mut coverage = coverage;
                 let old = original.get(&k);
                 let (tile, mut protect) = match self.target {
@@ -734,7 +905,33 @@ impl Engine {
                         } else {
                             (x, y)
                         };
-                        let mut alpha = if let Some(dab) = custom.as_ref().filter(|_| shaped) {
+                        let mut alpha = if let Some(stamp) = &second {
+                            let value = stamp.coverage(
+                                cs * dx + sn * dy,
+                                if reflected {
+                                    sn * dx - cs * dy
+                                } else {
+                                    cs * dy - sn * dx
+                                },
+                            );
+                            if value <= 0. {
+                                continue;
+                            }
+                            value * peak
+                        } else if let (Some(slice), Some(dab)) = (s.ribbon.slice, custom.as_ref()) {
+                            let u = cs * dx + sn * dy;
+                            let v = cs * dy - sn * dx;
+                            let ink = slice.coverage(
+                                u,
+                                if reflected { -v } else { v },
+                                d.hardness,
+                                |x, y| dab.shape(x, y),
+                            );
+                            if ink <= 0. {
+                                continue;
+                            }
+                            peak * ink
+                        } else if let Some(dab) = custom.as_ref().filter(|_| shaped) {
                             let u = cs * dx + sn * dy;
                             let v = (cs * dy - sn * dx) / aspect;
                             let mut ink = dab.shape(u, if reflected { -v } else { v });
@@ -781,8 +978,26 @@ impl Engine {
                             }
                             alpha
                         };
+                        if let Some((a, b)) = pair.as_mut() {
+                            if peak <= 0. || alpha <= 0. {
+                                continue;
+                            }
+                            let j = y % SIDE * SIDE + x % SIDE;
+                            let v = ((alpha / peak) * 255.).round() as u8;
+                            if applying_second {
+                                b[j] = b[j].max(v);
+                            } else {
+                                a[j] = a[j].max(v);
+                            }
+                            let brush = imported.unwrap();
+                            if a[j] == 0 && !brush.dual_outside() {
+                                continue;
+                            }
+                            alpha =
+                                peak * brush.dual_combine(a[j] as f32 / 255., b[j] as f32 / 255.);
+                        }
                         if let Some(dab) = &custom {
-                            alpha *= dab.texture(gx, gy)
+                            alpha = 255. * dab.apply_texture(gx, gy, alpha / 255., q);
                         }
                         let mut a = alpha.round() as u8;
                         if let Some(sel) = &self.selection {
@@ -844,8 +1059,13 @@ impl Engine {
                                 dst.fill(0)
                             }
                         }
+                        if let Some(mask) = edge_mask.as_mut() {
+                            mask[i] = mask[i].max(a);
+                        }
                         s.touched |= 1 << arm;
-                        if erase {
+                        if let Some(w) = &wet {
+                            w.apply(dst, dx, dy, a, lock);
+                        } else if erase {
                             dst[3] = mul(dst[3], 255 - a);
                             if dst[3] == 0 {
                                 dst.fill(0)
@@ -945,6 +1165,35 @@ impl Engine {
             let p = s.raw;
             self.segment(&mut s, p)
         }
+        if !self.limit_hit
+            && let Some(corrected) = s
+                .imported
+                .as_ref()
+                .and_then(|b| b.csp_finish(&s.path, s.brush.diameter))
+        {
+            self.replay_finish(&mut s, corrected);
+        }
+        if !self.limit_hit
+            && s.dual.enabled
+            && s.dual.number > 1
+            && s.imported.as_ref().is_some_and(|b| b.dual_subtracts())
+        {
+            s.dual.freeze_secondary();
+            let path = std::mem::take(&mut s.path);
+            self.replay_finish(&mut s, path);
+        }
+        if !self.limit_hit && s.serial == 0 && s.imported.as_ref().is_some_and(|b| b.is_ribbon()) {
+            let p = s
+                .path
+                .iter()
+                .copied()
+                .max_by(|a, b| a.pressure.total_cmp(&b.pressure))
+                .unwrap_or(s.raw);
+            self.stamp(&mut s, p);
+        }
+        if !self.limit_hit && !s.edge_coverage.is_empty() {
+            self.finish_water_edge(&mut s);
+        }
         let i = self.state.active;
         let l = &mut self.state.page.layers[i];
         let prev = &s.initial.layers[i];
@@ -988,5 +1237,5 @@ impl Engine {
 
 fn imported_spacing(brush: &ImportedBrush, b: Brush, d: Dynamics, pressure: f32) -> f32 {
     let q = brush.size_at(pressure.powf(d.gamma));
-    (b.diameter * d.spacing * (d.min_size + (1. - d.min_size) * q)).max(0.42)
+    brush.csp_spacing(d, b.diameter * (d.min_size + (1. - d.min_size) * q))
 }

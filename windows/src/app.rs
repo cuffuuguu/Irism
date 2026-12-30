@@ -32,8 +32,14 @@ mod dialogs;
 mod documents;
 mod flow;
 mod freestyle;
+mod menu_skin;
 mod menu_tree;
 mod printing;
+mod pose_bridge;
+mod photo_review;
+mod photo_pose;
+mod migration;
+mod updates;
 mod protection;
 mod showcase;
 use documents::{Checkpoint, Documents};
@@ -56,9 +62,12 @@ use layout::*;
 mod pen;
 mod pointer_preview;
 mod scroll_ui;
+mod subtools;
+mod stage_brushes;
 mod tablet;
 mod tooltips;
 mod view;
+mod welcome;
 use pen::{Meter, Mode, Source};
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
@@ -67,7 +76,7 @@ unsafe fn msg(h: HWND, s: &str, flags: u32) -> i32 {
     MessageBoxW(
         h,
         wide(s).as_ptr(),
-        wide("Irism(IriSpectrum)  ·  M3").as_ptr(),
+        wide("Irism").as_ptr(),
         flags,
     )
 }
@@ -93,14 +102,17 @@ enum Drag {
     Width(usize, i32, i32),
     Height(usize, Pane, i32, i32, i32),
     Idle,
+    Scene,
     Draw,
     Transform,
     Liquify,
     LiquifySlider(bool),
+    Vector,
     Pan(i32, i32),
     Rotate(i32, i32),
     Guide(usize, Option<usize>),
     Axis(view::AxisDrag),
+    Vanishing(view::PointDrag),
     Scrollbar(usize, i32, i32),
     PanelScroll(Pane, i32, usize),
     Slider(Slider),
@@ -111,6 +123,7 @@ enum Drag {
     Layer(usize, i32),
 }
 struct App {
+    home: welcome::Home,
     assistance: assistance::Jobs,
     public_read: Option<protection::ReadJob>,
     tip: pointer_preview::TipCursor,
@@ -128,7 +141,10 @@ struct App {
     liquify: Option<Box<liquify::LiquifyUi>>,
     liquify_brush: LiquifyBrush,
     shapes: freestyle::ShapeAssist,
+    vector_editor: cleanup::vector::VectorEditor,
     transform_ui: Option<Box<transform_ui::TransformUi>>,
+    stage_brushes: stage_brushes::Shelf,
+    photo_job: Option<photo_pose::Job>,
     comics: lettering::Defaults,
     origin: Option<(PathBuf, Revision)>,
     hover: Option<(i32, i32)>,
@@ -138,6 +154,7 @@ struct App {
     history: bool,
     history_scroll: usize,
     sub_scroll: usize,
+    shelf: subtools::Shelf,
     size_scroll: usize,
     hue: f32,
     tilt: (f32, f32),
@@ -158,6 +175,7 @@ struct App {
     input_mode: Mode,
     meter: Meter,
     mouse_start: Option<(Instant, f32, f32)>,
+    updates: updates::Updater,
     status: String,
     title: String,
     session: PathBuf,
@@ -171,8 +189,10 @@ fn blank() -> Engine {
 }
 impl App {
     fn init(dir: PathBuf) -> Self {
+        Self::init_workspace(dir, blank())
+    }
+    fn init_workspace(dir: PathBuf, e: Engine) -> Self {
         let session = dir.join("session.irsp");
-        let e = blank();
         let sz = e.doc().width() * e.doc().height() * 4;
         let scroll = e.doc().active().saturating_sub(2);
         let mut work = Studio::new(e);
@@ -187,6 +207,7 @@ impl App {
             work.apply_prefs(prefs)
         }
         let l = work.lang();
+        let own_palette = !work.prefs.swatch_groups.is_empty();
         let hue = rgb_hsv(work.brush.rgb)[0];
         let status = l
             .text(
@@ -196,6 +217,7 @@ impl App {
             )
             .to_owned();
         let mut app = Self {
+            home: Default::default(),
             assistance: assistance::Jobs::new(&dir),
             public_read: None,
             tip: Default::default(),
@@ -214,14 +236,19 @@ impl App {
             liquify: None,
             liquify_brush: LiquifyBrush::default(),
             shapes: Default::default(),
+            vector_editor: Default::default(),
             transform_ui: None,
+            updates: updates::Updater::new(&dir),
+            stage_brushes: Default::default(),
+            photo_job: None,
             hover: None,
             focus: false,
-            own_palette: false,
+            own_palette,
             transparent: false,
             history: false,
             history_scroll: 0,
             sub_scroll: 0,
+            shelf: Default::default(),
             size_scroll: 0,
             origin: None,
             hue,
@@ -252,6 +279,7 @@ impl App {
             last_pen: None,
         };
         app.restore_documents(&dir);
+        app.reload_subtools();
         app
     }
     fn pref_path(&self) -> PathBuf {
@@ -390,8 +418,19 @@ unsafe fn client(hw: HWND, dpi: i32, mut p: POINT) -> (f32, f32) {
     (p.x as f32 * 96. / dpi as f32, p.y as f32 * 96. / dpi as f32)
 }
 unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<LRESULT> {
+    if m==WM_TIMER && w==1 && let Some(note)=a.updates.poll(a.work.lang()) {
+        a.status=note;
+        InvalidateRect(h,null_mut(),0);
+    }
+    if a.home.active && let Some(result) = a.home_message(h, m, w, l) {
+        return Some(result);
+    }
     match m {
+        subtools::READY => {
+            if !a.poll_subtools() { return Some(0); }
+        }
         WM_SIZE => {
+            a.end_narrative(h,false);
             a.hide_tip(h);
             a.dpi = GetDpiForWindow(h).max(96) as i32;
             a.w = (l & 65535) as i32 * 96 / a.dpi;
@@ -416,13 +455,25 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
             }
             return Some(0);
         }
+        flow::narrative::SEND => {
+            if GetParent(l as HWND) == h && GetFocus() == l as HWND {
+                a.end_narrative(h,w as u16==VK_RETURN);
+                if w==VK_BACK as usize {a.invoke(h,"desk.guide.back");}
+            }
+        }
+        WM_TIMER if w==39 => {
+            if a.direct_tick(){InvalidateRect(h,null_mut(),0);}
+            return Some(0);
+        }
         WM_TIMER => {
             if a.windows_dirty {
                 a.sync_palettes();
             }
             let shape = a.shape_tick(a.clock.elapsed().as_millis() as u64, pressed(VK_SHIFT));
-            let changed = a.poll_assistance(h);
+            let narrative = a.poll_photo_pose(h) | a.poll_narrative() | a.direct_tick();
+            let changed = a.poll_assistance(h) || narrative;
             let changed = a.poll_public_read(h) || changed;
+            let changed = a.poll_subtools() || changed;
             let held = a.liquify_hold();
             if !a.tick() && !a.poll_coach() && !changed && !held && !shape {
                 return Some(0);
@@ -565,7 +616,7 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
                 WM_LBUTTONDOWN | WM_MBUTTONDOWN => {
                     if matches!(
                         a.drag,
-                        Drag::Transform | Drag::Liquify | Drag::LiquifySlider(_)
+                        Drag::Vector | Drag::Transform | Drag::Liquify | Drag::LiquifySlider(_)
                     ) {
                         return Some(0);
                     }
@@ -702,6 +753,8 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
                         "transform"
                     } else if x >= a.layer_left() && y >= a.layer_top() {
                         "layer"
+                    } else if a.in_view(x, y) && a.work.doc().current().kind == Kind::Vector {
+                        "vector"
                     } else if a.work.tool.comic() {
                         "comic"
                     } else {
@@ -737,7 +790,7 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
                     a.coach.is_some()
                         || matches!(
                             a.drag,
-                            Drag::Transform | Drag::Liquify | Drag::LiquifySlider(_)
+                            Drag::Vector | Drag::Transform | Drag::Liquify | Drag::LiquifySlider(_)
                         ),
                 );
                 a.tablet_down = false
@@ -756,7 +809,7 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
                     a.coach.is_some()
                         || matches!(
                             a.drag,
-                            Drag::Transform | Drag::Liquify | Drag::LiquifySlider(_)
+                            Drag::Vector | Drag::Transform | Drag::Liquify | Drag::LiquifySlider(_)
                         ),
                 )
             }
@@ -767,7 +820,7 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
                     a.coach.is_some()
                         || matches!(
                             a.drag,
-                            Drag::Transform | Drag::Liquify | Drag::LiquifySlider(_)
+                            Drag::Vector | Drag::Transform | Drag::Liquify | Drag::LiquifySlider(_)
                         ),
                 )
             }
@@ -795,6 +848,7 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
                 return Some(0);
             }
             a.remember();
+            a.updates.on_clean_exit();
             a.cancel_public_read();
             a.close_palettes();
             a.tablet = None;
@@ -802,6 +856,11 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
             return Some(0);
         }
         _ => return None,
+    }
+    if a.home.active {
+        a.close_palettes();
+        InvalidateRect(h, null_mut(), 0);
+        return Some(0);
     }
     if a.windows_dirty {
         a.sync_palettes()
@@ -851,6 +910,7 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
     Some(0)
 }
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    if let Some(result)=flow::narrative::color(h,m,w,l) {return result;}
     if tooltips::message(h, m, w, l) {
         return 0;
     }
@@ -964,13 +1024,19 @@ fn import_workspace_prefs(root: &Path, dir: &Path) -> std::io::Result<()> {
     )
 }
 fn main() {
+    if updates::installer_entry(){return;}
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let instance = GetModuleHandleW(null_mut());
         let smoke = std::env::args().any(|v| v == "--smoke-test");
         let probe = std::env::args().any(|v| v == "--tablet-check");
+        // A second, independent workspace can be used while another editor
+        // owns the main recovery journal. Never import its open documents.
+        let separate = std::env::args_os().any(|v| v == "--separate-workspace") || std::env::current_exe().ok().is_some_and(|p| p.file_stem().is_some_and(|stem|stem.eq_ignore_ascii_case("Irism-Independent")));
         let name = wide(if probe || smoke {
             "IrismStudioDiagnostics"
+        } else if separate {
+            "IrismStudioIndependent"
         } else {
             "IrismStudioM3"
         });
@@ -978,20 +1044,40 @@ fn main() {
             std::env::current_dir().unwrap().join("target/smoke")
         } else {
             PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
-                .join("Irism/Workspace-M3")
+                .join(if separate { "Irism/Workspace-Independent" } else { "Irism/Workspace-M3" })
         };
         if let Err(err) = std::fs::create_dir_all(&dir) {
             msg(null_mut(), &err.to_string(), MB_ICONERROR);
             return;
         }
+        let csp_import = std::env::args_os().any(|a| a == "--csp-import");
         if !smoke && !probe {
             let old = FindWindowW(name.as_ptr(), null_mut());
             if !old.is_null() {
                 ShowWindow(old, SW_RESTORE);
                 SetForegroundWindow(old);
+                if csp_import {
+                    msg(old,"請先儲存作品並關閉已開啟的 Irism，再啟動 CSP 移轉。\nPlease save and close Irism before starting CSP import.",MB_OK|MB_ICONINFORMATION);
+                }
                 return;
             }
-            if let Some(root) = dir.parent().and_then(Path::parent)
+            if separate {
+                if let Some(root) = dir.parent() {
+                    let base = root.join("Workspace-M3");
+                    for item in ["preferences.json", "pen-input-v1.txt", "workspace.json", "flows.json", "brushes.sqlite3"] {
+                        let from=base.join(item);
+                        let to=dir.join(item);
+                        if from.is_file() && !to.exists() {
+                            if item=="brushes.sqlite3" && ["brushes.sqlite3-wal","brushes.sqlite3-journal"].iter().any(|item|base.join(item).exists()) {
+                                continue;
+                            }
+                            if let Err(e)=std::fs::copy(&from,&to) {
+                                msg(null_mut(), &format!("{item}\n{e}"), MB_ICONWARNING);
+                            }
+                        }
+                    }
+                }
+            } else if let Some(root) = dir.parent().and_then(Path::parent)
                 && let Err(e) = import_workspace_prefs(root, &dir)
             {
                 msg(
@@ -1010,6 +1096,7 @@ fn main() {
             let db = irism_core::reference::atlas::Catalog::open(&root.join("knowledge")).ok();
             irism_core::reference::atlas::activate(db);
         }
+        let welcome = !smoke && !probe && csp_import;
         let wc = WNDCLASSW {
             style: CS_HREDRAW | CS_VREDRAW,
             // MAKEINTRESOURCEW(1): the resource identifier is never dereferenced.
@@ -1028,17 +1115,24 @@ fn main() {
             (if smoke { 1780 } else { 1400 } * dpi / 96).min(GetSystemMetrics(SM_CXSCREEN) - 40);
         let h = (if smoke { 1040 } else { 918 } * dpi / 96).min(GetSystemMetrics(SM_CYSCREEN) - 80);
         STATE.with(|s| {
-            let app = App::init(dir.clone());
-            if !smoke && !probe {
+            let app = if smoke || probe {
+                App::init(dir.clone())
+            } else {
+                let first = migration::first(&dir);
+                let mut app = App::init_workspace(dir.clone(), Engine::new(1, 1, 1).unwrap());
+                app.prepare_launch();
+                app.updates.startup(separate);
+                app.home.first_visit = first;
                 app.assistance.activate();
-            }
+                app
+            };
             *s.borrow_mut() = Some(app);
         });
         let hw = CreateWindowExW(
             0,
             name.as_ptr(),
-            wide("Irism(IriSpectrum)  ·  M3").as_ptr(),
-            WS_OVERLAPPEDWINDOW,
+            wide(if separate { "Irism  ·  Independent" } else { "Irism" }).as_ptr(),
+            WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             w,
@@ -1102,6 +1196,16 @@ fn main() {
             }
             ShowWindow(hw, SW_SHOW);
             UpdateWindow(hw);
+            if welcome {
+                STATE.with(|s| {
+                    let mut state=s.borrow_mut();
+                    let app=state.as_mut().unwrap();
+                    migration::welcome(app,hw,&dir,csp_import);
+                    app.reload_subtools();
+                    app.show_active();
+                });
+                InvalidateRect(hw,null_mut(),0);
+            }
         }
         let mut message = MSG::default();
         while GetMessageW(&mut message, null_mut(), 0, 0) > 0 {
@@ -1236,6 +1340,132 @@ unsafe fn smoke_test(h: HWND, dir: &Path) {
 #[cfg(test)]
 mod pressure_tests {
     use super::*;
+    fn small_page() -> App {
+        let dir = std::env::temp_dir().join(format!("irism-pen-{}", blank().doc().id()));
+        let mut a = App::init(dir);
+        a.work = Studio::new(Engine::new(192, 128, 1).unwrap());
+        a.work.prefs.assists = false;
+        a.work.choose(Tool::Ink);
+        a.work.brush.diameter = 24.;
+        a.screen.resize(192 * 128 * 4, 255);
+        a
+    }
+
+    // handle() invalidates its HWND on return. Target a message-only test
+    // window, never a null HWND (which would invalidate the whole desktop).
+    struct Sink(HWND);
+    impl Sink {
+        unsafe fn new() -> Self {
+            let h = CreateWindowExW(
+                0,
+                wide("STATIC").as_ptr(),
+                null_mut(),
+                0,
+                0,
+                0,
+                0,
+                0,
+                HWND_MESSAGE,
+                null_mut(),
+                GetModuleHandleW(null_mut()),
+                null_mut(),
+            );
+            assert!(!h.is_null());
+            Self(h)
+        }
+    }
+    impl Drop for Sink {
+        fn drop(&mut self) {
+            unsafe {
+                DestroyWindow(self.0);
+            }
+        }
+    }
+
+    #[test]
+    fn pen_focus_loss_finishes_once_and_allows_a_fresh_stroke() {
+        let sink = unsafe { Sink::new() };
+        for source in [Source::WinTab, Source::Ink] {
+            let mut a = small_page();
+            // Start after decoding contact so modifiers on the real keyboard
+            // cannot turn our synthetic stroke into a pan or eyedropper.
+            assert!(a.work.begin(Sample::new(40., 50., 0.4), false, None));
+            a.drag = Drag::Draw;
+            a.meter.begin(source, 0.4);
+            a.tablet_down = source == Source::WinTab;
+            a.pointer = (source == Source::Ink).then_some(19);
+            a.work.update(Sample::new(65., 55., 0.8));
+            unsafe {
+                a.set_pen(sink.0, Mode::Ink, false);
+                assert_eq!(a.meter.source, source);
+                assert!(a.work.is_brushing());
+                handle(&mut a, sink.0, WM_ACTIVATE, 0, 0);
+                assert!(!a.tablet_down && a.pointer.is_none() && a.drag == Drag::Idle);
+                assert!(!a.work.busy());
+                assert_eq!(a.work.e.history_position(), (1, 1));
+                assert!(!a.wintab_sample(sink.0, 0., 0., 0., false));
+                handle(&mut a, sink.0, WM_POINTERCAPTURECHANGED, 19, 0);
+                handle(&mut a, sink.0, WM_ACTIVATE, 1, 0);
+            }
+            assert_eq!(a.work.e.history_position(), (1, 1));
+            assert!(a.work.begin(Sample::new(150., 90., 1.), false, None));
+            assert!(a.work.finish());
+            assert_eq!(a.work.e.history_position(), (2, 2));
+            assert_eq!(a.work.doc().pixel(0, 105, 75)[3], 0);
+        }
+    }
+
+    #[test]
+    fn ink_capture_change_only_ends_the_matching_pointer() {
+        let mut a = small_page();
+        let sink = unsafe { Sink::new() };
+        assert!(a.work.begin(Sample::new(32., 36., 0.8), false, None));
+        a.drag = Drag::Draw;
+        a.pointer = Some(7);
+        a.meter.begin(Source::Ink, 0.8);
+        unsafe {
+            handle(&mut a, sink.0, WM_POINTERCAPTURECHANGED, 8, 0);
+            handle(&mut a, sink.0, WM_CAPTURECHANGED, 0, 0);
+            assert!(a.work.is_brushing() && a.pointer == Some(7));
+            // The upper word carries flags, not part of the pointer ID.
+            handle(&mut a, sink.0, WM_POINTERCAPTURECHANGED, 0x10007, 0);
+        }
+        assert!(a.pointer.is_none() && a.drag == Drag::Idle && !a.work.busy());
+        assert_eq!(a.work.e.history_position(), (1, 1));
+        assert!(a.work.e.undo());
+        assert_eq!(a.work.doc().tile_count(), 0);
+    }
+
+    #[test]
+    fn pen_inversion_erases_only_the_current_stroke_and_undo_restores_ink() {
+        let mut a = small_page();
+        let contact = Sample::new(96., 64., 1.);
+        let brush = a.work.brush;
+        assert!(a.work.begin(contact, false, None));
+        assert!(a.work.finish());
+        let ink = a.work.doc().pixel(0, 96, 64);
+        assert_eq!(ink[3], 255);
+        for source in [Source::Ink, Source::WinTab] {
+            assert!(a.work.begin(contact, true, None));
+            a.drag = Drag::Draw;
+            a.meter.begin(source, 1.);
+            if source == Source::WinTab {
+                a.tablet_down = true;
+                assert!(unsafe { a.wintab_sample(null_mut(), 0., 0., 0., true) });
+            } else {
+                a.pointer = Some(3);
+                a.finish(false);
+            }
+            assert_eq!(a.work.doc().pixel(0, 96, 64)[3], 0);
+            assert_eq!(a.work.brush, brush);
+            assert_eq!(a.work.tool, Tool::Ink);
+            assert!(a.work.e.undo());
+            assert_eq!(a.work.doc().pixel(0, 96, 64), ink);
+        }
+        assert!(a.work.begin(Sample::new(133., 64., 1.), false, None));
+        assert!(a.work.finish());
+        assert_eq!(a.work.doc().pixel(0, 133, 64), ink);
+    }
     #[test]
     fn wintab_stroke_wins_over_mouse_emulation() {
         let dir = std::env::temp_dir().join(format!("m1-sim-{}", blank().doc().id()));

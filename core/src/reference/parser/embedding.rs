@@ -3,6 +3,10 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
+#[path = "embedding/spans.rs"]
+mod spans;
+pub(super) use spans::expand_spans;
+
 const SHEET: &str = include_str!("../../../resources/scene-phrases.tsv");
 type Vector = BTreeMap<String, f64>;
 type Lexicon = Vec<(&'static str, &'static str)>;

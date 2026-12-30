@@ -4,7 +4,7 @@ use super::{Environment, Gesture3, Pose, PropKind};
 pub(super) const POSES: &[(Pose, &str)] = &[
     (
         Pose::Stand,
-        "站立|站在|站著|站着|站著不動|站好|站於|站著的|立ち|立っている|站著|站姿|直立|立って|立つ|立ち姿|直立|stand|stands|standing|upright",
+        "站立|站成|站在|站著|站着|站著不動|站好|站於|站著的|立ち|立っている|站著|站姿|直立|立って|立つ|立ち姿|直立|stand|stands|standing|upright",
     ),
     (
         Pose::Balance,
@@ -24,7 +24,7 @@ pub(super) const POSES: &[(Pose, &str)] = &[
     ),
     (
         Pose::Walk,
-        "走路|走在|行走|步行|散步|漫步|歩く|歩い|歩き|walk|walks|walking|strolling",
+        "走路|邊走|边走|慢慢走|緩步|缓步|快步走|走過|走过|走在|走向|走來|走来|走姿|行走|步行|散步|漫步|歩く|歩い|歩き|walk|walks|walking|strolling",
     ),
     (
         Pose::Run,
@@ -153,7 +153,7 @@ pub(super) const YAW: &[(f32, &str)] = &[
 pub(super) const PITCH: &[(f32, &str)] = &[
     (
         25.,
-        "高角度|俯視|俯角|俯拍|俯瞰|上から|ハイアングル|high angle|high-angle|from above|bird's eye",
+        "高角度|往下拍|向下拍|從上往下看|从上往下看|looking down from|俯視|俯角|俯拍|俯瞰|上から|ハイアングル|high angle|high-angle|from above|bird's eye",
     ),
     (
         0.,
@@ -161,13 +161,13 @@ pub(super) const PITCH: &[(f32, &str)] = &[
     ),
     (
         -14.,
-        "低角度|仰視|仰角|從地面往上|由下往上|仰拍|見上げ|あおり|ローアングル|下から|low angle|low-angle|from below",
+        "低角度|往上拍|向上拍|從下往上看|从下往上看|往上取景|shot looking up|upward shot|仰視|仰角|從地面往上|由下往上|仰拍|見上げ|あおり|ローアングル|下から|low angle|low-angle|from below",
     ),
 ];
 pub(super) const FRAMING: &[(usize, &str)] = &[
     (
         0,
-        "遠景|全景|廣角|ロングショット|遠景|引きの構図|long shot|wide view|wide shot|wide-angle|distant",
+        "遠景|全景|ロングショット|遠景|引きの構図|long shot|wide view|wide shot|distant",
     ),
     (
         1,

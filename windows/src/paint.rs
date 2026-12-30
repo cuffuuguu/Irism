@@ -409,13 +409,16 @@ unsafe fn controls(a: &App, dc: HDC) {
     rule(dc, panel + 12, 296, PANEL - 24);
     rule(dc, panel + 12, 405, PANEL - 24);
     for (r, what) in a.layout() {
+        if matches!(what, Click::Menu("guide")) || matches!(what, Click::Cmd(k) if k.starts_with("desk.guide.")) {
+            continue;
+        }
         let x = r.left;
         let y = r.top;
         let width = r.right - r.left;
         let height = r.bottom - r.top;
         let hover = a.hover.is_some_and(|(x, y)| hit(r, x, y));
         let active = match what {
-            Click::Tool(t) => t == a.work.tool,
+            Click::Tool(t) => t == a.brush_group(),
             Click::Cmd(key) => match key {
                 "layer.alpha" => layer.alpha_lock,
                 "layer.clip" => layer.clip,
@@ -961,6 +964,10 @@ unsafe fn overlay(a: &App, dc: HDC) {
                     seg(at(i), at(i + 1))
                 }
             }
+            Tool::Line if pts.len()>2 => {
+                let width=(a.work.brush.diameter*a.scale()).round().clamp(1.,32.)as i32;
+                for pair in pts.windows(2){let (x,y)=map(pair[0]);let (u,v)=map(pair[1]);line(dc,x,y,u,v,hex(a.work.brush.rgb),width);}
+            }
             Tool::Line | Tool::Gradient | Tool::Radial => {
                 line(
                     dc,
@@ -1042,6 +1049,7 @@ impl Drop for Damage {
     }
 }
 pub(super) unsafe fn draw(a: &mut App, hw: HWND) {
+    crate::menu_skin::set_theme(a.painter());
     let damage = if a.drag == Drag::Liquify || a.drag == Drag::Draw && a.work.is_brushing() {
         Damage::save(hw)
     } else {
@@ -1169,6 +1177,8 @@ pub(super) unsafe fn draw(a: &mut App, hw: HWND) {
     }
     aids::marks(a, dc, &proj);
     overlay(a, dc);
+    a.vector_overlay(dc);
+    a.direct_overlay(dc);
     if a.shapes.reviewing() {
         a.shape_overlay(dc);
     } else if a.liquify.is_none() {
@@ -1186,6 +1196,7 @@ pub(super) unsafe fn draw(a: &mut App, hw: HWND) {
             } else {
                 controls(a, dc)
             }
+            a.paint_guide(dc);
             a.paint_documents(dc);
         }
         footer(a, dc)

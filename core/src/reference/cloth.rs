@@ -62,22 +62,56 @@ impl GarmentKind {
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(from = "StoredGarment")]
 pub struct Garment {
     pub kind: GarmentKind,
-    #[serde(default)]
     pub bottom: Bottom,
-    #[serde(default)]
+    pub pleats: u8,
     pub cut: GarmentCut,
     /// Ease, hem length and bending stiffness in [0,1].
     pub looseness: f32,
     pub length: f32,
     pub stiffness: f32,
     /// Fabric gauge, independent of sizing and bending stiffness.
-    #[serde(default = "default_thickness")]
     pub thickness: f32,
     /// Signed crosswind in the figure's local right direction.
     pub wind: f32,
+}
+// Projects and v1 presets share this read-only compatibility representation.
+// The retired flag is type-checked but never stored in an editable scene.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StoredGarment {
+    kind: GarmentKind,
+    #[serde(default)]
+    bottom: Bottom,
+    #[serde(default)]
+    pleats: u8,
+    #[serde(default, rename = "sailor")]
+    _legacy_collar: bool,
+    #[serde(default)]
+    cut: GarmentCut,
+    looseness: f32,
+    length: f32,
+    stiffness: f32,
+    #[serde(default = "default_thickness")]
+    thickness: f32,
+    wind: f32,
+}
+impl From<StoredGarment> for Garment {
+    fn from(g: StoredGarment) -> Self {
+        Self {
+            kind: g.kind,
+            bottom: g.bottom,
+            pleats: g.pleats,
+            cut: g.cut,
+            looseness: g.looseness,
+            length: g.length,
+            stiffness: g.stiffness,
+            thickness: g.thickness,
+            wind: g.wind,
+        }
+    }
 }
 fn default_thickness() -> f32 {
     0.2
@@ -87,6 +121,7 @@ impl Default for Garment {
         Self {
             kind: GarmentKind::Off,
             bottom: Bottom::Off,
+            pleats: 0,
             cut: GarmentCut::default(),
             looseness: 0.45,
             length: 0.55,
@@ -97,12 +132,16 @@ impl Default for Garment {
     }
 }
 impl Garment {
+    pub const fn valid_pleats(count: u8) -> bool {
+        matches!(count, 0 | 8..=24)
+    }
     pub(super) fn valid(self) -> bool {
         [self.looseness, self.length, self.stiffness, self.thickness]
             .into_iter()
             .all(|v| (0.0..=1.).contains(&v))
             && self.wind.abs() <= 1.
             && self.cut.valid()
+            && Self::valid_pleats(self.pleats)
             && (self.bottom == Bottom::Off
                 || matches!(
                     self.kind,

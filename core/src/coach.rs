@@ -128,6 +128,7 @@ pub struct Study {
     /// Dimensions of the original focus area, in document pixels.
     pub size: [usize; 2],
     pub selected: bool,
+    preview_scale: f32,
     mask: Vec<u8>,
     contour: Vec<(usize, u8)>,
     projection: Vec<(usize, usize)>,
@@ -234,6 +235,9 @@ impl Study {
             }
         }
         Some(Self {
+            preview_scale: (crop.width() as f32 / (bounds[2] - bounds[0]) as f32)
+                .min(crop.height() as f32 / (bounds[3] - bounds[1]) as f32)
+                .min(1.0),
             crop,
             page,
             local,
@@ -257,6 +261,16 @@ impl Study {
             e.selection = Selection::from_mask(w, h, self.mask.clone());
         }
         practice(work, e)
+    }
+
+    /// Keep the UI and the accepted brush in document pixels. The stroke
+    /// engine captures a copy of the scaled brush at pen-down.
+    pub fn begin_trial(&self, pad: &mut Studio, point: Sample, eraser: bool) -> bool {
+        let diameter = pad.brush.diameter;
+        pad.brush.diameter = (diameter * self.preview_scale).max(0.25);
+        let started = pad.begin(point, eraser, None);
+        pad.brush.diameter = diameter;
+        started
     }
 
     /// The caller supplies rendered, opaque RGBA from the trial, without any

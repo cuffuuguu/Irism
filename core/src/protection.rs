@@ -7,6 +7,8 @@ use std::{
     path::Path,
 };
 
+pub(crate) mod xmp;
+
 pub const NO_TRAINING_NOTICE: &str = "Use for AI training is prohibited.";
 const MAGIC: &[u8; 4] = b"IRI1";
 const MAX_ID: usize = 32;
@@ -29,6 +31,8 @@ impl From<io::Error> for PublicPngError {
 #[derive(Debug, PartialEq, Eq)]
 pub struct PublicPngInfo {
     pub author_id: Option<String>,
+    /// An exact Irism text notice or an explicit PLUS prohibition of AI/ML
+    /// training. Absence is not a grant of permission.
     pub no_training_notice: bool,
 }
 
@@ -153,6 +157,7 @@ pub fn read_public_png(path: &Path) -> Result<PublicPngInfo, PublicPngError> {
             .info()
             .uncompressed_latin1_text
             .iter()
-            .any(|t| t.keyword == "Copyright" && t.text == NO_TRAINING_NOTICE),
+            .any(|t| t.keyword == "Copyright" && t.text == NO_TRAINING_NOTICE)
+            || xmp::has_notice(&reader.info().utf8_text),
     })
 }

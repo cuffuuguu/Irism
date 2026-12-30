@@ -47,6 +47,7 @@ fn csp_native_uses_a_real_sqlite_layer_tree_and_cache() {
     assert_eq!(e.doc().encode(), before);
 }
 #[test]
+#[ignore = "requires the optional external interchange fixtures"]
 fn csp_readback_of_verified_swatch() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../verification/interchange/Irism-swatch.clip");

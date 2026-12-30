@@ -7,7 +7,7 @@ type ProofKey = (u128, u64, usize, u32, Option<Selection>);
 struct PreviewPixel {
     raw: Rgba,
     reduction: u8,
-    scan: bool,
+    paper: Rgb,
     guard: u8,
     opacity: u8,
     mask: u8,
@@ -57,7 +57,7 @@ impl CleanupPreview {
                 apply_pixel(
                     &mut rgb,
                     p.reduction,
-                    p.scan,
+                    p.paper,
                     mul(mul(a, p.opacity), p.mask),
                 );
             }
@@ -168,7 +168,7 @@ impl Engine {
                         pixels[j * width + i] = PreviewPixel {
                             raw: tile.as_chunks::<4>().0[q],
                             reduction: fit.reduction[q],
-                            scan: fit.scan[q],
+                            paper: fit.paper[q],
                             guard,
                             opacity,
                             mask,
@@ -219,6 +219,9 @@ impl Engine {
         let (before, after) = p.layers.split_at_mut(i);
         let (src, fx) = (&before[i - 1], &mut after[0]);
         let old_src = &initial.layers[i - 1];
+        // One dab can touch several tiles. Build the trace index once only
+        // when an influence tile is absent from the stroke cache.
+        let hints = std::cell::OnceCell::new();
         for ty in top / SIDE..=(bottom - 1) / SIDE {
             for tx in left / SIDE..=(right - 1) / SIDE {
                 let k = (ty * cols + tx) as u32;
@@ -236,9 +239,11 @@ impl Engine {
                 }
                 let fit = if influence {
                     Some(cache.entry(k).or_insert_with(|| {
-                        let data = fit::analyze(src, k, shape, &fit::Hints::new(src));
-                        let mut bytes = data.reduction.to_vec();
-                        bytes.extend(data.scan.map(u8::from));
+                        let data =
+                            fit::analyze(src, k, shape, hints.get_or_init(|| fit::Hints::new(src)));
+                        let mut bytes = Vec::with_capacity(AREA * 4);
+                        bytes.extend_from_slice(&data.reduction);
+                        bytes.extend_from_slice(data.paper.as_flattened());
                         bytes
                     }))
                 } else {
@@ -257,7 +262,7 @@ impl Engine {
                             apply_pixel(
                                 &mut c,
                                 f[j],
-                                f[j + AREA] != 0,
+                                f[AREA..].as_chunks::<3>().0[j],
                                 amount(fx, k, j, fx.strength),
                             );
                         } else if original.map_or([0; 4], |t| t.as_chunks::<4>().0[j]) == c {

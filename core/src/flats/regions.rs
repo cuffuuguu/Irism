@@ -2,7 +2,12 @@
 //! indices include an actual transparent colour distinct from untouched space.
 use super::*;
 use std::collections::VecDeque;
+mod bridges;
+mod hairlines;
 const OPEN: u8 = 0;
+// Existing paint blocks a flood but must not seed a wave of empty paper
+// into the join between two separately painted cells.
+const RETAIN: u8 = 250;
 const OUTSIDE: u8 = 252;
 const GAP: u8 = 253;
 const DIVIDER: u8 = 254;
@@ -15,17 +20,26 @@ pub(super) struct Regions {
     map: Vec<u8>,
     colors: Vec<Rgba>,
     fringe: usize,
+    gap: usize,
+    bridged: bool,
     bounds: [usize; 4],
 }
 
 impl Regions {
     pub fn new(p: &Page, source: usize, flat: usize, data: &FlatData) -> Self {
+        let paper = scan::Paper::detect(p, source);
+        // An adopted normal layer above white paper cannot underpaint a
+        // line. Do not cover it, or change how existing strokes composite.
+        let underpaint =
+            paper.is_none() || flat < source || p.layers[flat].blend == Blend::Multiply;
         let mut out = Self {
             w: p.w,
             h: p.h,
             map: vec![OPEN; p.w * p.h],
             colors: vec![[0; 4]],
-            fringe: data.fringe as usize,
+            fringe: if underpaint { data.fringe as usize } else { 0 },
+            gap: data.gap as usize,
+            bridged: false,
             bounds: [p.w, p.h, 0, 0],
         };
         let cols = p.cols();
@@ -34,15 +48,36 @@ impl Regions {
         // the underlying paint mask still needs to be applied.
         let ink = p.visible_ink(source);
         let line = &p.layers[p.cleanup_block(source).0];
+        // Paper already uses optical contrast. For transparent ink keep
+        // weak pressure samples only in automatic repair mode.
+        let recover_pressure = data.gap > 0 && paper.is_none();
+        let mut weak_tiles = Vec::new();
         for (&k, tile) in ink.iter() {
             let mask = (line.info.mask && line.mask_enabled).then(|| line.mask.get(&k));
+            let mut weak = false;
             out.read_tile(k, cols, |j| {
                 let alpha = tile[j * 4 + 3];
                 let coverage =
                     mask.map_or(alpha, |m| mul(alpha, m.map_or(line.mask_default, |v| v[j])));
-                (coverage >= THRESHOLD).then_some(INK)
+                if coverage >= THRESHOLD {
+                    paper
+                        .is_none_or(|paper| paper.is_ink(&tile[j * 4..j * 4 + 3], coverage))
+                        .then_some(INK)
+                } else if recover_pressure
+                    && coverage == alpha
+                    && coverage >= hairlines::MIN_PRESSURE
+                {
+                    weak = true;
+                    Some(hairlines::CANDIDATE)
+                } else {
+                    None
+                }
             });
+            if weak {
+                weak_tiles.push(k);
+            }
         }
+        out.recover_hairlines(&weak_tiles, cols);
         for (&k, tile) in p.layers[flat].divider.iter() {
             out.read_tile(k, cols, |j| (tile[j] >= THRESHOLD).then_some(DIVIDER));
         }
@@ -64,7 +99,7 @@ impl Regions {
         }
         out
     }
-    fn read_tile(&mut self, k: u32, cols: usize, f: impl Fn(usize) -> Option<u8>) {
+    fn read_tile(&mut self, k: u32, cols: usize, mut f: impl FnMut(usize) -> Option<u8>) {
         let x = k as usize % cols * SIDE;
         let y = k as usize / cols * SIDE;
         for row in 0..(self.h - y).min(SIDE) {
@@ -76,49 +111,6 @@ impl Regions {
         }
     }
 
-    // Bridge aligned endpoints, never the space between two parallel strokes.
-    // A bridge itself cannot seed further closures.
-    fn close_gaps(&mut self, gap: usize, x0: usize, y0: usize) {
-        let (w, h) = (self.w, self.h);
-        let ink = |v| v >= DIVIDER;
-        for y in y0.max(1)..h.saturating_sub(1).min(y0 + SIDE) {
-            for x in x0.max(1)..w.saturating_sub(1).min(x0 + SIDE) {
-                let a = y * w + x;
-                if !ink(self.map[a]) {
-                    continue;
-                }
-                for (dx, dy) in [(1isize, 0isize), (0, 1), (1, 1), (-1, 1)] {
-                    let step = (dy * w as isize + dx) as usize;
-                    let side = (dx * w as isize - dy).unsigned_abs();
-                    if ink(self.map[a + step])
-                        || !ink(self.map[a - step])
-                        || (ink(self.map[a - side]) && ink(self.map[a + side]))
-                    {
-                        continue;
-                    }
-                    for d in 2..=gap + 1 {
-                        let u = x as isize + dx * d as isize;
-                        let v = y as isize + dy * d as isize;
-                        if u < 1 || u >= w as isize - 1 || v >= h as isize - 1 {
-                            break;
-                        }
-                        let b = a + d * step;
-                        if !ink(self.map[b]) {
-                            continue;
-                        }
-                        if ink(self.map[b + step])
-                            && !(ink(self.map[b - side]) && ink(self.map[b + side]))
-                        {
-                            for j in 1..d {
-                                self.map[a + j * step] = GAP
-                            }
-                        }
-                        break;
-                    }
-                }
-            }
-        }
-    }
     fn add(&mut self, c: Rgba) -> u8 {
         self.colors.push(if c[3] == 0 { [0; 4] } else { c });
         (self.colors.len() - 1) as u8
@@ -205,7 +197,74 @@ impl Regions {
         }
         true
     }
-    pub fn drag(&mut self, path: &[[f32; 2]], color: Rgba) -> bool {
+    // Previously assigned colours can meet without a separating contour
+    // (colour hints or a removed divider). A click changes one colour;
+    // an explicit multi-cell drag, lasso or hint pass can still replace both.
+    fn keep_other_colours(&mut self, layer: &Layer, [px, py]: [f32; 2]) {
+        if layer.tiles.is_empty()
+            || px < 0.
+            || py < 0.
+            || px >= self.w as f32
+            || py >= self.h as f32
+        {
+            return;
+        }
+        let (x, y) = (px as usize, py as usize);
+        if self.map[y * self.w + x] != OPEN {
+            return;
+        }
+        let cols = self.w.div_ceil(SIDE);
+        // A mark painted by hand is protected during writeback, but isn't
+        // the colour of its surrounding flat. Look through the stroke until
+        // unprotected paint is found, never across an actual contour.
+        let mut sample = (x, y);
+        if layer.guard.read(cols, x, y, 0)[0] != 0 {
+            let mut blocked = [false; 4];
+            let mut result = None;
+            'search: for d in 1..=SIDE {
+                for (index, (u, v)) in [
+                    (x.wrapping_sub(d), y),
+                    (x + d, y),
+                    (x, y.wrapping_sub(d)),
+                    (x, y + d),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    if blocked[index] {
+                        continue;
+                    }
+                    if u >= self.w || v >= self.h || self.map[v * self.w + u] != OPEN {
+                        blocked[index] = true;
+                    } else if layer.guard.read(cols, u, v, 0)[0] == 0 {
+                        result = Some((u, v));
+                        break 'search;
+                    }
+                }
+            }
+            let Some(found) = result else {
+                return;
+            };
+            sample = found;
+        }
+        let target = layer.tiles.read(cols, sample.0, sample.1, 0);
+        for (&k, tile) in layer.tiles.iter() {
+            let guard = layer.guard.get(&k);
+            let pixels = tile.as_chunks::<4>().0;
+            self.read_tile(k, cols, |j| {
+                let c = pixels[j];
+                (c[3] != 0 && c != target && !guard.is_some_and(|g| g[j] != 0)).then_some(RETAIN)
+            });
+        }
+    }
+    pub fn drag(&mut self, path: &[[f32; 2]], color: Rgba, layer: &Layer) -> bool {
+        if let Some(&sample) = path.first()
+            && path
+                .iter()
+                .all(|p| p.map(f32::floor) == sample.map(f32::floor))
+        {
+            self.keep_other_colours(layer, sample);
+        }
         let c = self.add(color);
         let mut check_background = true;
         let mut found = false;
@@ -312,16 +371,16 @@ impl Regions {
         true
     }
 
-    fn owner(&self, x: usize, y: usize) -> u8 {
-        let v = self.map[y * self.w + x];
-        if v < OUTSIDE {
-            return v;
+    fn owner(&self, x: usize, y: usize) -> Option<usize> {
+        let index = y * self.w + x;
+        let v = self.map[index];
+        if v < RETAIN {
+            return (v != OPEN).then_some(index);
         }
         let radius = match v {
             INK => self.fringe,
             DIVIDER => SIDE,
-            GAP => 1,
-            _ => return OPEN,
+            _ => return None,
         };
         // Underpaint only the barrier. Never dilate into a neighbouring
         // unpainted sliver. Divider centres take the nearest side's colour.
@@ -332,6 +391,10 @@ impl Regions {
                 (x, y.wrapping_sub(d)),
                 (x + d, y),
                 (x, y + d),
+                (x.wrapping_sub(d), y.wrapping_sub(d)),
+                (x + d, y.wrapping_sub(d)),
+                (x.wrapping_sub(d), y + d),
+                (x + d, y + d),
             ] {
                 if u >= self.w || v >= self.h {
                     continue;
@@ -340,8 +403,8 @@ impl Regions {
                 if k > OUTSIDE {
                     continue;
                 }
-                if k != OPEN && k != OUTSIDE {
-                    return k;
+                if k != OPEN && k < RETAIN {
+                    return Some(v * self.w + u);
                 }
                 open = true
             }
@@ -349,9 +412,13 @@ impl Regions {
                 break;
             }
         }
-        OPEN
+        None
     }
-    pub fn write(&self, layer: &mut Layer, selection: Option<&Selection>) -> bool {
+    pub fn write(&mut self, layer: &mut Layer, selection: Option<&Selection>) -> bool {
+        if self.bridged {
+            self.resolve_bridges(layer);
+        }
+        let prior = layer.tiles.clone();
         let cols = self.w.div_ceil(SIDE);
         let [left, top, right, bottom] =
             selection.map_or([0, 0, self.w, self.h], Selection::bounds);
@@ -376,7 +443,7 @@ impl Regions {
         for ty in top / SIDE..=(bottom - 1) / SIDE {
             for tx in left / SIDE..=(right - 1) / SIDE {
                 let k = (ty * cols + tx) as u32;
-                let old = layer.tiles.get(&k);
+                let old = prior.get(&k);
                 let guard = layer.guard.get(&k);
                 let mut output = None;
                 for y in top.max(ty * SIDE)..bottom.min((ty + 1) * SIDE) {
@@ -385,11 +452,20 @@ impl Regions {
                         if guard.is_some_and(|g| g[j] != 0) {
                             continue;
                         }
-                        let c = self.owner(x, y);
-                        if c == OPEN {
+                        let Some(origin) = self.owner(x, y) else {
+                            continue;
+                        };
+                        let c = self.map[origin];
+                        let from = old.map_or([0; 4], |p| p[j * 4..j * 4 + 4].try_into().unwrap());
+                        // A previous fill owns its side of a shared ink
+                        // edge. Compare against the unedited tile snapshot,
+                        // including when the donor lies in another tile.
+                        if from[3] != 0
+                            && origin != y * self.w + x
+                            && prior.read(cols, origin % self.w, origin / self.w, 0) != from
+                        {
                             continue;
                         }
-                        let from = old.map_or([0; 4], |p| p[j * 4..j * 4 + 4].try_into().unwrap());
                         let mut to = self.colors[c as usize];
                         if layer.alpha_lock {
                             if from[3] == 0 || to[3] == 0 {

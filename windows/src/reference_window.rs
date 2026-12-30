@@ -3,9 +3,22 @@
 use super::*;
 use irism_core::reference::*;
 use std::time::Duration;
+// Keep the document enum stable. Language-only combinations are not menu presets.
+pub(crate) fn pose_choices()->Vec<Pose>{Pose::ALL.into_iter().filter(|&p|p!=Pose::DrawCut).collect()}
+fn arm_choices()->Vec<Gesture3>{Gesture3::ALL.into_iter().filter(|&g|g!=Gesture3::DrawCut).collect()}
+#[test]
+fn public_pose_lists_omit_internal_combinations() {
+    assert!(!pose_choices().contains(&Pose::DrawCut));
+    assert!(!arm_choices().contains(&Gesture3::DrawCut));
+    assert!(arm_choices().contains(&Gesture3::Strike));
+    assert!(arm_choices().contains(&Gesture3::Counter));
+}
 mod actions;
+mod direct;
+mod closet;
 mod assets;
 mod face_ui;
+mod limb_ui;
 #[path = "light_fit.rs"]
 mod fit_ui;
 mod model;
@@ -44,12 +57,15 @@ struct Motion {
     version: u64,
     depth_only: bool,
     moved: bool,
+    fine_limb: Option<(usize, usize)>,
+    amount: f32,
 }
 struct Session {
     fit: Option<fit_ui::Scores>,
     text: String,
     slides: Vec<Scene>,
     update: Option<SceneAdjustment>,
+    inferred:Vec<SceneEdit>,
     index: usize,
     description: String,
     freedom: String,
@@ -153,6 +169,7 @@ impl Picture {
 
 #[derive(Default)]
 pub(super) struct Observer {
+    direct: direct::Direct,
     views: Option<view_history::History>,
     pattern: pattern_ui::Group,
     face: face_ui::State,
@@ -164,6 +181,7 @@ pub(super) struct Observer {
     tab: Tab,
     values: ValueMode,
     figure: usize,
+    limb: Option<usize>,
     prop: usize,
     gesture: Option<Motion>,
     hot: Option<&'static str>,
@@ -178,6 +196,9 @@ pub(super) struct Observer {
     last_input: Option<Instant>,
 }
 impl Observer {
+    pub(crate) fn active_actor(&self,doc:&Snapshot,id:u32)->usize{
+        if self.linked(doc)==Some(id){self.figure}else{0}
+    }
     fn linked(&self, doc: &Snapshot) -> Option<u32> {
         self.binding
             .filter(|key| key.matches(doc) && doc.scene(key.id).is_some())
@@ -194,6 +215,7 @@ impl Observer {
         Some(scene)
     }
     fn choose(&mut self, doc: &Snapshot, id: u32) {
+        self.limb = None;
         self.views = None;
         self.fit = Default::default();
         let binding = Binding::new(doc, id);
@@ -329,6 +351,11 @@ unsafe fn rescue(h: HWND) {
     }
 }
 impl App {
+    pub(super) unsafe fn hide_home_reference(&self) {
+        if !self.observer.hwnd.is_null() {
+            PostMessageW(self.observer.hwnd, WM_CLOSE, 0, 0);
+        }
+    }
     pub(super) unsafe fn scene_text(
         &mut self,
         owner: HWND,
@@ -418,13 +445,14 @@ impl App {
                     let outcome = if edit {
                         let old = doc.scene(target.unwrap()).ok_or(missing)?;
                         interpret_edit(old, &value)
-                            .map(|change| {
+                            .map(|mut change| {
+                                let inferred=crate::pose_bridge::bundled().map(|dir|crate::pose_bridge::v5::refine(&dir,&mut change.preview,&value,&[change.edit])).unwrap_or_default();
                                 let summary = change.summary(l);
                                 Session {
                                     fit: None,
                                     text: value.clone(),
                                     slides: vec![change.preview.clone()],
-                                    update: Some(change),
+                                    update: Some(change),inferred,
                                     index: 0,
                                     description: summary.lines().next().unwrap_or("").into(),
                                     freedom: summary.lines().nth(1).unwrap_or("").into(),
@@ -439,7 +467,7 @@ impl App {
                             })
                             .map_err(|e| e.message(l))
                     } else {
-                        interpret_scene(&value)
+                        crate::pose_bridge::v5::parse(&value)
                             .map(|study| {
                                 let (history, first) = view_history::History::start(
                                     value.clone(),
@@ -483,7 +511,8 @@ impl App {
         ));
         self.observer.start(self.hwnd, l, dark)
     }
-    fn insert_reference(&mut self, s: Scene) -> Result<(), String> {
+    fn insert_reference(&mut self, mut s: Scene) -> Result<(), String> {
+        if !s.description.is_empty() {s.begin_character_study();}
         let l = self.work.lang();
         let name = format!("3D · {}", s.brief(l));
         let tab = if s.figures.is_empty() {
@@ -510,6 +539,8 @@ impl App {
     }
 
     pub(super) fn reference_screen(&self) -> &[u8] {
+        if self.drag==Drag::Scene && let Some(pixels)=self.observer.direct.preview.as_deref()
+            && pixels.len()==self.screen.len(){return pixels;}
         self.observer
             .live
             .as_ref()
@@ -645,7 +676,7 @@ impl App {
                 .is_some_and(|i| self.work.doc().editable(i))
         {
             let mut closest = 144.;
-            for (point, handle) in handles(&scene, o.tab) {
+            for (point, handle) in limb_ui::observer_handles(&scene, o) {
                 if let Some((px, py)) = project(o.camera, point, panel.view) {
                     let d = (px as f32 - x as f32).powi(2) + (py as f32 - y as f32).powi(2);
                     if d <= closest {
@@ -677,6 +708,8 @@ impl App {
             version: self.work.doc().version(),
             depth_only: pressed(VK_SHIFT),
             moved: false,
+            fine_limb: limb_ui::selection(o),
+            amount: 0.,
         });
         if !cfg!(test) {
             SetCapture(h);
@@ -693,7 +726,7 @@ impl App {
             let hot = panel
                 .buttons
                 .iter()
-                .find(|b| b.enabled && hit(b.r, x, y))
+                .find(|b| (b.enabled || matches!(b.id,"grid"|"seat_guides")) && hit(b.r, x, y))
                 .map(|b| b.id);
             if o.hot != hot {
                 o.hot = hot;
@@ -730,6 +763,21 @@ impl App {
                 }
                 let amount = (dx - dy * 0.35) * if g.depth_only { 0.001 } else { 0.005 };
                 match key {
+                    key if limb_ui::slider(key) => {
+                        let Some((actor, part)) = g.fine_limb else { return };
+                        let amount = amount.clamp(-1.0, 1.0);
+                        g.amount = amount;
+                        if amount.abs() < 1e-5 {
+                            g.edit = None;
+                            o.live = None;
+                            o.requested = None;
+                            o.serial = o.serial.wrapping_add(1);
+                            InvalidateRect(h, null_mut(), 0);
+                            InvalidateRect(self.hwnd, null_mut(), 0);
+                            return;
+                        }
+                        limb_ui::adjust(s,actor,part,key,amount)
+                    }
                     key if pattern_ui::index(key).is_some() => {
                         s.figures.get(o.figure).and_then(|f| {
                             let i = pattern_ui::index(key)?;
@@ -828,9 +876,14 @@ impl App {
                 None
             }
             Handle::Joint(i, j) => {
+                if !g.moved {return;}
                 let Some(f) = s.figures.get(i) else { return };
                 let p = f.world(f.joint(j));
-                Some(SceneEdit::Joint(i, j, f.local(p + delta(p))))
+                let target = f.local(p + delta(p));
+                let target = if !g.depth_only && matches!(j,Joint::HandR|Joint::HandL|Joint::WristR|Joint::WristL) {
+                    f.arm_drag_target(j,f.local(cam.eye()),target)
+                } else {target};
+                Some(SceneEdit::Joint(i, j, target))
             }
             Handle::Body(i) => {
                 let Some(f) = s.figures.get(i) else { return };
@@ -869,10 +922,16 @@ impl App {
         InvalidateRect(h, null_mut(), 0);
     }
     unsafe fn observer_finish(&mut self, cancel: bool) {
-        let Some(g) = self.observer.gesture.take() else {
+        let Some(mut g) = self.observer.gesture.take() else {
             return;
         };
         self.observer.live = None;
+        let cancel = cancel || self.work.doc().version() != g.version
+            || g.fine_limb != limb_ui::selection(&self.observer);
+        if !cancel && !g.moved && let Handle::Slider(key)=g.kind && limb_ui::slider(key) {
+            let panel=Panel::build(self,self.observer.hwnd);
+            g.edit=limb_ui::nudge(self,&g,key,&panel);
+        }
         if cancel {
             self.observer.camera = g.camera
         } else if let Some(edit) = g.edit
@@ -888,6 +947,7 @@ impl App {
         if !cancel
             && !g.moved
             && let Handle::Slider(key) = g.kind
+            && !limb_ui::slider(key)
             && let Err(err) = self.observer_action(self.observer.hwnd, key)
         {
             msg(self.observer.hwnd, &err, MB_ICONINFORMATION);
@@ -943,6 +1003,7 @@ unsafe extern "system" fn observer_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -
         match m {
             WM_CLOSE => {
                 a.observer_finish(true);
+                a.observer.limb = None;
                 a.observer.views = None;
                 a.observer.fit = Default::default();
                 KillTimer(h, 3);
@@ -986,6 +1047,7 @@ unsafe extern "system" fn observer_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -
                 VK_ESCAPE if a.observer.study.is_some() => {
                     let _ = a.observer_action(h, "cancel");
                 }
+                VK_ESCAPE if a.observer.limb.is_some() => a.observer.limb=None,
                 VK_ESCAPE => {
                     PostMessageW(h, WM_CLOSE, 0, 0);
                 }

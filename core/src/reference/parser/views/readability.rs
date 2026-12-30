@@ -88,7 +88,7 @@ pub(in crate::reference::parser) fn cost(s: &Scene, c: Camera) -> f32 {
             loss += over(project(j), r * 0.24) * 6.;
         }
         let extension = |shoulder, wrist| project(shoulder).distance(project(wrist)) / r.max(0.002);
-        for (i, [shoulder, _, wrist, hand]) in ARMS.into_iter().enumerate() {
+        for [shoulder, _, wrist, hand] in ARMS {
             if matches!(
                 f.gesture,
                 Gesture3::DrawCut
@@ -102,20 +102,6 @@ pub(in crate::reference::parser) fn cost(s: &Scene, c: Camera) -> f32 {
                 loss += (1.48 - visible).max(0.) * 0.55;
                 let dist = line_distance(face, project(wrist), project(hand)) / r.max(0.002);
                 loss += (1.12 - dist).max(0.) * 1.35;
-            }
-            if f.gesture == Gesture3::DrawCut {
-                let tip = lens.at(mesh::draw_cut_ends(f)[i]).0;
-                let grip = project(hand);
-                let clearance = line_distance(face, grip, tip) / r.max(0.002);
-                loss += (1.24 - clearance).max(0.) * 7.;
-                loss += over(tip, 0.022) * 65.;
-                let fraction = tip.distance(grip);
-                loss += ((if i == 0 { 0.32 } else { 0.135 }) - fraction).max(0.) * 8.;
-                if i == 1 {
-                    let d = project(Joint::Chest);
-                    let hip = project(Joint::Pelvis);
-                    loss += (r * 1.15 - line_distance(grip, d, hip)).max(0.) * 7.;
-                }
             }
         }
     }

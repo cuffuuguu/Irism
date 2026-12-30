@@ -115,7 +115,7 @@ impl Job {
     }
 }
 
-fn issue(l: Lang, error: DeliveryIssue) -> &'static str {
+pub(super) fn issue(l: Lang, error: DeliveryIssue) -> &'static str {
     match error {
         DeliveryIssue::PageRange => l.text(
             "請輸入有效且不重複的頁碼。",
@@ -545,6 +545,9 @@ impl Panel for Progress<'_> {
 }
 impl App {
     pub(crate) unsafe fn publish(&mut self, h: HWND, id: &str) -> Result<(), String> {
+        if id == "publish.comps" {
+            return self.manage_comps(h);
+        }
         let job = match id {
             "publish.pdf" => Job::Book,
             "publish.pages" => Job::Images,
@@ -569,6 +572,13 @@ impl App {
         let Some((plan, base)) = setup.ready else {
             return Ok(());
         };
+        self.run_delivery(h, job.title(l), plan, base)
+    }
+
+    pub(super) unsafe fn run_delivery(
+        &mut self, h: HWND, title: &str, plan: DeliveryPlan, base: PathBuf,
+    ) -> Result<(), String> {
+        let l = self.work.lang();
         let steps = plan.steps();
         let cancel = Arc::new(AtomicBool::new(false));
         let done = Arc::new(AtomicUsize::new(0));
@@ -582,7 +592,7 @@ impl App {
                 })
             })
             .map_err(|e| e.to_string())?;
-        let mut form = Form::new(job.title(l), 234, 49);
+        let mut form = Form::new(title, 234, 49);
         form.label(PROGRESS, [12, 16, 144, 21], "");
         form.button(
             IDCANCEL,

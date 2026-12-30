@@ -1,0 +1,17 @@
+{
+  "format": "irism-clothes-v2",
+  "top": {
+    "kind": "LongSleeve",
+    "sleeve_length": 0.18
+  },
+  "bottom": {
+    "kind": "Skirt",
+    "pleats": 16,
+    "lower_length": -0.72,
+    "flare": 0.16
+  },
+  "fabric": {
+    "stiffness": 0.46,
+    "thickness": 0.14
+  }
+}

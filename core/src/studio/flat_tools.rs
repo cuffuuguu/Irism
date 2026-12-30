@@ -91,9 +91,9 @@ impl Studio {
         m.add(
             "flat.add",
             l.text(
-                "在目前線稿下新增底色層",
-                "現在の線画の下に下塗りレイヤーを作成",
-                "New flats below current ink",
+                "依目前線稿新增底色層",
+                "現在の線画を参照して下塗りレイヤーを作成",
+                "New flats from current ink",
             ),
         )
         .enabled = matches!(p.current().kind, Kind::Paint | Kind::Cleanup)

@@ -14,6 +14,8 @@ pub enum Quality {
     Fine,
 }
 pub const MAX_RENDER_PIXELS: usize = 4_194_304;
+mod diagnostics;
+pub use diagnostics::FrameAudit;
 
 #[derive(Clone, Copy)]
 struct Frame {
@@ -114,6 +116,46 @@ impl Frame {
             self.lens / depth
         };
         self.center + vec2(off.dot(self.right), -off.dot(self.up)) * scale
+    }
+    #[inline]
+    // Intersect the viewing ray with y=0. Estimate the projected footprint
+    // separately for each family of grid lines, including rolled cameras.
+    fn guide_alpha(&self, x: usize, y: usize, shader: &Shader<'_>, pass: &Pass) -> u8 {
+        let ray = self.ray(x, y);
+        if self.eye.y < 0.01 || ray.y >= -0.0001 {
+            return 0;
+        }
+        let depth = -self.eye.y / ray.y;
+        if depth > 12.0 {
+            return 0;
+        }
+        let p = self.eye + ray * depth;
+        let derivative = |axis: Vec3| (axis - ray * (axis.y / ray.y)) * (depth / self.lens);
+        let (dx, dy) = (derivative(self.right), derivative(self.up));
+        let stroke = |u: f32, du: f32, dv: f32| {
+            let width = du.hypot(dv).max(0.0001);
+            let d = ((u * 2.).round() * 0.5 - u).abs();
+            (1. - falloff(0., 1.35, d / width)) * (1. - falloff(0.04, 0.19, width))
+        };
+        let line = stroke(p.x, dx.x, dy.x).max(stroke(p.z, dx.z, dy.z));
+        // Catch the actual cast shadow of feet and supports without
+        // introducing an opaque floor into a transparent drawing study.
+        let light = shader.scene.light;
+        let (toward, beam) = if shader.scene.directional {
+            (-shader.key.frame.view, 1.)
+        } else {
+            let dir = (light.position - p).normalize_or_zero();
+            (dir, falloff(shader.cone[0], shader.cone[1], -shader.key.frame.view.dot(dir)))
+        };
+        let shade = if toward.y > 0. && beam > 0. {
+            (1. - shader.key.visibility(p, Vec3::Y, toward.y, shader.detail))
+                * beam * light.power.clamp(0., 1.)
+        } else { 0. };
+        let contact = if shader.detail && depth < 8. {
+            1. - pass.contact(p, Vec3::Y, x, y, depth)
+        } else { 0. };
+        ((104. * line + 54. * shade + 120. * contact).min(190.)
+            * (1. - falloff(4., 12., depth))).round() as u8
     }
     #[inline]
     fn ray(&self, x: usize, y: usize) -> Vec3 {
@@ -475,7 +517,11 @@ impl Shader<'_> {
             strips: scene
                 .props
                 .iter()
-                .filter(|p| scene.environment == Environment::Night && p.kind == PropKind::Shelter)
+                .filter(|p| {
+                    !scene.figures_only
+                        && scene.environment == Environment::Night
+                        && p.kind == PropKind::Shelter
+                })
                 .map(Strip::from_prop)
                 .collect(),
         }
@@ -604,7 +650,7 @@ impl Shader<'_> {
         let view = -ray.normalize_or_zero();
         let i = y * f.w + x;
         let q = pass.q[i];
-        let floor = if ray.y < -0.0001 && f.eye.y >= 0.01 {
+        let floor = if !self.scene.figures_only && ray.y < -0.0001 && f.eye.y >= 0.01 {
             -f.eye.y / ray.y
         } else {
             f32::INFINITY
@@ -757,30 +803,71 @@ impl Scene {
         {
             return vec![];
         }
+        self.render_pass(cam, w, h, quality, mode, false)
+    }
+    pub(super) fn render_layer(&self, w: usize, h: usize, quality: Quality) -> Vec<u8> {
+        if !self.figures_only {
+            return self.render(self.camera, w, h, quality);
+        }
+        if w == 0 || h == 0 || w.saturating_mul(h) > MAX_RENDER_PIXELS || !self.valid() {
+            return vec![];
+        }
+        self.render_pass(
+            self.camera,
+            w,
+            h,
+            quality,
+            if self.monochrome {
+                ValueMode::Gray
+            } else {
+                ValueMode::Color
+            },
+            true,
+        )
+    }
+    fn render_pass(
+        &self,
+        cam: Camera,
+        w: usize,
+        h: usize,
+        quality: Quality,
+        mode: ValueMode,
+        transparent: bool,
+    ) -> Vec<u8> {
         let frame = Frame::new(cam, w, h);
         let mut faces = geometry_at(self, quality);
         // Wet pavement is already an analytic receiver. A coplanar mesh
         // would obscure the reflected scene from the mirrored camera.
-        if self.rain && frame.eye.y > 0. {
+        if self.rain && !self.figures_only && frame.eye.y > 0. {
             faces.retain(|f| !below_floor(f));
         }
         let shader = Shader::new(self, &faces, quality, w.max(h));
         let pass = Pass::draw(frame, &faces, true);
-        let reflected = (self.rain && quality != Quality::Drag && frame.eye.y > 0.)
-            .then(|| shader.reflect(frame, &faces));
+        let reflected =
+            (self.rain && !self.figures_only && quality != Quality::Drag && frame.eye.y > 0.)
+                .then(|| shader.reflect(frame, &faces));
         let mut pixels = vec![0; w * h * 4];
         pixels
             .par_chunks_mut(w * 4)
             .enumerate()
             .for_each(|(y, row)| {
                 for (x, p) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-                    *p = shader.pixel(&pass, reflected.as_ref(), x, y);
+                    if self.figures_only && pass.q[y * w + x] == 0. {
+                        let alpha = if self.grid { frame.guide_alpha(x, y, &shader, &pass) } else { 0 };
+                        *p = if transparent {
+                            if alpha > 0 { [78, 95, 113, alpha] } else { [0; 4] }
+                        } else {
+                            [mix(222, 78, alpha), mix(224, 95, alpha), mix(227, 113, alpha), 255]
+                        };
+                    } else {
+                        *p = shader.pixel(&pass, reflected.as_ref(), x, y);
+                    }
                 }
             });
-        if quality != Quality::Drag {
+        if quality != Quality::Drag && !transparent {
             resolve_edges(&mut pixels, w, h);
         }
-        if self.rain {
+        if self.rain && !self.figures_only {
             rain_streaks(&mut pixels, &pass)
         }
         mode.apply(&mut pixels);

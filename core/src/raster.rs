@@ -90,6 +90,15 @@ pub(crate) fn png_bytes_with_notice(
     if let Some(text) = notice {
         enc.add_text_chunk("Copyright".into(), text.into())
             .map_err(io::Error::other)?;
+        // Only the explicit public-copy opt-in supplies this exact notice.
+        // Ordinary raster/print output and other copyright text stay untouched.
+        if text == crate::NO_TRAINING_NOTICE {
+            enc.add_itxt_chunk(
+                crate::protection::xmp::KEY.into(),
+                crate::protection::xmp::PACKET.into(),
+            )
+            .map_err(io::Error::other)?;
+        }
     }
     let mut wr = enc.write_header().map_err(io::Error::other)?;
     wr.write_image_data(rgba).map_err(io::Error::other)?;

@@ -123,6 +123,92 @@ fn check_controls(p: &Panel) {
 }
 
 #[test]
+fn seated_contact_guides_are_independent_in_both_tabs_and_on_transparency() {
+    unsafe {
+        let mut a = app();
+        let scene = Scene {
+            figures: vec![
+                Figure::new(Pose::Stand, Gesture3::Relax),
+                Figure::new(Pose::Sit, Gesture3::Relax),
+            ],
+            figures_only: false,
+            grid: true,
+            seat_guides: true,
+            ..Scene::default()
+        };
+        let id = a
+            .work
+            .e
+            .add_scene("Seated pair", scene.clone(), 128)
+            .unwrap();
+        a.observer.choose(a.work.doc(), id);
+        for (lang, title) in [
+            (Lang::Zh, "坐姿接觸面"),
+            (Lang::ZhHans, "坐姿接触面"),
+            (Lang::Ja, "座面ガイド"),
+            (Lang::En, "Seat guide"),
+            (Lang::Ko, "좌면"),
+        ] {
+            a.work.prefs.lang = lang;
+            for tab in [Tab::Camera, Tab::Pose] {
+                a.observer.tab = tab;
+                for (w, h) in [(296, 245), (370, 336), (393, 388), (472, 418), (645, 730)] {
+                    let p = Panel::layout(&a, w, h);
+                    check_controls(&p);
+                    let seat = p.buttons.iter().find(|b| b.id == "seat_guides");
+                    if p.compact {
+                        assert!(seat.is_none());
+                        assert!(p.buttons.iter().any(|b| b.id == "compact"));
+                        continue;
+                    }
+                    let seat = seat.unwrap();
+                    let grid = p.buttons.iter().find(|b| b.id == "grid").unwrap();
+                    assert!(grid.active && seat.active && seat.enabled);
+                    assert_eq!(seat.r.top, grid.r.top);
+                    assert!(seat.r.right - seat.r.left >= 85);
+                    assert!(seat.title.starts_with('✓') && seat.title.contains(title));
+                }
+            }
+        }
+        action(&mut a, "seat_guides");
+        let mut expected = scene.clone();
+        expected.seat_guides = false;
+        assert_eq!(a.work.doc().scene(id), Some(&expected));
+        assert!(a.work.e.undo());
+        assert_eq!(a.work.doc().scene(id), Some(&scene));
+        action(&mut a, "solo");
+        let s = a.work.doc().scene(id).unwrap();
+        assert!(s.figures_only && !s.grid && !s.seat_guides);
+        action(&mut a, "seat_guides");
+        let s = a.work.doc().scene(id).unwrap();
+        assert!(s.figures_only && !s.grid && s.seat_guides);
+        action(&mut a, "grid");
+        let s = a.work.doc().scene(id).unwrap();
+        assert!(s.figures_only && s.grid && s.seat_guides);
+        action(&mut a, "lockpose");
+        assert!(
+            Panel::layout(&a, 370, 336)
+                .buttons
+                .iter()
+                .any(|b| b.id == "seat_guides" && b.enabled)
+        );
+        action(&mut a, "lockprop");
+        for tab in [Tab::Camera, Tab::Pose] {
+            a.observer.tab = tab;
+            let p = Panel::layout(&a, 370, 336);
+            for key in ["grid", "seat_guides"] {
+                let b = p.buttons.iter().find(|b| b.id == key).unwrap();
+                assert!(!b.enabled && b.active);
+            }
+        }
+        let before = a.work.doc().version();
+        assert!(a.observer_action(a.observer.hwnd, "seat_guides").is_err());
+        assert_eq!(a.work.doc().version(), before);
+        DestroyWindow(a.hwnd);
+    }
+}
+
+#[test]
 fn automatic_ideas_are_default_replayable_and_restore_the_first_seed() {
     use view_history::Change;
     assert!(

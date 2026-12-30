@@ -138,14 +138,16 @@ pub(super) fn edit_target(scene: &Scene, t: &Words) -> Result<usize, EditIssue> 
     let mut chosen = None;
     for (_, _, role) in hits {
         let mut order: Vec<_> = (0..n).collect();
-        order.sort_by(|&a, &b| {
-            let pos = |i: usize| scene.figures[i].position;
-            if matches!(role, Front | Back) {
-                pos(b).z.total_cmp(&pos(a).z)
-            } else {
-                pos(a).x.total_cmp(&pos(b).x)
-            }
-        });
+        // Directional references follow the current image, not world X/Z.
+        // Ordinals remain stable across camera edits.
+        let (x,_,z)=scene.camera.basis();
+        let key=|i:usize| {
+            let f=&scene.figures[i];
+            let relative=f.world(f[Joint::Pelvis])-scene.camera.eye();
+            let depth=relative.dot(z);
+            if matches!(role,Front|Back){depth}else{relative.dot(x)/depth.max(0.01)}
+        };
+        order.sort_by(|&a,&b|key(a).total_cmp(&key(b)));
         let i = role.index(n);
         if i >= n || role == Middle && n.is_multiple_of(2) {
             return Err(EditIssue::Figure);
@@ -232,6 +234,54 @@ pub(super) struct Cast {
     pub scoped: bool,
     pub uncertain: bool,
 }
+// In 兩個穿校服的學生 the classifier and the human noun are separated.
+// Normalize only the census, retaining original offsets for clothing, pose
+// and unsupported text. Never count e.g. two bags carried by one student.
+fn counted_description(census: &mut String, t: &Words) {
+    let mut units = Vec::new();
+    for (i, unit) in census.match_indices(['個', '个']) {
+        let Some(numeral) = census[..i].chars().next_back() else {
+            continue;
+        };
+        if !"一二兩两三四五六七八九十123456789".contains(numeral) {
+            continue;
+        }
+        let tail = &census[i + unit.len()..];
+        let clause = tail
+            .split(['，', ',', '、', '。', ';', '；', '\n'])
+            .next()
+            .unwrap_or("");
+        if !["穿", "身穿", "身著", "身着", "戴"]
+            .iter()
+            .any(|&v| clause.trim_start().starts_with(v))
+        {
+            continue;
+        }
+        if let Some((offset, noun)) = [
+            "的學生",
+            "的学生",
+            "的同學",
+            "的同学",
+            "的角色",
+            "的人物",
+            "的男生",
+            "的女生",
+            "的人",
+        ]
+        .iter()
+        .find_map(|noun| clause.find(noun).map(|offset| (offset, *noun)))
+        {
+            t.note(i + unit.len() + offset, noun.len());
+            units.push((i, numeral));
+        }
+    }
+    for (i, numeral) in units {
+        if numeral == '两' {
+            census.replace_range(i - numeral.len_utf8()..i, "兩");
+        }
+        census.replace_range(i..i + '個'.len_utf8(), "人");
+    }
+}
 pub(super) fn cast(t: &Words) -> Result<Cast, CompositionIssue> {
     let mut roles = markers(t);
     // In "a man sitting and a woman standing" the second noun anchors
@@ -256,6 +306,7 @@ pub(super) fn cast(t: &Words) -> Result<Cast, CompositionIssue> {
             census.replace_range(i..end, &" ".repeat(end - i))
         }
     }
+    counted_description(&mut census, t);
     let census = Words::new(census);
     let mut count = people(&census)?;
     for (dst, src) in t
@@ -273,7 +324,11 @@ pub(super) fn cast(t: &Words) -> Result<Cast, CompositionIssue> {
         return Err(CompositionIssue::Pose);
     }
     let mut distinct = vec![];
-    let mut min = if facing || away || side { 2 } else { 0 };
+    let mut min = if facing || away || side || (count.is_none() && side_by_side_walk(t)) {
+        2
+    } else {
+        0
+    };
     for &(_, _, role) in &roles {
         if let Index(i) = role {
             min = min.max(i + 1)
@@ -334,14 +389,29 @@ pub(super) fn cast(t: &Words) -> Result<Cast, CompositionIssue> {
                 return Err(CompositionIssue::Gesture);
             }
             let tilt = one(&line, &[(1, DOWN), (-1, UP)], CompositionIssue::Pose)?;
-            let all =
-                phrase(&line, TOGETHER).is_some() || (current.is_none() && next != Some(Index(1)));
+            // An explicitly counted row owns its own collective verbs.
+            let scope = super::roles::scope(&line);
+            let all = scope.is_none()
+                && (phrase(&line, TOGETHER).is_some()
+                    || (current.is_none() && next != Some(Index(1))));
+            let first = current.unwrap_or(Index(0)).index(n);
+            let (size, depth) = scope.unwrap_or((1, 0));
             for (index, a) in actors.iter_mut().enumerate() {
-                if !all && index != current.unwrap_or(Index(0)).index(n) {
+                if !all && !(first..first + size).contains(&index) {
                     continue;
                 }
+                if depth != 0 {
+                    a.depth = depth;
+                }
                 set(&mut a.pose, pose, CompositionIssue::Pose)?;
-                set(&mut a.garment, garment, CompositionIssue::Garment)?;
+                // A trailing "walk together" shares the verb, not the
+                // preceding actor's individual wardrobe.
+                if current.is_none()
+                    || (first..first + size).contains(&index)
+                    || phrase(&line, "都穿|全員穿|全员穿|both wear|both wearing|all wear").is_some()
+                {
+                    set(&mut a.garment, garment, CompositionIssue::Garment)?;
+                }
                 a.physique.merge(physique)?;
                 set(
                     &mut a.appearance.style,
@@ -379,6 +449,12 @@ pub(super) fn cast(t: &Words) -> Result<Cast, CompositionIssue> {
             return Err(CompositionIssue::Pose);
         }
         let garment = dress::parse(t)?;
+        if n > 1 && garment.is_some() {
+            phrase(
+                t,
+                "都穿著|都穿着|都穿|全員穿|全员穿|both wear|both wearing|all wear",
+            );
+        }
         let physique = physique::parse(t)?;
         let look = appearance::Appearance::parse(t)?;
         if n == 0

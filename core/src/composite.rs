@@ -277,7 +277,7 @@ impl Page {
             }
             if let Some(op) = l.adjustment {
                 if i <= view.top {
-                    op.apply(dst, l, k)
+                    op.apply(dst, l, k, self)
                 }
                 continue;
             }
@@ -318,7 +318,7 @@ impl Page {
                         continue;
                     }
                     if let Some(op) = cl.adjustment {
-                        op.apply(&mut base, cl, k)
+                        op.apply(&mut base, cl, k, self)
                     } else if cl.kind == Kind::Group {
                         let mut group = vec![0; BYTES];
                         self.group_into(Some(cl.id), k, &mut group, view);

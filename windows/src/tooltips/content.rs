@@ -127,8 +127,15 @@ pub(super) fn at(a: &App, x: i32, y: i32) -> Option<Tip> {
 
 fn describe(a: &App, click: Click, r: RECT, x: i32) -> Option<Tip> {
     let l = a.work.lang();
+    if let Some((title, body)) = a.guide_tip(click) {
+        return Some(Tip::new(title, body));
+    }
     Some(match click {
         Click::Tool(t) | Click::SubTool(t) => tool(a, t),
+        Click::LibraryBrush(id) => {
+            let entry=a.shelf.entry(id)?;
+            Tip::new(entry.name.as_str(),entry.category().title(l))
+        }
         Click::Menu(id) => menu(l, id)?.with_key(a, &format!("menu.{id}")),
         Click::Cmd("mask.edit") if !a.work.doc().current().mask => command(a, "mask.add")?,
         Click::Cmd(id) => command(a, id)?,
@@ -310,7 +317,7 @@ fn slider(l: Lang, s: Slider) -> Tip {
             ),
         ),
         Slider::Flow => Tip::new(
-            l.text("顏料量", "絵の具量", "Flow"),
+            l.text("流量", "流量", "Flow"),
             l.text(
                 "調整每次落筆的顏料量。",
                 "絵の具の量を調整します。",
@@ -362,6 +369,16 @@ fn slider(l: Lang, s: Slider) -> Tip {
 
 fn menu(l: Lang, id: &str) -> Option<Tip> {
     Some(match id {
+        "help" => Tip::new(
+            l.text("說明(H)", "ヘルプ", "Help"),
+            match l {
+                Lang::Zh => "查看遷移手冊、操作指南和快捷鍵設定。",
+                Lang::ZhHans => "查看迁移手册、操作指南和快捷键设置。",
+                Lang::Ja => "移行ガイド、操作ガイド、ショートカット設定を開きます。",
+                Lang::En => "Open the migration guide, quick guide or keyboard shortcuts.",
+                Lang::Ko => "이전 가이드와 조작 안내, 단축키 설정을 엽니다.",
+            },
+        ),
         "file" => Tip::new(
             l.text("檔案", "ファイル", "File"),
             l.text(
@@ -442,6 +459,9 @@ fn menu(l: Lang, id: &str) -> Option<Tip> {
                 "Manage panels and workspaces.",
             ),
         ),
+        "brush.groups"=>Tip::new(subtools::category_title(l),match l{
+            Lang::Zh=>"切換筆種，回到該類最後使用的筆刷。",Lang::ZhHans=>"切换笔种，回到该类最后使用的笔刷。",Lang::Ja=>"種類を切り替えて、前回使ったブラシを選択します。",Lang::En=>"Switch category and restore its last brush.",Lang::Ko=>"종류를 바꾸면 마지막에 사용한 브러시가 선택됩니다.",
+        }),
         "brush" => Tip::new(
             l.text("筆刷", "ブラシ", "Brush"),
             l.text(

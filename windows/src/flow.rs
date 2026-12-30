@@ -3,6 +3,13 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 use std::fs;
+mod guide;
+pub(crate) use guide::narrative;
+#[cfg(test)]
+pub(crate) use guide::preview::export_dib;
+#[cfg(test)]
+pub(crate) use guide::preview::workspace as preview_workspace;
+mod scene_picker;
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Desk {
@@ -15,6 +22,7 @@ pub struct Desk {
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub struct FlowBook {
+    guide: guide::Guide,
     pub cursor: pointer_preview::Style,
     pub desks: Vec<Desk>,
     pub quick: Vec<String>,
@@ -23,6 +31,7 @@ pub struct FlowBook {
     pub tools: bool,
     pub commands: bool,
     pub tabs: bool,
+    pub last_brush: [Option<i64>; Tool::BRUSHES.len()],
     #[serde(skip)]
     pub recording: Option<ActionSet>,
     #[serde(skip)]
@@ -33,6 +42,7 @@ pub struct FlowBook {
 impl Default for FlowBook {
     fn default() -> Self {
         Self {
+            guide: guide::Guide::default(),
             cursor: Default::default(),
             desks: vec![],
             quick: [
@@ -54,6 +64,7 @@ impl Default for FlowBook {
             tools: true,
             commands: true,
             tabs: true,
+            last_brush: [None; Tool::BRUSHES.len()],
             recording: None,
             last: None,
             borderless: false,
@@ -162,6 +173,9 @@ impl App {
         self.workspace_changed()
     }
     pub(super) unsafe fn flow_command(&mut self, h: HWND, id: &str) -> Result<(), String> {
+        if id.starts_with("desk.guide.") {
+            return self.guide_command(h, id);
+        }
         let l = self.work.lang();
         let pos = id
             .rsplit('.')
@@ -372,6 +386,9 @@ impl App {
     pub(super) fn flow_menus(&self, menus: &mut Vec<Menu>) {
         let l = self.work.lang();
         let mut home = Menu::new("flow", l.text("工作流程", "ワークフロー", "Workflows"));
+        let guide = self.guide_menu();
+        self.add_workflow_choices(&mut home);
+        home.add("menu.guide", &guide.title).enabled = self.work.doc().workflow() != WorkflowKind::Blank;
         home.add(
             "desk.add",
             l.text(
@@ -534,7 +551,7 @@ impl App {
         if !trash.items.is_empty() {
             actions.add("menu.actions.remove", &trash.title).divider = true
         }
-        menus.extend([home, layout, remove, quick, customize, bar, actions, trash]);
+        menus.extend([home, layout, remove, quick, customize, bar, actions, trash, guide]);
         menus.extend(groups)
     }
 }

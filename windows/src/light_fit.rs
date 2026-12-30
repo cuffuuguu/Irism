@@ -192,7 +192,7 @@ fn compare(
         text: details.join("\n\n"),
         slides,
         thumbs,
-        update: None,
+        update: None,inferred:vec![],
         index: 0,
         description,
         freedom,

@@ -55,6 +55,7 @@ impl App {
         source: Source,
     ) {
         tooltips::dismiss_all();
+        self.end_narrative(h,false);
         if self.drag != Drag::Idle {
             return;
         }
@@ -126,16 +127,9 @@ impl App {
                     }
                     Click::Cmd("device") if pressed(VK_SHIFT) => self.invoke(h, "device.auto"),
                     Click::Cmd(id) => self.invoke(h, id),
+                    Click::LibraryBrush(id) => {self.select_tip(id);}
                     Click::Tool(tool) | Click::SubTool(tool) => {
-                        self.transparent = false;
-                        if matches!(action, Click::Tool(_)) {
-                            self.sub_scroll = Tool::BRUSHES
-                                .iter()
-                                .position(|&t| t == tool)
-                                .unwrap_or_default()
-                                .saturating_sub(self.dock().brush_rows.saturating_sub(1));
-                        }
-                        self.work.choose(tool);
+                        self.choose_group(tool,matches!(action,Click::Tool(_)));
                         if tool.comic() {
                             self.status = tool.comic_hint(self.work.lang()).into();
                         }
@@ -180,12 +174,17 @@ impl App {
                             self.drag = Drag::Layer(i, v);
                             return;
                         }
+                        if u < r.left + 32 {
+                            self.last_click=None;
+                            if !self.work.busy() && self.work.e.toggle_row(i) {
+                                self.modified();
+                            }
+                            return;
+                        }
                         if !self.work.choose_layer(i) {
                             return;
                         }
-                        if u < r.left + 32 {
-                            self.invoke(h, "layer.visible")
-                        } else if self.work.doc().current().mask && u > r.right - 40 {
+                        if self.work.doc().current().mask && u > r.right - 40 {
                             self.invoke(h, "mask.edit")
                         } else if self
                             .last_click
@@ -279,6 +278,9 @@ impl App {
             }
             return;
         }
+        if self.direct_down(x,y) {
+            return;
+        }
         if self.view_down(h, u, v) {
             return;
         }
@@ -316,6 +318,9 @@ impl App {
             _ => None,
         };
         let sample = self.snap_sample(sample, true);
+        if self.vector_down(sample, eraser, source, x, y) {
+            return;
+        }
         if self.work.begin(
             sample,
             eraser || self.transparent && self.work.tool.paints(),
@@ -341,13 +346,16 @@ impl App {
         let (u, v) = (x as i32, y as i32);
         self.hover = Some((u, v));
         match self.drag {
+            Drag::Scene => self.direct_move(x,y),
             Drag::PanelScroll(p, grab, _) => self.panel_motion(p, grab, v),
             Drag::Color(control, bounds) => self.color_motion(control, bounds, u, v, p),
             Drag::Guide(..) => (),
             Drag::Axis(drag) => self.move_axis(drag, x, y, pressed(VK_SHIFT)),
+            Drag::Vanishing(drag) => self.move_point(drag, x, y, pressed(VK_SHIFT)),
             Drag::Scrollbar(axis, anchor, before) => {
                 self.scroll_drag(axis, anchor, before, [u, v][axis])
             }
+            Drag::Vector => self.vector_motion(x, y, p),
             Drag::Liquify => self.liquify_motion(x, y, p),
             Drag::LiquifySlider(size) => self.liquify_slider(size, u),
             Drag::Transform => self.transform_motion(
@@ -481,11 +489,14 @@ impl App {
             self.record_color();
         }
         match self.drag {
+            Drag::Scene => self.direct_finish(cancel),
             Drag::Color(control, _) => self.finish_color(control, cancel),
             Drag::Guide(_, index) if !cancel => self.finish_guide(index),
             Drag::Axis(drag) => self.finish_axis(drag, cancel),
+            Drag::Vanishing(drag) => self.finish_point(drag, cancel),
             Drag::Scrollbar(axis, _, before) if cancel => self.set_axis_pan(axis, before),
             Drag::PanelScroll(p, _, before) if cancel => self.panel_set(p, before),
+            Drag::Vector => self.vector_release(cancel),
             Drag::Liquify => self.liquify_release(cancel),
             Drag::Transform => self.transform_release(cancel),
             Drag::Panel(p, x, y) if !cancel => {
@@ -508,6 +519,7 @@ impl App {
                                     Pane::Brush | Pane::Properties if self.work.tool.comic() => {
                                         "comic"
                                     }
+                                    Pane::Brush if self.work.tool.paints()=>"brush.groups",
                                     Pane::Brush => "tools",
                                     Pane::Properties | Pane::Sizes => "brush",
                                     Pane::Navigator => "view",
@@ -611,6 +623,7 @@ impl App {
             return;
         }
         if k == VK_ESCAPE {
+            if self.drag==Drag::Idle && (self.cancel_photo() || self.cancel_narrative()){return;}
             if self.drag == Drag::Idle {
                 if self.work.line_repair().is_some() {
                     self.work.cancel();
@@ -630,6 +643,7 @@ impl App {
         if self.drag != Drag::Idle {
             return;
         }
+        if k==VK_RETURN && !pressed(VK_MENU) && self.narrative_key(h) {return;}
         let mut chord = String::new();
         if pressed(VK_CONTROL) {
             chord.push_str("CTRL+")

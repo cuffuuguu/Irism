@@ -2,6 +2,18 @@
 
 要解決「讀錯句子」，從 [文字入口](../core/src/reference/parser.rs) 開始。要解決「字都懂，畫面仍不對」，先看 [場面調度](../core/src/reference/parser/staging.rs)、[鏡頭](../core/src/reference/parser/framing.rs) 和 [可讀性](../core/src/reference/parser/views/readability.rs)。兩條路徑最後都產生原生可編輯的 `Scene`。
 
+## 0.0.1 的姿勢推論路徑
+
+[畫布描述欄](../windows/src/flow/guide/narrative.rs) 和 [F2 構圖](../windows/src/reference_window/view_history.rs) 共用 [V5 推論入口](../windows/src/pose_bridge/v5.rs)。單獨呼叫核心的 interpret_scene 只取得規則基準。測試編輯器時請帶完整 pose 資料夾。
+
+1. 先從文字辨認人數、站位、形體、衣著和拍攝條件。必要時 [拆分主詞](../windows/src/pose_bridge/v5/cast.rs)，再由[人物描述](../core/src/reference/actor_prompts.rs)產生每人一段文字。沒有畫面或檔案傳入推論服務。
+2. [本機 CPU 服務](../tools/pose_lab/predict.py) 同批處理一至六人，為每人提出四組 20 關節座標。V5 預測軀幹與手臂控制量，既有動作網路解出骨架。服務閒置一分鐘後退出。
+3. [候選約束與重定向](../core/src/reference/learned.rs) 依已指定的姿勢、手勢和接觸篩選，再依人偶骨長修正關節。規則仍負責位置、角度和照明。無效骨架或模型不可用時，相關人物保留規則基準。未辨識的多人描述仍可能在推論前漏人。
+4. 鏡頭、衣物、位置與光源調整使用既有骨架。修改手臂動作時只重估指定對象，保留下肢。未指定的關節仍可能因姿勢約束而連動。人物編號固定，左右以目前鏡頭投影為準。
+5. [比較構圖](../windows/src/flow/guide/contact.rs) 保留目前姿勢、資產和燈光，提供原機位與至多五個替代機位。F2 的探索構思可以改變未指定的條件。
+
+[外部資產載入](../windows/src/reference_window/assets.rs) · [基本衣著交換](CLOTHING.md)
+
 ## 文字輸入與語意
 
 | 要改什麼 | 主要入口 | 從這裡查 |
@@ -21,7 +33,7 @@
 | --- | --- | --- |
 | 角色位置與家具 | [staging.rs](../core/src/reference/parser/staging.rs)、[blocking.rs](../core/src/reference/parser/blocking.rs) | 先完成角色位置，再放手持物及座面。站立者會中斷連續長椅。 |
 | 牽手、搭肩與交談 | [interaction.rs](../core/src/reference/parser/interaction.rs) | 在世界座標求接觸點。手已被占用或不可達時不可改動原場景。 |
-| 佈景與畫面意圖 | [direction.rs](../core/src/reference/parser/direction.rs)、[streets.rs](../core/src/reference/parser/streets.rs) | 座艙、街道和街角由可編輯基本幾何組成，不會建立實物級素材。 |
+| 場景與外部資產 | [direction.rs](../core/src/reference/parser/direction.rs)、[資產格式](../core/src/reference/asset.rs) | 文字只引導構圖與動作，不建立幾何道具。需要場景時由繪師手動匯入 OBJ 或支援的靜態 GLB。 |
 | 姿勢、比例與關節 | [pose.rs](../core/src/reference/pose.rs)、[face.rs](../core/src/reference/face.rs)、[手部](../core/src/reference/mesh/hand.rs) | 改動基本骨架後要重建兩種離線資料。臉和衣著預設不包含作品或攝影機。 |
 | 布料、版型與碰撞 | [cloth.rs](../core/src/reference/cloth.rs)、[裁片](../core/src/reference/cloth/tailor.rs)、[解算](../core/src/reference/cloth/xpbd.rs)、[表面](../core/src/reference/cloth/surface.rs) | 姿勢決定起始位置。長度與彎曲來自紙樣，布面依重力、摩擦和接觸找靜態平衡。 |
 | 選鏡頭與光線 | [framing.rs](../core/src/reference/parser/framing.rs)、[views.rs](../core/src/reference/parser/views.rs)、[取景](../core/src/reference/parser/views/lenses.rs)、[lighting.rs](../core/src/reference/parser/lighting.rs) | 相機與場景分開。單純換鏡頭保留選定的光源和人物。 |

@@ -1,0 +1,8 @@
+{
+  "format": "irism-clothes-v2",
+  "fabric": {
+    "stiffness": 0.18,
+    "thickness": 0.1,
+    "wind": 0.65
+  }
+}

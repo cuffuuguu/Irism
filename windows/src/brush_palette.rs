@@ -19,6 +19,9 @@ const IMPORT: i32 = 104;
 const RENAME: i32 = 105;
 const REMOVE: i32 = 106;
 const STAR: i32 = 107;
+const PAIR: i32 = 38260;
+const DETAILS: i32 = 38261;
+const TUNE: i32 = 38263;
 
 struct Template(Vec<u16>);
 impl Template {
@@ -94,6 +97,7 @@ struct Progress {
     total: AtomicUsize,
 }
 struct ImportResult {
+    notices: Vec<BrushNotice>,
     first: i64,
     count: usize,
     skipped: usize,
@@ -159,7 +163,14 @@ fn run_import(
         p.done.store(done, Ordering::Relaxed);
         !p.stop.load(Ordering::Relaxed)
     })?;
+    let mut notices = Vec::new();
+    for notice in pack.brushes.iter().flat_map(|b| b.notices()) {
+        if !notices.contains(notice) {
+            notices.push(*notice);
+        }
+    }
     Ok(ids.map(|ids| ImportResult {
+        notices,
         first: ids[0],
         count: ids.len(),
         skipped: pack.skipped,
@@ -223,6 +234,7 @@ unsafe fn import(h: HWND, work: &Studio) -> Result<Option<ImportResult>, String>
 }
 
 struct Picker<'a> {
+    previews: RefCell<std::collections::HashMap<i64, Arc<[u8]>>>,
     db: &'a BrushLibrary,
     entries: &'a [BrushSummary],
     favorites: HashSet<i64>,
@@ -234,16 +246,38 @@ struct Picker<'a> {
     stars: Cell<bool>,
 }
 impl Picker<'_> {
+    fn preview(&self, id: i64) -> Option<Arc<[u8]>> {
+        let mut recent = self.previews.borrow_mut();
+        if let Some(bytes) = recent.get(&id) {
+            return Some(bytes.clone());
+        }
+        let bytes = self.db.preview_cached(id).ok()?;
+        if recent.len() >= 96 {
+            recent.clear();
+        }
+        recent.insert(id, bytes.clone());
+        Some(bytes)
+    }
     fn filter(&self, query: &str, stars: bool) -> Vec<usize> {
-        let text = query.trim().to_lowercase();
+        let text = query.trim().to_lowercase().replace(" px", "px");
+        let terms: Vec<_> = text.split_whitespace().collect();
         self.entries
             .iter()
             .enumerate()
             .filter(|(_, e)| !stars || self.favorites.contains(&e.id))
             .filter(|(_, e)| {
-                text.is_empty()
-                    || e.name.to_lowercase().contains(&text)
-                    || e.format.label().to_lowercase().contains(&text)
+                if terms.is_empty() {
+                    return true;
+                }
+                let name = e.name.to_lowercase();
+                let format = e.format.label().to_ascii_lowercase();
+                terms.iter().all(|&term| {
+                    if let Some(size) = term.strip_suffix("px").and_then(|v| v.parse::<f32>().ok())
+                    {
+                        return (e.size - size).abs() < 0.05;
+                    }
+                    name.contains(term) || format.contains(term)
+                })
             })
             .map(|(i, _)| i)
             .collect()
@@ -284,20 +318,26 @@ impl Picker<'_> {
                     "No matching brushes.",
                 )
                 .to_owned()
+        } else if !self.query.borrow().is_empty() {
+            let entry = &self.entries[self.visible.borrow()[pos]];
+            format!(
+                "{} / {}   ·   {}   ·   {:.1} px   ·   {}",
+                count,
+                self.entries.len(),
+                entry.name,
+                entry.size,
+                entry.category().title(self.lang)
+            )
         } else {
             format!(
                 "{} / {}   ·   {}",
                 count,
                 self.entries.len(),
-                self.lang.text(
-                    "「近似」可能使用素材預覽或簡化特殊效果。雙擊即可選用。",
-                    "「近似」はプレビュー画像や簡略化した効果を使用します。ダブルクリックで選択。",
-                    "Approx. uses material previews or simplified effects. Double-click to choose."
-                )
+                subtools::location(self.lang)
             )
         };
         SetDlgItemTextW(h, INFO, wide(&text).as_ptr());
-        for id in [IDOK, RENAME, REMOVE, STAR] {
+        for id in [IDOK, RENAME, REMOVE, STAR, PAIR, DETAILS, TUNE] {
             EnableWindow(GetDlgItem(h, id), i32::from(count > 0));
         }
         InvalidateRect(list, null_mut(), 1);
@@ -330,10 +370,10 @@ impl Picker<'_> {
         let width = r.right - r.left;
         let scale = |x: i32| x * height / 56;
         let indent = width * 42 / 100;
-        if let Ok(preview) = self.db.preview(e.id) {
+        if let Some(preview) = self.preview(e.id) {
             let tinted: Vec<u32> = preview
-                .into_iter()
-                .map(|v| {
+                .iter()
+                .map(|&v| {
                     let a = v as u32;
                     let c = |shift: u32| {
                         ((((ink >> shift) & 255) * a + ((bg >> shift) & 255) * (255 - a) + 127)
@@ -378,7 +418,12 @@ impl Picker<'_> {
         } else {
             ""
         };
-        let details = format!("{}   ·   {:.1} px{approx}", e.format.label(), e.size);
+        let mixing = if e.csp_mixing { "   ·   CSP" } else { "" };
+        let details = format!(
+            "{}   ·   {:.1} px{mixing}{approx}",
+            e.format.label(),
+            e.size
+        );
         paint::label(
             dc,
             rect(
@@ -400,7 +445,7 @@ impl Picker<'_> {
         );
         RestoreDC(dc, saved);
     }
-    unsafe fn dialog(&self, h: HWND) -> Result<i32, String> {
+    unsafe fn dialog(&self, h: HWND, primary: Option<&str>) -> Result<i32, String> {
         let l = self.lang;
         let mut d = Template::new(
             l.text(
@@ -409,7 +454,7 @@ impl Picker<'_> {
                 "Local brush library",
             ),
             394,
-            266,
+            292,
         );
         d.item(
             0x82,
@@ -443,6 +488,50 @@ impl Picker<'_> {
             "",
         );
         d.item(0x82, INFO, 0, [10, 210, 374, 21], "");
+        d.button(
+            PAIR,
+            10,
+            262,
+            106,
+            if primary.is_some() {
+                l.text("以此疊合另存…", "副先端として保存…", "Save with this tip…")
+            } else {
+                l.text("設為疊合主筆尖", "主先端に指定", "Set primary tip")
+            },
+        );
+        d.item(
+            0x82,
+            38262,
+            0,
+            [120, 265, 79, 16],
+            primary.unwrap_or_else(|| match l {
+                Lang::Zh => "主筆刷 → 副筆尖",
+                Lang::ZhHans => "主笔刷 → 副笔尖",
+                Lang::Ja => "主先端 → 副先端",
+                Lang::En => "Primary → second",
+                Lang::Ko => "주 팁 → 보조 팁",
+            }),
+        );
+        d.button(
+            TUNE,
+            203,
+            262,
+            87,
+            match l {
+                Lang::Zh => "調整並試畫…",
+                Lang::ZhHans => "调整并试画…",
+                Lang::Ja => "調整・試し描き…",
+                Lang::En => "Edit and test…",
+                Lang::Ko => "조정 및 테스트…",
+            },
+        );
+        d.button(
+            DETAILS,
+            294,
+            262,
+            90,
+            l.text("匯入詳情", "読み込み詳細", "Import details"),
+        );
         d.button(IMPORT, 10, 237, 56, l.text("匯入…", "読み込む…", "Import…"));
         d.button(
             RENAME,
@@ -493,7 +582,7 @@ unsafe extern "system" fn picker_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> 
                 0,
             );
             state.refresh(h);
-            SetFocus(GetDlgItem(h, LIST));
+            SetFocus(GetDlgItem(h, FILTER));
             0
         }
         WM_DRAWITEM if w == LIST as usize => {
@@ -510,17 +599,31 @@ unsafe extern "system" fn picker_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> 
             if id == LIST && code == LBN_DBLCLK {
                 id = IDOK
             }
-            if matches!(id, LIST | IDOK | STAR | REMOVE | RENAME) {
+            if matches!(
+                id,
+                LIST | IDOK | STAR | REMOVE | RENAME | PAIR | DETAILS | TUNE
+            ) {
                 let pos = SendDlgItemMessageW(h, LIST, LB_GETCURSEL, 0, 0) as usize;
                 let Some(&i) = state.visible.borrow().get(pos) else {
                     return 1;
                 };
                 state.selected.set(Some(state.entries[i].id));
                 if id == LIST {
+                    let entry = &state.entries[i];
+                    let caption = format!(
+                        "{}   ·   {:.1} px   ·   {}",
+                        entry.name,
+                        entry.size,
+                        entry.category().title(state.lang)
+                    );
+                    SetDlgItemTextW(h, INFO, wide(&caption).as_ptr());
                     return 1;
                 }
             }
-            if matches!(id, IMPORT | IDOK | STAR | REMOVE | RENAME | IDCANCEL) {
+            if matches!(
+                id,
+                IMPORT | IDOK | STAR | REMOVE | RENAME | IDCANCEL | PAIR | DETAILS | TUNE
+            ) {
                 EndDialog(h, id as isize);
             }
             1
@@ -542,6 +645,14 @@ impl App {
         let l = self.work.lang();
         let error = |e: BrushIssue| e.message(l).to_owned();
         let mut selected = self.work.imported_id();
+        let mut primary = None;
+        let describe = |notes: &[BrushNotice]| {
+            notes
+                .iter()
+                .map(|n| format!("• {}", n.label(l)))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
         let mut query = String::new();
         let mut stars = false;
         let mut first = true;
@@ -553,13 +664,14 @@ impl App {
                     query.clear();
                     stars = false;
                     self.status = format!(
-                        "{} {}   ·   {} {}   ·   {} {}",
+                        "{} {}   ·   {} {}   ·   {} {}   ·   {}",
                         l.text("已匯入", "読み込み", "Imported"),
                         info.count,
                         l.text("近似", "近似", "Approx."),
                         info.partial,
                         l.text("略過", "スキップ", "Skipped"),
-                        info.skipped
+                        info.skipped,
+                        subtools::location(l)
                     );
                     if info.skipped > 0 || info.partial > 0 {
                         let notice=l.text(
@@ -568,7 +680,7 @@ impl App {
                             "Some presets use embedded material previews or simplified effects. Dual brushes, scatter, mixing and proprietary dynamics may differ. Unavailable tips were skipped. Source files are unchanged.");
                         msg(
                             h,
-                            &format!("{}\n\n{notice}", self.status),
+                            &format!("{}\n\n{notice}\n{}", self.status, describe(&info.notices)),
                             MB_ICONINFORMATION,
                         );
                     }
@@ -577,9 +689,11 @@ impl App {
                 }
             }
             first = false;
-            let library = self.work.brush_library().map_err(error)?;
-            let entries = library.list().map_err(error)?;
+            let mut library = self.work.brush_library().map_err(error)?;
+            let entries = library.catalogue().map_err(error)?;
+            self.shelf.install(entries.clone());
             let picker = Picker {
+                previews: Default::default(),
                 db: &library,
                 entries: &entries,
                 favorites: self
@@ -596,7 +710,8 @@ impl App {
                 query: RefCell::new(query),
                 stars: Cell::new(stars),
             };
-            let action = picker.dialog(h)?;
+            let base = entries.iter().find(|b| Some(b.id) == primary);
+            let action = picker.dialog(h, base.map(|b| b.name.as_str()))?;
             stars = picker.stars.get();
             query = picker.query.into_inner();
             selected = picker.selected.get();
@@ -612,11 +727,81 @@ impl App {
             };
             let id = entry.id;
             match action {
+                TUNE => {
+                    let selected = if self.work.imported_id() == Some(id) {
+                        None
+                    } else {
+                        Some(library.get(id).map_err(error)?)
+                    };
+                    drop(library);
+                    if self.edit_selected_brush(h, selected)? {
+                        return Ok(());
+                    }
+                }
+                PAIR => {
+                    let Some(base) = base else {
+                        primary = Some(id);
+                        query.clear();
+                        stars = false;
+                        continue;
+                    };
+                    let title = l.text(
+                        "疊乘副筆刷第一個筆尖，另存名稱",
+                        "副ブラシの最初の先端を乗算して別名保存",
+                        "Multiply by the first secondary tip · save as",
+                    );
+                    if let Some(name) =
+                        dialogs::prompt(h, l, title, &format!("{} × {}", base.name, entry.name))
+                    {
+                        match library.pair_tips(base.id, id, &name) {
+                            Ok(new_id) => {
+                                selected = Some(new_id);
+                                query.clear();
+                                stars = false;
+                            }
+                            Err(e) => {
+                                msg(h, e.message(l), MB_ICONWARNING);
+                            }
+                        }
+                    }
+                    primary = None;
+                }
+                DETAILS => {
+                    let brush = library.get(id).map_err(error)?;
+                    let note = if !brush.notices().is_empty() {
+                        describe(brush.notices())
+                    } else if brush.partial {
+                        l.text(
+                            "部分素材或動態已簡化。",
+                            "一部の素材や効果は簡略化されています。",
+                            "Some materials or dynamics are approximated.",
+                        )
+                        .to_owned()
+                    } else {
+                        l.text(
+                            "未記錄匯入警告。",
+                            "読み込み警告の記録はありません。",
+                            "No recorded import warnings.",
+                        )
+                        .to_owned()
+                    };
+                    let mode = if brush.has_secondary() {
+                        l.text("雙筆尖疊乘", "副先端を乗算", "Dual tip · multiply")
+                    } else {
+                        ""
+                    };
+                    msg(
+                        h,
+                        &format!("{}  {mode}\n{note}", entry.name),
+                        MB_ICONINFORMATION,
+                    );
+                }
                 IDOK => {
                     self.work
                         .select_brush(library.get(id).map_err(error)?)
                         .map_err(error)?;
                     self.transparent = false;
+                    self.reveal_subtool();
                     self.status = format!(
                         "{}   ·   {:.1} px",
                         self.work.brush_title(),
@@ -686,8 +871,9 @@ mod tests {
     #[test]
     fn virtual_list_search_and_favourites_preserve_order() {
         let db = BrushLibrary::open(Path::new(":memory:")).unwrap();
-        let entries: Vec<_> = (1..=5000)
+        let mut entries: Vec<_> = (1..=5000)
             .map(|id| BrushSummary {
+                category: Tool::Ink,
                 id,
                 name: format!("筆刷 {id}"),
                 size: 38.,
@@ -697,9 +883,13 @@ mod tests {
                     BrushFormat::Sut
                 },
                 partial: false,
+                csp_mixing: false,
             })
             .collect();
+        entries[2].name = "主線も水彩も厚塗りも一本でやる怠けものブラシ".into();
+        entries[2].size = 50.;
         let state = Picker {
+            previews: Default::default(),
             db: &db,
             entries: &entries,
             favorites: HashSet::from([4998, 9, 48]),
@@ -712,6 +902,12 @@ mod tests {
         };
         assert_eq!(state.filter("  Abr  ", true), [47, 4997]);
         assert_eq!(state.filter("筆刷 4998", false), [4997]);
+        assert_eq!(state.filter("50px 怠けもの", false), [2]);
+        assert_eq!(
+            state.filter("主線も水彩も厚塗りも一本でやる怠けものブラシ 50 px", false),
+            [2]
+        );
+        assert!(state.filter("50px 怠けもの", true).is_empty());
         assert_eq!(state.filter("", true), [8, 47, 4997]);
         assert_eq!(state.selected.get(), Some(48));
     }

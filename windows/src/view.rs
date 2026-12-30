@@ -2,6 +2,9 @@
 //! pixels. Explicit zoom values are device pixels per image pixel, so 100%
 //! survives window resizing, moving a dock and changing the display DPI.
 use super::*;
+mod perspective;
+pub(crate) use perspective::RulerHandle;
+pub(super) use perspective::PointDrag;
 mod symmetry;
 pub(super) use symmetry::AxisDrag;
 
@@ -210,6 +213,12 @@ impl App {
         let ok = self.work.action(id, arg)?;
         if ok {
             self.place_at(anchor, self.center());
+            if id.starts_with("view.perspective.")
+                || id == "view.snap" && self.work.view.perspective.enabled
+            {
+                self.perspective_hint();
+                return Ok(true);
+            }
             if id.starts_with("view.sym.") {
                 self.symmetry_hint();
                 return Ok(true);
@@ -421,6 +430,9 @@ impl App {
             .map(|(_, key)| key)
     }
     pub(super) fn view_cursor(&self, x: i32, y: i32) -> Option<*const u16> {
+        if pressed(VK_CONTROL) && self.perspective_hit(x, y).is_some() {
+            return Some(IDC_SIZEALL);
+        }
         if self.work.view.symmetry.enabled
             && pressed(VK_CONTROL)
             && self.symmetry_hit(x, y).is_some()
@@ -450,6 +462,12 @@ impl App {
         None
     }
     pub(super) unsafe fn view_down(&mut self, h: HWND, x: i32, y: i32) -> bool {
+        if !pressed(VK_SPACE) && pressed(VK_CONTROL)
+            && let Some(second) = self.perspective_hit(x, y)
+        {
+            self.start_point_drag(second, x, y);
+            return true;
+        }
         if self.work.view.symmetry.enabled
             && !pressed(VK_SPACE)
             && pressed(VK_CONTROL)

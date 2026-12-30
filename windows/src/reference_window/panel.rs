@@ -1,7 +1,8 @@
 use super::*;
 use paint::{boxy, fill, label, ring};
 pub(super) fn adjustable(id: &str) -> bool {
-    face_ui::index(id).is_some()
+    limb_ui::slider(id)
+        || face_ui::index(id).is_some()
         || pattern_ui::index(id).is_some()
         || matches!(
             id,
@@ -26,8 +27,8 @@ pub(super) fn adjustable(id: &str) -> bool {
 pub(super) struct Button {
     pub id: &'static str,
     pub r: RECT,
-    title: String,
-    active: bool,
+    pub(super) title: String,
+    pub(super) active: bool,
     pub enabled: bool,
 }
 pub(super) struct Panel {
@@ -36,6 +37,113 @@ pub(super) struct Panel {
     pub view: RECT,
     pub buttons: Vec<Button>,
     pub compact: bool,
+}
+fn guide_text(l: Lang, labels: [&'static str; 5]) -> &'static str {
+    labels[match l {
+        Lang::Zh => 0,
+        Lang::ZhHans => 1,
+        Lang::Ja => 2,
+        Lang::En => 3,
+        Lang::Ko => 4,
+    }]
+}
+
+fn guide_help(l: Lang, id: &str, s: &Scene) -> &'static str {
+    if id == "solo" {
+        if s.locks.objects {
+            return guide_text(
+                l,
+                [
+                    "切換背景時，已鎖定的格線與座面保持不變。",
+                    "切换背景时，已锁定的格线与座面保持不变。",
+                    "背景を切り替えても、固定中のグリッドと座面は変わりません。",
+                    "Locked guides stay unchanged when switching the set.",
+                    "배경을 전환해도 잠긴 격자와 좌면은 그대로 유지돼요.",
+                ],
+            );
+        }
+        if s.figures_only {
+            return guide_text(
+                l,
+                [
+                    "透明背景也能單獨開啟格線和座面。",
+                    "透明背景也能单独开启格线和座面。",
+                    "透明のままグリッドと座面を個別に表示できます。",
+                    "Grid and seat guides also work on transparency.",
+                    "투명 배경에서도 격자와 좌면을 따로 켤 수 있어요.",
+                ],
+            );
+        }
+        return guide_text(
+            l,
+            [
+                "只看人物會隱藏場景、格線和座面。",
+                "只看人物会隐藏场景、格线和座面。",
+                "人物のみにすると背景、グリッド、座面が隠れます。",
+                "Figures only hides the set, grid and seat guides.",
+                "인물만 보기로 배경, 격자와 좌면을 숨겨요.",
+            ],
+        );
+    }
+    if s.locks.objects {
+        return guide_text(
+            l,
+            [
+                "請先解除下方的物件鎖定。",
+                "请先解除下方的物件锁定。",
+                "下の「物体固定」を解除してください。",
+                "Unlock props below to change the guides.",
+                "아래에서 물체 잠금을 먼저 해제하세요.",
+            ],
+        );
+    }
+    if id == "grid" {
+        return guide_text(
+            l,
+            [
+                "切換地面格線，保留座面與背景設定。",
+                "切换地面格线，保留座面与背景设置。",
+                "床グリッドだけを切り替えます。",
+                "Toggle the floor grid independently of seat guides.",
+                "좌면과 별도로 바닥 격자를 켜거나 끕니다.",
+            ],
+        );
+    }
+    if !s.figures.iter().any(|f| f.pose == Pose::Sit) {
+        return guide_text(
+            l,
+            [
+                "開啟後，人偶坐下時才會顯示接觸面。",
+                "开启后，人偶坐下时才会显示接触面。",
+                "オンにすると座った人形に座面を表示します。",
+                "When on, guides appear for seated figures.",
+                "켜면 앉은 인물 아래에 좌면이 표시됩니다.",
+            ],
+        );
+    }
+    if s.seat_guides {
+        guide_text(
+            l,
+            [
+                "按一下隱藏坐姿接觸面，保留地面格線設定。",
+                "单击隐藏坐姿接触面，保留地面格线设置。",
+                "クリックで座面だけを隠します。",
+                "Click to hide seat guides without changing the grid.",
+                "클릭하면 격자는 그대로 두고 좌면만 숨겨요.",
+            ],
+        )
+    } else {
+        guide_text(
+            l,
+            [
+                "按一下顯示坐姿接觸面，透明背景也適用。",
+                "单击显示坐姿接触面，透明背景也适用。",
+                "クリックで座面を表示。透明背景でも使えます。",
+                "Click to show seat guides, even on transparency.",
+                "클릭하면 투명 배경에서도 좌면을 표시해요.",
+            ],
+        )
+    }
 }
 fn fit(bounds: RECT, w: usize, h: usize) -> RECT {
     let width = (bounds.right - bounds.left).max(1);
@@ -51,8 +159,101 @@ fn fit(bounds: RECT, w: usize, h: usize) -> RECT {
     )
 }
 impl Panel {
+    // One shared row on both pages keeps the toggle states and lock rules
+    // identical. The grip targets stay wide even at the 370 pt minimum.
+    fn guides(&mut self, y: i32, l: Lang, s: &Scene, editable: bool) {
+        let allowed = editable && !s.locks.objects;
+        let short = self.w < 490;
+        let grid = guide_text(
+            l,
+            [
+                "地面格線",
+                "地面格线",
+                "床グリッド",
+                "Floor grid",
+                "바닥 격자",
+            ],
+        );
+        let seat = if short {
+            guide_text(
+                l,
+                [
+                    "坐姿接觸面",
+                    "坐姿接触面",
+                    "座面ガイド",
+                    "Seat guide",
+                    "좌면 표시",
+                ],
+            )
+        } else {
+            guide_text(
+                l,
+                [
+                    "坐姿接觸面",
+                    "坐姿接触面",
+                    "座面ガイド",
+                    "Seat guides",
+                    "좌면 가이드",
+                ],
+            )
+        };
+        let toggle = |label: &str, on: bool| {
+            if on {
+                format!("✓ {label}")
+            } else {
+                label.to_owned()
+            }
+        };
+        let solo = if s.figures_only {
+            guide_text(
+                l,
+                [
+                    "顯示場景",
+                    "显示场景",
+                    "背景を表示",
+                    "Show set",
+                    "배경 표시",
+                ],
+            )
+        } else {
+            guide_text(
+                l,
+                [
+                    "只看人物",
+                    "只看人物",
+                    "人物のみ",
+                    "Figures only",
+                    "인물만 보기",
+                ],
+            )
+        };
+        self.row(
+            y,
+            &[
+                (
+                    "solo",
+                    solo,
+                    s.figures_only,
+                    editable && !s.figures.is_empty(),
+                ),
+                ("grid", &toggle(grid, s.grid), s.grid, allowed),
+                (
+                    "seat_guides",
+                    &toggle(seat, s.seat_guides),
+                    s.seat_guides,
+                    allowed,
+                ),
+                (
+                    "marks",
+                    guide_text(l, ["結構線", "结构线", "アタリ", "Guides", "구조선"]),
+                    s.construction,
+                    editable && !s.locks.pose,
+                ),
+            ],
+        );
+    }
     pub(super) fn needs_compact(w: i32, h: i32) -> bool {
-        // Minimum logical size for seven tabs and a six-row editing page.
+        // Minimum logical size for seven tabs and six rows of editing tools.
         w < 370 || h < 336
     }
     pub(super) fn reset_button(&mut self, slider: &str, id: &'static str, changed: bool) {
@@ -390,8 +591,10 @@ impl Panel {
                 return p;
             }
             Tab::Camera => {
+                p.view.bottom -= 30;
+                p.guides(h - 124, l, s, editable);
                 p.row(
-                    h - 124,
+                    h - 154,
                     &[
                         ("preset", tr!("視角 ▾", "視点 ▾", "Views ▾"), false, true),
                         (
@@ -405,18 +608,6 @@ impl Panel {
                             &format!("{} {:.0}°", tr!("傾斜", "傾き", "Roll"), o.camera.roll),
                             false,
                             true,
-                        ),
-                        (
-                            "grid",
-                            tr!("地面格線", "床グリッド", "Floor grid"),
-                            s.grid,
-                            can_prop,
-                        ),
-                        (
-                            "marks",
-                            tr!("結構線", "アタリ", "Guides"),
-                            s.construction,
-                            can_pose,
                         ),
                     ],
                 );
@@ -450,9 +641,19 @@ impl Panel {
                     ],
                 );
             }
+            Tab::Pose if o.limb.is_some() => {
+                limb_ui::draw_controls(&mut p,a,s,editable);
+                return p;
+            }
             Tab::Pose => {
                 let has = can_pose && fig.is_some();
+                let pinned = fig.is_some_and(|f| f.limb_locks.contains(&true));
+                let hands_pinned = fig.is_some_and(|f| f.limb_locks[..2].contains(&true));
                 p.view.bottom -= 30;
+                if s.figures.iter().any(|f| f.pose == Pose::Sit) {
+                    p.view.bottom -= 30;
+                    p.guides(h - 184, l, s, editable);
+                }
                 let options = model::choices(fig, l, has, w < 590);
                 p.row(
                     h - 154,
@@ -481,8 +682,8 @@ impl Panel {
                             can_pose && s.figures.len() < 6,
                         ),
                         ("rmfig", tr!("移除", "削除", "Remove"), false, has),
-                        ("posemenu", fig.map_or("—", |f| f.pose.name(l)), false, has),
-                        ("arms", fig.map_or("—", |f| f.gesture.name(l)), false, has),
+                        ("posemenu", fig.map_or("—", |f| f.pose.name(l)), false, has && !pinned),
+                        ("arms", fig.map_or("—", |f| f.gesture.name(l)), false, has && !hands_pinned),
                     ],
                 );
                 p.row(
@@ -506,7 +707,7 @@ impl Panel {
                                 tr!("身高／體格", "身長・体格", "Height / build")
                             },
                             fig.is_some_and(model::custom),
-                            has,
+                            has && !pinned,
                         ),
                         (
                             "gaze",
@@ -524,7 +725,7 @@ impl Panel {
                             false,
                             has,
                         ),
-                        ("joint", tr!("關節位置", "関節位置", "Joints"), false, has),
+                        ("limbs", limb_ui::title(l,w<540), pinned, fig.is_some()),
                     ],
                 );
             }
@@ -561,7 +762,7 @@ impl Panel {
                         ("rmprop", tr!("移除", "削除", "Remove"), false, has),
                         (
                             "import",
-                            tr!("匯入模型…", "モデル読込…", "Import…"),
+                            tr!("匯入 3D…", "3D 読込…", "Import 3D…"),
                             false,
                             can_prop && s.props.len() < 48,
                         ),
@@ -754,6 +955,9 @@ pub(super) fn handles(s: &Scene, tab: Tab) -> Vec<(Vec3, Handle)> {
         Tab::Pose if !s.locks.pose => {
             for (i, f) in s.figures.iter().enumerate() {
                 for j in Joint::ALL {
+                    if limb_ui::blocked(f,j) {
+                        continue;
+                    }
                     let p = f.world(f.joint(j));
                     items.push((
                         p,
@@ -931,7 +1135,8 @@ pub(super) unsafe fn render(a: &mut App, dc: HDC, p: Panel) {
                     .and_then(|id| doc.find(id))
                     .is_some_and(|i| doc.editable(i))
             {
-                for (pos, k) in handles(&scene, o.tab) {
+                limb_ui::draw_focus(dc,r,&scene,o);
+                for (pos, k) in limb_ui::observer_handles(&scene, o) {
                     if let Some((x, y)) = project(o.camera, pos, r) {
                         let (radius, col) = match k {
                             Handle::Body(_) => (8, 0xffcd70),
@@ -1005,7 +1210,9 @@ pub(super) unsafe fn render(a: &mut App, dc: HDC, p: Panel) {
                 );
             }
             RestoreDC(dc, saved);
-            let help = if o.hot.is_some_and(adjustable)
+            let help = if !p.compact && let Some(tip)=limb_ui::hint(l,o,&scene) {
+                tip
+            } else if o.hot.is_some_and(adjustable)
                 || o.gesture
                     .as_ref()
                     .is_some_and(|g| matches!(g.kind, Handle::Slider(_)))
@@ -1031,6 +1238,8 @@ pub(super) unsafe fn render(a: &mut App, dc: HDC, p: Panel) {
                     "左で回転 · 右で移動 · ホイールで拡大縮小",
                     "Orbit · Right drag to pan · Wheel to zoom",
                 )
+            } else if let Some(key @ ("seat_guides" | "grid" | "solo")) = o.hot {
+                guide_help(l, key, &scene)
             } else {
                 match o.tab {
                     Tab::Face if scene.figures.is_empty()=>l.text("請先在「姿勢」新增人偶。","「ポーズ」で人形を追加してください。","Add a figure in Pose first."),

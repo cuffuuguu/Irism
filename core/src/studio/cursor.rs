@@ -67,7 +67,7 @@ impl Studio {
         let geo =
             crate::brush::dab_geometry(b, d, q, tilt, material.map(Arc::as_ref), serial, heading);
         if let Some(src) = material {
-            let slot = src.tip_slot(serial);
+            let slot = src.tip_cache_key(serial);
             if cache.frame != slot || !cache.material.ptr_eq(&Arc::downgrade(src)) {
                 cache.material = Arc::downgrade(src);
                 cache.frame = slot;

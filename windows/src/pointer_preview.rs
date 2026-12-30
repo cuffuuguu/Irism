@@ -180,6 +180,7 @@ impl App {
         true
     }
     pub fn cursor_enabled(&self, x: f32, y: f32) -> bool {
+        if self.direct_mode().is_some(){return false;}
         if let Some(panel) = &self.coach {
             return self.flow.cursor != Style::Cross
                 && !pressed(VK_MENU)
@@ -210,6 +211,15 @@ impl App {
         if !self.cursor_enabled(x, y) {
             return None;
         }
+        let (x, y) = if self.coach.is_none()
+            && self.liquify.is_none()
+            && let Some(end) = self.work.perspective_contact()
+        {
+            let (u, v) = self.projection().project(end);
+            (u as f32, v as f32)
+        } else {
+            (x, y)
+        };
         let (area, scale, work) = if let Some(panel) = &self.coach {
             panel.tip_area(self.w, self.h)?
         } else {

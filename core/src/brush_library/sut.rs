@@ -3,6 +3,8 @@
 //! We use only exposed PNGs; unavailable/private layer data stays untouched.
 use super::*;
 use rusqlite::{Connection, Row};
+mod todb;
+pub use todb::import_local_todb;
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 fn be(b: &[u8], at: usize) -> Option<usize> {
@@ -45,7 +47,7 @@ fn layer_png(data: &[u8], mode: Polarity) -> Option<Mask> {
     None
 }
 
-#[derive(PartialEq, Eq, Clone, Copy)]
+#[derive(PartialEq, Eq, Clone, Copy, Hash)]
 enum Role {
     Tip,
     Grain,
@@ -174,10 +176,10 @@ fn select<'a>(
 
 /// Effectors store a pressure toggle, floor and an optional curve of (x,y)
 /// pairs. Ignore malformed/unknown headers without dropping the brush.
-fn pressure(row: &Row<'_>, key: &str) -> Option<(f32, Vec<[f32; 2]>)> {
+pub(super) fn pressure(row: &Row<'_>, key: &str) -> Option<(f32, Vec<[f32; 2]>)> {
     let b = row.get::<_, Vec<u8>>(key).ok()?;
     let header = be(&b, 0)?;
-    if !(20..=256).contains(&header) {
+    if !(20..=256).contains(&header) || header > b.len() {
         return None;
     }
     let mut curve = vec![];
@@ -185,7 +187,10 @@ fn pressure(row: &Row<'_>, key: &str) -> Option<(f32, Vec<[f32; 2]>)> {
     if be(&b, 8)? & 0x10 != 0 {
         minimum = be(&b, 12)?.min(100) as f32 * 0.01;
         if be(&b, header) == Some(12) && be(&b, header + 8) == Some(16) {
-            let n = be(&b, header + 4)?.min(64);
+            let n = be(&b, header + 4)?;
+            if n > 64 {
+                return None;
+            }
             let number = |j| -> Option<f32> {
                 Some(f64::from_be_bytes(b.get(j..j + 8)?.try_into().ok()?) as f32)
             };
@@ -206,7 +211,11 @@ fn pressure(row: &Row<'_>, key: &str) -> Option<(f32, Vec<[f32; 2]>)> {
     Some((minimum, curve))
 }
 
-fn preset(row: &Row<'_>, name: &str, materials: &[Material]) -> Result<ImportedBrush> {
+fn preset<'a>(
+    row: &Row<'_>,
+    name: &str,
+    lookup: impl Fn(&str, Role, usize) -> Option<&'a Material>,
+) -> Result<ImportedBrush> {
     let number = |k: &str, default: f32| {
         row.get::<_, f32>(k)
             .ok()
@@ -228,9 +237,9 @@ fn preset(row: &Row<'_>, name: &str, materials: &[Material]) -> Result<ImportedB
     d.spacing = pct("BrushInterval", 10.).max(0.01);
     d.aspect = pct("BrushThickness", 100.).max(0.05);
     d.angle = number("BrushRotation", 0.) % 360.;
-    if enabled("BrushUseRevision") {
-        d.stabilizer = pct("BrushRevision", 0.)
-    }
+    // FlickerReduction controls live stabilization. BrushRevision is an
+    // independent post-correction and must not change the pen response.
+    d.stabilizer = pct("FlickerReduction", 0.);
     if enabled("BrushUseWaterColor") {
         d.nib = Nib::Water;
         d.build_up = true;
@@ -259,12 +268,7 @@ fn preset(row: &Row<'_>, name: &str, materials: &[Material]) -> Result<ImportedB
     let keys = references(row, "BrushPatternImageArray");
     if number("BrushUsePatternImage", (!keys.is_empty()) as i32 as f32) != 0. {
         for i in 0..keys.len().max(1) {
-            if let Some(mat) = select(
-                materials,
-                keys.get(i).map_or("", String::as_str),
-                Role::Tip,
-                i,
-            ) {
+            if let Some(mat) = lookup(keys.get(i).map_or("", String::as_str), Role::Tip, i) {
                 b.shapes.push(mat.image.clone());
                 b.partial |= mat.preview;
             } else {
@@ -279,19 +283,28 @@ fn preset(row: &Row<'_>, name: &str, materials: &[Material]) -> Result<ImportedB
         .first()
         .filter(|k| !k.is_empty())
     {
-        if let Some(mat) = select(materials, key, Role::Grain, 0) {
+        if let Some(mat) = lookup(key, Role::Grain, 0) {
             b.grain = Some(mat.image.clone());
             b.partial |= mat.preview;
         } else {
             b.partial = true
         }
     }
-    b.partial |= enabled("UseDualBrush")
-        || enabled("BrushRibbon")
-        || enabled("BrushUseSpray")
-        || enabled("BrushChangePatternColor")
-        || enabled("BrushSizeUnit")
-        || size > 2048.;
+    csp::configure(row, &mut b);
+    b.load_spray(row);
+    b.load_ribbon(row);
+    b.load_edge(row);
+    b.load_pattern(row);
+    if enabled("UseDualBrush") {
+        let keys = references(row, "DualPatternImageArray");
+        let secondary = keys
+            .first()
+            .filter(|_| enabled("DualUsePatternImage"))
+            .and_then(|k| lookup(k, Role::Tip, 0));
+        b.load_dual(row, secondary.map(|m| m.image.clone()));
+        b.partial |= keys.len() > 1 || secondary.is_some_and(|m| m.preview);
+    }
+    b.partial |= enabled("BrushSizeUnit") || size > 2048.;
     Ok(b)
 }
 
@@ -352,18 +365,19 @@ pub(super) fn decode(data: &[u8], fallback: &str) -> Result<BrushPack> {
                 .filter(|n| !n.is_empty())
                 .unwrap_or_else(|| fallback.to_owned());
             let id = row.get::<_, i64>("NodeVariantID").ok();
+            let icon = row.get::<_, i64>("NodeIcon").ok();
             if id != Some(0) {
-                nodes.push((name, id))
+                nodes.push((name, id, icon))
             }
         }
     }
     if nodes.is_empty() {
-        nodes.push((fallback.to_owned(), None))
+        nodes.push((fallback.to_owned(), None, None))
     }
     if nodes.len() > MAX_PRESETS {
         return Err(BrushIssue::TooLarge);
     }
-    for (name, id) in nodes {
+    for (name, id, icon) in nodes {
         let mut query = if id.is_some() {
             db.prepare("SELECT * FROM Variant WHERE VariantID=? LIMIT 1")?
         } else {
@@ -371,8 +385,13 @@ pub(super) fn decode(data: &[u8], fallback: &str) -> Result<BrushPack> {
         };
         let mut rows = query.query([id])?;
         if let Some(row) = rows.next()? {
-            match preset(row, &name, &materials) {
-                Ok(b) => pack.push(b)?,
+            match preset(row, &name, |key, role, index| {
+                select(&materials, key, role, index)
+            }) {
+                Ok(mut b) => {
+                    b.mapping.csp_icon = icon;
+                    pack.push(b)?
+                }
                 Err(BrushIssue::TooLarge) => return Err(BrushIssue::TooLarge),
                 Err(_) => pack.skipped += 1,
             }

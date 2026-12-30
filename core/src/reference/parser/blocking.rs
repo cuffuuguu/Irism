@@ -1,5 +1,4 @@
-//! Resolve physical spacing before attaching hand props. Camera alternatives
-//! share the very same arrangement, including the points of support.
+//! Keep actor positions consistent across alternate views.
 use super::*;
 
 pub(super) fn place(figures: &mut [Figure]) -> f32 {
@@ -33,50 +32,6 @@ pub(super) fn place(figures: &mut [Figure]) -> f32 {
     edge
 }
 
-pub(super) fn seats(scene: &mut Scene, kind: PropKind) {
-    // A stander between two sitters breaks the run. Never span that gap
-    // with a plank, and never discard a requested front/back row or yaw.
-    let figures = &scene.figures;
-    let mut start = 0;
-    while start < figures.len() {
-        let f = &figures[start];
-        if f.pose != Pose::Sit {
-            start += 1;
-            continue;
-        }
-        let mut end = start;
-        if kind == PropKind::Bench && f.yaw == 0. {
-            while let Some(g) = figures.get(end + 1) {
-                if g.pose != Pose::Sit
-                    || g.yaw != 0.
-                    || (g.position.z - f.position.z).abs() > 0.02
-                    || (g.scale - f.scale).abs() > 0.105
-                {
-                    break;
-                }
-                end += 1;
-            }
-        }
-        let last = &figures[end];
-        let mut p = Prop::new(kind, f.world(vec3(0., 0., 0.076)));
-        // Seated poses already keep the pelvis at seat height across stature edits.
-        p.position.y = 0.;
-        p.scale = vec3(f.scale, 1., f.scale);
-        p.yaw = f.yaw;
-        if kind == PropKind::Bench {
-            let width = last.position.x - f.position.x;
-            p.position.x += width * 0.5;
-            let desired = (width + 0.85 * f.scale) / 2.28;
-            p.scale.x = if start == 0 && end + 1 == figures.len() {
-                desired.max(1.)
-            } else {
-                desired
-            };
-        }
-        scene.props.push(p);
-        start = end + 1;
-    }
-}
 
 /// Rank a few off-axis views by their worst pair of projected head clearances.
 /// Explicit camera directions always bypass this choice.

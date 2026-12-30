@@ -67,6 +67,13 @@ impl App {
         }
         let rail = |y: i32, bottom: i32| rect(r.right - 12, r.top + y, 10, h - y - bottom);
         match p {
+            Pane::Swatches if self.own_palette && h > 92 => Track::calculate(
+                rail(47, 24),
+                self.swatch_rows(),
+                8,
+                self.colors.swatch_row,
+                false,
+            ),
             Pane::Sizes => Track::calculate(
                 rail(23, 4),
                 SIZES.len().div_ceil(5),
@@ -75,8 +82,8 @@ impl App {
                 false,
             ),
             Pane::Brush => Track::calculate(
-                rail(49, 24),
-                Dock::subtools(self).len(),
+                rail(75, 24),
+                self.subtool_count(),
                 d.brush_rows,
                 self.sub_scroll,
                 false,
@@ -134,6 +141,7 @@ impl App {
     }
     pub(super) fn panel_set(&mut self, p: Pane, offset: usize) {
         match p {
+            Pane::Swatches => self.colors.swatch_row = offset,
             Pane::Brush => self.sub_scroll = offset,
             Pane::Sizes => self.size_scroll = offset,
             Pane::Layers if self.history => self.history_scroll = offset,
@@ -256,6 +264,7 @@ mod tests {
         a.finish(false);
         assert_eq!(a.scroll, 0);
         a.spaces.current.float(Pane::Brush, 200, 160);
+        a.work.choose(Tool::Frame);
         if let Some(f) = a
             .spaces
             .current

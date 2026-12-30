@@ -103,16 +103,7 @@ pub unsafe fn choose(h: HWND, menus: &[Menu], key: &str, pos: Option<POINT>) -> 
     } else {
         ClientToScreen(h, &mut p);
     }
-    let index = TrackPopupMenu(
-        m,
-        TPM_NONOTIFY | TPM_RETURNCMD | TPM_RIGHTBUTTON,
-        p.x,
-        p.y,
-        0,
-        h,
-        null_mut(),
-    );
-    DestroyMenu(m);
+    let index = crate::menu_skin::track(h,m,p);
     if index < 1 {
         return None;
     }
@@ -125,6 +116,7 @@ impl App {
             menus.push(self.work.glaze_menu());
         }
         let l = self.work.lang();
+        if let Some(m) = menus.iter_mut().find(|m| m.key == "comic") { m.add("comic.story", l.text("情節編輯器…", "ストーリーエディター…", "Story editor…")).divider = true; }
         for id in ["recent", "documents", "recovery"] {
             if let Some(menu) = self.document_menu(id) {
                 menus.push(menu)
@@ -223,6 +215,18 @@ impl App {
             "brush.library",
             l.text("筆刷庫…", "ブラシライブラリ…", "Brush library…"),
         );
+        let (library, imported) = match l {
+            Lang::ZhHans => ("素材库", "导入的素材…"),
+            Lang::Ko => ("소재 라이브러리", "가져온 소재…"),
+            _ => (
+                l.text("素材庫", "素材ライブラリ", "Asset library"),
+                l.text("匯入的素材…", "読み込んだ素材…", "Imported assets…"),
+            ),
+        };
+        let mut assets = Menu::new("assets", library);
+        win.add("menu.assets", &assets.title);
+        assets.add("assets.place", imported);
+        menus.push(assets);
         win.mark(
             "view.focus",
             l.text(
@@ -262,6 +266,7 @@ impl App {
         copies.add("out.psd", "Photoshop (.psd)…");
         copies.add("out.psb", "Photoshop Big (.psb)…");
         let mut import = Menu::new("read", l.text("讀取", "読み込み", "Import"));
+        import.add("assets.place", imported);
         import.add(
             "file.place",
             l.text("圖片為新圖層…", "画像を新規レイヤーに…", "Image as layer…"),
@@ -350,6 +355,8 @@ impl App {
             cursor.mark(id, label, self.flow.cursor == style);
         }
         for m in &mut menus {
+            if m.key == "pages" { m.add("page.spread", l.text("合併跨頁作畫與拆頁…", "見開きで描画・分割…", "Draw across spread and split…")); }
+            if m.key == "pages" { m.add("page.team", l.text("離線合併團隊副本…", "チームのコピーをオフラインで統合…", "Merge team copies offline…")); }
             if m.key == "export" {
                 m.add(
                     "public.showcase",
@@ -379,6 +386,8 @@ impl App {
                 );
             }
             if m.key == "settings" {
+                m.add(migration::COMMAND, migration::menu_title(l));
+                m.items.rotate_right(1);
                 m.add("menu.cursor", &cursor.title).divider = true;
                 m.key = "preferences".into();
                 m.add(
@@ -420,16 +429,16 @@ impl App {
                     }
                 }
                 m.items.retain(|i| i.key != "out.clip");
+                // Keep the migration action visible without opening a fly-out.
+                let at = m.items.iter().position(|i| i.key == "menu.read").unwrap_or(0);
+                m.add(migration::COMMAND, migration::menu_title(l)).divider = true;
+                m.items[at..].rotate_right(1);
+                m.add(migration::handbook::COMMAND, migration::handbook::title(l));
+                m.items[at+1..].rotate_right(1);
                 m.add("menu.print", &print.title).divider = true;
-                m.add(
-                    "file.print",
-                    l.text(
-                        "列印目前頁面…",
-                        "現在のページを印刷…",
-                        "Print current page…",
-                    ),
-                )
-                .shortcut = "Ctrl+P".into();
+                m.add("file.print", printing::print_title(l)).shortcut = "Ctrl+P".into();
+                m.add("file.print_order", printing::order_title(l)).enabled =
+                    self.work.doc().page_count() > 1;
                 m.add(
                     "menu.preferences",
                     l.text("環境設定", "環境設定", "Preferences"),
@@ -490,12 +499,17 @@ impl App {
                 .enabled = self.work.e.selection().is_some();
             }
         }
+        let mut help=migration::handbook::menu(l);
+        self.updates.menu(&mut help,l);
+        menus.push(help);
         menus.extend([win, copies, import, print, correction, cursor]);
         self.flow_menus(&mut menus);
+        menus.push(self.group_menu());
         self.assistance_menus(&mut menus);
         for group in &mut menus {
             self.transform_menu(group)
         }
+        self.vector_menus(&mut menus);
         self.liquify_menus(&mut menus);
         menus
     }
@@ -503,6 +517,129 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Read labels back from the actual Win32 menu. Render the first rows
+    // privately for the guide without opening a popup over the user's desktop.
+    unsafe fn menu_preview(menu: HMENU, file: &Menu, command: u32) {
+        let Some(dir) = std::env::var_os("IRISM_GUIDE_PREVIEW")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+        else {
+            return;
+        };
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut rows = Vec::new();
+        let mut height = 60;
+        let mut found = false;
+        for i in 0..GetMenuItemCount(menu) {
+            let id = GetMenuItemID(menu, i);
+            let mut text = [0u16; 256];
+            let len = GetMenuStringW(
+                menu,
+                i as u32,
+                text.as_mut_ptr(),
+                text.len() as i32,
+                MF_BYPOSITION,
+            );
+            let label = String::from_utf16_lossy(&text[..len as usize]).replace('&', "");
+            height += if label.is_empty() { 12 } else { 46 };
+            rows.push((id, label, !GetSubMenu(menu, i).is_null()));
+            if found && len > 0 {
+                break;
+            }
+            found |= id == command;
+        }
+        assert!(found);
+        crate::flow::export_dib(&dir.join("guide-csp-import.png"), 640, height, |dc| {
+            paint::fill(dc, rect(0, 0, 640, height), 0xfafafa);
+            paint::fill(dc, rect(0, 0, 640, 50), 0x303030);
+            paint::label(
+                dc,
+                rect(22, 0, 588, 50),
+                &file.title,
+                0xffffff,
+                23,
+                true,
+                false,
+            );
+            let mut y = 54;
+            for (id, label, sub) in rows {
+                if label.is_empty() {
+                    paint::fill(dc, rect(12, y + 5, 616, 1), 0xd0d0d0);
+                    y += 12;
+                    continue;
+                }
+                let (text, shortcut) = label.split_once('\t').unwrap_or((&label, ""));
+                let focus = id == command;
+                if focus {
+                    paint::fill(dc, rect(7, y, 626, 46), 0xd7ebff);
+                    paint::fill(dc, rect(7, y, 5, 46), 0x126ac1);
+                }
+                paint::label(
+                    dc,
+                    rect(40, y, 422, 46),
+                    text,
+                    if focus { 0x064b88 } else { 0x232323 },
+                    22,
+                    focus,
+                    false,
+                );
+                paint::label(
+                    dc,
+                    rect(470, y, 158, 46),
+                    if sub { "›" } else { shortcut },
+                    0x545454,
+                    19,
+                    false,
+                    true,
+                );
+                y += 46;
+            }
+        });
+    }
+
+    #[test]
+    fn csp_import_is_a_direct_file_and_preferences_action_in_every_language() {
+        let mut a = App::init(
+            std::env::temp_dir().join(format!("irism-import-menu-{}", blank().doc().id())),
+        );
+        let before = a.work.doc().encode();
+        for l in [Lang::Zh, Lang::ZhHans, Lang::Ja, Lang::Ko, Lang::En] {
+            a.work.prefs.lang = l;
+            let menus = a.all_menus();
+            for key in ["file", "preferences"] {
+                let root = menus.iter().find(|m| m.key == key).unwrap();
+                let index = root
+                    .items
+                    .iter()
+                    .position(|i| i.key == migration::COMMAND)
+                    .unwrap();
+                assert!(index < 6 && root.items[index].enabled);
+                assert_eq!(root.items[index].title, migration::menu_title(l));
+                let mut commands = vec![];
+                unsafe {
+                    let popup = tree(&menus, key, &mut vec![], &mut commands).unwrap();
+                    let row = (0..GetMenuItemCount(popup))
+                        .find(|&i| {
+                            let id = GetMenuItemID(popup, i);
+                            id != 0
+                                && commands
+                                    .get(id as usize - 1)
+                                    .is_some_and(|v| v.key == migration::COMMAND)
+                        })
+                        .unwrap();
+                    assert!(GetSubMenu(popup, row).is_null());
+                    if key == "file" && l == Lang::Zh {
+                        assert_eq!(root.items[index].title, "一鍵匯入 CSP 筆刷與設定…");
+                        menu_preview(popup, root, GetMenuItemID(popup, row));
+                    }
+                    DestroyMenu(popup);
+                }
+            }
+        }
+        assert_eq!(a.work.doc().encode(), before);
+    }
+
     #[test]
     fn native_submenus_have_terminal_commands_and_stay_local() {
         let mut a =
@@ -533,6 +670,9 @@ mod tests {
                     commands.iter().all(|i| !i.key.starts_with("menu.")),
                     "{key}"
                 );
+                if matches!(key, "file" | "settings") {
+                    assert!(commands.iter().any(|i| i.key == "assets.place"));
+                }
                 if key == "file" {
                     for cmd in [
                         "out.clip",
@@ -543,6 +683,7 @@ mod tests {
                         "file.open",
                         "file.save",
                         "file.print",
+                        "file.print_order",
                         "cursor.shape",
                         "cursor.round",
                         "cursor.cross",

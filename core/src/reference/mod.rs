@@ -6,6 +6,10 @@ pub use glam::{Vec3, vec3};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 mod asset;
+mod learned;
+pub use learned::*;
+mod actor_prompts;
+pub use actor_prompts::{actor_prompts,pose_targets,actor_revisions};
 pub mod atlas;
 mod cloth;
 mod face;
@@ -18,6 +22,10 @@ mod layer;
 mod mesh;
 mod parser;
 mod pose;
+mod photo;
+pub use photo::{PhotoPose,pose_photo};
+mod sign;
+pub use sign::HandSign;
 mod render;
 pub use layer::*;
 use mesh::*;
@@ -268,6 +276,7 @@ impl Prop {
     }
     pub fn handheld(f: &Figure) -> Option<Self> {
         use Joint::*;
+        if let Some(grip)=f.reach {return Some(grip.guide(f));}
         let center = (f[HandL] + f[HandR]) * 0.5;
         let (kind, local) = match f.gesture {
             Gesture3::Cup => (PropKind::Cup, center - f.axes() * vec3(0., 0., 0.024)),
@@ -303,8 +312,15 @@ pub struct Scene {
     pub directional: bool,
     pub rain: bool,
     pub grid: bool,
+    /// Independent drawing guide, never a user asset. Older files open
+    /// without a new surface appearing in their stored composition.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub seat_guides: bool,
     pub monochrome: bool,
     pub construction: bool,
+    /// A view switch. Keep every prop and contact constraint in the saved scene.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub figures_only: bool,
 }
 impl Default for Scene {
     fn default() -> Self {
@@ -320,15 +336,25 @@ impl Default for Scene {
             directional: false,
             rain: false,
             grid: true,
+            seat_guides: true,
             monochrome: false,
             construction: false,
+            figures_only:false,
         }
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SceneEdit {
+    WalkTogether,
+    Estimate(usize, JointSet, Pose),
+    /// A camera-facing gesture also needs its saved palm normals.
+    StudyPose(usize, JointSet, Pose, [Option<Vec3>;2],f32),
     Pose(usize, Pose),
     Arms(usize, Gesture3),
+    Sign(usize, HandSign),
+    LimbLocks(usize, [bool;4]),
+    AdjustLimb(usize, usize, Vec3, Vec3),
+    Reach(usize, ReachGrip),
     Joint(usize, Joint, Vec3),
     Figure(usize, Vec3, f32, f32),
     Gaze(usize, f32),
@@ -354,8 +380,10 @@ pub enum SceneEdit {
     Environment(Environment),
     Locks(Locks),
     Grid(bool),
+    SeatGuides(bool),
     Monochrome(bool),
     Construction(bool),
+    FiguresOnly(bool),
 }
 impl Scene {
     pub fn valid(&self) -> bool {
@@ -393,9 +421,18 @@ impl Scene {
         if !copy.modify(edit) {
             return false;
         }
-        if !self.locks.objects {
+        if !matches!(edit, SceneEdit::LimbLocks(..) | SceneEdit::RemoveFigure(_))
+            && copy.figures.iter().zip(&self.figures).any(|(new,old)| !new.respects_limb_locks(old)) {
+            return false;
+        }
+        if !self.locks.objects && !self.props.is_empty() {
             use SceneEdit::*;
-            if let Pose(i, _) | Arms(i, _) | Figure(i, ..) | Joint(i, ..) | Body(i, _) = edit {
+            let moved = match edit {
+                WalkTogether => 0..self.figures.len(),
+                Estimate(i,..) | StudyPose(i,..) | Pose(i, _) | Arms(i, _) | Reach(i,_) | Figure(i, ..) | Joint(i, ..) | Body(i, _) | AdjustLimb(i,..) | Sign(i,_) => i..i+1,
+                _ => 0..0,
+            };
+            for i in moved {
                 let from = self::Prop::handheld(&self.figures[i]);
                 let to = self::Prop::handheld(&copy.figures[i]);
                 let index = from.as_ref().and_then(|origin| {
@@ -408,19 +445,14 @@ impl Scene {
                             && p.roll == origin.roll
                     })
                 });
-                match (index, to) {
-                    (Some(idx), Some(mut p)) => {
-                        if p.kind == copy.props[idx].kind {
-                            p.tint = copy.props[idx].tint;
-                            p.asset = copy.props[idx].asset.clone();
-                        }
-                        copy.props[idx] = p
-                    }
-                    (Some(idx), None) => {
-                        copy.props.remove(idx);
-                    }
-                    (None, Some(p)) if matches!(edit, Arms(..)) => copy.props.push(p),
-                    _ => {}
+                // Follow an existing hand anchor only. Changing the gesture
+                // must never create, replace or remove the artist's asset.
+                if let (Some(idx), Some(mut p)) = (index, to)
+                    && p.kind == copy.props[idx].kind
+                {
+                    p.tint = copy.props[idx].tint;
+                    p.asset = copy.props[idx].asset.clone();
+                    copy.props[idx] = p;
                 }
             }
         }
@@ -434,11 +466,28 @@ impl Scene {
         use SceneEdit::*;
         let allow = self.locks;
         match edit {
+            LimbLocks(i,locks) if !allow.pose => return self.figures.get_mut(i).is_some_and(|f|f.set_limb_locks(locks)),
+            AdjustLimb(i,j,delta,angles) if !allow.pose => return self.figures.get_mut(i).is_some_and(|f|f.adjust_limb(j,delta,angles)),
+            Estimate(i,joints,pose)=>return self.apply_estimate(i,joints,pose),
+            StudyPose(i,points,pose,normals,gaze) if !allow.pose => {
+                if !self.apply_estimate(i,points,pose){return false;}
+                self.figures[i].peace=normals;
+                self.figures[i].gaze=gaze;
+            }
+            Sign(i, sign) if !allow.pose => {
+                let Some(f) = self.figures.get_mut(i) else {return false;};
+                return sign.apply(f,self.camera);
+            }
+            WalkTogether if !allow.pose => return arrange_walking_group(self),
             Pose(i, pose) if !allow.pose => {
                 let Some(f) = self.figures.get_mut(i) else {
                     return false;
                 };
                 f.set_pose(pose, f.gesture)
+            }
+            Reach(i,grip) if !allow.pose=>{
+                let Some(f)=self.figures.get_mut(i)else{return false;};
+                f.set_reach(grip);
             }
             Arms(i, g) if !allow.pose => {
                 let Some(f) = self.figures.get_mut(i) else {
@@ -515,6 +564,7 @@ impl Scene {
             Rain(rain) if !allow.light => self.rain = rain,
             Directional(enabled) if !allow.light => self.directional = enabled,
             AddProp(kind) if !allow.objects && self.props.len() < 48 => {
+                self.figures_only=false;
                 self.props.push(self::Prop::new(kind, vec3(0.63, 0., 0.)))
             }
             RemoveProp(i) if !allow.objects && i < self.props.len() => {
@@ -525,7 +575,15 @@ impl Scene {
             Light(l) if !allow.light => self.light = l,
             Environment(env) if !allow.light => self.environment = env,
             Locks(l) => self.locks = l,
+            FiguresOnly(g) if !g || !self.figures.is_empty() => {
+                self.figures_only = g;
+                if g && !allow.objects {
+                    self.grid = false;
+                    self.seat_guides = false;
+                }
+            }
             Grid(g) if !allow.objects => self.grid = g,
+            SeatGuides(g) if !allow.objects => self.seat_guides = g,
             Monochrome(g) if !allow.light => self.monochrome = g,
             Construction(g) if !allow.pose => self.construction = g,
             _ => return false,

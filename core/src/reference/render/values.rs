@@ -1,4 +1,6 @@
 use super::*;
+mod blocks;
+pub use blocks::ValueBlocks;
 
 /// Display-referred Rec. 709 luma. Integer weights sum to 10,000 so already
 /// neutral samples remain unchanged, including at a value-band boundary.
