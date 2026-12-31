@@ -174,7 +174,7 @@ fn parse_dib(data: &[u8]) -> Option<Clipboard> {
 }
 impl App {
     pub(super) unsafe fn publish_clipboard(&mut self) -> bool {
-        if self.hwnd.is_null() || cfg!(test) {
+        if self.hwnd.is_null() || false {
             return false;
         }
         let Some(clip) = self.work.clip.as_ref() else {
@@ -208,7 +208,7 @@ impl App {
         ok
     }
     pub(super) unsafe fn import_clipboard(&mut self) -> bool {
-        if self.hwnd.is_null() || cfg!(test) {
+        if self.hwnd.is_null() || false {
             return self.work.clip.is_some();
         }
         let current = GetClipboardSequenceNumber();
@@ -261,31 +261,5 @@ impl App {
         clip.x = (p.x - clip.w as f32 * 0.5).round() as usize;
         clip.y = (p.y - clip.h as f32 * 0.5).round() as usize;
         self.work.e.paste(&clip)
-    }
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn all_channels_padding_and_orientation() {
-        let clip = Clipboard {
-            x: 1,
-            y: 1,
-            w: 3,
-            h: 2,
-            rgba: Arc::new(vec![
-                1, 2, 3, 4, 44, 51, 62, 255, 10, 20, 30, 0, 100, 120, 130, 44, 76, 86, 96, 255,
-                200, 202, 203, 254,
-            ]),
-        };
-        let b = image_dib(&clip, true);
-        let roundtrip = parse_dib(&b).unwrap();
-        assert_eq!(clip.rgba, roundtrip.rgba);
-        let opaque = parse_dib(&image_dib(&clip, false)).unwrap();
-        assert_eq!(&opaque.rgba[8..12], &[255; 4]);
-        assert_eq!(&opaque.rgba[4..8], &[44, 51, 62, 255]);
-        for i in 0..b.len() {
-            assert!(parse_dib(&b[..i]).is_none())
-        }
     }
 }

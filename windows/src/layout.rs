@@ -140,11 +140,7 @@ impl App {
     }
     pub fn point(&self, x: f32, y: f32, p: f32) -> Sample {
         let [x, y] = self.projection().unproject(x, y);
-        Sample::new(x, y, p).pen(
-            self.tilt.0,
-            self.tilt.1,
-            self.clock.elapsed().as_millis() as u32,
-        )
+        self.local_sample(x,y,p)
     }
     pub fn project(&self, p: [f32; 2]) -> (i32, i32) {
         self.projection().project(p)
@@ -158,6 +154,7 @@ impl App {
         self.place_at(anchor, (x, y));
     }
     pub fn sync_color(&mut self) {
+        self.spectrum_ui.lit = None;
         self.colors.hsv = None;
         if self.drag == Drag::Idle {
             self.record_color();
@@ -216,20 +213,29 @@ impl App {
         ] {
             v.push((r, Click::Cmd(key)))
         }
-        v.push((
-            rect(12, 50, 144, 31),
-            Click::Menu(if self.work.tool.comic() {
-                "comic"
-            } else {
-                "brush"
-            }),
-        ));
+        let tool_group = rect(12, 50, 144, 31);
+        if self.work.tool == Tool::Bucket {
+            subtools::bucket::buttons(tool_group, &mut v);
+        } else if self.work.tool == Tool::Lasso {
+            selection_tools::buttons(tool_group, &mut v);
+        } else {
+            v.push((
+                tool_group,
+                Click::Menu(if self.work.tool.comic() { "comic" } else { "brush" }),
+            ));
+        }
         for s in [
             Slider::Diameter,
             Slider::Opacity,
             Slider::Steady,
             Slider::Layer,
         ] {
+            if sampling::active(self) && s != Slider::Layer {
+                if s == Slider::Diameter {
+                    sampling::source_buttons(self, sampling::light_area(self), &mut v);
+                }
+                continue;
+            }
             let click = if self.work.tool.comic() && s != Slider::Layer {
                 let i = match s {
                     Slider::Diameter => 0,
@@ -281,6 +287,7 @@ impl App {
             ));
         }
         v.push((rect(panel + 9, 300, 82, 22), Click::Menu("layer")));
+        v.push((rect(panel + 95, 297, 33, 27), Click::Cmd("layer.sampling")));
         for (i, cmd) in [
             "layer.add",
             "layer.group",

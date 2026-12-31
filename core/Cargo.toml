@@ -17,7 +17,9 @@ miniz_oxide = "0.8"
 png = "0.18"
 quick-xml = "0.42"
 serde = { version = "1", features = ["derive","rc"] }
-serde_json = "1"
+# Native document metadata includes f64 text transforms. Exact equality is
+# required when validating untouched CLIP objects after an IRSP round trip.
+serde_json = { version = "1", features = ["float_roundtrip"] }
 image = { version = "0.25.10", default-features = false, features = ["png","jpeg","webp","tiff"] }
 jpeg-encoder = "0.7"
 zune-core = "0.5"

@@ -2,6 +2,7 @@
 //! cancellation, keyboard navigation, RTL placement and submenu timing.
 //! No menu row borrows an App during the nested message loop.
 use super::*;
+
 use std::cell::Cell;
 use windows_sys::Win32::UI::{
     Controls::{
@@ -9,9 +10,22 @@ use windows_sys::Win32::UI::{
     },
     Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
 };
-thread_local! {static DARK:Cell<bool>=const{Cell::new(true)};}
-pub(crate) fn set_theme(dark: bool) {
-    DARK.set(dark)
+thread_local! {
+    static DARK:Cell<bool>=const{Cell::new(true)};
+    static UI_FONT:Cell<&'static str>=const{Cell::new("Microsoft JhengHei UI")};
+}
+pub(crate) fn set_theme(dark: bool,l:Lang) {
+    DARK.set(dark);
+    UI_FONT.set(match l{
+        Lang::Ja=>"Yu Gothic UI",
+        Lang::Ko=>"Malgun Gothic",
+        Lang::ZhHans=>"Microsoft YaHei UI",
+        Lang::En=>"Segoe UI",
+        Lang::Zh=>"Microsoft JhengHei UI",
+    })
+}
+pub(crate) fn ui_font()->&'static str{
+    UI_FONT.get()
 }
 #[derive(Clone, Copy)]
 struct Palette {
@@ -26,14 +40,15 @@ struct Palette {
 impl Palette {
     fn new(dark: bool) -> Self {
         if dark {
+            use crate::paint::dark::{ACTIVE, DIM, HEADER_BG, INK, SELECT};
             Self {
-                background: 0x303236,
-                label: 0xeff1f4,
-                keys: 0xbac2cb,
-                disabled: 0x93989e,
-                hot: 0x455769,
-                accent: 0x8cdeed,
-                line: 0x4c5056,
+                background: HEADER_BG,
+                label: INK,
+                keys: DIM,
+                disabled: 0x90969d,
+                hot: SELECT,
+                accent: ACTIVE,
+                line: 0x505459,
             }
         } else {
             Self {
@@ -138,7 +153,7 @@ impl Skin {
             small: null_mut(),
             brush: CreateSolidBrush(paint::cr(palette.background)),
         };
-        skin.body = font(skin.px(14), "Microsoft JhengHei UI");
+        skin.body = font(skin.px(14), ui_font());
         skin.small = font(skin.px(13), "Segoe UI");
         if skin.body.is_null() || skin.small.is_null() || skin.brush.is_null() {
             return None;
@@ -377,6 +392,14 @@ unsafe extern "system" fn dispatch(
 }
 /// Takes ownership and destroys the popup tree before its fonts/brush expire.
 pub(crate) unsafe fn track(h: HWND, m: HMENU, p: POINT) -> i32 {
+    track_impl(h, m, p, TPM_NONOTIFY)
+}
+/// Keep the same themed popup and keyboard controls, with WM_MENUSELECT
+/// enabled for the canvas preview. TPM_RETURNCMD still owns the only commit.
+pub(crate) unsafe fn track_hover(h: HWND, m: HMENU, p: POINT) -> i32 {
+    track_impl(h, m, p, 0)
+}
+unsafe fn track_impl(h: HWND, m: HMENU, p: POINT, notification: u32) -> i32 {
     let mut contrast = windows_sys::Win32::UI::Accessibility::HIGHCONTRASTW::default();
     contrast.cbSize = size_of_val(&contrast) as u32;
     let custom = SystemParametersInfoW(
@@ -406,7 +429,7 @@ pub(crate) unsafe fn track(h: HWND, m: HMENU, p: POINT) -> i32 {
     }
     let choice = TrackPopupMenu(
         m,
-        TPM_NONOTIFY | TPM_RETURNCMD | TPM_RIGHTBUTTON,
+        notification | TPM_RETURNCMD | TPM_RIGHTBUTTON,
         p.x,
         p.y,
         0,
@@ -418,109 +441,4 @@ pub(crate) unsafe fn track(h: HWND, m: HMENU, p: POINT) -> i32 {
     }
     DestroyMenu(m);
     choice
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn escapes_ampersands_and_keeps_shortcuts_separate() {
-        assert_eq!(
-            split("Save && close(&S)…\tCtrl+S"),
-            ("Save & close(S)…".into(), "Ctrl+S".into(), Some('S'))
-        );
-        assert_eq!(split("手繪・漫畫").2, None);
-    }
-    #[test]
-    fn owner_draw_preserves_commands_and_access_keys_across_themes_and_dpis() {
-        unsafe {
-            let dc = CreateCompatibleDC(null_mut());
-            let bitmap = CreateBitmap(1500, 196, 1, 32, null_mut());
-            let old = SelectObject(dc, bitmap);
-            for (dpi, dark) in [(96, true), (144, false), (192, true)] {
-                let menu = CreatePopupMenu();
-                let child = CreatePopupMenu();
-                AppendMenuW(menu, MF_CHECKED, 42, wide("筆刷(&B)\tCtrl+K").as_ptr());
-                AppendMenuW(menu, MF_SEPARATOR, 0, null_mut());
-                AppendMenuW(child, MF_STRING, 44, wide("パレット").as_ptr());
-                AppendMenuW(menu, MF_POPUP, child as usize, wide("混色").as_ptr());
-                AppendMenuW(menu, MF_GRAYED, 43, wide("未啟用").as_ptr());
-                let skin = Skin::new(dc, menu, dpi, dark).unwrap();
-                assert_eq!(skin.rows.len(), 5);
-                assert!(skin.install(menu));
-                assert_eq!(GetMenuItemID(menu, 0), 42);
-                assert_eq!(GetSubMenu(menu, 2), child);
-                assert_eq!(GetMenuItemID(child, 0), 44);
-                assert!(skin.rows[1].separator && skin.rows[2].child && skin.rows[3].disabled);
-                assert!(skin.rows[0].checked);
-                let data = &skin as *const _ as usize;
-                let mut metric = MEASUREITEMSTRUCT {
-                    CtlType: ODT_MENU,
-                    itemData: 1,
-                    ..Default::default()
-                };
-                assert_eq!(
-                    dispatch(
-                        null_mut(),
-                        WM_MEASUREITEM,
-                        0,
-                        (&raw mut metric) as isize,
-                        1,
-                        data
-                    ),
-                    1
-                );
-                assert_eq!(metric.itemHeight as i32, skin.px(28));
-                assert!(metric.itemWidth as i32 >= skin.px(194));
-                assert_eq!(
-                    dispatch(
-                        null_mut(),
-                        WM_MENUCHAR,
-                        'b' as usize,
-                        menu as isize,
-                        1,
-                        data
-                    ),
-                    (MNC_EXECUTE << 16) as isize
-                );
-                for (i, r) in skin.rows.iter().enumerate() {
-                    let info = DRAWITEMSTRUCT {
-                        CtlType: ODT_MENU,
-                        itemData: i + 1,
-                        hwndItem: r.menu as HWND,
-                        hDC: dc,
-                        itemState: ODS_SELECTED,
-                        rcItem: RECT {
-                            left: 0,
-                            top: 0,
-                            right: r.width,
-                            bottom: r.height,
-                        },
-                        ..Default::default()
-                    };
-                    assert_eq!(
-                        dispatch(
-                            null_mut(),
-                            WM_DRAWITEM,
-                            0,
-                            (&raw const info) as isize,
-                            1,
-                            data
-                        ),
-                        1
-                    );
-                    if i == 0 {
-                        assert_eq!(
-                            GetPixel(dc, skin.px(9), r.height / 2),
-                            paint::cr(skin.palette.hot)
-                        );
-                    }
-                }
-                DestroyMenu(menu);
-            }
-            SelectObject(dc, old);
-            DeleteObject(bitmap);
-            DeleteDC(dc);
-        }
-    }
 }

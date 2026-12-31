@@ -4,6 +4,7 @@ use crate::paint::{boxy, label, line};
 
 struct Strip {
     card: RECT,
+    summary: Option<RECT>,
     buttons: Vec<(RECT, &'static str)>,
 }
 
@@ -12,7 +13,12 @@ impl App {
         let area = self.view_area();
         let width = (area.right - area.left - 12).clamp(182, 442);
         let x = (area.left + area.right - width) / 2;
-        let h = 92;
+        let show_summary = self.liquify.as_ref().is_some_and(|ui| {
+            ui.session.channel_counts() != [1, 0]
+                || self.work.doc().current().mask
+                || ui.session.limit_hit()
+        });
+        let h = if show_summary { 114 } else { 92 };
         let y = if self.liquify.as_ref().is_some_and(|v| v.bottom) {
             area.bottom - h - 7
         } else {
@@ -52,6 +58,7 @@ impl App {
         );
         Strip {
             card: rect(x, y, width, h),
+            summary: show_summary.then(|| rect(x + 6, y + 88, inner - 2, 21)),
             buttons,
         }
     }
@@ -112,6 +119,22 @@ impl App {
             9,
         );
         boxy(dc, r, panel, 8);
+        if let Some(area) = strip.summary {
+            let limited = ui.session.limit_hit();
+            let content = if limited {
+                scope::limit(l).to_string()
+            } else {
+                scope::summary(l, ui.session.channel_counts())
+            };
+            let color = if !limited {
+                text
+            } else if dark {
+                0xffb98d
+            } else {
+                0x9a3321
+            };
+            label(dc, area, &content, color, 12, false, true);
+        }
         let b = self.liquify_brush;
         for (r, id) in strip.buttons {
             if matches!(id, "size" | "power") {
@@ -161,13 +184,14 @@ impl App {
             let active = match id {
                 "liquify.pressure" => b.pressure,
                 "liquify.before" => ui.before,
-                "liquify.apply" => true,
+                "liquify.apply" => !ui.session.limit_hit(),
                 _ => false,
             };
             let enabled = match id {
                 "undo" => ui.session.can_undo(),
                 "redo" => ui.session.can_redo(),
                 "liquify.reset" => ui.session.changed(),
+                "liquify.apply" => !ui.session.limit_hit(),
                 _ => true,
             };
             let value = match id {

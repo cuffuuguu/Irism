@@ -249,6 +249,9 @@ pub fn interpret_edit(scene: &Scene, text: &str) -> Result<SceneAdjustment, Edit
         .0
         .to_lowercase()
         .replace(" and change ", ",change ")
+        .replace(" and switch ", ",switch ")
+        .replace(" and use ", ",use ")
+        .replace(" and swap ", ",swap ")
         .replace(" and keep ", ",keep ")
         .replace(" but keep ", ",keep ")
         .replace("유지하고 ", "유지하고, ")
@@ -264,7 +267,9 @@ pub fn interpret_edit(scene: &Scene, text: &str) -> Result<SceneAdjustment, Edit
         .filter(|s| !s.is_empty())
     {
         let words = Words::new(languages::normalize(part));
-        if phrase(&words,"別動|不要動|別改|不要改|不變|不動|不动|保持|保留|維持|そのまま|変えず|変えない|動かさず|変更しない|keep|unchanged|stay still|leave unchanged|preserve|do not change|don't change|without changing").is_some() || (phrase(&words,"leave").is_some() && !relative::space(&words)){
+        if phrase(&words,"別動|不要動|別改|不要改|不變|不動|不动|保持|保留|維持|そのまま|変えず|変えない|動かさず|変更しない|keep|unchanged|stay still|leave unchanged|preserve|do not change|don't change|without changing").is_some() || (phrase(&words,"leave").is_some() && !relative::space(&words))
+            || (relative::camera_group(&words) && phrase(&words,"固定|fixed|stationary|고정").is_some() && !signs::has_correction(&words))
+        {
             let g=groups(&words);
             let hands=phrase(&words,"手|腕|hands|hand|arms|gesture|wrists").is_some();
             preserve_hands |= hands;

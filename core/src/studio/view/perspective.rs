@@ -6,6 +6,7 @@ mod menu;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PerspectiveMode {
+    One,
     #[default]
     Two,
     Three,
@@ -53,6 +54,9 @@ pub struct PerspectiveRuler {
     third: bool,
     pub auto: bool,
     pub mode: PerspectiveMode,
+    // A one-point composition has a single movable point and two parallel
+    // directions. Do not overwrite the A/B pair used by the other modes.
+    one: Option<[f32; 2]>,
     points: [Option<AxisTarget>; 3],
     lens: Option<Lens>,
     // Fractional position relative to the lens, independent of a resize.
@@ -60,22 +64,30 @@ pub struct PerspectiveRuler {
     link: Option<(u128, usize, u32)>,
 }
 impl PerspectiveRuler {
+    /// Number of editable vanishing points, not the number of snap directions.
     pub fn count(self) -> usize {
-        if self.mode == PerspectiveMode::Two {
-            2
-        } else {
+        match self.mode {
+            PerspectiveMode::One => 1,
+            PerspectiveMode::Two => 2,
+            PerspectiveMode::Three | PerspectiveMode::Fisheye => 3,
+        }
+    }
+    fn directions(self) -> usize {
+        if self.mode == PerspectiveMode::One {
             3
+        } else {
+            self.count()
         }
     }
     pub fn axis(self) -> usize {
-        if self.third && self.count() == 3 {
+        if self.third && self.directions() == 3 {
             2
         } else {
             self.second as usize
         }
     }
     pub fn select_axis(&mut self, k: usize) -> bool {
-        if k >= self.count() {
+        if k >= self.directions() {
             return false;
         }
         self.second = k == 1;
@@ -105,6 +117,13 @@ impl PerspectiveRuler {
     }
     pub fn target(self, size: [f32; 2], k: usize) -> AxisTarget {
         let [w, h] = size;
+        if self.mode == PerspectiveMode::One {
+            return match k {
+                0 => AxisTarget::Point(self.one.unwrap_or([w * 0.5, h * 0.5])),
+                1 => AxisTarget::Parallel([1., 0.]),
+                _ => AxisTarget::Parallel([0., 1.]),
+            };
+        }
         if self.mode == PerspectiveMode::Fisheye {
             let lens = self.lens(size);
             let v = self.fish[k].unwrap_or([[-1., 0.], [0., -1.], [0., 0.]][k]);
@@ -138,6 +157,11 @@ impl PerspectiveRuler {
     pub fn place_axis(&mut self, size: [f32; 2], k: usize, p: [f32; 2]) -> bool {
         if k >= self.count() || !p.into_iter().all(|v| v.abs() <= 1e6) {
             return false;
+        }
+        if self.mode == PerspectiveMode::One {
+            self.one = Some(p);
+            self.link = None;
+            return true;
         }
         if (0..self.count()).any(|j| j != k && dv(p).distance(dv(self.handle(size, j))) < 0.001) {
             return false;
@@ -232,11 +256,21 @@ impl PerspectiveRuler {
             return None;
         }
         let options = std::array::from_fn(|k| self.path(size, k, origin));
+        // Every ray is valid if the stroke begins at the vanishing point.
+        // Let the first nonzero movement define it instead of biasing a
+        // diagonal stroke towards one of the two parallel axes.
+        let at_point = self.mode == PerspectiveMode::One
+            && self.auto
+            && origin.distance_squared(dv(self.handle(size, 0))) < 1e-12;
         Some(PerspectiveStroke {
             origin,
-            curve: options[self.axis()],
+            curve: options[if at_point { 0 } else { self.axis() }],
             options,
-            auto: if self.auto { self.count() } else { 0 },
+            auto: if self.auto && !at_point {
+                self.directions()
+            } else {
+                0
+            },
         })
     }
 }
@@ -399,6 +433,7 @@ impl PerspectiveStroke {
                     pressure: f(a.pressure, b.pressure),
                     tilt_x: f(a.tilt_x, b.tilt_x),
                     tilt_y: f(a.tilt_y, b.tilt_y),
+                    twist: a.interp_twist(b, t),
                     ms: a
                         .ms
                         .saturating_add((t * b.ms.saturating_sub(a.ms) as f32) as u32),

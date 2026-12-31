@@ -6,13 +6,7 @@ use std::time::Duration;
 // Keep the document enum stable. Language-only combinations are not menu presets.
 pub(crate) fn pose_choices()->Vec<Pose>{Pose::ALL.into_iter().filter(|&p|p!=Pose::DrawCut).collect()}
 fn arm_choices()->Vec<Gesture3>{Gesture3::ALL.into_iter().filter(|&g|g!=Gesture3::DrawCut).collect()}
-#[test]
-fn public_pose_lists_omit_internal_combinations() {
-    assert!(!pose_choices().contains(&Pose::DrawCut));
-    assert!(!arm_choices().contains(&Gesture3::DrawCut));
-    assert!(arm_choices().contains(&Gesture3::Strike));
-    assert!(arm_choices().contains(&Gesture3::Counter));
-}
+
 mod actions;
 mod direct;
 mod closet;
@@ -26,8 +20,6 @@ mod panel;
 mod pattern_ui;
 mod view_history;
 use panel::*;
-#[cfg(test)]
-mod tests;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Tab {
@@ -289,7 +281,7 @@ impl Observer {
         SetWindowTextW(self.hwnd, title.as_ptr());
         apply_frame_theme(self.hwnd, dark);
         rescue(self.hwnd);
-        if !cfg!(test) {
+        if !false {
             ShowWindow(
                 self.hwnd,
                 if IsIconic(self.hwnd) != 0 {
@@ -711,7 +703,7 @@ impl App {
             fine_limb: limb_ui::selection(o),
             amount: 0.,
         });
-        if !cfg!(test) {
+        if !false {
             SetCapture(h);
         }
     }

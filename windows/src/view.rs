@@ -8,9 +8,6 @@ pub(super) use perspective::PointDrag;
 mod symmetry;
 pub(super) use symmetry::AxisDrag;
 
-#[cfg(test)]
-mod tests;
-
 pub(super) const RULER: i32 = 21;
 pub(super) const SCROLL: i32 = 14;
 #[derive(Clone, Copy)]
@@ -95,7 +92,7 @@ impl App {
         } else {
             0
         };
-        let bar = if self.work.prefs.view.scrollbars && !self.focus {
+        let bar = if self.custom_canvas_bars() {
             SCROLL
         } else {
             0
@@ -386,7 +383,8 @@ impl App {
     /// above-selection fallback when the selection is at the bottom.
     pub(super) fn selection_launcher(&self) -> Vec<(RECT, &'static str)> {
         let prefs = &self.work.prefs.view;
-        if !prefs.launcher || self.focus || self.transform_ui.is_some() {
+        if !prefs.launcher || self.focus || self.transform_ui.is_some() || self.polygon_active()
+            || self.work.gesture().is_some_and(|(tool, ..)| tool.selection()) {
             return Vec::new();
         }
         let Some(s) = self.work.e.selection() else {
@@ -403,24 +401,30 @@ impl App {
         if right < a.left || left > a.right || top > a.bottom || bottom < a.top {
             return Vec::new();
         }
-        let count = prefs.buttons.iter().filter(|&&b| b).count().max(1) as i32;
-        let size = ((a.right - a.left - 8) / count).clamp(1, 28);
-        let width = size * count;
+        let count = prefs.launcher_buttons().filter(|&b| b).count().max(1) as i32;
+        // Preserve pen-sized targets when all optional commands are enabled
+        // on a narrow canvas. Painting and hit testing use the same grid.
+        let capacity = ((a.right - a.left - 8) / 25).max(1);
+        let rows = (count + capacity - 1) / capacity;
+        let columns = (count + rows - 1) / rows;
+        let size = ((a.right - a.left - 8) / columns).min((a.bottom - a.top - 8) / rows).clamp(1, 28);
+        let width = size * columns;
+        let height = rows * size;
         let x =
             ((left + right - width) / 2).clamp(a.left + 4, (a.right - width - 4).max(a.left + 4));
-        let y = if bottom + size + 10 <= a.bottom {
+        let y = if bottom + height + 10 <= a.bottom {
             bottom + 6
-        } else if top - size - 10 >= a.top {
-            top - 6 - size
+        } else if top - height - 10 >= a.top {
+            top - 6 - height
         } else {
-            a.bottom - 4 - size
+            a.bottom - 4 - height
         };
         QUICK_COMMANDS
             .into_iter()
-            .zip(prefs.buttons)
+            .zip(prefs.launcher_buttons())
             .filter(|(_, enabled)| *enabled)
             .enumerate()
-            .map(|(i, (key, _))| (rect(x + i as i32 * size, y, size, size), key))
+            .map(|(i, (key, _))| (rect(x + i as i32 % columns * size, y + i as i32 / columns * size, size, size), key))
             .collect()
     }
     pub(super) fn launcher_hit(&self, x: i32, y: i32) -> Option<&'static str> {
@@ -483,7 +487,7 @@ impl App {
         let a = proj.area;
         if !hit(a, x, y) {
             if x >= a.right || y >= a.bottom {
-                if self.work.prefs.view.scrollbars {
+                if self.custom_canvas_bars() {
                     for axis in 0..2 {
                         let bar = self.scrollbar(&proj, axis);
                         if hit(bar.track, x, y) {

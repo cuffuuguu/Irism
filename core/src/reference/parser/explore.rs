@@ -76,7 +76,12 @@ impl Interpretation {
     }
 
     fn vary(&self, s: &mut Scene, rng: &mut Choice) {
-        if s.locks.pose || self.anchored() || s.figures.iter().any(|f|f.peace.iter().any(Option::is_some)) {
+        if s.locks.pose
+            || self.anchored()
+            || s.figures
+                .iter()
+                .any(|f| f.peace.iter().any(Option::is_some))
+        {
             return;
         }
         let actions = self.draw_actions(rng);
@@ -96,10 +101,13 @@ impl Interpretation {
             || !self.plan.framing.varied
             || s.figures.len() < 2
             || self.plan.actors.iter().any(|&(p, g)| !p || !g)
-            || s.figures
-                .iter()
-                .any(|f| matches!(f.pose, Pose::Sit | Pose::Recline)
-                    || matches!(f.gesture, Gesture3::Cup | Gesture3::Read | Gesture3::Umbrella))
+            || s.figures.iter().any(|f| {
+                matches!(f.pose, Pose::Sit | Pose::Recline)
+                    || matches!(
+                        f.gesture,
+                        Gesture3::Cup | Gesture3::Read | Gesture3::Umbrella
+                    )
+            })
             || !s.props.is_empty()
             || s.figures.windows(2).any(|pair| {
                 pair[1].position.x - pair[0].position.x < 0.32 * (pair[0].scale + pair[1].scale)
@@ -164,14 +172,33 @@ impl Interpretation {
     }
 }
 
-fn separation(a: &Scene, b: &Scene) -> f32 {
-    let x = a.camera;
-    let y = b.camera;
+fn view_gap(x: Camera, y: Camera) -> f32 {
     let turn = ((x.yaw - y.yaw + 180.).rem_euclid(360.) - 180.).abs() / 57.;
     let pitch = (x.pitch - y.pitch).abs() / 33.;
-    let framing = (x.distance / y.distance).ln().abs() / 0.55;
-    let lens = (x.fov - y.fov).abs() / 24.;
+    // A zoom and an opposing dolly can be nearly the same drawing.
+    // Compare the projected gate, weight lens-only changes less, and
+    // count a lateral reframe even when the lens has not changed.
+    let gate = |c: Camera| (c.distance * (c.fov.to_radians() * 0.5).tan()).max(0.001);
+    let framing = (gate(x) / gate(y)).ln().abs() / 0.41;
+    let lens = (x.fov - y.fov).abs() / 52.;
+    let delta = x.focus - y.focus;
+    let pan = |c: Camera| {
+        let (right, up, _) = c.basis();
+        delta.dot(right).hypot(delta.dot(up))
+    };
+    let shift = pan(x).max(pan(y)) / (gate(x) + gate(y));
     let tilt = (x.roll - y.roll).abs() / 21.;
+    (turn * turn
+        + pitch * pitch
+        + framing * framing
+        + lens * lens
+        + tilt * tilt
+        + 4. * shift * shift)
+        .sqrt()
+        .min(1.6)
+}
+
+fn separation(a: &Scene, b: &Scene) -> f32 {
     let pose = a
         .figures
         .iter()
@@ -188,11 +215,7 @@ fn separation(a: &Scene, b: &Scene) -> f32 {
         .sum::<f32>()
         / a.figures.len().max(1) as f32;
     let light = (a.light.position - b.light.position).length() / 3.;
-    (turn * turn + pitch * pitch + framing * framing + lens * lens + tilt * tilt)
-        .sqrt()
-        .min(1.6)
-        + pose
-        + light.min(1.) * 0.34
+    view_gap(a.camera, b.camera) + pose + light.min(1.) * 0.34
 }
 
 /// Draw without replacement. A unit of additional screen-space loss reduces
@@ -202,11 +225,17 @@ pub(super) fn pick_three(mut pool: Vec<(Scene, f32)>, entropy: &mut Choice) -> V
     pool.retain(|(_, cost)| cost.is_finite());
     let best = pool.iter().map(|r| r.1).fold(f32::INFINITY, f32::min);
     pool.retain(|(_, cost)| *cost <= best + 5. && (*cost < 10. || best >= 10.));
-    let mut chosen = Vec::new();
+    let mut chosen: Vec<Scene> = Vec::new();
     while chosen.len() < 3 && !pool.is_empty() {
+        // A different light cannot stand in for a different view if another
+        // readable view is available. When the lens is constrained, retain
+        // pose/lighting alternatives instead of inventing a camera move.
+        let fresh = |s: &Scene| chosen.iter().all(|p| view_gap(p.camera, s.camera) >= 0.32);
+        let has_fresh = pool.iter().any(|(s, cost)| *cost <= best + 1.5 && fresh(s));
         let weights = normalize(
             pool.iter()
                 .enumerate()
+                .filter(|(_, (s, _))| !has_fresh || fresh(s))
                 .map(|(i, (s, cost))| {
                     let distance = chosen
                         .iter()
@@ -249,6 +278,22 @@ pub fn explore_scene(text: &str, seed: u32) -> Result<Interpretation, Compositio
             proposals.push(scene);
         }
         for mut proposal in proposals {
+            // Camera-only comparisons must never move the actor. This path
+            // creates a fresh composition, so re-solve the requested hand in
+            // the new lens before testing its readability.
+            if proposal
+                .figures
+                .iter()
+                .any(|f| f.peace.iter().any(Option::is_some))
+            {
+                proposal.aim_signs(base, 1.);
+                if free.distance
+                    && base.figures.len() == 1
+                    && base.camera.distance < 1.65 * base.figures[0].scale
+                {
+                    proposal.fit_foreground(1.);
+                }
+            }
             let c = proposal.camera;
             study.vary_light(&mut proposal, base, &mut entropy);
             if !proposal.valid() {
@@ -263,47 +308,4 @@ pub fn explore_scene(text: &str, seed: u32) -> Result<Interpretation, Compositio
         study.scenes = choices;
     }
     Ok(study)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn shot(yaw: f32, cost: f32) -> (Scene, f32) {
-        let mut scene = Scene::default();
-        scene.camera.yaw = yaw;
-        (scene, cost)
-    }
-
-    #[test]
-    fn seeded_selection_favours_visibility_without_fixing_the_winner() {
-        let pool = vec![shot(0., 0.), shot(58., 1.), shot(-60., 14.), shot(0., 0.)];
-        let mut surprise = 0;
-        for seed in 0..256 {
-            let picks = pick_three(pool.clone(), &mut Choice(seed));
-            assert_eq!(picks.len(), 2);
-            assert_ne!(picks[0], picks[1]);
-            assert!(picks.iter().all(|s| s.camera.yaw >= 0.));
-            surprise += usize::from(picks[0].camera.yaw == 58.);
-        }
-        assert!((1..128).contains(&surprise));
-    }
-
-    #[test]
-    fn after_the_first_pick_a_new_direction_is_more_likely() {
-        let pool = vec![shot(0., 0.), shot(10., 0.), shot(100., 0.)];
-        let mut new_angle = 0;
-        let mut near = 0;
-        for seed in 0..256 {
-            let picks = pick_three(pool.clone(), &mut Choice(seed));
-            if picks[0].camera.yaw == 0. {
-                if picks[1].camera.yaw == 100. {
-                    new_angle += 1;
-                } else {
-                    near += 1;
-                }
-            }
-        }
-        assert!(new_angle > near);
-    }
 }

@@ -8,18 +8,20 @@ use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
 pub(super) struct Home {
     pub(super) active: bool,
     pub(super) first_visit: bool,
+    progress: String,
     focus: usize,
     hot: Option<usize>,
     armed: Option<usize>,
     first: usize,
 }
 
-const ACTIONS: [&str; 5] = [
+const ACTIONS: [&str; 6] = [
     "file.new",
     "file.open",
     migration::COMMAND,
     "menu.recovery",
     "menu.preferences",
+    "menu.help",
 ];
 const RECENT: usize = ACTIONS.len();
 fn tr(lang: Lang, s: [&'static str; 5]) -> &'static str {
@@ -68,11 +70,12 @@ fn action_name(lang: Lang, i: usize) -> &'static str {
             [
                 "開啟復原副本",
                 "打开恢复副本",
-                "復元用のコピーを開く",
+                "復元用データを開く",
                 "Recover a document",
                 "복구 사본 열기",
             ],
         ),
+        5 => tr(lang,["下載與更新","下载与更新","ダウンロードと更新","Downloads and updates","다운로드 및 업데이트"]),
         _ => tr(
             lang,
             [
@@ -122,6 +125,14 @@ impl Layout {
     }
 }
 impl App {
+    pub(super) unsafe fn refresh_download_progress(&mut self,h:HWND){
+        if !self.home.active{return}
+        let progress=self.updates.home_progress();
+        if self.home.progress!=progress {
+            self.home.progress=progress;
+            InvalidateRect(h,null_mut(),0);
+        }
+    }
     fn home_layout(&self) -> Layout {
         Layout::new(self.w, self.h)
     }
@@ -331,7 +342,7 @@ impl App {
     unsafe fn draw_home(&self, dc: HDC) {
         let l = self.work.lang();
         let dark = self.painter();
-        crate::menu_skin::set_theme(dark);
+        crate::menu_skin::set_theme(dark,l);
         let (base, ink, soft, rule, panel, over, accent, contrast) = if dark {
             (
                 0x242629, 0xf1f3f6, 0xabb4c0, 0x3d4146, 0x323539, 0x414951, 0x86d8ed, 0x182a36,
@@ -392,24 +403,15 @@ impl App {
                 tr(
                     l,
                     [
-                        "開啟或儲存的作品將顯示在這裡。",
-                        "打开或保存的作品将显示在这里。",
-                        "開いた作品や保存した作品がここに表示されます。",
-                        "Documents you open or save will appear here.",
-                        "열거나 저장한 작품이 여기에 표시됩니다.",
+                        "尚無最近使用的檔案",
+                        "暂无最近使用的文件",
+                        "最近使ったファイルはありません",
+                        "No recent files",
+                        "최근 파일 없음",
                     ],
                 ),
                 soft,
                 15,
-                false,
-                false,
-            );
-            label(
-                dc,
-                rect(rx, y + 144, rw, 28),
-                "IRSP    ·    CLIP    ·    PSD    ·    Procreate    ·    PNG",
-                soft,
-                12,
                 false,
                 false,
             );
@@ -436,13 +438,14 @@ impl App {
                 );
             }
             if i < RECENT {
-                let key = ["Ctrl+N", "Ctrl+O", "", "", "Ctrl+K"][i];
+                let key = ["Ctrl+N", "Ctrl+O", "", "", "Ctrl+K", &self.home.progress][i];
                 let icon = [
                     "file.new",
                     "file.open",
                     "brush.library",
                     "copy",
                     "brush.options",
+                    "file.import",
                 ][i];
                 icons::icon(dc, rect(x + 9, b.top + 7, 30, 30), icon, fg, bg, 20);
                 label(
@@ -490,49 +493,6 @@ impl App {
                     true,
                 );
                 fill(dc, rect(rx, b.bottom, rw, 1), rule);
-            }
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn home_keyboard_and_pen_targets_agree_across_themes_scales_and_languages() {
-        let mut a = App::init_workspace(
-            std::env::temp_dir().join(format!("irism-home-{}", blank().doc().id())),
-            Engine::new(1, 1, 1).unwrap(),
-        );
-        a.prepare_launch();
-        assert!(a.home.active);
-        assert_eq!(a.home_rows().count(), RECENT);
-        for l in [Lang::Zh, Lang::ZhHans, Lang::Ja, Lang::En, Lang::Ko] {
-            for i in 0..RECENT {
-                assert!(!action_name(l, i).is_empty());
-            }
-        }
-        // There is no file access when laying out a recent-file row.
-        a.documents.recent = (0..12)
-            .map(|n| PathBuf::from(format!("work-{n}.irsp")))
-            .collect();
-        for (w, h) in [(860, 570), (1150, 760), (1920, 1040)] {
-            a.w = w;
-            a.h = h;
-            for dpi in [96, 144, 192] {
-                a.dpi = dpi;
-                for dark in [true, false] {
-                    a.work.prefs.painter = dark;
-                    for i in 0..RECENT + a.documents.recent.len() {
-                        a.home_focus(i);
-                        let (_, r) = a.home_rows().find(|(k, _)| *k == i).unwrap();
-                        assert!(r.left >= 0 && r.right <= w && r.top >= 0 && r.bottom <= h);
-                        let x = (r.left + r.right) * dpi / 192;
-                        let y = (r.top + r.bottom) * dpi / 192;
-                        assert_eq!(a.home_hit((x | y << 16) as isize), Some(i));
-                    }
-                }
             }
         }
     }

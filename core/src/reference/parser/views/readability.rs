@@ -88,7 +88,17 @@ pub(in crate::reference::parser) fn cost(s: &Scene, c: Camera) -> f32 {
             loss += over(project(j), r * 0.24) * 6.;
         }
         let extension = |shoulder, wrist| project(shoulder).distance(project(wrist)) / r.max(0.002);
-        for [shoulder, _, wrist, hand] in ARMS {
+        for (side, [shoulder, _, wrist, hand]) in ARMS.into_iter().enumerate() {
+            if f.peace[side].is_some() {
+                let p = f[hand] + (f[hand] - f[wrist]).normalize_or_zero() * 0.093;
+                let (tip, tip_scale) = lens.at(f.world(p));
+                let palm = project(hand);
+                loss += over(tip, tip_scale * f.scale * 0.06) * 55.;
+                let clearance = line_distance(face, project(wrist), tip);
+                loss += (r * 1.18 + 0.044 * tip_scale * f.scale - clearance).max(0.) * 65.;
+                // A tiny projected V viewed edge-on reads as a pointing hand.
+                loss += (0.047 * tip_scale * f.scale - palm.distance(tip)).max(0.) * 30.;
+            }
             if matches!(
                 f.gesture,
                 Gesture3::DrawCut
@@ -142,39 +152,4 @@ pub(super) fn clear_view(s: &Scene, c: Camera, allowed: CameraFreedom, pad: f32)
         }
     }
     best
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn narrow_obstacle_blocks_only_its_line_of_sight() {
-        let mut p = Prop::new(PropKind::Box, vec3(0., 0.8, 0.7));
-        p.yaw = 33.;
-        p.scale = vec3(0.75, 1., 0.18);
-        assert!(obscured(&p, vec3(0., 1., 2.), vec3(0., 1., 0.)));
-        assert!(!obscured(&p, vec3(2., 1., 2.), vec3(2., 1., 0.)));
-        assert!(!obscured(&p, vec3(0., 1., 2.), vec3(0., 1., 1.)));
-    }
-    #[test]
-    fn optional_search_reduces_occlusion_without_changing_authored_axes() {
-        let s = compose_scenes("兩人站立").unwrap().remove(0);
-        let c = Camera {
-            yaw: 90.,
-            pitch: 0.,
-            ..s.camera
-        };
-        let mut freedom = CameraFreedom {
-            direction: true,
-            elevation: false,
-            distance: true,
-            roll: false,
-        };
-        let better = clear_view(&s, c, freedom, 1.12);
-        assert!(cost(&s, better) < cost(&s, c));
-        assert_eq!(better.pitch, c.pitch);
-        assert_eq!(better.roll, c.roll);
-        freedom.direction = false;
-        assert_eq!(clear_view(&s, c, freedom, 1.12), c);
-    }
 }

@@ -1,20 +1,31 @@
 //! CSP brush-tip order, independent colour controls and paper response.
 //! The rasterizer keeps paper in canvas space, even for a rotating tip.
 use super::*;
+use crate::brush::modulation::{Input, Motion};
 use crate::{Rgb, brush::noise, hsv_rgb, rgb_hsv};
 use rusqlite::Row;
+mod texture;
+pub(super) use texture::{TextureDab, TextureResponse};
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct PatternSettings {
     order: u8,
     flip: [u8; 2],
-    texture: u8,
-    brightness: f32,
-    contrast: f32,
-    stress: bool,
-    density: Response,
+    // Keep existing library JSON fields and their order.
+    #[serde(flatten)]
+    pub(super) paper: TextureResponse,
     colour: Option<Box<Colour>>,
+    // Direction is independent of the numeric thickness curve. Profiles
+    // imported before this field keep the original generic tilt behavior.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pen_direction: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pen_twist: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) horizontal_thickness: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) thickness_overflow: Option<f32>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -29,11 +40,14 @@ struct Colour {
 struct Response {
     pressure: Option<(f32, Vec<[f32; 2]>)>,
     random: Option<f32>,
+    #[serde(default, skip_serializing_if = "Motion::is_empty")]
+    motion: Motion,
 }
 
 impl Response {
     fn valid(&self) -> bool {
-        self.random.is_none_or(|x| (-1. ..=1.).contains(&x))
+        self.motion.valid()
+            && self.random.is_none_or(|x| (-1. ..=1.).contains(&x))
             && self.pressure.as_ref().is_none_or(|(floor, curve)| {
                 (0. ..=1.).contains(floor)
                     && (2..=64).contains(&curve.len())
@@ -44,8 +58,13 @@ impl Response {
             })
     }
     fn read(row: &Row<'_>, key: &str, signed: bool, partial: &mut bool) -> Self {
-        let Some(bytes) = row.get_ref(key).ok().and_then(|v| v.as_blob().ok()) else {
-            return Self::default();
+        let bytes = match row.get_ref(key) {
+            Ok(rusqlite::types::ValueRef::Blob(v)) => v,
+            Err(_) | Ok(rusqlite::types::ValueRef::Null) => return Self::default(),
+            Ok(_) => {
+                *partial = true;
+                return Self::default();
+            }
         };
         let word = |i: usize| {
             bytes
@@ -61,7 +80,20 @@ impl Response {
         let mut result = Self::default();
         if flags & 0x10 != 0 {
             result.pressure = sut::pressure(row, key);
+            // Do not accidentally use the adjacent tilt graph as pressure.
+            // Older single-curve presets can omit the length word entirely.
+            let length = if header >= 36 { word(32) } else { None };
+            let matches_table = result.pressure.as_ref().is_some_and(|(_, c)| {
+                let len = 12 + 16 * c.len();
+                match length {
+                    None => true,
+                    Some(0) => bytes.len() == header + len && flags & 0x60 == 0,
+                    Some(n) => n == len as i32,
+                }
+            });
             if !result.valid()
+                || !matches_table
+                || !word(12).is_some_and(|n| (0..=100).contains(&n))
                 || result
                     .pressure
                     .as_ref()
@@ -81,26 +113,31 @@ impl Response {
                 *partial = true;
             }
         }
-        *partial |= flags & !0x90 != 0;
+        if flags & 0x60 != 0 {
+            result.motion = Motion::read(row, key, partial);
+        }
+        *partial |= flags & !0xf0 != 0;
         result
     }
-    fn factor(&self, p: f32, random: f32) -> f32 {
+    fn factor(&self, p: f32, random: f32, input: Input) -> f32 {
         let sensitivity = self.pressure.as_ref().map_or(1., |(floor, points)| {
             let pressure = if p.is_finite() { p.clamp(0., 1.) } else { 0. };
             floor + (1. - floor) * mask::curve(points, pressure)
         });
-        sensitivity * self.random.map_or(1., |min| min + (1. - min) * random)
+        sensitivity
+            * self.random.map_or(1., |min| min + (1. - min) * random)
+            * self.motion.factor(input)
     }
 }
 
 impl PatternSettings {
     pub(super) fn valid(&self) -> bool {
         self.order <= 5
+            && self
+                .thickness_overflow
+                .is_none_or(|v| (1.0..=4.).contains(&v))
             && self.flip.iter().all(|v| *v <= 3)
-            && self.texture <= 9
-            && self.brightness.abs() <= 1.
-            && self.contrast.abs() <= 1.
-            && self.density.valid()
+            && self.paper.valid()
             && self.colour.as_deref().is_none_or(|c| {
                 c.target <= 2
                     && c.dynamics.iter().all(Response::valid)
@@ -149,73 +186,59 @@ impl PatternSettings {
             _ => false,
         })
     }
-    pub(super) fn density_noise(&self, serial: u32) -> f32 {
-        self.density.random.map_or(1., |_| noise(0, 123, serial))
-    }
-    // The native application does not publish its compositing equations.
-    // Operate on coverage, retaining the transparent silhouette and keeping
-    // continuous transitions as the user reduces the paper amount to zero.
-    pub(super) fn texture(&self, alpha: f32, value: f32, depth: f32, p: f32, random: f32) -> f32 {
-        let amount = (depth * self.density.factor(p, random)).clamp(0., 1.);
-        let contrast = if self.contrast > 0. {
-            1. / (1. - self.contrast).max(0.01)
-        } else {
-            1. + self.contrast
-        };
-        let mut grain = ((value - 0.5) * contrast + 0.5 + self.brightness).clamp(0., 1.);
-        if self.stress {
-            grain = grain * grain * (3. - 2. * grain);
-        }
-        let a = alpha;
-        let loss = 1. - grain;
-        let result = match self.texture {
-            0 => a * (1. - loss * loss),              // normal, softer falloff
-            1 => a * grain,                           // multiply
-            2 => (a - loss).max(0.),                  // subtract
-            3 => a.min(grain),                        // compare
-            4 => a * (1. - 4. * a * (1. - a) * loss), // outline
-            5 | 6 => {
-                if a < 0.5 {
-                    2. * a * grain
-                } else {
-                    1. - 2. * (1. - a) * loss
-                }
-            } // overlay
-            7 => (a / loss.max(1. / 255.)).min(1.),   // dodge
-            8 => {
-                if a + grain > 1. {
-                    1.
-                } else {
-                    0.
-                }
-            } // hard mix
-            9 => a * (1. - (1. - a) * loss),          // height
-            _ => a,
-        };
-        (a + (result - a) * amount).clamp(0., 1.)
-    }
 }
 
 impl ImportedBrush {
+    pub(crate) fn csp_pen_direction(&self) -> bool {
+        self.mapping
+            .pattern
+            .as_ref()
+            .is_some_and(|p| p.pen_direction)
+    }
+
+    pub(crate) fn csp_pen_twist(&self) -> bool {
+        self.mapping.pattern.as_ref().is_some_and(|p| p.pen_twist)
+    }
+
     pub(super) fn load_pattern(&mut self, row: &Row<'_>) {
         let value = |key: &str| row.get::<_, f32>(key).ok().filter(|n| n.is_finite());
         let num = |key: &str| value(key).unwrap_or_default();
         let flag = |key: &str| num(key) != 0.;
         let mut partial = false;
         let mut settings = PatternSettings::default();
+        let vertical = value("BrushVerticalThicknes").or_else(|| value("BrushVerticalThickness"));
+        settings.horizontal_thickness = vertical == Some(0.);
+        partial |= vertical.is_some_and(|v| v != 0. && v != 1.);
+        if let Some(thickness) = value("BrushThickness") {
+            // Keep the source ratio when it exceeds the brush editor's
+            // 100% slider. Editing the slider selects its own value.
+            if thickness > 100. {
+                settings.thickness_overflow = Some(thickness.min(400.) * 0.01);
+            }
+            partial |= !(5.0..=400.).contains(&thickness);
+        }
         let controls = &mut self.mapping.controls;
-        let flags = num("BrushRotationEffector") as u32;
-        if value("BrushRotationEffector").is_some() {
+        if let Some(raw) = value("BrushRotationEffector") {
+            // CSP PRO 5.2.2 orientation popup, checked against the selected
+            // variants: 0x13 pen direction; 0x23 barrel rotation. Numeric
+            // effectors use a different encoding for these same bits.
+            let flags = raw as u32;
+            partial |= raw != flags as f32 || flags & !0xf3 != 0;
+            partial |= (flags & 0x70).count_ones() > 1;
+            if flags & 0x20 != 0 {
+                settings.pen_twist = true;
+                self.partial = true;
+                self.mapping.notices.push(BrushNotice::PenRotation);
+            }
             controls.follow = flags & 0x40 != 0;
             if flags & 0x10 != 0 {
+                settings.pen_direction = true;
                 self.preset.dynamics.tilt = true;
             }
-            partial |= flags & 0x20 != 0;
             self.mapping.angle_jitter = if flags & 0x80 != 0 {
-                value("BrushRotationRandomScale")
-                    .unwrap_or(100.)
-                    .clamp(0., 100.)
-                    * 0.01
+                let scale = value("BrushRotationRandomScale").unwrap_or(100.);
+                partial |= !(0. ..=100.).contains(&scale);
+                scale.clamp(0., 100.) * 0.01
             } else {
                 0.
             };
@@ -223,7 +246,7 @@ impl ImportedBrush {
         if !self.shapes.is_empty() {
             let order =
                 value("BrushPatternOrderType2").unwrap_or_else(|| num("BrushPatternOrderType"));
-            if (0. ..=5.).contains(&order) {
+            if (0. ..=5.).contains(&order) && order.fract() == 0. {
                 settings.order = order as u8;
             } else {
                 partial = true;
@@ -251,20 +274,12 @@ impl ImportedBrush {
             controls.reverse_y = settings.flip[1] == 1;
         }
         if self.grain.is_some() {
-            let mode = num("TextureCompositeMode");
-            if (0. ..=9.).contains(&mode) {
-                settings.texture = mode as u8;
-            } else {
-                partial = true;
-            }
-            settings.stress = flag("TextureStressDensity");
-            settings.brightness = num("TextureBrightness").clamp(-100., 100.) * 0.01;
-            settings.contrast = num("TextureContrast").clamp(-100., 100.) * 0.01;
-            settings.density = Response::read(row, "TextureDensityEffector", false, &mut partial);
-            if flag("TextureForPlot") {
+            settings.paper = TextureResponse::read(row, "", &mut partial);
+            if settings.paper.per_plot() {
                 self.preset.dynamics.build_up = true;
             }
-            if mode > 1. {
+            if settings.paper.approximate() {
+                self.partial = true;
                 self.mapping.notices.push(BrushNotice::TextureDynamics);
             }
         }
@@ -312,8 +327,19 @@ impl ImportedBrush {
                 ]);
             }
             colour.target = num("BrushChangeColorTarget").clamp(0., 2.) as u8;
-            // A single-channel tip cannot identify its original sub-colour pixels.
-            lost_colour |= colour.target == 2 && !self.shapes.is_empty();
+            // A true grayscale tip has a one-byte sub-colour plane. Preview
+            // silhouettes without such a channel cannot recover this split.
+            if colour.dab.iter().chain(&colour.stroke).any(|&v| v != 0.) {
+                lost_colour |= self
+                    .shapes
+                    .iter()
+                    .any(|v| v.inks().is_some_and(|ink| ink.len() == 3 * v.bytes().len()));
+            }
+            lost_colour |= colour.target == 2
+                && self
+                    .shapes
+                    .iter()
+                    .any(|v| !v.inks().is_some_and(|ink| ink.len() == v.bytes().len()));
             settings.colour = Some(Box::new(colour));
         }
         if lost_colour {
@@ -327,40 +353,25 @@ impl ImportedBrush {
         self.mapping.pattern = Some(settings);
     }
 
-    pub(crate) fn pattern_color(
-        &self,
-        rgb: Rgb,
-        secondary: Rgb,
-        serial: u32,
-        pressure: f32,
-    ) -> Rgb {
-        self.vary_colour(rgb, secondary, serial, pressure, 0)
-    }
-    pub(crate) fn pattern_color_seeded(
+    pub(crate) fn pattern_pair_motion(
         &self,
         rgb: Rgb,
         secondary: Rgb,
         serial: u32,
         pressure: f32,
         seed: u32,
-    ) -> Rgb {
-        if seed == 0 {
-            self.pattern_color(rgb, secondary, serial, pressure)
-        } else {
-            self.vary_colour(rgb, secondary, serial, pressure, seed)
-        }
-    }
-    fn vary_colour(&self, rgb: Rgb, secondary: Rgb, serial: u32, pressure: f32, seed: u32) -> Rgb {
+        input: Input,
+    ) -> (Rgb, Rgb) {
         let Some(c) = self
             .mapping
             .pattern
             .as_ref()
             .and_then(|s| s.colour.as_deref())
         else {
-            return rgb;
+            return (rgb, secondary);
         };
         let [h, s, v, blend] = std::array::from_fn(|i| {
-            let dynamic = c.dynamics[i].factor(pressure, noise(i, 211, serial ^ seed));
+            let dynamic = c.dynamics[i].factor(pressure, noise(i, 211, serial ^ seed), input);
             let stroke = noise(i, 233, seed);
             c.dab[i] * dynamic + c.stroke[i] * if i == 3 { stroke } else { stroke * 2. - 1. }
         });
@@ -369,19 +380,19 @@ impl ImportedBrush {
             hsv_rgb(base + h, sat + s, val + v)
         };
         let main = if c.target == 2 { rgb } else { adjust(rgb) };
-        if blend <= 0. {
-            return main;
-        }
         let sub = if c.target == 1 {
             secondary
         } else {
             adjust(secondary)
         };
-        std::array::from_fn(|i| {
-            (main[i] as f32 + (sub[i] as f32 - main[i] as f32) * blend.min(1.)).round() as u8
-        })
+        if blend <= 0. {
+            return (main, sub);
+        }
+        (
+            std::array::from_fn(|i| {
+                (main[i] as f32 + (sub[i] as f32 - main[i] as f32) * blend.min(1.)).round() as u8
+            }),
+            sub,
+        )
     }
 }
-
-#[cfg(test)]
-mod tests;

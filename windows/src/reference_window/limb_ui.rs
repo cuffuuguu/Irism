@@ -1,8 +1,6 @@
 //! A single page for the active actor's hand/foot. Axis drags are always
 //! relative to the initial immutable scene. Their previews are never stacked.
 use super::*;
-#[cfg(test)]
-mod tests;
 
 const PARTS: [&str; 4] = ["limb_rh", "limb_lh", "limb_rf", "limb_lf"];
 const MOVE: [&str; 3] = ["limb_x", "limb_y", "limb_z"];

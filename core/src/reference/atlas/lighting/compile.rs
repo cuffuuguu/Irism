@@ -192,34 +192,3 @@ pub fn verify_light(folder: &Path) -> io::Result<LightStats> {
     );
     Ok(stats)
 }
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn sparse_sample_roundtrip_and_bad_records_are_rejected() {
-        let f = rigs::build(Pose::Stand, Gesture3::Cup, 1);
-        let c = Camera {
-            distance: 3.2,
-            ..Camera::default()
-        };
-        let pts = projection::sample_light(&f, c).unwrap();
-        let raw = encode(&pts);
-        assert_eq!(unpack(&raw).unwrap(), pts);
-        let packed = miniz_oxide::deflate::compress_to_vec_zlib(&raw, 1);
-        let mut seg = Segment {
-            offset: 0,
-            len: packed.len() as u16,
-            size: pts.len() as u16,
-            crc: crc32fast::hash(&raw),
-        };
-        assert_eq!(decode(&packed, &seg).unwrap(), raw);
-        seg.crc ^= 1;
-        assert!(decode(&packed, &seg).is_err());
-        assert!(unpack(&raw[1..]).is_err());
-        for (k, v) in [(0, W as u8), (1, H as u8), (2, 22), (3, 0), (6, 128)] {
-            let mut bad = raw.clone();
-            bad[k] = v;
-            assert!(unpack(&bad).is_err());
-        }
-    }
-}

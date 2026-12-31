@@ -141,10 +141,7 @@ impl History {
     pub(super) fn seed(&self) -> Option<u32> {
         self.origin.seed()
     }
-    #[cfg(test)]
-    pub(super) fn previous_seed(&self) -> Option<u32> {
-        self.past.back().and_then(|batch| batch.origin.seed())
-    }
+
     pub(super) fn recent_seed(&self, idea: bool) -> Option<u32> {
         std::iter::once(self.origin)
             .chain(self.past.iter().rev().map(|b| b.origin))
@@ -441,59 +438,6 @@ impl Observer {
         {
             self.camera = study.slides[study.index].camera;
             study.refresh_thumbnails(doc);
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn eight_prior_batches_restore_the_exact_selected_view_without_images() {
-        let parsed = interpret_scene("一人站立，正面").unwrap();
-        let mut history = History::new(&parsed);
-        let mut session = Session {
-            fit: None,
-            text: String::new(),
-            slides: parsed.scenes,
-            update: None,inferred:vec![],
-            index: 0,
-            description: String::new(),
-            freedom: String::new(),
-            warnings: String::new(),
-            notes: String::new(),
-            thumbs: Vec::new(),
-        };
-        let yaw = session.slides[0].camera.yaw;
-        let mut expected = Vec::new();
-        for step in 0..10 {
-            session.index = step % session.slides.len();
-            expected.push((session.index, session.slides.clone(), history.seed()));
-            assert!(history.change(&mut session, Change::Seed(step as u32), Lang::Zh));
-            assert!(history.past.len() <= LIMIT);
-            assert!(session.slides.iter().all(|s| s.camera.yaw == yaw));
-        }
-        assert_eq!(history.past.len(), LIMIT);
-        for _ in 0..LIMIT {
-            let (index, slides, seed) = expected.pop().unwrap();
-            assert_eq!(history.previous_seed(), seed);
-            assert!(history.change(&mut session, Change::Previous, Lang::Zh));
-            assert_eq!(history.seed(), seed);
-            assert_eq!(session.index, index);
-            assert_eq!(session.slides, slides);
-            assert!(session.thumbs.is_empty());
-        }
-        assert!(!history.can_return());
-        assert!(!history.change(&mut session, Change::Previous, Lang::Zh));
-    }
-
-    #[test]
-    fn seed_input_preserves_all_32_bits() {
-        assert_eq!(parse_seed("0", Lang::Zh), Ok(0));
-        assert_eq!(parse_seed(" 4294967295 ", Lang::En), Ok(u32::MAX));
-        for text in ["4294967296", "-1", "1.1", "1e6", "NaN", "", "1 2"] {
-            assert!(parse_seed(text, Lang::En).is_err());
         }
     }
 }

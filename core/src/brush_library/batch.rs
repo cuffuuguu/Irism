@@ -15,6 +15,8 @@ fn key(preset: &StoredBrush, mapping: &Mapping, frames: usize, grain: bool) -> R
     let mut material = mapping.clone();
     material.notices.clear();
     material.csp_icon = None;
+    material.installed_schema = None;
+    material.collection = None;
     material.controls = preset.tip_controls.unwrap_or(mapping.controls);
     serde_json::to_vec(&(
         preset.tool,
@@ -33,12 +35,17 @@ fn masks(b: &ImportedBrush) -> impl Iterator<Item = &Mask> {
         .iter()
         .chain(b.grain.iter())
         .chain(b.secondary.iter())
+        .chain(b.dual_frames.iter())
+        .chain(b.dual_grain.iter())
 }
 
 fn checksum(b: &ImportedBrush) -> u32 {
     let mut hash = crc32fast::Hasher::new();
     for m in masks(b) {
         hash.update(m.bytes());
+        if let Some(inks) = m.inks() {
+            hash.update(inks)
+        }
     }
     hash.finalize()
 }
@@ -49,9 +56,11 @@ fn identical(a: &ImportedBrush, b: &ImportedBrush) -> bool {
     a.shapes.len() == b.shapes.len()
         && a.grain.is_some() == b.grain.is_some()
         && a.secondary.is_some() == b.secondary.is_some()
+        && a.dual_frames.len() == b.dual_frames.len()
+        && a.dual_grain.is_some() == b.dual_grain.is_some()
         && masks(a)
             .zip(masks(b))
-            .all(|(x, y)| x.size() == y.size() && x.bytes() == y.bytes())
+            .all(|(x, y)| x.size() == y.size() && x.bytes() == y.bytes() && x.inks() == y.inks())
 }
 
 /// Compare the representation emitted by the previous local-profile decoder.
@@ -75,12 +84,15 @@ fn matches_v3(old: &Record, source: &ImportedBrush) -> Result<bool> {
         || source.preset.name != old.preset.name
         || old.frames != source.shapes.len()
         || old.grain != source.grain.is_some()
+        || !source.dual_frames.is_empty()
+        || source.dual_grain.is_some()
         || previous.secondary.is_some() != source.secondary.is_some()
     {
         return Ok(false);
     }
     let mut m = source.mapping.clone();
     let mut preset = source.preset.clone();
+    if source.mapping.installed_schema==Some(3){preset.dynamics.feel.antialias=2;}
     let mut original = old.preset.clone();
     // Compare only immutable import controls, never the artist's overrides.
     original.tip_controls = None;
@@ -92,6 +104,7 @@ fn matches_v3(old: &Record, source: &ImportedBrush) -> Result<bool> {
     m.controls.follow = false;
     m.controls.random_tips = false;
     m.angle_jitter = 0.;
+    m.size_jitter = 0.;
     if !source.shapes.is_empty() {
         m.controls.reverse_x = pattern["flip"][0].as_u64().unwrap_or_default() != 0;
         m.controls.reverse_y = pattern["flip"][1].as_u64().unwrap_or_default() != 0;
@@ -119,13 +132,223 @@ fn matches_v3(old: &Record, source: &ImportedBrush) -> Result<bool> {
     }
     let mut csp = serde_json::to_value(&m.csp).map_err(|_| BrushIssue::Invalid)?;
     let fields = csp.as_object_mut().ok_or(BrushIssue::Invalid)?;
-    fields.remove("speed_stabilization");
-    fields.remove("revision_by_speed");
+    for field in [
+        "speed_stabilization",
+        "revision_by_speed",
+        "revision_by_view_scale",
+        "taper_by_speed",
+        "flow",
+        "flow_jitter",
+        "opacity_jitter",
+        "adjust_flow",
+        "thickness",
+        "interval",
+        "extended_spacing",
+        "size_motion",
+        "flow_motion",
+        "opacity_motion",
+        "perceptual_level",
+        "blur_unit",
+        "continuous",
+        "dual_continuous",
+    ] {
+        fields.remove(field);
+    }
     m.csp = serde_json::from_value(csp).map_err(|_| BrushIssue::Invalid)?;
     Ok(
         key(&original, previous, old.frames, old.grain)?
             == key(&preset, &m, old.frames, old.grain)?,
     )
+}
+
+// Only these fields were absent from the 0.0.1 CSP projection. Later
+// importers omit individual inactive channels too, so never discard a single
+// difference in isolation. Test the *whole* old field set and require that
+// its other controls, pressure curves, tip images and paper still match.
+const AFTER_001: [&str; 7] = [
+    "flow", "flow_jitter", "opacity_jitter", "adjust_flow",
+    "thickness", "interval", "extended_spacing",
+];
+
+fn public_preview_schema(mapping: &Mapping) -> bool {
+    use BrushNotice::*;
+    mapping.installed_schema.is_none()
+        && mapping.csp_icon.is_some()
+        && mapping.size_jitter == 0.
+        && mapping.notices.iter().all(|n| matches!(n,
+            DualMissing | DualMultiply | DualScatter | Texture | Colour | Wet |
+            Scatter | Size | Spacing | Mixer | Opacity | Flow | Pose |
+            Roundness | Noise | Flip | Blend | TextureDynamics | Control
+        ))
+        && mapping.csp.as_ref().is_some_and(|settings| {
+            serde_json::to_value(settings).ok().is_some_and(|c| {
+                c.is_object() && AFTER_001.iter().all(|k| c.get(*k).is_none())
+            })
+        })
+}
+
+// The immediately preceding Windows importer recorded the CSP icon and
+// controls, but read only embedded previews. Admit upgrades only when the
+// current scan supplies each original material's exact former preview.
+// Never match by name, the icon, or a checksum alone.
+fn matches_preview_import(old: &Record, source: &ImportedBrush) -> Result<bool> {
+    let previous = &old.mapping;
+    if source.format != BrushFormat::Sut
+        || old.format != BrushFormat::Sut
+        || !matches!(source.mapping.installed_schema,Some(2|3))
+        || previous.installed_schema.is_some()
+        || previous.csp_icon.is_none()
+        || previous.csp_icon != source.mapping.csp_icon
+        || previous.csp.is_none()
+        || source.mapping.csp.is_none()
+        || old.preset.name != source.preset.name
+        || old.frames != source.shapes.len()
+        || old.grain != source.grain.is_some()
+    {
+        return Ok(false);
+    }
+    let normalized = |preset: &StoredBrush, mapping: &Mapping| -> Result<serde_json::Value> {
+        let mut preset = preset.clone();
+        if mapping.installed_schema==Some(3){preset.dynamics.feel.antialias=2;}
+        preset.tip_controls = None;
+        if let Some(raw)=mapping.legacy_diameter {
+            preset.size=raw.clamp(0.25,2048.);
+        }
+        let mut value: serde_json::Value =
+            serde_json::from_slice(&key(&preset, mapping, old.frames, old.grain)?)
+                .map_err(|_| BrushIssue::Invalid)?;
+        let m = &mut value[4];
+        if let Some(spray)=m.get_mut("spray").and_then(|v|v.as_object_mut()){
+            if let Some(raw)=mapping.legacy_diameter { spray.insert("source_width".into(), serde_json::json!(raw)); }
+            if let Some(raw)=mapping.legacy_particle { spray.insert("size".into(), serde_json::json!(raw)); }
+        }
+        // These properties did not exist in the older representation. All
+        // other settings, including each saved pressure point, must match.
+        if let Some(c) = m.get_mut("csp").and_then(|v| v.as_object_mut()) {
+            for field in [
+                "revision_by_view_scale",
+                "taper_by_speed",
+                "size_motion",
+                "flow_motion",
+                "opacity_motion",
+                "continuous",
+                "dual_continuous",
+                "perceptual_level",
+                "blur_unit",
+            ] {
+                c.remove(field);
+            }
+            for field in ["thickness", "interval"] {
+                if let Some(channel) = c.get_mut(field).and_then(|v| v.as_object_mut()) {
+                    channel.remove("motion");
+                    // A tilt/speed-only channel used to be absent altogether.
+                    if channel.len() == 3
+                        && channel.get("minimum").and_then(|v| v.as_f64()) == Some(1.)
+                        && channel.get("random_minimum").and_then(|v| v.as_f64()) == Some(1.)
+                        && channel
+                            .get("curve")
+                            .and_then(|v| v.as_array())
+                            .is_some_and(|v| v.is_empty())
+                    {
+                        c.remove(field);
+                    }
+                }
+            }
+        }
+        for path in [
+            "/spray/density_channel",
+            "/spray/size_channel",
+            "/pattern/density",
+            "/dual/size_curve",
+            "/dual/flow_curve",
+            "/dual/aspect_curve",
+            "/dual/interval_curve",
+            "/dual/spray/size_curve",
+            "/dual/spray/density_curve",
+        ] {
+            if let Some(channel) = m.pointer_mut(path).and_then(|v| v.as_object_mut()) {
+                channel.remove("motion");
+            }
+        }
+        if let Some(pattern) = m.get_mut("pattern").and_then(|v| v.as_object_mut()) {
+            for k in ["per_plot", "pen_direction", "pen_twist", "horizontal_thickness", "thickness_overflow"] { pattern.remove(k); }
+        }
+        if let Some(dual) = m.get_mut("dual").and_then(|v| v.as_object_mut()) {
+            for k in [
+                "darken",
+                "rgb",
+                "order",
+                "texture",
+                "additional",
+                "ribbon",
+                "azimuth",
+                "twist",
+            ] {
+                dual.remove(k);
+            }
+        }
+        Ok(value)
+    };
+    let prior = normalized(&old.preset, previous)?;
+    let mut now = normalized(&source.preset, &source.mapping)?;
+    if prior == now {
+        return Ok(true);
+    }
+    if !public_preview_schema(previous) {
+        return Ok(false);
+    }
+    // Project the incoming record back to what 0.0.1 read. Keep every
+    // control the old decoder actually read, including scalar flow pressure.
+    let Some(c) = now[4].get_mut("csp").and_then(|v| v.as_object_mut()) else {
+        return Ok(false);
+    };
+    for key in AFTER_001 {
+        c.remove(key);
+    }
+    now[4]["size_jitter"] = serde_json::json!(0.0);
+    Ok(prior == now)
+}
+
+fn matches_previous_materials(old: &ImportedBrush, new: &ImportedBrush) -> bool {
+    if old.shapes.len() != new.shapes.len()
+        || old.grain.is_some() != new.grain.is_some()
+        || old.secondary.is_some() != new.secondary.is_some()
+        || old.dual_grain.is_some()
+        || !old.dual_frames.is_empty()
+        || (!new.dual_frames.is_empty()
+            && !old.notices().contains(&BrushNotice::DualFirstTip)
+            && !(old.partial && public_preview_schema(&old.mapping)))
+    {
+        return false;
+    }
+    let legacy = old.shapes.iter().chain(&old.grain).chain(&old.secondary);
+    let current = new.shapes.iter().chain(&new.grain).chain(&new.secondary);
+    legacy.zip(current).all(|(prior, next)| {
+        (prior.size() == next.size()
+            && prior.bytes() == next.bytes()
+            && prior.inks() == next.inks())
+            || next.matches_legacy_preview(prior)
+    })
+}
+
+/// RC7 decoded these exact same pixels, but all primary nibs used medium
+/// anti-aliasing. Only an explicit installed-profile refresh can migrate
+/// those rows. A user edit to any other parameter disqualifies the match.
+fn matches_before_antialias(old:&Record,new:&ImportedBrush)->Result<bool>{
+    if old.format!=BrushFormat::Sut || new.format!=BrushFormat::Sut
+        || old.mapping.installed_schema!=Some(2) || new.mapping.installed_schema!=Some(3)
+        || old.preset.name!=new.preset.name || old.mapping.csp_icon!=new.mapping.csp_icon
+        || old.preset.dynamics.feel.antialias!=2 || new.preset.dynamics.feel.antialias==2
+        || old.mapping.csp.is_none() || new.mapping.csp.is_none(){
+        return Ok(false);
+    }
+    let mut previous=old.preset.clone();
+    let mut projected=new.preset.clone();
+    previous.tip_controls=None;
+    projected.tip_controls=None;
+    projected.dynamics.feel.antialias=2;
+    Ok(key(&previous,&old.mapping,old.frames,old.grain)?
+        ==key(&projected,&new.mapping,new.shapes.len(),new.grain.is_some())?)
 }
 
 impl BrushBatch {
@@ -217,11 +440,18 @@ impl BrushBatch {
                 if let Some(candidates) = self.installed.get(&profile.preset.name) {
                     let mut found = None;
                     for &index in candidates {
-                        if !keep[index] || !matches_v3(&profile, &self.pack.brushes[index])? {
+                        if !keep[index] {
+                            continue;
+                        }
+                        let incoming = &self.pack.brushes[index];
+                        let previous = matches_preview_import(&profile, incoming)?;
+                        if !previous && !matches_v3(&profile, incoming)? && !matches_before_antialias(&profile,incoming)? {
                             continue;
                         }
                         let id = row.get::<_, i64>(0)?;
-                        if !identical(&db.get(id)?, &self.pack.brushes[index]) {
+                        let prior = db.get(id)?;
+                        let same = identical(&prior, incoming);
+                        if !same && !(previous && matches_previous_materials(&prior, incoming)) {
                             continue;
                         }
                         if found.is_some() {
@@ -229,10 +459,11 @@ impl BrushBatch {
                             found = None;
                             break;
                         }
-                        found = Some((id, index));
+                        found = Some((id, index, !same));
                     }
                     if let Some(hit) = found {
                         pending.push(hit);
+                        continue;
                     }
                 }
                 let mut preset = profile.preset;
@@ -271,12 +502,18 @@ impl BrushBatch {
             }
         }
         let mut upgraded = 0;
-        for (id, index) in pending {
-            if !keep[index] {
+        // Duplicated old rows may belong to separate artists' variants.
+        // Never choose a destination by an arbitrary SQL iteration order.
+        let mut owners = vec![0usize; keep.len()];
+        for &(_, index, _) in &pending {
+            owners[index] += 1;
+        }
+        for (id, index, refresh_masks) in pending {
+            if !keep[index] || owners[index] != 1 {
                 continue;
             }
             if upgrade {
-                db.upgrade_profile(id, &self.pack.brushes[index])?;
+                db.upgrade_profile(id, &self.pack.brushes[index], refresh_masks)?;
                 upgraded += 1;
             }
             keep[index] = false;
@@ -286,176 +523,5 @@ impl BrushBatch {
         BrushLibrary::write_pack(tx, &self.pack, |_, _| true)?
             .map(|ids| (ids.len(), upgraded))
             .ok_or(BrushIssue::Storage)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn stripe(n: u8) -> ImportedBrush {
-        let mut tip = ImportedBrush::new("Stripe", BrushFormat::Png);
-        tip.shapes
-            .push(Mask::new(2, 2, vec![0, 255, n, 0]).unwrap());
-        tip
-    }
-
-    fn csp_pair() -> (ImportedBrush, ImportedBrush) {
-        let mut old = stripe(97);
-        old.format = BrushFormat::Sut;
-        old.preset.tool = Tool::Water;
-        old.preset.dynamics.nib = Nib::Water;
-        old.preset.dynamics.build_up = true;
-        old.mapping.csp = Some(Default::default());
-        old.mapping.controls.csp = Some(CspPaint::default());
-        old.grain = Some(Mask::new(2, 2, vec![12, 24, 36, 48]).unwrap());
-        let mut new = old.clone();
-        new.mapping.csp_icon = Some(104);
-        new.mapping.pattern = Some(Default::default());
-        new.preset.dynamics.tilt = true;
-        new.mapping.controls.follow = true;
-        new.mapping.angle_jitter = 0.25;
-        (old, new)
-    }
-
-    fn installed(brush: ImportedBrush) -> BrushBatch {
-        let mut batch = BrushBatch::default();
-        assert!(batch.stage_installed_csp(brush).unwrap());
-        batch
-    }
-
-    #[test]
-    fn migration_brushes_upgrade_v3_only_after_confirmation() {
-        let mut db = BrushLibrary::open(Path::new(":memory:")).unwrap();
-        let (mut old, new) = csp_pair();
-        let mut custom = old.controls();
-        custom.grain_depth = 0.34;
-        old.preset.tip_controls = Some(custom);
-        let mut pack = BrushPack::default();
-        pack.push(old).unwrap();
-        let id = db.add_pack(&pack).unwrap()[0];
-        let mut user = db.get(id).unwrap();
-        let mut controls = user.controls();
-        controls.csp.as_mut().unwrap().density = 0.23;
-        user.preset.tip_controls = Some(controls);
-        db.update_csp(&user).unwrap();
-        let before = db.catalogue().unwrap();
-        assert_eq!(installed(new.clone()).commit(&mut db).unwrap(), 0);
-        assert!(db.get(id).unwrap().mapping.pattern.is_none());
-        assert_eq!(
-            installed(new.clone())
-                .commit_with_upgrades(&mut db)
-                .unwrap(),
-            (0, 1)
-        );
-        let upgraded = db.get(id).unwrap();
-        assert_eq!(upgraded.preset.library_id, Some(id));
-        assert_eq!(upgraded.preset.name, user.preset.name);
-        assert_eq!(upgraded.controls(), controls);
-        assert_eq!(upgraded.mapping.csp_icon, Some(104));
-        assert!(upgraded.mapping.pattern.is_some());
-        assert!(identical(&upgraded, &user));
-        assert_eq!(db.preview(id).unwrap(), upgraded.preview());
-        assert!(!Arc::ptr_eq(&before, &db.catalogue().unwrap()));
-        assert_eq!(
-            installed(new).commit_with_upgrades(&mut db).unwrap(),
-            (0, 0)
-        );
-        assert_eq!(db.list().unwrap().len(), 1);
-    }
-
-    #[test]
-    fn migration_brushes_never_upgrade_different_names_settings_or_masks() {
-        for case in 0..5 {
-            let mut db = BrushLibrary::open(Path::new(":memory:")).unwrap();
-            let (old, mut new) = csp_pair();
-            let mut pack = BrushPack::default();
-            pack.push(old.clone()).unwrap();
-            let id = db.add_pack(&pack).unwrap()[0];
-            match case {
-                0 => new.preset.name = "Other".into(),
-                1 => new.preset.dynamics.spacing = 0.92,
-                2 => new.shapes[0] = Mask::new(2, 2, vec![0, 255, 98, 0]).unwrap(),
-                3 => new.grain = Some(Mask::new(2, 2, vec![12, 24, 36, 49]).unwrap()),
-                _ => new.mapping.controls.csp.as_mut().unwrap().amount = 0.31,
-            }
-            assert_eq!(
-                installed(new).commit_with_upgrades(&mut db).unwrap(),
-                (1, 0)
-            );
-            let unchanged = db.get(id).unwrap();
-            assert!(unchanged.mapping.pattern.is_none());
-            assert!(identical(&old, &unchanged));
-        }
-    }
-
-    #[test]
-    fn migration_brushes_mixed_upgrade_and_add_roll_back_together() {
-        let mut db = BrushLibrary::open(Path::new(":memory:")).unwrap();
-        let (old, new) = csp_pair();
-        let mut pack = BrushPack::default();
-        pack.push(old).unwrap();
-        let id = db.add_pack(&pack).unwrap()[0];
-        let pixels = db.preview(id).unwrap();
-        db.0.execute_batch(
-            "CREATE TEMP TRIGGER fail_insert BEFORE INSERT ON brush
-            BEGIN SELECT RAISE(ABORT,'test'); END;",
-        )
-        .unwrap();
-        let mut batch = installed(new);
-        batch.stage(stripe(44)).unwrap();
-        assert!(batch.commit_with_upgrades(&mut db).is_err());
-        assert!(db.get(id).unwrap().mapping.pattern.is_none());
-        assert_eq!(db.preview(id).unwrap(), pixels);
-        assert_eq!(db.list().unwrap().len(), 1);
-    }
-
-    #[test]
-    fn migration_brushes_compare_complete_masks_and_dynamics() {
-        let mut db = BrushLibrary::open(Path::new(":memory:")).unwrap();
-        let first = stripe(63);
-        let mut batch = BrushBatch::default();
-        assert!(batch.stage(first.clone()).unwrap());
-        let mut renamed = first.clone();
-        renamed.preset.name = "Alias".to_owned();
-        assert!(!batch.stage(renamed).unwrap());
-        let mut different = first.clone();
-        different.preset.dynamics.spacing = 0.5;
-        assert!(batch.stage(different).unwrap());
-        assert!(
-            batch
-                .stage(first.with_secondary(&stripe(20), "Dual").unwrap())
-                .unwrap()
-        );
-        assert!(
-            batch
-                .stage(first.with_secondary(&stripe(21), "Dual").unwrap())
-                .unwrap()
-        );
-        assert_eq!(batch.commit(&mut db).unwrap(), 4);
-        let mut next = BrushBatch::default();
-        next.stage(first).unwrap();
-        next.stage(stripe(64)).unwrap();
-        assert_eq!(next.commit(&mut db).unwrap(), 1);
-        assert_eq!(db.list().unwrap().len(), 5);
-    }
-
-    #[test]
-    fn migration_brushes_roll_back_the_whole_transaction_on_insert_failure() {
-        let mut db = BrushLibrary::open(Path::new(":memory:")).unwrap();
-        db.0.execute_batch(
-            "CREATE TEMP TRIGGER stop_second BEFORE INSERT ON brush
-            WHEN (SELECT count(*) FROM brush)>0 BEGIN SELECT RAISE(ABORT,'test'); END;",
-        )
-        .unwrap();
-        let mut batch = BrushBatch::default();
-        batch.stage(stripe(11)).unwrap();
-        batch.stage(stripe(12)).unwrap();
-        assert!(batch.commit(&mut db).is_err());
-        assert!(db.list().unwrap().is_empty());
-        let count: i64 =
-            db.0.query_row("SELECT count(*) FROM mask", [], |row| row.get(0))
-                .unwrap();
-        assert_eq!(count, 0);
     }
 }

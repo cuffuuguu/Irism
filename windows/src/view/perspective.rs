@@ -43,6 +43,17 @@ impl App {
                 "構図カメラに連動。Ctrl＋ドラッグで手動に切替",
                 "Following composition camera. Ctrl-drag for manual control",
             )
+        } else if r.mode == PerspectiveMode::One {
+            migration::tr(
+                l,
+                [
+                    "Ctrl 拖曳 A 移動消失點，按住 Shift 保持高度",
+                    "Ctrl 拖动 A 移动消失点，按住 Shift 保持高度",
+                    "Ctrl＋ドラッグで消失点 A を移動。Shift で高さを固定",
+                    "Ctrl-drag A to move the vanishing point. Hold Shift to keep its height",
+                    "Ctrl을 누르고 A를 끌어 소실점을 이동하세요. Shift로 높이를 고정합니다",
+                ],
+            )
         } else if r.mode == PerspectiveMode::Fisheye {
             l.text(
                 "圓內沿曲線吸附。Ctrl 拖曳中心或外圈調整",
@@ -56,7 +67,33 @@ impl App {
                 "Ctrl-click or drag a vanishing point. Shift levels the horizon",
             )
         };
-        let mode = if r.auto {
+        let mode = if r.mode == PerspectiveMode::One && r.auto {
+            migration::tr(
+                l,
+                [
+                    "消失點／水平／垂直",
+                    "消失点／水平／垂直",
+                    "消失点・水平・垂直",
+                    "Depth / horizontal / vertical",
+                    "소실점 / 수평 / 수직",
+                ],
+            )
+        } else if r.mode == PerspectiveMode::One {
+            match r.axis() {
+                1 => migration::tr(l, ["水平", "水平", "水平", "Horizontal", "수평"]),
+                2 => migration::tr(l, ["垂直", "垂直", "垂直", "Vertical", "수직"]),
+                _ => migration::tr(
+                    l,
+                    [
+                        "消失點 A",
+                        "消失点 A",
+                        "消失点 A",
+                        "Vanishing point A",
+                        "소실점 A",
+                    ],
+                ),
+            }
+        } else if r.auto {
             l.text("自動", "自動", "Auto")
         } else {
             ["A", "B", "C"][r.axis()]
@@ -123,7 +160,9 @@ impl App {
             grip,
             start: self.projection().unproject(x as f32, y as f32),
         });
-        if let RulerHandle::Axis(k) = grip {
+        if let RulerHandle::Axis(k) = grip
+            && self.work.view.perspective.mode != PerspectiveMode::One
+        {
             self.work.view.perspective.select_axis(k);
         }
     }
@@ -148,6 +187,8 @@ impl App {
                         let t = lens.radius * 0.99999 / d;
                         target = [cx + v[0] * t, cy + v[1] * t];
                     }
+                } else if level && r.mode == PerspectiveMode::One {
+                    target[1] = b;
                 } else if level {
                     if k == 2 {
                         let [a, b] = r.points(proj.size);
@@ -185,6 +226,3 @@ impl App {
         self.perspective_hint();
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -106,3 +106,4 @@ if __name__=='__main__':
         if not all(isinstance(s,str) and len(s)<=1024 for s in [text,body,arms]) or not text.strip():
             raise ValueError('Invalid input')
         sys.stdout.write(json.dumps(predict(text,body,arms,int(seed)),allow_nan=False))
+

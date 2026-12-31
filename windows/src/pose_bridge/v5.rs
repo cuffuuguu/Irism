@@ -127,19 +127,23 @@ fn sample(dir: &Path, prompts: &[String], seed: u32, explore: bool) -> Option<Ve
 }
 fn linked(s: &Scene) -> bool {
     // Preserve existing contact targets, including hand-to-hand interactions.
-    s.figures.iter().enumerate().any(|(i, f)| {
-        s.figures.iter().skip(i + 1).any(|g| {
-            [Joint::HandL, Joint::HandR].iter().any(|&a| {
-                [
-                    Joint::HandL,
-                    Joint::HandR,
-                    Joint::ShoulderL,
-                    Joint::ShoulderR,
-                ]
-                .iter()
-                .any(|&b| f.world(f[a]).distance(g.world(g[b])) < 0.105)
-            })
+    let touches = |f: &Figure, g: &Figure| {
+        [Joint::HandL, Joint::HandR].iter().any(|&a| {
+            [
+                Joint::HandL,
+                Joint::HandR,
+                Joint::ShoulderL,
+                Joint::ShoulderR,
+            ]
+            .iter()
+            .any(|&b| f.world(f[a]).distance(g.world(g[b])) < 0.105)
         })
+    };
+    s.figures.iter().enumerate().any(|(i, f)| {
+        s.figures
+            .iter()
+            .skip(i + 1)
+            .any(|g| touches(f, g) || touches(g, f))
     })
 }
 fn apply_predictions(s: &mut Scene, batch: &[Hypotheses], explicit: bool) -> Vec<bool> {
@@ -222,15 +226,27 @@ pub(crate) fn propose_with(
     if count == 0 || original.locks.pose {
         return (note(l, count, n), vec![]);
     }
-    let extra = sample(dir, &inputs(text, n), 1169, true);
-    let choices = motion_options(&original, &study.scenes[0], &batch, extra.as_deref(), &used);
+    let prompts = inputs(text, n);
+    let extra = sample(dir, &prompts, 1169, true);
+    let mut batches = vec![batch.as_slice()];
+    if let Some(hypotheses) = extra.as_deref() {
+        batches.push(hypotheses);
+    }
+    let mut choices = motion_options(&original, &study.scenes[0], &batches, &used);
+    // Keep the first result stable. Only resample if a complete card would
+    // otherwise reuse the first skeleton. Never perturb an edited scene.
+    if let Some(prior) = extra.as_deref()
+        && choices.iter().any(Vec::is_empty)
+        && let Some(more) = sample(dir, &prompts, 2719, true)
+    {
+        choices = motion_options(&original, &study.scenes[0], &[&batch, prior, &more], &used);
+    }
     (note(l, count, n), choices)
 }
 fn motion_options(
     original: &Scene,
     first: &Scene,
-    batch: &[Hypotheses],
-    extra: Option<&[Hypotheses]>,
+    batches: &[&[Hypotheses]],
     used: &[bool],
 ) -> Vec<Vec<SceneEdit>> {
     use Joint::*;
@@ -254,47 +270,56 @@ fn motion_options(
             (sq.into_iter().sum::<f32>() / joints.len() as f32).sqrt()
         };
         let mut candidates = vec![];
-        for points in batch[i]
-            .iter()
-            .chain(extra.and_then(|all| all.get(i)).into_iter().flatten())
-        {
-            let Some(SceneEdit::Estimate(_, joints, _)) =
-                original.estimate_edit(i, &[*points; 4], true, false, contact)
-            else {
-                continue;
-            };
-            // A supplies the decided body class. The denoiser supplies the
-            // actual joint coordinates; no alternate animation preset is used.
-            let edit = SceneEdit::Estimate(i, joints, primary.pose);
-            let mut probe = first.clone();
-            if !probe.apply(edit) {
+        for points in batches.iter().filter_map(|batch| batch.get(i)).flatten() {
+            if predicted_figure(points).is_none() {
                 continue;
             }
-            let f = &probe.figures[i];
-            if difference(primary, f) > 0.21 {
-                continue;
-            }
-            if contact
-                && [HandR, HandL]
-                    .iter()
-                    .any(|&j| primary.joint(j).distance(f.joint(j)) > 0.045)
-            {
-                continue;
-            }
-            if [Head, HandL, HandR].iter().any(|&j| {
-                let screen = |actor: &Figure| {
-                    first
-                        .camera
-                        .project(actor.world(actor.joint(j)), 640, 640)
-                        .is_some_and(|[x, y, _]| {
-                            (20.0..620.).contains(&x) && (20.0..620.).contains(&y)
-                        })
+            // A determined the body class. Retarget against that rig rather
+            // than the stand-in used before inference. If a candidate clips
+            // a visible hand, back off its angular change, then re-solve the
+            // real bone lengths and floor contact before accepting anything.
+            let mut target = *points;
+            for _ in 0..4 {
+                let Some(edit @ SceneEdit::Estimate(_, joints, _)) =
+                    first.estimate_edit(i, &[target; 4], true, false, contact)
+                else {
+                    break;
                 };
-                screen(primary) && !screen(f)
-            }) {
-                continue;
+                let mut probe = first.clone();
+                if !probe.apply(edit) {
+                    break;
+                }
+                let f = &probe.figures[i];
+                let distance = difference(primary, f);
+                if distance <= 0.001 {
+                    break;
+                }
+                let displaced = contact
+                    && [HandR, HandL]
+                        .iter()
+                        .any(|&j| primary.joint(j).distance(f.joint(j)) > 0.045);
+                let clipped = [Head, HandL, HandR].iter().any(|&j| {
+                    let inside = |actor: &Figure| {
+                        first
+                            .camera
+                            .project(actor.world(actor.joint(j)), 640, 640)
+                            .is_some_and(|[x, y, _]| {
+                                (20.0..620.).contains(&x) && (20.0..620.).contains(&y)
+                            })
+                    };
+                    inside(primary) && !inside(f)
+                });
+                if distance <= 0.21 && !displaced && !clipped {
+                    candidates.push((edit, f.clone()));
+                    break;
+                }
+                for (k, j) in Joint::ALL.into_iter().enumerate() {
+                    target[k] = primary
+                        .joint(j)
+                        .lerp(Vec3::from_array(joints[k]), 0.55)
+                        .to_array();
+                }
             }
-            candidates.push((edit, f.clone()));
         }
         for list in &mut options {
             let distance = |f: &Figure| {
@@ -390,12 +415,16 @@ pub(crate) fn refine(dir: &Path, s: &mut Scene, text: &str, steps: &[SceneEdit])
 pub(crate) fn revise(scene: &Scene, text: &str, l: Lang) -> Result<Vec<SceneEdit>, String> {
     let mut edits = match interpret_revision(scene, text) {
         Ok(edits) => edits,
-        Err((
-            _,
-            EditIssue::Unsupported
-            | EditIssue::Figure
-            | EditIssue::Parse(CompositionIssue::Unknown),
-        )) if !pose_targets(scene, text).is_empty() && bundled().is_some() => Vec::new(),
+        // An ambiguous figure is a stop, not permission to infer a fresh
+        // posture for everyone. Also never drop a rejected second clause
+        // and run the first clause as a full-body request.
+        Err((ref failed, EditIssue::Unsupported | EditIssue::Parse(CompositionIssue::Unknown)))
+            if failed.trim() == text.trim()
+                && !pose_targets(scene, text).is_empty()
+                && bundled().is_some() =>
+        {
+            Vec::new()
+        }
         Err((phrase, issue)) => {
             return Err(format!(
                 "{}  ·  {}",
@@ -418,5 +447,3 @@ pub(crate) fn revise(scene: &Scene, text: &str, l: Lang) -> Result<Vec<SceneEdit
     }
     Ok(edits)
 }
-#[cfg(test)]
-mod tests;

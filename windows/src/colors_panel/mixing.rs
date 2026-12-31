@@ -16,6 +16,7 @@ pub struct MixPad {
     pub pixels: Vec<u32>,
     pub mode: MixMode,
     undo: Vec<Vec<u32>>,
+    redo: Vec<Vec<u32>>,
     pending: Option<Vec<u32>>,
     last: Option<(i32, i32)>,
     carried: Option<Rgb>,
@@ -50,7 +51,10 @@ fn model(channels: [f32; 3], to_ryb: bool) -> [f32; 3] {
     c.map(|v| (white + v * max / peak).clamp(0., 255.))
 }
 
-fn pigment(a: Rgb, b: Rgb, alpha: f32) -> Rgb {
+pub(super) fn pigment(a: Rgb, b: Rgb, alpha: f32) -> Rgb {
+    if alpha <= 0. {
+        return a;
+    }
     if alpha >= 1. || a == b {
         return b;
     }
@@ -64,7 +68,10 @@ fn pixel(x: i32, y: i32) -> usize {
 }
 impl MixPad {
     pub fn can_undo(&self) -> bool {
-        !self.undo.is_empty()
+        self.pending.is_none() && !self.undo.is_empty()
+    }
+    pub fn can_redo(&self) -> bool {
+        self.pending.is_none() && !self.redo.is_empty()
     }
     pub fn begin(&mut self) {
         self.pending = Some(self.pixels.clone());
@@ -76,9 +83,10 @@ impl MixPad {
     }
     pub fn end(&mut self, cancel: bool) {
         if let Some(before) = self.pending.take() {
-            if cancel {
+            if cancel || before.is_empty() && self.pixels.iter().all(|&p| p == BLANK) {
                 self.pixels = before;
             } else if before != self.pixels {
+                self.redo.clear();
                 if self.undo.len() == 8 {
                     self.undo.remove(0);
                 }
@@ -89,8 +97,17 @@ impl MixPad {
         self.carried = None;
     }
     pub fn undo(&mut self) {
-        if let Some(before) = self.undo.pop() {
-            self.pixels = before;
+        if self.pending.is_none()
+            && let Some(before) = self.undo.pop()
+        {
+            self.redo.push(std::mem::replace(&mut self.pixels, before));
+        }
+    }
+    pub fn redo(&mut self) {
+        if self.pending.is_none()
+            && let Some(after) = self.redo.pop()
+        {
+            self.undo.push(std::mem::replace(&mut self.pixels, after));
         }
     }
     pub fn clear(&mut self) {

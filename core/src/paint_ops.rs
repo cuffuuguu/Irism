@@ -29,35 +29,35 @@ pub enum Adjustment {
     },
     Blur(u8),
 }
-/// Span fill. Each row segment is queued once. 0 is blocked, 1 is open and 2 is filled.
-pub(crate) fn flood(mask: &mut [u8], w: usize, h: usize, x: usize, y: usize) -> usize {
-    if x >= w || y >= h || mask[y * w + x] != 1 {
-        return 0;
+/// Span fill. Each row segment is queued once. Dragged cells get a
+/// separate label so a sweep out of a closed area cannot flood the paper.
+pub(crate) fn flood(mask: &mut [u8], w: usize, h: usize, x: usize, y: usize, from: u8, to: u8) {
+    debug_assert_ne!(from, to);
+    if x >= w || y >= h || mask[y * w + x] != from {
+        return;
     }
     let span = |mask: &mut [u8], x: usize, y: usize| {
         let row = &mut mask[y * w..(y + 1) * w];
         let mut l = x;
         let mut r = x + 1;
-        while l > 0 && row[l - 1] == 1 {
+        while l > 0 && row[l - 1] == from {
             l -= 1
         }
-        while r < w && row[r] == 1 {
+        while r < w && row[r] == from {
             r += 1
         }
-        row[l..r].fill(2);
+        row[l..r].fill(to);
         (l, r, y)
     };
-    let mut count = 0;
     let mut todo = vec![span(mask, x, y)];
     while let Some((l, r, row)) = todo.pop() {
-        count += r - l;
         for j in [row.wrapping_sub(1), row + 1] {
             if j >= h {
                 continue;
             }
             let mut x = l;
             while x < r {
-                if mask[j * w + x] != 1 {
+                if mask[j * w + x] != from {
                     x += 1;
                     continue;
                 }
@@ -67,44 +67,233 @@ pub(crate) fn flood(mask: &mut [u8], w: usize, h: usize, x: usize, y: usize) -> 
             }
         }
     }
-    count
 }
-impl Page {
+
+struct RegionQuery {
+    source: SampleOptions,
+    tolerance: u8,
+    gap: u8,
+    expand: i8,
+    contiguous: bool,
+}
+
+fn perimeter(w: usize, h: usize) -> impl Iterator<Item = usize> {
+    (0..w)
+        .flat_map(move |i| [i, (h - 1) * w + i])
+        .chain((0..h).flat_map(move |j| [j * w, (j + 1) * w - 1]))
+}
+
+/// Reopen a virtual bridge only when it connects enclosed spaces.
+/// Any bridge touching the outer paper stays closed, including a run
+/// with only one pixel facing the exterior.
+pub(crate) fn recover_narrow(mask: &mut [u8], w: usize, h: usize) {
+    if !mask.contains(&2) {
+        return;
+    }
+    for i in perimeter(w, h) {
+        if mask[i] == 1 {
+            flood(mask, w, h, i % w, i / w, 1, 3);
+        }
+    }
+    for i in 0..mask.len() {
+        if mask[i] != 2 {
+            continue;
+        }
+        let (x, y) = (i % w, i / w);
+        if x == 0
+            || y == 0
+            || x + 1 == w
+            || y + 1 == h
+            || [i - 1, i + 1, i - w, i + w]
+                .into_iter()
+                .any(|j| mask[j] == 3)
+        {
+            flood(mask, w, h, x, y, 2, 0);
+        }
+    }
+    for v in mask {
+        *v = u8::from(*v != 0);
+    }
+}
+
+/// Grow only uphill, stopping before a plateau or falling edge. Label
+/// growth separately so it cannot repeatedly restart the radius budget.
+pub(crate) fn grow_to_ink(mask: &mut [u8], density: &[u8], w: usize, radius: usize) {
+    let h = mask.len() / w;
+    for i in 0..mask.len() {
+        if mask[i] != 255 {
+            continue;
+        }
+        let (x, y) = (i % w, i / w);
+        for (dx, dy) in [
+            (1, 0),
+            (-1, 0),
+            (0, 1),
+            (0, -1),
+            (1, 1),
+            (1, -1),
+            (-1, 1),
+            (-1, -1),
+        ] {
+            let mut u = x;
+            let mut v = y;
+            let mut last = density[i];
+            for _ in 0..radius {
+                u = u.wrapping_add_signed(dx);
+                v = v.wrapping_add_signed(dy);
+                if u >= w || v >= h {
+                    break;
+                }
+                let j = v * w + u;
+                if mask[j] == 255 || density[j] <= last {
+                    break;
+                }
+                mask[j] = 1;
+                last = density[j];
+            }
+        }
+    }
+    for v in mask {
+        if *v != 0 {
+            *v = 255;
+        }
+    }
+}
+
+impl RegionQuery {
     fn matching(
         &self,
+        engine: &Engine,
         x: usize,
         y: usize,
-        tolerance: u8,
-        merged: bool,
-        contiguous: bool,
+        path: &[[f32; 2]],
+        clip: Option<&Selection>,
     ) -> Option<Selection> {
-        if x >= self.w || y >= self.h {
+        let (w, h) = (engine.state.w, engine.state.h);
+        if x >= w
+            || y >= h
+            || self.gap > 32
+            || self.expand.unsigned_abs() > 32
+            || clip.is_some_and(|s| s.sample(x, y) == 0)
+        {
             return None;
         }
-        let src = if merged {
-            self.rgba(false)
+        let mut view = engine.sample_view(self.source)?;
+        if let Some(skip) = self.source.skip_color {
+            let [r, g, b, alpha] = view.pixel(x, y)?;
+            if alpha != 0 && [r, g, b] == skip {
+                return None;
+            }
+        }
+        let center = if self.source.vector_path {
+            view.use_centerlines()?
         } else {
-            self.layer_rgba(self.active)?
+            Vec::new()
         };
-        let samples = src.as_chunks::<4>().0;
-        let target = samples[y * self.w + x];
-        let mut mask: Vec<u8> = samples
-            .iter()
-            .map(|c| {
-                (c[3].abs_diff(target[3]) <= tolerance
-                    && (0..3)
-                        .all(|i| mul(c[i], c[3]).abs_diff(mul(target[i], target[3])) <= tolerance))
-                    as u8
-            })
-            .collect();
-        if contiguous {
-            flood(&mut mask, self.w, self.h, x, y);
+        let target = view.pixel(x, y)?;
+        // Compare premultiplied channels. Transparent pixels can carry
+        // arbitrary hidden RGB, which must not create phantom contours.
+        let mut mask = view.mask(|c| {
+            u8::from(
+                c[3].abs_diff(target[3]) <= self.tolerance
+                    && (0..3).all(|i| {
+                        mul(c[i], c[3]).abs_diff(mul(target[i], target[3])) <= self.tolerance
+                    }),
+            )
+        })?;
+        for &i in &center {
+            mask[i as usize] = 0;
         }
-        let wanted = if contiguous { 2 } else { 1 };
+        if mask[y * w + x] == 0 {
+            return None;
+        }
+        if self.contiguous {
+            if self.gap != 0 {
+                mask = crate::sampling::seal_sample_gaps(
+                    mask,
+                    w,
+                    h,
+                    self.gap as usize,
+                    self.source.fill_narrow,
+                );
+                if self.source.fill_narrow {
+                    recover_narrow(&mut mask, w, h);
+                }
+            }
+            if let Some(selection) = clip {
+                // An existing selection also blocks traversal. Soft-edge
+                // alpha is applied exactly once by paint_selection.
+                for (j, row) in mask.chunks_exact_mut(w).enumerate() {
+                    for (i, v) in row.iter_mut().enumerate() {
+                        if selection.sample(i, j) == 0 {
+                            *v = 0;
+                        }
+                    }
+                }
+            }
+            if mask[y * w + x] != 1 {
+                return None;
+            }
+            flood(&mut mask, w, h, x, y, 1, 2);
+            if path.len() > 1 {
+                let closed = !perimeter(w, h).any(|i| mask[i] == 2);
+                if !crate::flats::sample_drag(w, h, path, |i| {
+                    if mask[i] == 1 {
+                        flood(&mut mask, w, h, i % w, i / w, 1, 3);
+                    }
+                }) {
+                    return None;
+                }
+                if closed {
+                    for i in perimeter(w, h) {
+                        if mask[i] == 3 {
+                            flood(&mut mask, w, h, i % w, i / w, 3, 0);
+                        }
+                    }
+                }
+            }
+        }
+        let wanted = if self.contiguous { 2 } else { 1 };
+        if self.source.include_path {
+            // Only grow the fill onto the immediately adjacent centerline.
+            // The temporary label cannot propagate to unfilled cells.
+            for i in center {
+                let i = i as usize;
+                let (u, v) = (i % w, i / w);
+                if (v.saturating_sub(1)..=(v + 1).min(h - 1)).any(|j| {
+                    (u.saturating_sub(1)..=(u + 1).min(w - 1))
+                        .any(|k| (wanted..=3).contains(&mask[j * w + k]))
+                }) {
+                    mask[i] = 4;
+                }
+            }
+        }
         for v in &mut mask {
-            *v = if *v == wanted { 255 } else { 0 }
+            *v = if *v >= wanted { 255 } else { 0 }
         }
-        Selection::from_mask(self.w, self.h, mask)
+        if self.expand > 0 && self.source.expansion == SampleExpansion::Dense {
+            let density = view.mask(|[r, g, b, a]| {
+                if target[3] == 255 {
+                    mul(a, 255 - grey([r, g, b]))
+                } else {
+                    a
+                }
+            })?;
+            grow_to_ink(&mut mask, &density, w, self.expand as usize);
+            return Selection::from_mask(w, h, mask);
+        }
+        let region = Selection::from_mask(w, h, mask)?;
+        if self.expand == 0 {
+            Some(region)
+        } else {
+            region.offset(
+                w,
+                h,
+                self.expand.unsigned_abs() as usize,
+                self.expand > 0,
+                self.source.expansion == SampleExpansion::Square,
+            )
+        }
     }
 }
 impl Engine {
@@ -117,24 +306,137 @@ impl Engine {
         contiguous: bool,
         mode: Combine,
     ) -> bool {
-        if self.is_drawing() {
-            return false;
-        }
-        let mask = self.state.matching(x, y, tolerance, merged, contiguous);
-        self.set_selection(mask, mode)
+        self.magic_wand_from(
+            x,
+            y,
+            tolerance,
+            SampleSource::from_merged(merged),
+            0,
+            0,
+            contiguous,
+            mode,
+        )
     }
-    pub fn bucket(&mut self, x: usize, y: usize, tolerance: u8, merged: bool, color: Rgba) -> bool {
-        if self.is_drawing() {
+    #[allow(clippy::too_many_arguments)]
+    pub fn magic_wand_from(
+        &mut self,
+        x: usize,
+        y: usize,
+        tolerance: u8,
+        source: impl Into<SampleOptions>,
+        gap: u8,
+        expand: i8,
+        contiguous: bool,
+        mode: Combine,
+    ) -> bool {
+        if self.is_drawing() || self.quick_mask() {
             return false;
         }
-        let Some(region) = self.state.matching(x, y, tolerance, merged, true) else {
+        let query = RegionQuery {
+            source: source.into(),
+            tolerance,
+            gap,
+            expand,
+            contiguous,
+        };
+        let Some(mask) = query.matching(self, x, y, &[], None) else {
             return false;
         };
-        self.paint_region(Some(region), |_, _| color)
+        self.set_selection(Some(mask.sample_edges(query.source.anti_alias)), mode)
+    }
+    pub fn bucket(&mut self, x: usize, y: usize, tolerance: u8, merged: bool, color: Rgba) -> bool {
+        self.bucket_from(
+            x,
+            y,
+            tolerance,
+            SampleSource::from_merged(merged),
+            0,
+            0,
+            color,
+        )
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub fn bucket_from(
+        &mut self,
+        x: usize,
+        y: usize,
+        tolerance: u8,
+        source: impl Into<SampleOptions>,
+        gap: u8,
+        expand: i8,
+        color: Rgba,
+    ) -> bool {
+        if x >= self.state.w || y >= self.state.h {
+            return false;
+        }
+        self.bucket_drag_from(
+            &[[x as f32, y as f32]],
+            tolerance,
+            source,
+            gap,
+            expand,
+            color,
+        )
+    }
+    pub fn bucket_drag_from(
+        &mut self,
+        path: &[[f32; 2]],
+        tolerance: u8,
+        source: impl Into<SampleOptions>,
+        gap: u8,
+        expand: i8,
+        color: Rgba,
+    ) -> bool {
+        let Some(&[x, y]) = path.first() else {
+            return false;
+        };
+        if self.is_drawing()
+            || self.quick_mask()
+            || !self.state.editable(self.state.active)
+            || !crate::flats::path_valid(path)
+            || x < 0.
+            || y < 0.
+            || color[3] == 0
+        {
+            return false;
+        }
+        let source = source.into();
+        let query = RegionQuery {
+            source,
+            tolerance,
+            gap,
+            expand,
+            contiguous: !source.fill_disconnected,
+        };
+        let Some(region) = query.matching(self, x as usize, y as usize, path, self.selection())
+        else {
+            return false;
+        };
+        self.paint_region(
+            Some(region.sample_edges(query.source.anti_alias)),
+            |_, _| color,
+        )
     }
     pub fn fill(&mut self, color: Rgba) -> bool {
         if self.quick.is_some() {
             return self.edit_quick(|q| q.fill(color));
+        }
+        // Solid fills share the interior tile. Never materialize millions
+        // of pixels just to assign a single colour to a blank paint layer.
+        let p=&self.state.page;
+        let l=&p.layers[p.active];
+        if self.target==Target::Pixels && self.selection.is_none() && l.kind==Kind::Paint
+            && !l.alpha_lock && l.extra.flats.is_none() && !l.extra.has_pigment
+            && !p.glaze_missing(p.active) && p.editable(p.active)
+            && (color[3]==255 || color[3]!=0 && l.tiles.is_empty()){
+            return self.edit(|d|{
+                let p=&mut d.page;
+                let ink=Ink::solid(p.w,p.h,color);
+                let l=&mut p.layers[p.active];
+                if l.tiles==ink{return false}
+                l.tiles=ink;
+                true
+            })
         }
         self.paint_region(None, |_, _| color)
     }

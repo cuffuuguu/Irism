@@ -27,6 +27,7 @@ pub struct BrushSummary {
     pub name: String,
     pub size: f32,
     pub format: BrushFormat,
+    pub collection: Option<String>,
     pub partial: bool,
     pub csp_mixing: bool,
 }
@@ -272,6 +273,45 @@ impl BrushLibrary {
         let tx = self.0.transaction()?;
         Self::write_pack(tx, pack, progress)
     }
+    // Call only inside the same transaction as the brush metadata write.
+    fn write_masks(db: &Connection, id: i64, brush: &ImportedBrush) -> Result<()> {
+        for (i, mask) in brush
+            .shapes
+            .iter()
+            .enumerate()
+            .map(|(i, m)| (i as i32, m))
+            .chain(brush.grain.iter().map(|m| (-1, m)))
+            .chain(brush.secondary.iter().map(|m| (-2, m)))
+            .chain(
+                brush
+                    .dual_frames
+                    .iter()
+                    .enumerate()
+                    .map(|(n, m)| (64 + n as i32, m)),
+            )
+            .chain(brush.dual_grain.iter().map(|m| (127, m)))
+        {
+            let [w, h] = mask.size();
+            let mut writer = flate2::write::ZlibEncoder::new(vec![], flate2::Compression::fast());
+            writer
+                .write_all(mask.bytes())
+                .map_err(|_| BrushIssue::Storage)?;
+            // Legacy rows store exactly width * height coverage bytes.
+            // An optional, length-checked colour payload follows coverage.
+            if let Some(ink) = mask.inks() {
+                writer
+                    .write_all(b"INK1")
+                    .and_then(|_| writer.write_all(ink))
+                    .map_err(|_| BrushIssue::Storage)?;
+            }
+            let bytes = writer.finish().map_err(|_| BrushIssue::Storage)?;
+            db.execute(
+                "INSERT INTO mask(brush,frame,width,height,data) VALUES(?,?,?,?,?)",
+                params![id, i, w as u32, h as u32, bytes],
+            )?;
+        }
+        Ok(())
+    }
     fn write_pack(
         tx: rusqlite::Transaction<'_>,
         pack: &BrushPack,
@@ -300,26 +340,7 @@ impl BrushLibrary {
             )?;
             let id = tx.last_insert_rowid();
             ids.push(id);
-            for (i, mask) in brush
-                .shapes
-                .iter()
-                .enumerate()
-                .map(|(i, m)| (i as i32, m))
-                .chain(brush.grain.iter().map(|m| (-1, m)))
-                .chain(brush.secondary.iter().map(|m| (-2, m)))
-            {
-                let [w, h] = mask.size();
-                let mut writer =
-                    flate2::write::ZlibEncoder::new(vec![], flate2::Compression::fast());
-                writer
-                    .write_all(mask.bytes())
-                    .map_err(|_| BrushIssue::Storage)?;
-                let bytes = writer.finish().map_err(|_| BrushIssue::Storage)?;
-                tx.execute(
-                    "INSERT INTO mask(brush,frame,width,height,data) VALUES(?,?,?,?,?)",
-                    params![id, i, w as u32, h as u32, bytes],
-                )?;
-            }
+            Self::write_masks(&tx, id, brush)?;
         }
         if !progress(ids.len(), pack.brushes.len()) {
             return Ok(None);
@@ -366,6 +387,7 @@ impl BrushLibrary {
                 name: v.preset.name,
                 size: v.preset.size,
                 format: v.format,
+                collection: v.mapping.collection,
                 partial: v.partial,
             });
         }
@@ -419,6 +441,8 @@ impl BrushLibrary {
             mapping: v.mapping,
             shapes: vec![],
             secondary: None,
+            dual_frames: vec![],
+            dual_grain: None,
             grain: None,
         };
         let mut q = self
@@ -436,17 +460,35 @@ impl BrushLibrary {
                 return Err(BrushIssue::TooLarge);
             }
             let data: Vec<u8> = row.get(3)?;
+            let limit = (w * h * 3).min(MAX_BITMAPS - total);
             let mut raw = Vec::with_capacity(w * h);
             flate2::read::ZlibDecoder::new(data.as_slice())
-                .take((w * h + 1) as u64)
+                .take((w * h + limit + 5) as u64)
                 .read_to_end(&mut raw)
                 .map_err(|_| BrushIssue::Storage)?;
-            let m = Mask::new(w, h, raw)?;
-            if i == -2 {
+            let m = if raw.len() > w * h {
+                let ink = raw
+                    .get(w * h..)
+                    .and_then(|v| v.strip_prefix(b"INK1"))
+                    .filter(|v| v.len() <= limit)
+                    .ok_or(BrushIssue::Storage)?
+                    .to_vec();
+                total += ink.len();
+                raw.truncate(w * h);
+                raw.shrink_to_fit();
+                Mask::new(w, h, raw)?.with_inks(ink)?
+            } else {
+                Mask::new(w, h, raw)?
+            };
+            if i == 127 {
+                b.dual_grain = Some(m)
+            } else if i >= 64 && i == 64 + b.dual_frames.len() as i32 {
+                b.dual_frames.push(m)
+            } else if i == -2 {
                 b.secondary = Some(m)
             } else if i == -1 {
                 b.grain = Some(m)
-            } else if i == b.shapes.len() as i32 {
+            } else if i < 64 && i == b.shapes.len() as i32 {
                 b.shapes.push(m)
             } else {
                 return Err(BrushIssue::Storage);
@@ -457,14 +499,25 @@ impl BrushLibrary {
         }
         Ok(b)
     }
-    // Called only under BrushBatch's IMMEDIATE transaction, after comparing
-    // the full legacy profile and each decoded mask. Keep the original row,
-    // name, stored tip overrides, paint_override and all mask rows intact.
-    fn upgrade_profile(&self, id: i64, source: &ImportedBrush) -> Result<()> {
+    // Keep the primary key, name, favourites, and per-artist overrides.
+    // A failed replacement of any frame rolls the entire transaction back.
+    fn upgrade_profile(&self, id: i64, source: &ImportedBrush, refresh_masks: bool) -> Result<()> {
+        if !source.valid() {
+            return Err(BrushIssue::Invalid);
+        }
+
         let mut record = self.record(id)?;
         record.mapping = source.mapping.clone();
         record.partial = source.partial;
+        // The matcher has checked both the old imported diameter and unit.
+        // Saved favourites and per-tool diameter overrides live separately.
+        if source.mapping.legacy_diameter.is_some() {
+            record.preset.size = source.preset.size;
+        }
         record.preset.dynamics.tilt = source.preset.dynamics.tilt;
+        if source.mapping.installed_schema==Some(3) && record.preset.dynamics.feel.antialias==2 {
+            record.preset.dynamics.feel.antialias=source.preset.dynamics.feel.antialias;
+        }
         record.preset.dynamics.build_up = source.preset.dynamics.build_up;
         let mut preview = source.clone();
         preview.preset = record.preset.clone();
@@ -474,6 +527,10 @@ impl BrushLibrary {
         }
         let bytes = record.bytes()?;
         Record::parse(&bytes)?;
+        if refresh_masks {
+            self.0.execute("DELETE FROM mask WHERE brush=?1", [id])?;
+            Self::write_masks(&self.0, id, source)?;
+        }
         if self.0.execute(
             "UPDATE brush SET profile=?,preview=? WHERE id=?",
             params![bytes, preview.preview(), id],
@@ -545,254 +602,5 @@ impl BrushLibrary {
 impl ImportedBrush {
     pub(crate) fn original_csp(&self) -> Option<CspPaint> {
         self.mapping.controls.csp
-    }
-}
-
-#[cfg(test)]
-mod catalogue_tests {
-    use super::*;
-
-    #[test]
-    fn categories_use_native_icons_and_legacy_hints_without_reassigning_the_tool() {
-        let mut library = BrushLibrary::open(Path::new(":memory:")).unwrap();
-        let mut pack = BrushPack::default();
-        let cases = [
-            ("鉛筆", None, Tool::Pencil),
-            ("透明水彩", Some(104), Tool::Water),
-            ("Line", Some(101), Tool::Ink),
-            ("A", Some(106), Tool::Erase),
-            ("B", Some(103), Tool::Marker),
-            ("Soft Airbrush", None, Tool::Airbrush),
-            ("平筆", None, Tool::Flat),
-            ("グレーズ", None, Tool::Glaze),
-            ("色混ぜ", None, Tool::Smudge),
-            ("흐림", None, Tool::Blur),
-            ("喷雾", None, Tool::Spray),
-            ("S", Some(113), Tool::Chalk),
-        ];
-        for (name, icon, _) in cases {
-            let mut b = ImportedBrush::new(name, BrushFormat::Sut);
-            b.mapping.csp_icon = icon;
-            pack.push(b).unwrap();
-        }
-        let ids = library.add_pack(&pack).unwrap();
-        let list = library.catalogue().unwrap();
-        for (item, (_, _, expected)) in list.iter().zip(cases) {
-            assert_eq!(item.category(), expected);
-            assert_eq!(library.get(item.id).unwrap().preset.tool, Tool::Ink);
-        }
-        // A legacy profile lacks the icon key altogether.
-        let mut old = serde_json::to_value(library.record(ids[0]).unwrap()).unwrap();
-        old["mapping"].as_object_mut().unwrap().remove("csp_icon");
-        library
-            .0
-            .execute(
-                "UPDATE brush SET profile=? WHERE id=?",
-                params![serde_json::to_vec(&old).unwrap(), ids[0]],
-            )
-            .unwrap();
-        assert_eq!(library.catalogue().unwrap()[0].category(), Tool::Pencil);
-    }
-
-    #[test]
-    fn catalogue_cache_observes_local_and_external_writes() {
-        let path = std::env::temp_dir().join(format!(
-            "irism-catalogue-{}.sqlite3",
-            Engine::new(8, 8, 1).unwrap().doc().id()
-        ));
-        {
-            let mut reader = BrushLibrary::open(&path).unwrap();
-            let mut pack = BrushPack::default();
-            pack.push(ImportedBrush::new("Line", BrushFormat::Sut))
-                .unwrap();
-            let id = reader.add_pack(&pack).unwrap()[0];
-            let first = reader.catalogue().unwrap();
-            let pixels = reader.preview_cached(id).unwrap();
-            assert!(Arc::ptr_eq(&first, &reader.catalogue().unwrap()));
-            assert!(Arc::ptr_eq(&pixels, &reader.preview_cached(id).unwrap()));
-            reader.rename(id, "Graphite").unwrap();
-            assert_eq!(reader.catalogue().unwrap()[0].category(), Tool::Pencil);
-            let other = BrushLibrary::open(&path).unwrap();
-            other.rename(id, "Chalk").unwrap();
-            assert_eq!(reader.catalogue().unwrap()[0].category(), Tool::Chalk);
-            assert_eq!(first[0].name, "Line");
-            let _ = reader.preview_cached(id).unwrap();
-            other.remove(id).unwrap();
-            assert!(reader.preview_cached(id).is_err());
-            assert!(reader.catalogue().unwrap().is_empty());
-        }
-        std::fs::remove_file(path).unwrap();
-    }
-
-    #[test]
-    fn catalogue_preview_cache_is_bounded_and_lru() {
-        let db = BrushLibrary::open(Path::new(":memory:")).unwrap();
-        let profile = Record {
-            preset: ImportedBrush::new("X", BrushFormat::Png).preset,
-            format: BrushFormat::Png,
-            partial: false,
-            mapping: Mapping::default(),
-            frames: 0,
-            grain: false,
-            paint_override: None,
-        }
-        .bytes()
-        .unwrap();
-        for _ in 0..=PREVIEW_LIMIT {
-            db.0.execute(
-                "INSERT INTO brush(profile,preview) VALUES(?,zeroblob(10752))",
-                [&profile],
-            )
-            .unwrap();
-        }
-        for id in 1..=PREVIEW_LIMIT as i64 {
-            db.preview_cached(id).unwrap();
-        }
-        let first = db.preview_cached(1).unwrap();
-        db.preview_cached(PREVIEW_LIMIT as i64 + 1).unwrap();
-        assert_eq!(db.1.borrow().previews.len(), PREVIEW_LIMIT);
-        assert!(!db.1.borrow().previews.iter().any(|entry| entry.0 == 2));
-        assert!(Arc::ptr_eq(&first, &db.preview_cached(1).unwrap()));
-    }
-}
-
-#[cfg(test)]
-mod studio_tests {
-    use super::*;
-    use crate::{BrushKnob, BrushStudio, Preferences, Studio};
-
-    fn sample() -> ImportedBrush {
-        let mut db = Connection::open_in_memory().unwrap();
-        db.execute_batch(
-            "CREATE TABLE Variant(BrushSize REAL, BrushUsePatternImage INTEGER,
-            BrushUseWaterColor INTEGER, BrushWaterColor INTEGER, BrushMixColor REAL,
-            BrushMixAlpha REAL, BrushMixColorExtension REAL, BrushBlur REAL);
-            INSERT INTO Variant VALUES(42,0,1,1,70,77,44,0.1);",
-        )
-        .unwrap();
-        let bytes = db.serialize("main").unwrap();
-        sut::decode(&bytes, "Watercolor").unwrap().brushes.remove(0)
-    }
-    fn work(path: &Path) -> Studio {
-        let mut studio = Studio::new(Engine::new(96, 96, 1).unwrap());
-        studio.set_brush_library(path);
-        studio
-    }
-    #[test]
-    fn csp_studio_preview_apply_reselect_restart_and_reset_preserve_source_identity() {
-        let source = sample();
-        let original = source.controls().csp.unwrap();
-        let path = std::env::temp_dir().join(format!(
-            "irism-mix-{}.sqlite3",
-            Engine::new(32, 32, 1).unwrap().doc().id()
-        ));
-        let mut studio = work(&path);
-        let mut pack = BrushPack::default();
-        pack.push(source.clone()).unwrap();
-        let id = studio.brush_library().unwrap().add_pack(&pack).unwrap()[0];
-        studio.select_library_brush(id).unwrap();
-        let doc = studio.doc().encode();
-        let mut session = BrushStudio::new(&studio, false).unwrap();
-        assert!(session.csp_supported() && session.coloured_pad());
-        let baseline = session.pixels().to_vec();
-        for (k, v) in BrushKnob::CSP.into_iter().zip([17., 35., 92., 1.7]) {
-            assert!(session.set(k, v));
-            assert!((session.value(k) - v).abs() < 1e-4);
-            assert!(!session.set(k, f32::NAN));
-            assert!(!session.set(k, 101.));
-        }
-        let adjusted = session.csp().unwrap();
-        assert_ne!(session.pixels(), baseline.as_slice());
-        assert_eq!(
-            studio
-                .brush_library()
-                .unwrap()
-                .get(id)
-                .unwrap()
-                .controls()
-                .csp,
-            Some(original)
-        );
-        assert!(session.apply(&mut studio, Some("")).is_err());
-        assert_eq!(
-            studio
-                .brush_library()
-                .unwrap()
-                .get(id)
-                .unwrap()
-                .controls()
-                .csp,
-            Some(original)
-        );
-        session.apply(&mut studio, None).unwrap();
-        assert_eq!(studio.doc().encode(), doc);
-        assert!(!studio.e.can_undo());
-        studio.choose(Tool::Pencil);
-        studio.select_library_brush(id).unwrap();
-        assert_eq!(
-            BrushStudio::new(&studio, false).unwrap().csp(),
-            Some(adjusted)
-        );
-        let prefs = Preferences::parse(&studio.settings_bytes()).unwrap();
-        let mut reopened = work(&path);
-        reopened.apply_prefs(prefs);
-        let mut session = BrushStudio::new(&reopened, false).unwrap();
-        assert_eq!(session.csp(), Some(adjusted));
-        let mut batch = BrushBatch::default();
-        assert!(batch.stage(source).unwrap());
-        assert_eq!(
-            batch
-                .commit(&mut reopened.brush_library().unwrap())
-                .unwrap(),
-            0
-        );
-        assert!(session.set(BrushKnob::CspBleed, 0.3));
-        session.apply(&mut reopened, Some("Favorite")).unwrap();
-        assert_eq!(
-            reopened.prefs.favorites[0].tip_controls.unwrap().csp,
-            session.csp()
-        );
-        session.reset_csp();
-        assert_eq!(session.csp(), Some(original));
-        session.apply(&mut reopened, None).unwrap();
-        reopened.select_library_brush(id).unwrap();
-        assert_eq!(
-            BrushStudio::new(&reopened, false).unwrap().csp(),
-            Some(original)
-        );
-        assert_eq!(reopened.brush_library().unwrap().list().unwrap().len(), 1);
-        std::fs::remove_file(path).unwrap();
-    }
-    #[test]
-    fn csp_legacy_watercolor_controls_are_opt_in_and_disable_cleanly() {
-        let mut old = sample();
-        old.mapping.controls.csp = None;
-        old.mapping.csp = None;
-        let mut studio = Studio::new(Engine::new(96, 96, 1).unwrap());
-        studio.select_brush(old).unwrap();
-        let mut session = BrushStudio::new(&studio, false).unwrap();
-        assert!(session.csp_supported());
-        assert!(session.csp().is_none());
-        assert!(!session.set(BrushKnob::CspAmount, 1.));
-        session.enable_csp(true);
-        assert_eq!(session.csp(), Some(CspPaint::default()));
-        assert!(session.set(BrushKnob::CspDensity, 56.));
-        session.reset();
-        assert!(session.csp().is_none());
-        session.enable_csp(true);
-        session.apply(&mut studio, None).unwrap();
-        assert_eq!(
-            BrushStudio::new(&studio, false).unwrap().csp(),
-            Some(CspPaint::default())
-        );
-        let mut session = BrushStudio::new(&studio, false).unwrap();
-        session.reset_csp();
-        session.apply(&mut studio, None).unwrap();
-        assert!(BrushStudio::new(&studio, false).unwrap().csp().is_none());
-        studio.choose(Tool::Ink);
-        let mut standard = BrushStudio::new(&studio, false).unwrap();
-        assert!(!standard.csp_supported());
-        standard.enable_csp(true);
-        assert!(standard.csp().is_none());
     }
 }

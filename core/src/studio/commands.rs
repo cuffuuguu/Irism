@@ -74,6 +74,12 @@ impl Studio {
                 .and_then(|v| v.parse::<usize>().ok())
                 .ok_or_else(bad)
         };
+        if id.starts_with("sampling.") && self.sampling_action(id) {
+            return Ok(true);
+        }
+        if id.starts_with("bucket.") && self.bucket_tool(id) {
+            return Ok(true);
+        }
         let mut ok = true;
         let e = &mut self.e;
         match id {
@@ -139,8 +145,14 @@ impl Studio {
                 ok = e.resize_canvas(w as usize, h as usize, x as i32, y as i32)
             }
             "canvas.scale" => {
-                let [w, h] = numbers::<2>(arg).ok_or_else(bad)?;
-                ok = e.resample(w as usize, h as usize, false)
+                if let Some([w,h,method,dpi])=numbers::<4>(arg) {
+                    if !matches!(method,0.0|1.0|2.0|3.0) || !(1.0..=9600.0).contains(&dpi) {return Err(bad());}
+                    let filter = TransformFilter::from_id(method as u8).ok_or_else(bad)?;
+                    ok=e.resample_filtered(w as usize,h as usize,filter,Some(dpi as u16))
+                } else {
+                    let [w, h] = numbers::<2>(arg).ok_or_else(bad)?;
+                    ok = e.resample(w as usize, h as usize, false)
+                }
             }
             "crop" => ok = e.crop_selection(),
             "dpi" => ok = e.dpi(number(1., 9600.)? as u16),
@@ -202,6 +214,12 @@ impl Studio {
                 ok = e.set_layer_flag(LayerFlag::Opacity((255. * percent()?).round() as u8))
             }
             s if s.starts_with("layer.to.") => ok = e.move_into(ix()? as u32),
+            "blend.through" => {
+                if let Some(reason) = e.pass_through_issue() {
+                    return Err(reason.title(lang).into());
+                }
+                ok = e.enable_pass_through();
+            }
             s if s.starts_with("blend.") => {
                 ok = e.set_layer_flag(LayerFlag::Blend(*Blend::ALL.get(ix()?).ok_or_else(bad)?))
             }
@@ -227,8 +245,26 @@ impl Studio {
                 .get(ix()?)
                 .ok_or_else(bad)?
             }
-            "tolerance" => self.tolerance = number(0., 255.)? as u8,
-            "merged" => self.merged = !self.merged,
+            "tolerance" => {
+                self.tolerance = number(0., 255.)? as u8;
+                self.prefs.sample_tolerance = self.tolerance;
+            }
+            "sampling.gap" => {
+                self.prefs.sample_gap = arg.parse::<u8>().ok().filter(|v| *v <= 32).ok_or_else(bad)?;
+            }
+            "sampling.expand" => {
+                self.prefs.sample_expand = arg.parse::<i8>().ok().filter(|v| (-32..=32).contains(v)).ok_or_else(bad)?;
+            }
+            "sampling.contiguous" => self.prefs.wand_contiguous = !self.prefs.wand_contiguous,
+            "sampling.diameter" => self.prefs.bucket_diameter = number(1., 2048.)?,
+            "sampling.opacity" => self.prefs.bucket_opacity = number(0., 100.)?.round() as u8,
+            "sampling.fill_contiguous" => self.prefs.sampling.fill_disconnected = !self.prefs.sampling.fill_disconnected,
+            "sampling.antialias" => self.prefs.sampling.anti_alias = !self.prefs.sampling.anti_alias,
+            "sampling.skip_rgb" => self.prefs.sampling.skip_color = Some(rgb_hex(arg).ok_or_else(bad)?),
+            "merged" => {
+                self.use_sampling(if self.merged { SampleSource::Current } else { SampleSource::Visible });
+                return Ok(true);
+            }
             "hsv" => {
                 let [h, s, v] = numbers::<3>(arg).ok_or_else(bad)?;
                 ok = e.adjust(Adjustment::Hsv {
@@ -268,6 +304,10 @@ impl Studio {
                     .is_some_and(|r| r.commit(&mut self.e));
             }
             "view.flip" => self.mirror_x = !self.mirror_x,
+            "view.gamut" => {
+                if !matches!(self.preview,Preview::Normal|Preview::Proof) {return Ok(false);}
+                self.set_gamut_warning(!self.gamut_warning_visible()).map_err(|err|err.to_string())?;
+            }
             "view.angle" => self.angle = number(-3600., 3600.)? % 360.,
             "view.reset" => {
                 self.angle = 0.;
@@ -369,6 +409,9 @@ impl Studio {
             }
             "pressure" => self.prefs.gamma = number(0.25, 4.)?,
             "assist" => self.prefs.assists = !self.prefs.assists,
+            "brush.overflow" => self.prefs.brush_overflow = !self.prefs.brush_overflow,
+            "brush.overflow_tolerance" => self.prefs.brush_tolerance = arg.parse::<u8>().ok().filter(|v| *v<255).ok_or_else(bad)?,
+            "brush.overflow_expand" => self.prefs.brush_expand = arg.parse::<i8>().ok().filter(|v| v.unsigned_abs()<=16).ok_or_else(bad)?,
             "brush.adaptive" => {
                 if !self.prefs.assists {
                     return Ok(false);
@@ -382,6 +425,8 @@ impl Studio {
                     .ok_or_else(bad)?;
                 self.choose(t)
             }
+            "brush.less" if self.painting_leftovers() => self.prefs.bucket_diameter = (self.prefs.bucket_diameter * 0.85).floor().max(1.),
+            "brush.more" if self.painting_leftovers() => self.prefs.bucket_diameter = (self.prefs.bucket_diameter * 1.15).ceil().min(2048.),
             "brush.less" => self.brush.diameter = (self.brush.diameter * 0.85).floor().max(1.),
             "brush.more" => self.brush.diameter = (self.brush.diameter * 1.15).ceil().min(2048.),
             "brush.size" => self.brush.diameter = number(0.25, 2048.)?,
@@ -468,15 +513,19 @@ impl Studio {
             }
             "color.fg" => self.color(rgb_hex(arg).ok_or_else(bad)?),
             "color.bg" => self.bg = rgb_hex(arg).ok_or_else(bad)?,
-            "color.lock" => self.value_lock = self.value_lock.is_none().then_some(self.brush.rgb),
+            "color.lock" => {
+                self.lightness_lock = None;
+                self.wheel_locks = Default::default();
+                self.value_lock = self.value_lock.is_none().then_some(self.brush.rgb);
+            }
             "color.swap" => {
                 let fg = self.bg;
                 self.bg = self.brush.rgb;
-                self.brush.rgb = self
-                    .value_lock
-                    .map_or(fg, |base| self.doc().glaze_color(fg, base));
+                self.brush.rgb = self.resolve_foreground(fg);
             }
             "color.reset" => {
+                self.lightness_lock = None;
+                self.wheel_locks = Default::default();
                 self.value_lock = None;
                 self.brush.rgb = [0; 3];
                 self.bg = [255; 3]

@@ -7,6 +7,16 @@ impl Selection {
     /// A row of power-of-two maxima answers each horizontal disk span in two reads.
     /// Scratch space is proportional to the width, even for large radii.
     fn radial(&self, w: usize, h: usize, radius: usize, grow: bool) -> Option<Self> {
+        self.offset(w, h, radius, grow, false)
+    }
+    pub(crate) fn offset(
+        &self,
+        w: usize,
+        h: usize,
+        radius: usize,
+        grow: bool,
+        square: bool,
+    ) -> Option<Self> {
         let [left, top, right, bottom] = self.rect;
         let [l, t, r, b] = if grow {
             [
@@ -23,7 +33,7 @@ impl Selection {
         };
         let width = r - l;
         if self.is_rectangle() {
-            if !grow || self.rect == [l, t, r, b] {
+            if square || !grow || self.rect == [l, t, r, b] {
                 return Self::rect([l, t, r, b]);
             }
             let mut mask = vec![0; width * (b - t)];
@@ -43,7 +53,11 @@ impl Selection {
         let offsets: Vec<_> = (0..=radius)
             .rev()
             .map(|dy| {
-                let dx = (radius * radius - dy * dy).isqrt();
+                let dx = if square {
+                    radius
+                } else {
+                    (radius * radius - dy * dy).isqrt()
+                };
                 (dy, dx)
             })
             .collect();
@@ -253,38 +267,31 @@ impl Engine {
         merged: bool,
         mode: Combine,
     ) -> bool {
-        if self.is_drawing() {
+        self.select_color_range_from(color, tolerance, SampleSource::from_merged(merged), mode)
+    }
+    pub fn select_color_range_from(
+        &mut self,
+        color: Rgb,
+        tolerance: u8,
+        source: impl Into<SampleOptions>,
+        mode: Combine,
+    ) -> bool {
+        if self.is_drawing() || self.quick_mask() {
             return false;
         }
         let p = &self.state.page;
-        let active = &p.layers[p.active];
-        let mut mask = vec![0; p.w * p.h];
-        let mut composite = vec![0; BYTES];
-        for k in 0..p.span() as u32 {
-            let src = if merged {
-                p.compose(k, &mut composite, None, View::EXPORT);
-                &composite
-            } else if let Some(tile) = active.tiles.get(&k) {
-                tile.as_ref()
+        let Some(view) = self.sample_view(source.into()) else {
+            return false;
+        };
+        let Some(mask) = view.mask(|c| {
+            if (0..3).all(|i| c[i].abs_diff(color[i]) <= tolerance) {
+                c[3]
             } else {
-                continue;
-            };
-            let left = k as usize % p.cols() * SIDE;
-            let top = k as usize / p.cols() * SIDE;
-            for y in top..(top + SIDE).min(p.h) {
-                for x in left..(left + SIDE).min(p.w) {
-                    let j = ((y - top) * SIDE + x - left) * 4;
-                    let c = &src[j..j + 4];
-                    if c[3] != 0 && (0..3).all(|i| c[i].abs_diff(color[i]) <= tolerance) {
-                        mask[y * p.w + x] = if merged {
-                            c[3]
-                        } else {
-                            mul(c[3], p.mask_at(p.active, x, y))
-                        };
-                    }
-                }
+                0
             }
-        }
+        }) else {
+            return false;
+        };
         let matches = Selection::from_mask(p.w, p.h, mask);
         self.set_selection(matches, mode)
     }

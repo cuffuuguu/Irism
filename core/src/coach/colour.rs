@@ -70,7 +70,9 @@ fn neighbour_weights(pixels: &[Rgba], w: usize, mask: &[u8], paper: Rgb) -> Opti
             .zip(mask)
             .zip(pixels)
             .map(|((d, &a), p)| {
-                if a == 255 {
+                // Boundary pixels have already blended the two sides. They
+                // are not independent evidence of the surrounding colour.
+                if a != 0 {
                     return 0;
                 }
                 let t = (d as f32 / 3. - 1.).max(0.) / radius;

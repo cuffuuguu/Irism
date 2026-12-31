@@ -135,6 +135,11 @@ impl SymmetryTransform {
         let k = 90. / 90f32.max(x.abs()).max(y.abs());
         out.tilt_x = (x * k).clamp(-90., 90.);
         out.tilt_y = (y * k).clamp(-90., 90.);
+        // dynamics() has already rotated the base angle of this copy.
+        // Mirror the additional twist once, without adding the base twice.
+        if self.reflected {
+            out.twist = p.twist.map(|turn| (360. - turn) % 360.);
+        }
         out
     }
     pub(crate) fn dynamics(self, d: Dynamics) -> Dynamics {

@@ -2,6 +2,8 @@
 //! Fold selected subtrees to their roots before any operation. No operation
 //! may remove a locked descendant or leave a surviving source link dangling.
 use crate::*;
+mod management;
+pub use management::*;
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
@@ -26,9 +28,14 @@ pub enum LayerFilter {
     Reference,
     Draft,
     Practice,
+    PositionLocked,
+    Tagged,
+    Vector,
+    Lettering,
+    MaskUnlinked,
 }
 impl LayerFilter {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 17] = [
         Self::Any,
         Self::Visible,
         Self::Hidden,
@@ -41,6 +48,11 @@ impl LayerFilter {
         Self::Reference,
         Self::Draft,
         Self::Practice,
+        Self::PositionLocked,
+        Self::Tagged,
+        Self::Vector,
+        Self::Lettering,
+        Self::MaskUnlinked,
     ];
     pub fn title(self, l: Lang) -> &'static str {
         match self {
@@ -56,6 +68,11 @@ impl LayerFilter {
             Self::Reference => l.text("參考圖層", "参照レイヤー", "Reference"),
             Self::Draft => l.text("草稿圖層", "下描きレイヤー", "Draft"),
             Self::Practice => l.text("練習圖層", "練習レイヤー", "Practice"),
+            Self::PositionLocked => layer_words(l, ["位置鎖定","位置锁定","位置ロック","Position locked","위치 잠금"]),
+            Self::Tagged => layer_words(l, ["有色標","有色标","パレットカラーあり","Colour tagged","팔레트 컬러 있음"]),
+            Self::Vector => layer_words(l, ["向量圖層","矢量图层","ベクターレイヤー","Vector","벡터"]),
+            Self::Lettering => layer_words(l, ["文字與漫畫","文字与漫画","テキスト・マンガ","Text and comics","텍스트 및 만화"]),
+            Self::MaskUnlinked => layer_words(l, ["未連動蒙版","未链接蒙版","マスクのリンクなし","Unlinked mask","마스크 연결 해제"]),
         }
     }
 }
@@ -79,6 +96,8 @@ pub enum LayerOrder {
 #[derive(Clone, Copy)]
 pub enum LayerFlag {
     Lock(bool),
+    LockPosition(bool),
+    PaletteColor(Option<Rgb>),
     Alpha(bool),
     Hidden(bool),
     Role(Role),
@@ -90,9 +109,13 @@ pub struct LayerProperties {
     pub name: String,
     pub opacity: u8,
     pub blend: Blend,
+    pub pass_through: bool,
     pub role: Role,
     pub visible: bool,
     pub locked: bool,
+    pub position_locked: bool,
+    pub palette_color: Option<Rgb>,
+    pub mask_linked: Option<bool>,
     pub alpha_lock: bool,
 }
 impl From<&LayerInfo> for LayerProperties {
@@ -101,14 +124,86 @@ impl From<&LayerInfo> for LayerProperties {
             name: l.name.clone(),
             opacity: l.opacity,
             blend: l.blend,
+            pass_through: l.pass_through,
             role: l.role,
             visible: !l.hidden,
             locked: l.locked,
+            position_locked: l.position_locked,
+            palette_color: l.palette_color,
+            mask_linked: l.mask.then_some(!l.mask_unlinked),
             alpha_lock: l.alpha_lock,
         }
     }
 }
+
+pub fn through_title(l: Lang) -> &'static str {
+    match l {
+        Lang::Zh => "穿透",
+        Lang::ZhHans => "穿透",
+        Lang::Ja => "通過",
+        Lang::En => "Through",
+        Lang::Ko => "통과",
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ThroughIssue {
+    Folder,
+    Opacity,
+    Mask,
+    Clipping,
+    Locked,
+}
+
+impl ThroughIssue {
+    pub fn title(self, l: Lang) -> &'static str {
+        let words = match self {
+            Self::Folder => ["請單選資料夾", "请单选文件夹", "フォルダーを1つ選択", "Select one folder", "폴더 하나 선택"],
+            Self::Opacity => ["不透明度需為 100%", "不透明度须为 100%", "不透明度を100%に", "Requires 100% opacity", "불투명도 100% 필요"],
+            Self::Mask => ["不支援蒙版", "不支持蒙版", "マスク併用不可", "Unavailable with a mask", "마스크와 함께 사용 불가"],
+            Self::Clipping => ["不支援剪裁", "不支持剪贴", "クリッピング併用不可", "Unavailable with clipping", "클리핑과 함께 사용 불가"],
+            Self::Locked => ["資料夾已鎖定", "文件夹已锁定", "フォルダーはロック中", "Folder locked", "폴더 잠김"],
+        };
+        words[match l { Lang::Zh => 0, Lang::ZhHans => 1, Lang::Ja => 2, Lang::En => 3, Lang::Ko => 4 }]
+    }
+}
+
 impl Page {
+    // Same sibling order and isolation conditions as the layer compositor.
+    fn through_issue(&self, i: usize, opacity: u8) -> Option<ThroughIssue> {
+        let Some(row) = self.info(i).filter(|row| row.kind == Kind::Group) else {
+            return Some(ThroughIssue::Folder);
+        };
+        if opacity != 255 {
+            return Some(ThroughIssue::Opacity);
+        }
+        if row.mask {
+            return Some(ThroughIssue::Mask);
+        }
+        if row.clip || self.layers[i + 1..].iter()
+            .find(|other| other.kind != Kind::Cleanup && other.parent == row.parent)
+            .is_some_and(|other| other.clip)
+        {
+            return Some(ThroughIssue::Clipping);
+        }
+        None
+    }
+    pub fn blend_title(&self, i: usize, l: Lang) -> &'static str {
+        let row = &self.layers[i];
+        if row.kind != Kind::Group || !row.pass_through {
+            return row.blend.title(l);
+        }
+        if self.through_issue(i, row.opacity).is_some() {
+            return match l {
+                Lang::Zh => "穿透暫停",
+                Lang::ZhHans => "穿透暂停",
+                Lang::Ja => "通過停止中",
+                Lang::En => "Through paused",
+                Lang::Ko => "통과 일시 중지",
+            };
+        }
+        through_title(l)
+    }
     pub fn find_layers(&self, name: &str, attr: LayerFilter) -> Vec<usize> {
         let query = name.trim().to_lowercase();
         (0..self.layer_count())
@@ -129,6 +224,11 @@ impl Page {
                         LayerFilter::Reference => row.role == Role::Reference,
                         LayerFilter::Draft => row.role == Role::Guide,
                         LayerFilter::Practice => row.role == Role::Practice,
+                        LayerFilter::PositionLocked => self.position_locked(i),
+                        LayerFilter::Tagged => row.palette_color.is_some(),
+                        LayerFilter::Vector => row.kind == Kind::Vector,
+                        LayerFilter::Lettering => row.kind == Kind::Lettering,
+                        LayerFilter::MaskUnlinked => row.info.mask && row.mask_unlinked,
                     }
             })
             .collect()
@@ -139,6 +239,12 @@ impl Page {
     }
     pub fn unlocked(&self, i: usize) -> bool {
         self.parent_unlocked(i) && !self.layers[i].locked
+    }
+    /// Position locks are inherited but never prevent painting or mask edits.
+    /// Use alongside editable/unlocked when moving existing artwork.
+    pub fn position_locked(&self, i: usize) -> bool {
+        self.chain(i)
+            .is_none_or(|rows| rows.iter().any(|&j| self.layers[j].position_locked))
     }
     fn roots(&self, rows: &[usize]) -> Vec<usize> {
         let mut end = self.layer_count();
@@ -345,8 +451,7 @@ impl Engine {
             } else {
                 layer.tiles = Ink::solid(p.w, p.h, [r, g, b, 255]);
             }
-            p.active += 1;
-            p.layers.insert(p.active, layer);
+            p.insert_new_layer(p.active + 1, layer);
             true
         })
     }
@@ -413,9 +518,41 @@ impl Engine {
         self.target = self.state.current().default_target();
         true
     }
+    pub fn pass_through_issue(&self) -> Option<ThroughIssue> {
+        self.pass_through_issue_at_opacity(self.state.current().opacity)
+    }
+    pub fn pass_through_issue_at_opacity(&self, opacity: u8) -> Option<ThroughIssue> {
+        let p = &self.state.page;
+        if self.selected_layers().len() != 1 || p.current().kind != Kind::Group {
+            return Some(ThroughIssue::Folder);
+        }
+        if !p.unlocked(p.active) {
+            return Some(ThroughIssue::Locked);
+        }
+        p.through_issue(p.active, opacity)
+    }
+    pub fn enable_pass_through(&mut self) -> bool {
+        if self.pass_through_issue().is_some() {
+            return false;
+        }
+        self.edit(|d| {
+            let row = &mut d.page.layers[d.page.active];
+            if row.pass_through {
+                return false;
+            }
+            row.blend = Blend::Normal;
+            row.pass_through = true;
+            true
+        })
+    }
     pub fn set_layer_properties(&mut self, props: LayerProperties) -> bool {
         let name = props.name.trim();
         if name.is_empty() || name.len() > 1024 || name.contains('\0') {
+            return false;
+        }
+        if props.pass_through && !self.state.current().pass_through
+            && (self.pass_through_issue_at_opacity(props.opacity).is_some() || props.blend != Blend::Normal)
+        {
             return false;
         }
         self.edit(|d| {
@@ -425,15 +562,18 @@ impl Engine {
             l.name = name.to_owned();
             l.hidden = !props.visible;
             l.locked = props.locked;
+            l.position_locked = props.position_locked;
+            l.palette_color = props.palette_color;
+            if l.mask && let Some(linked) = props.mask_linked {
+                l.mask_unlinked = !linked;
+            }
             if l.kind == Kind::Cleanup {
                 l.opacity = props.opacity;
                 return *l != old;
             }
             l.alpha_lock = props.alpha_lock;
             l.opacity = props.opacity;
-            if l.blend != props.blend {
-                l.pass_through = false;
-            }
+            l.pass_through = props.pass_through && props.blend == Blend::Normal;
             l.blend = props.blend;
             if l.kind != Kind::Scene {
                 l.role = props.role;
@@ -442,36 +582,7 @@ impl Engine {
         })
     }
     pub fn set_layer_flag(&mut self, flag: LayerFlag) -> bool {
-        let rows = self.selected_layers();
-        self.edit(|d| {
-            let mut changed = false;
-            for i in rows {
-                let l = &mut d.layers[i].info;
-                if l.kind == Kind::Cleanup
-                    && matches!(
-                        flag,
-                        LayerFlag::Blend(_) | LayerFlag::Alpha(_) | LayerFlag::Role(_)
-                    )
-                {
-                    continue;
-                }
-                let old = l.clone();
-                match flag {
-                    LayerFlag::Lock(v) => l.locked = v,
-                    LayerFlag::Alpha(v) => l.alpha_lock = v,
-                    LayerFlag::Hidden(v) => l.hidden = v,
-                    LayerFlag::Role(v) if l.kind != Kind::Scene => l.role = v,
-                    LayerFlag::Role(_) => continue,
-                    LayerFlag::Opacity(v) => l.opacity = v,
-                    LayerFlag::Blend(v) => {
-                        l.blend = v;
-                        l.pass_through = false
-                    }
-                }
-                changed |= old != *l;
-            }
-            changed
-        })
+        self.update_selected_layers(&[flag], None)
     }
     pub fn add_empty_group(&mut self, name: &str) -> bool {
         self.edit(|d| {
@@ -485,8 +596,7 @@ impl Engine {
             let mut group = p.fresh(name.trim());
             group.kind = Kind::Group;
             group.parent = p.current().parent;
-            p.active += 1;
-            p.layers.insert(p.active, group);
+            p.insert_new_layer(p.active + 1, group);
             true
         })
     }
@@ -605,14 +715,19 @@ impl Engine {
                 let mut m = Layer::new(bottom.id, bottom.name.clone());
                 m.parent = bottom.parent;
                 m.role = bottom.role;
-                m.tiles = p
-                    .isolated(&plan.roots, &plan.rows)
-                    .baked_pixels(None, View::DISPLAY);
+                let pair = p.isolated(&plan.roots, &plan.rows);
+                let Some(outer) = pair.bake_outside(View::DISPLAY) else { return false };
+                Arc::make_mut(&mut m.outside).tiles = outer;
+                m.tiles = pair.baked_pixels(None, View::DISPLAY);
                 m
             } else {
                 p.fresh(name)
             };
             if !local {
+                if mode != LayerMerge::Stamp {
+                    let Some(outer) = p.bake_outside(View::EXPORT) else { return false };
+                    Arc::make_mut(&mut merged.outside).tiles = outer;
+                }
                 merged.tiles = p.baked_pixels(paper, View::EXPORT);
             }
             let insert = if local {
@@ -693,7 +808,7 @@ impl Engine {
             && p.layers[i - 1..=i]
                 .iter()
                 .all(|l| l.kind == Kind::Paint && !l.alpha_lock)
-            && !p.layers[i].tiles.is_empty()
+            && (!p.layers[i].tiles.is_empty() || !p.layers[i].outside.tiles.is_empty())
             && self.can_combine_layers(LayerMerge::Down)
     }
     /// Merge the pair but retain an empty upper layer, its mask and settings.
@@ -711,8 +826,11 @@ impl Engine {
             merged.parent = lower.parent;
             merged.role = lower.role;
             merged.tiles = pair.baked_pixels(None, View::DISPLAY);
+            let Some(outer) = pair.bake_outside(View::DISPLAY) else { return false };
+            Arc::make_mut(&mut merged.outside).tiles = outer;
             p.layers[i - 1] = merged;
             p.layers[i].tiles.clear();
+            Arc::make_mut(&mut p.layers[i].outside).tiles.clear();
             Arc::make_mut(&mut p.layers[i].extra).traces.clear();
             true
         })
@@ -746,6 +864,8 @@ impl Engine {
             root.clip = false;
             root.blend = Blend::Normal;
             let pixels = content.baked_pixels(None, View::DISPLAY);
+            let Some(outer) = content.bake_outside(View::DISPLAY) else { return false };
+            Arc::make_mut(&mut p.layers[i].outside).tiles = outer;
             p.layers[i].tiles = pixels;
             p.layers[i].kind = Kind::Paint;
             p.layers.drain(start..i);
@@ -825,7 +945,7 @@ impl Engine {
             }
             let l = &mut p.layers[p.active];
             l.mask_default = 255 - l.mask_default;
-            for data in l.mask.values_mut() {
+            for data in l.mask.values_mut().chain(Arc::make_mut(&mut l.outside).mask.values_mut()) {
                 for v in Arc::make_mut(data) {
                     *v = 255 - *v;
                 }

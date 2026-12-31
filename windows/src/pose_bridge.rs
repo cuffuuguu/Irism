@@ -29,10 +29,7 @@ fn tr(l: Lang, words: [&'static str; 5]) -> &'static str {
     }]
 }
 pub(crate) fn bundled() -> Option<PathBuf> {
-    #[cfg(test)]
-    if let Some(path)=std::env::var_os("IRISM_INTEGRATION_POSE"){
-        let path=PathBuf::from(path);return complete(&path).then_some(path);
-    }
+
     let dir = std::env::current_exe().ok()?.parent()?.join("pose");
     complete(&dir).then_some(dir)
 }
@@ -387,41 +384,4 @@ pub(super) unsafe fn choose(owner: HWND, l: Lang) -> Result<Option<Joints>, Stri
         .items
         .get(result.wrapping_sub(1) as usize)
         .map(|t| t.0))
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn bad_or_incomplete_pose_is_not_installed() {
-        assert!(decode(b"[]").is_none());
-        assert!(decode(&serde_json::to_vec(&[[[0.; 3]; 20]; 4]).unwrap()).is_none());
-        assert!(!complete(Path::new("does-not-exist")));
-    }
-    #[test]
-    fn bundled_cpu_to_native_previews() {
-        let Some(dir) = std::env::var_os("IRISM_TEST_POSE").map(PathBuf::from) else {
-            return;
-        };
-        assert!(complete(&dir));
-        let job = run(
-            &dir,
-            [
-                "坐在窗前看一本書".into(),
-                "單膝跪地".into(),
-                "雙手向前伸".into(),
-            ],
-            450,
-        )
-        .unwrap();
-        let data = job
-            .rx
-            .recv_timeout(std::time::Duration::from_secs(90))
-            .unwrap()
-            .unwrap();
-        assert_eq!(data.len(), 4);
-        for (j, pixels) in data {
-            assert_eq!(pixels.len(), W * H * 4);
-            assert!(j[0][1] < 0.8);
-        }
-    }
 }

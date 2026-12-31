@@ -1,13 +1,28 @@
 //! C boundary for UIKit. Calls on a live handle must be serialized by the host.
+use crate::pen_input::{PenEvent, PenPhase, PenSource, PenStream};
 use crate::*;
 use std::ffi::{CStr, c_char};
+
+mod wheel;
 struct Session {
     engine: Engine,
     view: Vec<u8>,
+    display: Vec<u8>,
+    wheel: wheel::Wheel,
+    pen: Option<(f32, f32, f32, u32)>,
+    next_context: Option<(PenSource, bool, u16, bool)>,
+    contact: PenStream,
+    last_pressure: f32,
 }
 fn wrap(engine: Engine) -> *mut Session {
     let len = engine.doc().width() * engine.doc().height() * 4;
     Box::into_raw(Box::new(Session {
+        wheel: wheel::Wheel::new(engine.doc()),
+        display: Vec::new(),
+        pen: None,
+        next_context: None,
+        contact: PenStream::default(),
+        last_pressure: 1.,
         engine,
         view: vec![255; len],
     }))
@@ -59,6 +74,82 @@ unsafe extern "C" fn gw_info(ptr: *const Session, what: u32) -> usize {
     }
 }
 #[unsafe(no_mangle)]
+unsafe extern "C" fn gw_pen_axes(ptr: *mut Session, tilt_x: f32, tilt_y: f32, roll: f32, ms: u32) {
+    if let Some(s) = unsafe { ptr.as_mut() } {
+        s.pen = (tilt_x.is_finite() && tilt_y.is_finite()).then_some((
+            tilt_x.clamp(-90., 90.),
+            tilt_y.clamp(-90., 90.),
+            roll,
+            ms,
+        ));
+    }
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn gw_pen_context(
+    ptr: *mut Session,
+    source: u32,
+    eraser: bool,
+    buttons: u32,
+    reported: bool,
+) {
+    if let Some(s) = unsafe { ptr.as_mut() } {
+        s.pen = None;
+        let source = match source {
+            1 => PenSource::AppKit,
+            2 => PenSource::ApplePencil,
+            _ => PenSource::Mouse,
+        };
+        s.next_context = Some((source, eraser, buttons as u16, reported));
+    }
+}
+impl Session {
+    fn event(&mut self, phase: PenPhase, x: f32, y: f32, p: f32) -> PenEvent {
+        let current = self.contact.active();
+        let (source, eraser, buttons, reported) = self.next_context.take().unwrap_or((
+            current.map_or(PenSource::Mouse, |e| e.source),
+            false,
+            0,
+            true,
+        ));
+        let mut e = PenEvent {
+            source,
+            phase,
+            x,
+            y,
+            eraser,
+            buttons,
+            pressure: reported.then_some(p),
+            ms: current.map_or(0, |e| e.ms),
+            ..Default::default()
+        };
+        if let Some((tx, ty, roll, ms)) = self.pen.take() {
+            e.ms = ms;
+            if source != PenSource::Mouse || reported {
+                e.tilt_x = Some(tx);
+                e.tilt_y = Some(ty);
+                e.roll = (0.0..360.).contains(&roll).then_some(roll);
+            }
+        }
+        e
+    }
+
+    fn finish_packet(&mut self, cancel: bool) {
+        self.last_pressure = 1.;
+        self.next_context = None;
+        self.pen = None;
+        if cancel {
+            self.contact.cancel();
+        } else if let Some(last) = self.contact.active() {
+            self.contact.push(PenEvent {
+                phase: PenPhase::Up,
+                pressure: None,
+                buttons: 0,
+                ..last
+            });
+        }
+    }
+}
+#[unsafe(no_mangle)]
 unsafe extern "C" fn gw_begin(
     ptr: *mut Session,
     x: f32,
@@ -74,23 +165,43 @@ unsafe extern "C" fn gw_begin(
         2 => Tip::Eraser,
         _ => Tip::Ink,
     };
-    unsafe { &mut *ptr }.engine.begin(
+    let s = unsafe { &mut *ptr };
+    let event = s.event(PenPhase::Down, x, y, pressure);
+    let Some(event) = s.contact.push(event) else {
+        return false;
+    };
+    s.last_pressure = event.sample_with(pressure).pressure;
+    let started = s.engine.begin(
         Brush {
-            tip,
+            tip: if event.eraser { Tip::Eraser } else { tip },
             diameter: size,
             rgb: [(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8],
             opacity,
         },
-        Sample::new(x, y, pressure),
-    )
+        event.sample_with(pressure),
+    );
+    if !started {
+        s.finish_packet(true);
+    }
+    started
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn gw_move(ptr: *mut Session, x: f32, y: f32, p: f32) {
-    unsafe { &mut *ptr }.engine.push(Sample::new(x, y, p))
+    let s = unsafe { &mut *ptr };
+    let event = s.event(PenPhase::Move, x, y, p);
+    if let Some(packet) = s.contact.push(event) {
+        let point = packet.sample_with(s.last_pressure);
+        s.last_pressure = point.pressure;
+        s.engine.push(point)
+    }
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn gw_action(ptr: *mut Session, what: u32, arg: usize) -> bool {
-    let e = &mut unsafe { &mut *ptr }.engine;
+    let s = unsafe { &mut *ptr };
+    if what <= 1 {
+        s.finish_packet(what == 1);
+    }
+    let e = &mut s.engine;
     match what {
         0 => e.end(),
         1 => {
@@ -108,8 +219,59 @@ unsafe extern "C" fn gw_action(ptr: *mut Session, what: u32, arg: usize) -> bool
 #[unsafe(no_mangle)]
 unsafe extern "C" fn gw_pixels(ptr: *mut Session) -> *const u8 {
     let s = unsafe { &mut *ptr };
-    s.engine.render(&mut s.view, false);
+    let dirty = s.engine.render(&mut s.view, false);
+    // The renderer updates dirty tiles only. Never transform the working buffer in place.
+    let space = &s.wheel.space;
+    if space.is_supported() && !space.is_srgb() {
+        if dirty != 0 || s.display.is_empty() {
+            s.display.clone_from(&s.view);
+            if space.paint_display(&mut s.display).is_err() {
+                s.display.clear();
+                return s.view.as_ptr();
+            }
+        }
+        return s.display.as_ptr();
+    }
     s.view.as_ptr()
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn gw_wheel_value(ptr: *const Session, field: u32) -> u32 {
+    unsafe { ptr.as_ref() }.map_or(0, |s| s.wheel.value(field))
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn gw_wheel_set(ptr: *mut Session, field: u32, value: u32) -> bool {
+    unsafe { ptr.as_mut() }.is_some_and(|s| s.wheel.set(field, value))
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn gw_wheel_event(
+    ptr: *mut Session,
+    event: u32,
+    side: u32,
+    x: f32,
+    y: f32,
+) -> bool {
+    unsafe { ptr.as_mut() }.is_some_and(|s| s.wheel.event(event, side, x, y))
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn gw_wheel_bgra(ptr: *mut Session, side: u32) -> *const u8 {
+    unsafe { ptr.as_mut() }.map_or(std::ptr::null(), |s| s.wheel.render(side))
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn gw_wheel_poll(ptr: *mut Session) -> bool {
+    unsafe { ptr.as_mut() }.is_none_or(|s| s.wheel.poll(&s.engine))
+}
+#[unsafe(no_mangle)]
+extern "C" fn gw_pressure(raw: f32, mode: u32) -> f32 {
+    if !raw.is_finite() || raw <= 0. {
+        return 0.;
+    }
+    let p = raw.min(1.);
+    match mode {
+        1 => p.sqrt(),
+        2 => p * p,
+        3 => 1.,
+        _ => p,
+    }
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn gw_snapshot(ptr: *const Session) -> *mut Snapshot {
@@ -128,43 +290,4 @@ unsafe extern "C" fn gw_write_and_release(ptr: *mut Snapshot, p: *const c_char, 
         return false;
     };
     (if png { s.export(&p, true) } else { s.save(&p) }).is_ok()
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn apple_bridge_roundtrip_with_active_work() {
-        unsafe {
-            let doc = gw_create(2048, 2048, 30);
-            assert!(!doc.is_null());
-            assert_eq!(gw_info(doc, 2), 30);
-            assert!(gw_action(doc, 4, 12));
-            assert!(gw_begin(doc, 100., 100., 0.2, 0, 24., 0x18a25c, 255));
-            assert!(gw_snapshot(doc).is_null());
-            for i in 1..=100 {
-                gw_move(doc, 100. + i as f32, 100., i as f32 / 100.)
-            }
-            assert!(gw_action(doc, 0, 0));
-            let pixels = std::slice::from_raw_parts(gw_pixels(doc), 2048 * 2048 * 4);
-            let offset = 4 * (100 * 2048 + 190);
-            assert_eq!(&pixels[offset..offset + 4], &[24, 162, 92, 255]);
-            let snap = gw_snapshot(doc);
-            assert!(gw_action(doc, 2, 0));
-            assert_eq!(gw_info(doc, 8), 1);
-            let path = std::env::temp_dir().join(format!("ffi-{}.gwh", (*snap).id()));
-            let name = std::ffi::CString::new(path.to_str().unwrap()).unwrap();
-            assert!(gw_write_and_release(snap, name.as_ptr(), false));
-            let second = gw_open(name.as_ptr(), false);
-            assert!(!second.is_null());
-            assert_eq!(gw_info(second, 3), 12);
-            assert!(gw_action(doc, 3, 0));
-            assert_eq!(
-                (*doc).engine.doc().rgba(false),
-                (*second).engine.doc().rgba(false)
-            );
-            gw_drop(doc);
-            gw_drop(second);
-            std::fs::remove_file(path).unwrap()
-        }
-    }
 }

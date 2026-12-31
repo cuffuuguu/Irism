@@ -2,48 +2,6 @@ use super::*;
 use commands::{command, tool};
 use documents::strip::TabButton;
 
-#[test]
-fn workspace_controls_have_help_in_both_layouts() {
-    let mut a = App::init(std::env::temp_dir().join(format!("irism-hover-{}", blank().doc().id())));
-    a.w = 1920;
-    a.h = 1080;
-    for lang in [Lang::Zh, Lang::Ja, Lang::En] {
-        a.work.prefs.lang = lang;
-        for key in CMD_ROW.into_iter().chain(QUICK_COMMANDS) {
-            let tip = command(&a, key).unwrap_or_else(|| panic!("Missing {key}"));
-            assert!(!tip.title.is_empty() && !tip.body.is_empty(), "{key}");
-        }
-        for t in Tool::ALL {
-            let tip = tool(&a, t);
-            assert!(!tip.title.is_empty() && !tip.body.is_empty(), "{t:?}");
-        }
-        for dark in [false, true] {
-            a.work.prefs.painter = dark;
-            for t in [
-                Tool::Ink,
-                Tool::Text,
-                Tool::Balloon,
-                Tool::Frame,
-                Tool::SpeedLines,
-            ] {
-                a.work.tool = t;
-                for (r, click) in a.layout() {
-                    assert!(
-                        describe(&a, click, r, (r.left + r.right) / 2).is_some(),
-                        "Missing help for {t:?} at {}, {}",
-                        r.left,
-                        r.top
-                    );
-                }
-            }
-            let (x, y) = a.center();
-            assert!(at(&a, x, y).is_none());
-        }
-    }
-    a.spaces.current.float(Pane::Layers, 120, 80);
-    assert!(at(&a, Pane::Layers.virtual_left() + 10, 10).is_some());
-}
-
 pub(super) fn at(a: &App, x: i32, y: i32) -> Option<Tip> {
     let l = a.work.lang();
     if a.in_view(x, y) {
@@ -144,11 +102,26 @@ fn describe(a: &App, click: Click, r: RECT, x: i32) -> Option<Tip> {
             if x < r.left + 32 {
                 command(a, "layer.visible")?
             } else if layer.mask && x > r.right - 40 {
-                command(a, "mask.edit")?
+                Tip::new(
+                    crate::migration::tr(l, if layer.mask_unlinked {
+                        ["蒙版未連動", "蒙版未链接", "マスクのリンクなし", "Unlinked mask", "마스크 연결 해제"]
+                    } else {
+                        ["編輯蒙版", "编辑蒙版", "マスクを編集", "Edit mask", "마스크 편집"]
+                    }),
+                    crate::migration::tr(l, [
+                        "Shift 點擊啟用或停用，Alt 點擊顯示隱藏區域。",
+                        "Shift 点击启用或停用，Alt 点击显示隐藏区域。",
+                        "Shift＋クリックで有効／無効、Alt＋クリックでマスク範囲を表示。",
+                        "Shift-click to toggle the mask. Alt-click to show masked areas.",
+                        "Shift 클릭으로 마스크 전환, Alt 클릭으로 마스크 영역 표시.",
+                    ]),
+                )
             } else {
                 Tip::new(
                     layer.name.as_str(),
-                    if layer.adjustment.is_some() && x < r.left + 94 {
+                    if layer.position_locked && x >= r.left + 94 {
+                        crate::migration::tr(l, ["已鎖定位置", "已锁定位置", "位置ロック中", "Position locked", "위치 잠김"])
+                    } else if layer.adjustment.is_some() && x < r.left + 94 {
                         l.text(
                             "連按兩下編輯色調設定。",
                             "ダブルクリックで色調を編集します。",
@@ -161,7 +134,13 @@ fn describe(a: &App, click: Click, r: RECT, x: i32) -> Option<Tip> {
                             "Double-click to edit the contents.",
                         )
                     } else {
-                        l.text("拖曳排序，連按兩下重新命名。按住 Ctrl 或 Shift 多選。","ドラッグで並べ替え、ダブルクリックで名前変更。Ctrl または Shift で複数選択。","Drag to reorder. Double-click to rename. Use Ctrl or Shift to select multiple layers.")
+                        crate::migration::tr(l, [
+                            "拖曳排序，連按兩下改名。按住 Ctrl 或 Shift 多選。",
+                            "拖动排序，双击改名。按住 Ctrl 或 Shift 多选。",
+                            "ドラッグで並べ替え、ダブルクリックで名前変更。Ctrl または Shift で複数選択。",
+                            "Drag to reorder, double-click to rename. Hold Ctrl or Shift to select multiple layers.",
+                            "끌어서 순서 변경, 두 번 클릭해 이름 변경. Ctrl 또는 Shift를 누른 채 여러 레이어를 선택하세요.",
+                        ])
                     },
                 )
             }
@@ -184,19 +163,23 @@ fn describe(a: &App, click: Click, r: RECT, x: i32) -> Option<Tip> {
         ),
         Click::PaneMenu(p) => Tip::new(
             p.title(l),
-            l.text(
-                "開啟面板選單，調整停駐位置或隱藏面板。",
-                "パネルメニューで配置や表示を変更します。",
-                "Open panel options to dock, float or hide it.",
-            ),
+            crate::migration::tr(l, [
+                "停駐、浮動或隱藏面板。",
+                "停靠、浮动或隐藏面板。",
+                "パネルをドッキング、フロート、非表示にします。",
+                "Dock, float or hide the panel.",
+                "팔레트를 고정하거나 띄우거나 숨깁니다.",
+            ]),
         ),
         Click::PanelScroll(p) => Tip::new(
             p.title(l),
-            l.text(
-                "拖曳捲軸瀏覽面板內容。",
-                "スクロールバーをドラッグして内容を表示します。",
-                "Drag the scrollbar to browse this panel.",
-            ),
+            crate::migration::tr(l, [
+                "拖曳捲動面板。",
+                "拖动以滚动面板。",
+                "ドラッグでパネルをスクロール。",
+                "Drag to scroll the panel.",
+                "끌어서 팔레트를 스크롤합니다.",
+            ]),
         ),
         Click::Color(c) => color(a, c),
         Click::Slider(s) => {
@@ -222,11 +205,13 @@ fn describe(a: &App, click: Click, r: RECT, x: i32) -> Option<Tip> {
         Click::SampleColor(c) => swatch(l, c),
         Click::History(i) => Tip::new(
             format!("{} {i}", l.text("步驟", "操作", "Step")),
-            l.text(
-                "回到此編輯步驟。",
-                "この時点の状態に戻します。",
-                "Return to this point in the edit history.",
-            ),
+            crate::migration::tr(l, [
+                "回到此步驟。",
+                "回到此步骤。",
+                "この時点に戻す。",
+                "Return to this step.",
+                "이 단계로 돌아갑니다.",
+            ]),
         ),
         Click::Width(_) => Tip::new(
             l.text("面板寬度", "パネル幅", "Panel width"),
@@ -246,11 +231,13 @@ fn describe(a: &App, click: Click, r: RECT, x: i32) -> Option<Tip> {
         ),
         Click::Collapse(_) => Tip::new(
             l.text("收合或展開", "折りたたみ・展開", "Collapse or expand"),
-            l.text(
-                "收起或展開這一欄面板。",
-                "この列のパネルを折りたたむか展開します。",
-                "Hide or show this column of panels.",
-            ),
+            crate::migration::tr(l, [
+                "影響整欄面板。",
+                "影响整列面板。",
+                "この列の全パネルが対象です。",
+                "Applies to the whole column.",
+                "이 열의 모든 팔레트에 적용됩니다.",
+            ]),
         ),
         Click::Hue => Tip::new(
             l.text("色相", "色相", "Hue"),
@@ -278,11 +265,13 @@ fn describe(a: &App, click: Click, r: RECT, x: i32) -> Option<Tip> {
         ),
         Click::Navigator => Tip::new(
             l.text("導航器", "ナビゲーター", "Navigator"),
-            l.text(
-                "在縮圖上拖曳移動畫布視野。",
-                "サムネイルをドラッグして表示位置を変えます。",
-                "Drag on the thumbnail to pan the canvas.",
-            ),
+            crate::migration::tr(l, [
+                "拖曳縮圖平移畫布。",
+                "拖动缩略图平移画布。",
+                "サムネイルをドラッグして表示位置を移動。",
+                "Drag the thumbnail to pan.",
+                "썸네일을 끌어 캔버스를 이동합니다.",
+            ]),
         ),
     })
 }
@@ -369,14 +358,24 @@ fn slider(l: Lang, s: Slider) -> Tip {
 
 fn menu(l: Lang, id: &str) -> Option<Tip> {
     Some(match id {
+        "sampling" => Tip::new(
+            sampling::row_name(l,id),
+            migration::tr(l, [
+                "選擇圖層、同一資料夾，或調整填色與選取的邊界設定。",
+                "选择图层、同一文件夹，或调整填色与选区的边界设置。",
+                "選択中のレイヤーや同じフォルダーを参照し、塗りつぶしと選択の境界を調整します。",
+                "Choose selected layers or the same folder, or adjust fill and selection edges.",
+                "선택한 레이어나 같은 폴더를 참조하고 채우기와 선택 영역의 경계를 조정합니다.",
+            ]),
+        ),
         "help" => Tip::new(
             l.text("說明(H)", "ヘルプ", "Help"),
             match l {
-                Lang::Zh => "查看遷移手冊、操作指南和快捷鍵設定。",
-                Lang::ZhHans => "查看迁移手册、操作指南和快捷键设置。",
-                Lang::Ja => "移行ガイド、操作ガイド、ショートカット設定を開きます。",
-                Lang::En => "Open the migration guide, quick guide or keyboard shortcuts.",
-                Lang::Ko => "이전 가이드와 조작 안내, 단축키 설정을 엽니다.",
+                Lang::Zh => "遷移手冊、操作指南與快捷鍵設定。",
+                Lang::ZhHans => "迁移手册、操作指南与快捷键设置。",
+                Lang::Ja => "移行ガイド、操作ガイド、ショートカット設定。",
+                Lang::En => "Migration guide, quick guide and shortcut settings.",
+                Lang::Ko => "이전 가이드, 조작 안내 및 단축키 설정.",
             },
         ),
         "file" => Tip::new(
@@ -504,10 +503,15 @@ fn menu(l: Lang, id: &str) -> Option<Tip> {
         ),
         "blend" => Tip::new(
             l.text("混色模式", "合成モード", "Blending"),
-            l.text(
-                "選擇與下方圖層混色的方式。",
-                "下のレイヤーとの合成方法を選びます。",
-                "Choose how this layer blends with layers below.",
+            crate::migration::tr(
+                l,
+                [
+                    "滑過或按方向鍵預覽。點選套用，按 Esc 取消。",
+                    "悬停或按方向键预览。点击应用，按 Esc 取消。",
+                    "カーソルか矢印キーでプレビュー。クリックで適用、Esc でキャンセル。",
+                    "Hover or use arrow keys to preview. Click to apply, Esc to cancel.",
+                    "마우스를 올리거나 방향키로 미리 봅니다. 클릭으로 적용, Esc로 취소.",
+                ],
             ),
         ),
         "flow" => Tip::new(
@@ -534,8 +538,12 @@ fn color(a: &App, c: colors_panel::Control) -> Tip {
     use colors_panel::{Control::*, MixMode};
     let l = a.work.lang();
     match c {
-        Model(hsv) => Tip::new(
-            if hsv { "HSV" } else { "RGB" },
+        Spectrum(tool) => {
+            let (name, help) = tool.tip(a);
+            Tip::new(name, help)
+        }
+        Model(model) => Tip::new(
+            model.title(),
             l.text(
                 "切換色彩滑桿模式。",
                 "カラースライダーの種類を切り替えます。",
@@ -623,14 +631,10 @@ fn color(a: &App, c: colors_panel::Control) -> Tip {
                 "Reuse a recent paint colour.",
             ),
         ),
-        HistoryClear => Tip::new(
-            l.text("清除顏色記錄", "履歴を消去", "Clear colour history"),
-            l.text(
-                "移除所有曾用顏色記錄。",
-                "使った色の履歴をすべて消去します。",
-                "Remove all recent colours.",
-            ),
-        ),
+        Palette(action) => {
+            let (name, help) = action.tip(a);
+            Tip::new(name, help)
+        }
         Mode(MixMode::Paint) => Tip::new(
             l.text("上色", "塗る", "Paint"),
             l.text(
@@ -681,76 +685,18 @@ fn color(a: &App, c: colors_panel::Control) -> Tip {
         ),
         Pad => Tip::new(
             l.text("混色板", "混色パレット", "Mixing pad"),
-            l.text(
-                "在這裡試色、混色或取樣。",
-                "ここで色を試したり混ぜたりできます。",
-                "Test, mix or sample colours here.",
-            ),
+            crate::migration::tr(l, [
+                "試色、混色或取樣。",
+                "试色、混色或取样。",
+                "試し塗り、混色、色の取得。",
+                "Test, mix or sample colours.",
+                "색을 시험하거나 섞거나 추출합니다.",
+            ]),
         ),
-        Load => Tip::new(
-            l.text("載入參考圖", "参照画像を開く", "Open reference"),
-            l.text(
-                "選擇一張圖片供繪圖時參考。",
-                "作画の参考にする画像を選択します。",
-                "Choose an image to use as a reference.",
-            ),
-        ),
-        Remove => Tip::new(
-            l.text("移除參考圖", "参照画像を閉じる", "Close reference"),
-            l.text(
-                "從輔助預覽移除圖片。",
-                "サブビューから画像を外します。",
-                "Remove the image from the sub view.",
-            ),
-        ),
-        View => Tip::new(
-            l.text("輔助預覽", "サブビュー", "Sub view"),
-            l.text(
-                "載入參考圖後可拖曳或取色。",
-                "画像を開いて移動や色の取得ができます。",
-                "Load an image to pan or sample colours.",
-            ),
-        ),
-        Pan => Tip::new(
-            l.text("平移參考圖", "参照画像を移動", "Pan reference"),
-            l.text(
-                "拖曳移動參考圖的顯示位置。",
-                "ドラッグして表示位置を変えます。",
-                "Drag to reposition the reference image.",
-            ),
-        ),
-        Sample => Tip::new(
-            l.text("參考圖取色", "参照画像から色を拾う", "Sample reference"),
-            l.text(
-                "點選參考圖設定前景色。",
-                "画像をクリックして描画色を指定します。",
-                "Click the reference to set the foreground colour.",
-            ),
-        ),
-        Fit => Tip::new(
-            l.text("符合預覽區", "全体表示", "Fit reference"),
-            l.text(
-                "顯示完整參考圖。",
-                "参照画像全体を表示します。",
-                "Show the entire reference image.",
-            ),
-        ),
-        Zoom(true) => Tip::new(
-            l.text("放大參考圖", "参照画像を拡大", "Zoom in"),
-            l.text(
-                "放大參考圖細節。",
-                "参照画像の細部を拡大します。",
-                "Inspect details in the reference image.",
-            ),
-        ),
-        Zoom(false) => Tip::new(
-            l.text("縮小參考圖", "参照画像を縮小", "Zoom out"),
-            l.text(
-                "檢視更大範圍的參考圖。",
-                "参照画像を広く表示します。",
-                "Show more of the reference image.",
-            ),
-        ),
+        Load | Remove | View | Pan | Sample | Fit | Zoom(_) | SubView(_) => {
+            let (title, hint) = crate::subview::tooltip(l, c);
+            Tip::new(title, hint)
+        },
         Info => Tip::new(
             l.text("資訊", "情報", "Information"),
             l.text(

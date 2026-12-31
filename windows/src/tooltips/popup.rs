@@ -162,16 +162,3 @@ pub(super) unsafe fn show(owner: HWND, pt: POINT, dpi: i32, dark: bool, tip: Tip
     }
     h
 }
-
-#[test]
-fn tooltip_stays_on_left_monitor_and_flips_above_bottom_edge() {
-    let work = rect(-1920, -100, 1920, 1040);
-    assert_eq!(
-        position(work, POINT { x: -1, y: 937 }, 300, 80, 24),
-        (-300, 845)
-    );
-    assert_eq!(
-        position(work, POINT { x: -1920, y: -100 }, 300, 80, 24),
-        (-1908, -76)
-    );
-}

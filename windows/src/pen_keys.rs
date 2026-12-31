@@ -1,0 +1,963 @@
+//! Bind delivered events rather than hard-coding a tablet model or changing its driver.
+use super::*;
+use publishing::{Form, Panel, caption};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+pub(super) mod chord;
+mod learn;
+mod navigation;
+use chord::{Chord, Key, Mods};
+pub(super) const OPEN_QUICK: u32 = WM_APP + 234;
+// Code 4 already means zoom on a horizontal wheel.
+pub(super) const ROTATE_WHEEL: u8 = 5;
+
+pub(super) fn tip_name(l: Lang, eraser: bool) -> &'static str {
+    match (l, eraser) {
+        (Lang::Ja, true) => "テールスイッチ",
+        (Lang::Ja, false) => "ペン先",
+        (_, true) => "Eraser",
+        (_, false) => "Tip",
+    }
+}
+
+#[derive(Copy, Clone, PartialEq, Default, Serialize, Deserialize, Debug)]
+pub(super) enum Binding {
+    #[default]
+    Native,
+    Pick,
+    Pan,
+    Erase,
+    Undo,
+    Redo,
+    Ignore,
+    Quick,
+    Zoom,
+    Rotate,
+}
+use Binding::*;
+impl Binding {
+    fn label(self, l: Lang) -> &'static str {
+        match self {
+            Native => l.text("沿用原操作", "標準の操作", "Default"),
+            Pick => l.text("吸色", "スポイト", "Eyedropper"),
+            Pan => l.text("平移", "手のひら", "Pan"),
+            Erase => l.text("暫用橡皮擦", "消しゴム", "Eraser"),
+            Undo => l.text("復原", "取り消し", "Undo"),
+            Redo => l.text("重做", "やり直し", "Redo"),
+            Ignore => l.text("忽略", "無効", "Ignore"),
+            Quick => l.text("快速存取", "クイックアクセス", "Quick access"),
+            Zoom => migration::tr(l, ["左右拖曳縮放", "左右拖动缩放", "左右ドラッグでズーム", "Drag to zoom", "좌우로 드래그해 확대/축소"]),
+            Rotate => migration::tr(l, ["旋轉畫布", "旋转画布", "キャンバスを回転", "Rotate canvas", "캔버스 회전"]),
+        }
+    }
+}
+#[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
+#[serde(default)]
+pub(super) struct Bindings {
+    keys: [Binding; 8],
+    wheel: u8,
+    ctrl_wheel: u8,
+    driver_buttons: bool,
+    pub(super) pan_wheels: bool,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    modified: BTreeMap<u16, Binding>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    wheels: BTreeMap<u16, u8>,
+}
+impl Default for Bindings {
+    fn default() -> Self {
+        Self {
+            // Only the pen slots get canvas defaults. Existing serialized
+            // arrays, including an explicit Native, still replace all slots.
+            keys: [Native, Native, Native, Native, Native, Pick, Pick, Pan],
+            wheel: 0,
+            ctrl_wheel: 0,
+            driver_buttons: false,
+            pan_wheels: false,
+            modified: BTreeMap::new(),
+            wheels: BTreeMap::new(),
+        }
+    }
+}
+#[derive(Default)]
+pub(super) struct State {
+    pub hover_source: Option<Source>,
+    departure: Option<(Source, Instant)>,
+    pub buttons: u32,
+    pub ink_barrel: bool,
+    pub mouse_up: Option<u32>,
+    mouse_x: usize,
+    once: [Option<Key>; 2],
+    recent: Option<(Instant, Source, f32, f32)>,
+    navigation: navigation::Hover,
+    pen_pan: Option<Source>,
+    pan_motion: bool,
+    wheel_remainder: i32,
+    horizontal_remainder: i32,
+    pub trace: Vec<String>,
+}
+impl State {
+    pub(super) fn restart(&mut self) {
+        let trace = std::mem::take(&mut self.trace);
+        *self = Self { trace, ..Default::default() };
+    }
+    pub(super) fn device_departure(&mut self, now: Instant) {
+        self.departure = self.hover_source.map(|source| (source, now));
+    }
+    pub(super) fn end_binding(&mut self) {
+        self.mouse_up = None;
+        self.hover_source = None;
+        self.departure = None;
+    }
+    pub(super) fn side_note(
+        &self,
+        cfg: &Bindings,
+        l: Lang,
+        src: Source,
+        buttons: u32,
+    ) -> Option<String> {
+        let key = Key::pen(src, buttons, true)?;
+        if cfg.driver_buttons {
+            return Some(format!(
+                "{} → {}",
+                key.name(l),
+                l.text("驅動程式", "ドライバー", "Driver")
+            ));
+        }
+        let chord = Chord {
+            key,
+            mods: Mods::current(0)?,
+        };
+        Some(format!(
+            "{}  →  {}",
+            chord.name(l),
+            cfg.side_action(chord).label(l)
+        ))
+    }
+    pub(super) fn alias_note(
+        &mut self,
+        cfg: &Bindings,
+        l: Lang,
+        m: u32,
+        w: usize,
+        x: i32,
+        y: i32,
+    ) -> Option<String> {
+        let key = Key::mouse(m, w)?;
+        let mods = Mods::current(w)?;
+        let c = Chord { key, mods };
+        if !matches!(mods, Mods::Plain | Mods::Ctrl) {
+            return None;
+        }
+        if key == Key::Wheel && cfg.pan_wheels {
+            return Some(format!("{} → {}", c.name(l), Pan.label(l)));
+        }
+        if cfg.driver_buttons {
+            return None;
+        }
+        let src = if key == Key::Wheel || (key == Key::Right && mods == Mods::Ctrl) {
+            self.navigation.origin(x, y, mods == Mods::Ctrl)?
+        } else {
+            self.pen_origin(x, y)?
+        };
+        let second = match key {
+            Key::Right if cfg.button(c) == Native => mods == Mods::Ctrl,
+            Key::Wheel if cfg.scroll(c) == 0 => true,
+            _ => return None,
+        };
+        let action = cfg.side_fallback(src, second);
+        if action == Native || (key == Key::Wheel && !matches!(action, Pan | Ignore)) {
+            return None;
+        }
+        Some(format!(
+            "{} · {} → {}",
+            src.name_for(l),
+            c.name(l),
+            action.label(l)
+        ))
+    }
+    pub(super) fn observe(&mut self, source: Source, x: f32, y: f32, eraser: bool) {
+        if self.departure.is_some_and(|(s, _)| s == source) {
+            self.departure = None;
+        }
+        self.recent = (!eraser).then(|| (Instant::now(), source, x, y));
+        self.navigation.observe(source, x, y, eraser);
+    }
+    pub(super) fn left(&mut self, source: Source) {
+        if self.pen_pan == Some(source) {
+            self.pen_pan = None;
+        }
+        self.navigation.left(source);
+        self.once[usize::from(source == Source::WinTab)] = None;
+        if self.recent.is_some_and(|(_, s, _, _)| s == source) {
+            self.recent = None;
+        }
+    }
+    fn pen_origin(&self, x: i32, y: i32) -> Option<Source> {
+        let nearby = self.recent.and_then(|(time, src, px, py)| {
+            (time.elapsed().as_millis() <= 120 && (px - x as f32).hypot(py - y as f32) <= 8.)
+                .then_some(src)
+        });
+        match pen::mouse_origin() {
+            Some(Source::Ink) => nearby.or(Some(Source::Ink)),
+            Some(_) => None,
+            None => nearby,
+        }
+    }
+    pub fn note(&mut self, s: String) {
+        if self.trace.last() == Some(&s) {
+            return;
+        }
+        if self.trace.len() >= 5 {
+            self.trace.remove(0);
+        }
+        self.trace.push(s)
+    }
+}
+struct Settings {
+    cfg: Bindings,
+    l: Lang,
+    history: String,
+    mode: Mode,
+}
+pub(super) unsafe fn edit(
+    h: HWND,
+    l: Lang,
+    cfg: &mut Bindings,
+    history: String,
+) -> Result<(), String> {
+    edit_in_mode(h, l, cfg, history, Mode::Auto)
+}
+pub(super) unsafe fn edit_in_mode(
+    h: HWND,
+    l: Lang,
+    cfg: &mut Bindings,
+    history: String,
+    mode: Mode,
+) -> Result<(), String> {
+    let mut ui = Settings {
+        l,
+        cfg: cfg.clone(),
+        history,
+        mode,
+    };
+    if ui.form().show(h, true, &mut ui)? == 1 {
+        *cfg = ui.cfg;
+    }
+    Ok(())
+}
+fn wheel_name(i: u8, l: Lang) -> &'static str {
+    match i {
+        ROTATE_WHEEL => Rotate.label(l),
+        1 => l.text("上下平移", "上下移動", "Pan vertically"),
+        2 => l.text("左右平移", "左右移動", "Pan horizontally"),
+        3 => l.text("忽略", "無効", "Ignore"),
+        _ => l.text("縮放", "ズーム", "Zoom"),
+    }
+}
+impl Settings {
+    fn form(&self) -> Form {
+        let l = self.l;
+        let mut f = Form::new(
+            l.text(
+                "筆鍵與畫布操作",
+                "ペンボタンとキャンバス操作",
+                "Pen and canvas controls",
+            ),
+            337,
+            350,
+        );
+        f.label(
+            69,
+            [10, 8, 320, 22],
+            migration::tr(l, [
+                "點選動作即可切換。要偵測按鍵或滾輪，按「開始學習」。",
+                "点击动作即可切换。要检测按键或滚轮，点击“开始学习”。",
+                "操作名をクリックすると割り当てが切り替わります。\r\n実際のボタンを使って設定するには［入力を検出］を押してください。",
+                "Click an action to cycle through options. Choose Start learning to detect a button or wheel.",
+                "동작을 클릭해 변경하세요. 버튼이나 휠을 감지하려면 ‘학습 시작’을 누르세요.",
+            ]),
+        );
+        let keys = [
+            l.text("右鍵", "右クリック", "Right click"),
+            l.text("Ctrl ＋ 右鍵", "Ctrl＋右クリック", "Ctrl + Right"),
+            l.text("中鍵", "中ボタン", "Middle click"),
+            "X1",
+            "X2",
+            l.text("Ink 筆側鍵", "Ink サイドボタン", "Ink barrel"),
+            l.text("WinTab 側鍵 1", "WinTab ボタン1", "WinTab side 1"),
+            l.text("WinTab 側鍵 2", "WinTab ボタン2", "WinTab side 2"),
+            l.text("滾輪", "ホイール", "Wheel"),
+            l.text("Ctrl ＋ 滾輪", "Ctrl＋ホイール", "Ctrl + Wheel"),
+        ];
+        for (i, name) in keys.iter().enumerate() {
+            let x = 10 + i as u16 / 5 * 163;
+            let y = 32 + i as u16 % 5 * 23;
+            f.label(300 + i as i32, [x, y + 3, 70, 15], name);
+            f.button(100 + i as i32, [x + 70, y, 85, 19], "");
+        }
+        f.label(
+            200,
+            [10, 224, 310, 15],
+            l.text(
+                "最近的畫布輸入（由舊至新）",
+                "キャンバスでの入力履歴（古い順）",
+                "Recent canvas events · oldest first",
+            ),
+        );
+        f.label(201, [10, 240, 315, 69], &self.history);
+        f.button(224, [10, 175, 151, 20], "");
+        f.button(225, [173, 175, 152, 20], "");
+        f.label(226, [10, 199, 316, 24], migration::tr(l, [
+            "筆選單開不了，選「交給驅動」。懸空時誤縮放，選「全部平移」，滑鼠滾輪也會改為平移。",
+            "笔菜单打不开时，选“交给驱动”。悬停时误缩放，选“全部平移”，鼠标滚轮也会改为平移。",
+            "ペンのメニューが開かないときは［ドライバーに任せる］を選んでください。\r\n［移動のみ］にすると、ペンとマウスのホイールでズームせずに移動できます。",
+            "Choose Driver for the pen menu. If hovering zooms, Pan all switches all wheels to pan, including the mouse.",
+            "펜 메뉴가 안 열리면 ‘드라이버’를 선택하세요. 펜을 띄울 때 확대되면 ‘모두 이동’을 선택하세요. 마우스 휠도 이동으로 바뀝니다.",
+        ]));
+        f.button(
+            222,
+            [10, 150, 151, 20],
+            migration::tr(l, ["開始學習…", "开始学习…", "入力を検出…", "Start learning…", "학습 시작…"]),
+        );
+        f.button(
+            223,
+            [173, 150, 152, 20],
+            l.text(
+                "管理組合與清除…",
+                "割り当ての編集・解除…",
+                "Edit or clear bindings…",
+            ),
+        );
+        f.button(
+            220,
+            [10, 319, 86, 20],
+            l.text("恢復預設", "初期値に戻す", "Reset"),
+        );
+        f.button(
+            221,
+            [101, 319, 91, 20],
+            l.text("吸色＋平移", "スポイト＋手のひら", "Pick + pan"),
+        );
+        f.button(
+            IDCANCEL,
+            [198, 319, 60, 20],
+            l.text("取消", "キャンセル", "Cancel"),
+        );
+        f.button(IDOK, [265, 319, 60, 20], l.text("套用", "適用", "Apply"));
+        f
+    }
+    unsafe fn refresh(&self, h: HWND) {
+        let l = self.l;
+        caption(
+            h,
+            224,
+            if self.cfg.driver_buttons {
+                migration::tr(l, [
+                    "筆側鍵：交給驅動",
+                    "笔侧键：交给驱动",
+                    "サイドボタン：ドライバーに任せる",
+                    "Pen buttons · Driver",
+                    "펜 버튼 · 드라이버",
+                ])
+            } else {
+                migration::tr(l, ["筆側鍵：Irism", "笔侧键：Irism", "サイドボタン：Irism で設定", "Pen buttons · Irism", "펜 버튼 · Irism"])
+            },
+        );
+        caption(
+            h,
+            225,
+            if self.cfg.pan_wheels {
+                migration::tr(l, ["滾輪：全部平移", "滚轮：全部平移", "ホイール：移動のみ", "Wheel · Pan all", "휠 · 모두 이동"])
+            } else {
+                migration::tr(l, ["滾輪：自動辨識", "滚轮：自动识别", "ホイール：自動判別", "Wheel · Auto", "휠 · 자동"])
+            },
+        );
+        for i in 105..=107 {
+            publishing::enable(h, i, !self.cfg.driver_buttons);
+        }
+        for (i, b) in self.cfg.keys.iter().enumerate() {
+            caption(h, 100 + i as i32, b.label(self.l));
+        }
+        for (i, option) in [(108, self.cfg.wheel), (109, self.cfg.ctrl_wheel)] {
+            publishing::enable(h, i, !self.cfg.pan_wheels);
+            caption(
+                h,
+                i,
+                wheel_name(if self.cfg.pan_wheels { 1 } else { option }, l),
+            );
+        }
+    }
+}
+impl Panel for Settings {
+    unsafe fn event(&mut self, h: HWND, m: u32, w: usize, _: isize) -> isize {
+        match m {
+            WM_INITDIALOG => self.refresh(h),
+            WM_CLOSE => {
+                EndDialog(h, 0);
+            }
+            WM_COMMAND if w >> 16 == 0 => {
+                match w as i32 {
+                    IDOK => {
+                        EndDialog(h, 1);
+                        return 1;
+                    }
+                    IDCANCEL => {
+                        EndDialog(h, 0);
+                        return 1;
+                    }
+                    220 => {
+                        self.cfg = Default::default();
+                        caption(
+                            h,
+                            200,
+                            self.l.text(
+                                "已重設全部組合，按「套用」儲存。",
+                                "初期値に戻しました。［適用］で保存します。",
+                                "All bindings reset. Apply to save.",
+                            ),
+                        );
+                    }
+                    222 | 223 => match learn::run(h, self.l, &mut self.cfg, w == 222, self.mode) {
+                        Ok(Some(note)) => caption(h, 200, &note),
+                        Ok(None) => {}
+                        Err(e) => caption(h, 200, &e),
+                    },
+                    224 => self.cfg.driver_buttons = !self.cfg.driver_buttons,
+                    225 => self.cfg.pan_wheels = !self.cfg.pan_wheels,
+                    221 => {
+                        self.cfg.driver_buttons = false;
+                        self.cfg.keys[0] = Pick;
+                        self.cfg.keys[1] = Pan;
+                        self.cfg.keys[2] = Pan;
+                        self.cfg.keys[5] = Pick;
+                        self.cfg.keys[6] = Pick;
+                        self.cfg.keys[7] = Pan;
+                        self.cfg.wheel = 1;
+                    }
+                    100..=107 => {
+                        let key = &mut self.cfg.keys[w - 100];
+                        *key = match *key {
+                            Native => Pick,
+                            Pick => Pan,
+                            Pan => Erase,
+                            Erase => Undo,
+                            Undo => Redo,
+                            Redo => Ignore,
+                            Ignore => Quick,
+                            Quick => Zoom,
+                            Zoom => Rotate,
+                            Rotate => Native,
+                        };
+                    }
+                    108 | 109 => {
+                        let value = if w==108 { &mut self.cfg.wheel } else { &mut self.cfg.ctrl_wheel };
+                        *value = match *value { 0..=2 => *value+1, 3 => ROTATE_WHEEL, _ => 0 };
+                    }
+                    _ => return 0,
+                }
+                self.refresh(h);
+            }
+            _ => return 0,
+        }
+        1
+    }
+}
+impl App {
+    // An unplug can lose the release for a hover gesture with no captured
+    // pointer. Require both a removal notification and silence from its owner.
+    // Mouse capture, a contacting tip and driver Ctrl+right pan are excluded.
+    pub(super) unsafe fn expire_orphaned_button(&mut self, h: HWND, now: Instant) {
+        let Some((source, since)) = self.pen_keys.departure else {return;};
+        if now.saturating_duration_since(since).as_millis() < 1500 {return;}
+        self.pen_keys.departure = None;
+        if self.pen_keys.hover_source != Some(source)
+            || self.pointer.is_some() || self.tablet_down || self.pen_keys.mouse_up.is_some()
+            || self.work.busy() || !matches!(self.drag,
+                Drag::Pan(..)|Drag::Rotate(..)|Drag::Zoom(..)|Drag::Sample|Drag::Consumed)
+        {
+            return;
+        }
+        self.finish(false);
+        self.pen_keys.left(source);
+        self.hide_tip(h);
+        if !h.is_null() {InvalidateRect(h, null_mut(), 0);}
+    }
+    // A driver may supply barrel buttons before the tip touches down.
+    // Only explicit bindings may consume hover. A held button owns one
+    // gesture until it is released, even across pen-down and pen-up.
+    pub(super) unsafe fn barrel_hover(
+        &mut self,
+        h: HWND,
+        source: Source,
+        x: f32,
+        y: f32,
+        pressure: f32,
+        eraser: bool,
+    ) -> bool {
+        self.pen_keys.observe(source, x, y, eraser);
+        if self.pen_keys.pen_pan == Some(source)
+            && self.pen_keys.mouse_up == Some(WM_RBUTTONUP)
+            && matches!(self.drag, Drag::Pan(..))
+            && !eraser
+        {
+            self.pen_keys.pan_motion = true;
+            self.motion(x, y, pressure);
+            return true;
+        }
+        if self.spaces.pen.driver_buttons {
+            return false;
+        }
+        let button = Key::pen(source, self.pen_keys.buttons, self.pen_keys.ink_barrel);
+        let index = usize::from(source == Source::WinTab);
+        if button.is_none() {
+            self.pen_keys.once[index] = None;
+        }
+        if self.pointer.is_some() || self.tablet_down || self.pen_keys.mouse_up.is_some() {
+            return false;
+        }
+        if self.pen_keys.hover_source.is_some() {
+            if self.pen_keys.hover_source != Some(source) {
+                return true;
+            }
+            if button.is_none() || eraser {
+                self.finish(false);
+                if pressure > 0. && !eraser {
+                    self.tablet_down = source == Source::WinTab;
+                    self.drag = if self.tablet_down {
+                        Drag::Consumed
+                    } else {
+                        Drag::Idle
+                    };
+                }
+            } else {
+                self.motion(x, y, pressure);
+            }
+            return true;
+        }
+        if self.home.active || self.drag != Drag::Idle || eraser || pressure > 0. {
+            return false;
+        }
+        if let Some(key) = button
+            && let Some(mods) = Mods::current(0)
+        {
+            let chord = Chord { key, mods };
+            let b = self.spaces.pen.side_action(chord);
+            if self.pen_keys.once[index] == Some(key) {
+                return true;
+            }
+            if self.start_binding(h, b, x, y) {
+                if matches!(b, Undo | Redo | Quick) {
+                    self.pen_keys.once[index] = Some(key);
+                }
+                self.pen_keys.note(format!(
+                    "{}  ·  {}",
+                    chord.name(self.work.lang()),
+                    b.label(self.work.lang())
+                ));
+                self.pen_keys.hover_source = Some(source);
+                return true;
+            }
+        }
+        false
+    }
+    pub(super) unsafe fn pen_settings(&mut self, h: HWND) -> Result<(), String> {
+        let l = self.work.lang();
+        let history = if self.pen_keys.trace.is_empty() {
+            l.text(
+                "在畫布試按側鍵或用筆尾畫一筆，再開啟此處。",
+                "キャンバスでサイドボタンを押すか、ペンの後端で消してから、この画面を開き直してください。",
+                "Try the pen on the canvas, then reopen this panel.",
+            )
+            .into()
+        } else {
+            let pressure = if self.meter.count > 0 {
+                format!(
+                    "{}   {:.0}–{:.0}%   ·   {} {}",
+                    self.meter.source.name_for(l),
+                    self.meter.low * 100.,
+                    self.meter.high * 100.,
+                    self.meter.count, if l == Lang::Ja { "点" } else { "pts" }
+                )
+            } else {
+                self.input_mode.label_for(self.tablet.is_some(), l).into()
+            };
+            format!(
+                "{pressure}\r\n{}",
+                self.pen_keys.trace[self.pen_keys.trace.len().saturating_sub(4)..].join("\r\n")
+            )
+        };
+        let before = self.spaces.pen.clone();
+        if let Some(t) = &self.tablet {
+            t.active(false);
+        }
+        let result = match self.input_mode {
+            Mode::Auto => edit(h, l, &mut self.spaces.pen, history),
+            mode => edit_in_mode(h, l, &mut self.spaces.pen, history, mode),
+        };
+        if let Some(t) = &self.tablet {
+            t.active(true);
+        }
+        result?;
+        if self.spaces.pen != before {
+            self.save_due = true;
+            self.remember();
+        }
+        Ok(())
+    }
+    pub(super) fn sample_pen(&mut self, x: f32, y: f32) {
+        if !self.in_view(x as i32, y as i32) {
+            return;
+        }
+        let p = self.point(x, y, 1.);
+        if p.x >= 0.
+            && p.y >= 0.
+            && p.x < self.work.doc().width() as f32
+            && p.y < self.work.doc().height() as f32
+        {
+            self.work.pick(p.x as usize, p.y as usize);
+            if self.work.status == self.work.sampling_warning() {
+                self.status = self.work.status.clone();
+                return;
+            }
+            self.transparent = false;
+            self.sync_color();
+        }
+    }
+    pub(super) unsafe fn start_binding(&mut self, h: HWND, b: Binding, x: f32, y: f32) -> bool {
+        if b == Native
+            || self.drag != Drag::Idle
+            || self.work.busy()
+            || !self.in_view(x as i32, y as i32)
+            || self.transform_ui.is_some()
+            || self.coach.is_some()
+            || self.liquify.is_some()
+            || self.shapes.reviewing()
+        {
+            return false;
+        }
+        match b {
+            Pick => {
+                self.drag = Drag::Sample;
+                self.sample_pen(x, y);
+            }
+            Pan => self.drag = Drag::Pan(x as i32, y as i32),
+            Zoom => self.drag = Drag::Zoom(x as i32, y as i32, x as i32),
+            Rotate => self.drag = Drag::Rotate(x as i32, y as i32),
+            Quick => {
+                self.drag = Drag::Consumed;
+                if !h.is_null() {
+                    PostMessageW(h, OPEN_QUICK, 0, 0);
+                }
+            }
+            Undo | Redo => {
+                self.invoke(h, if b == Undo { "undo" } else { "redo" });
+                self.drag = Drag::Consumed;
+            }
+            Ignore => self.drag = Drag::Consumed,
+            Erase => return false,
+            Native => return false,
+        }
+        true
+    }
+    pub(super) fn pen_binding(&mut self, source: Source, eraser: bool) -> Binding {
+        let ja = self.work.lang() == Lang::Ja;
+        let event = match source {
+            Source::WinTab if ja => format!("WinTab  ボタン 0x{:X}", self.pen_keys.buttons),
+            Source::Ink | Source::InkUnreported if ja => format!(
+                "Windows Ink  サイドボタン {}",
+                if self.pen_keys.ink_barrel { "オン" } else { "オフ" }
+            ),
+            Source::WinTab => format!("WinTab  buttons 0x{:X}", self.pen_keys.buttons),
+            Source::Ink | Source::InkUnreported => {
+                format!("Windows Ink  barrel {}", self.pen_keys.ink_barrel)
+            }
+            _ => return Native,
+        };
+        self.pen_keys.note(format!(
+            "{event}  ·  {}",
+            tip_name(self.work.lang(), eraser)
+        ));
+        if eraser {
+            return Erase;
+        }
+        if self.home.active || self.spaces.pen.driver_buttons {
+            return Native;
+        }
+        let Some(key) = Key::pen(source, self.pen_keys.buttons, self.pen_keys.ink_barrel) else {
+            return Native;
+        };
+        let Some(mods) = Mods::current(0) else {
+            return Native;
+        };
+        let action = self.spaces.pen.side_action(Chord { key, mods });
+        self.pen_keys.note(format!(
+            "{}  →  {}",
+            Chord { key, mods }.name(self.work.lang()),
+            action.label(self.work.lang())
+        ));
+        if matches!(action, Undo | Redo | Quick) {
+            let once = &mut self.pen_keys.once[usize::from(source == Source::WinTab)];
+            if *once == Some(key) {
+                return Ignore;
+            }
+            *once = Some(key);
+        }
+        action
+    }
+    pub(super) unsafe fn mouse_binding(&mut self, h: HWND, m: u32, w: usize, l: isize) -> bool {
+        match m {
+            WM_KILLFOCUS | WM_CANCELMODE | WM_ACTIVATE if m != WM_ACTIVATE || w & 65535 == 0 => {
+                self.pen_keys.once = [None; 2];
+                self.pen_keys.recent = None;
+                self.pen_keys.navigation = Default::default();
+                self.pen_keys.pen_pan = None;
+                self.pen_keys.wheel_remainder = 0;
+                self.pen_keys.horizontal_remainder = 0;
+            }
+            WM_POINTERLEAVE => self.pen_keys.left(Source::Ink),
+            tablet::PROXIMITY if l & 65535 == 0 => self.pen_keys.left(Source::WinTab),
+            _ => {}
+        }
+        if let Some(up) = self.pen_keys.mouse_up {
+            if m == up {
+                if m == WM_XBUTTONUP && w >> 16 != self.pen_keys.mouse_x {
+                    return true;
+                }
+                self.pen_keys.mouse_up = None;
+                self.finish(false);
+                if !h.is_null() && GetCapture() == h {
+                    ReleaseCapture();
+                }
+                return true;
+            }
+            if m == WM_MOUSEMOVE {
+                // Do not move the canvas back to the driver's parked cursor.
+                if self.pen_keys.pan_motion
+                    && self.pen_keys.pen_pan.is_some()
+                    && self.pen_keys.recent.is_some_and(|(t, s, _, _)| {
+                        Some(s) == self.pen_keys.pen_pan && t.elapsed().as_millis() < 60
+                    })
+                {
+                    return true;
+                }
+                let (x, y) = self.xy(l);
+                self.motion(x as f32, y as f32, 1.);
+                return true;
+            }
+            if matches!(
+                m,
+                WM_LBUTTONDOWN
+                    | WM_LBUTTONUP
+                    | WM_RBUTTONDOWN
+                    | WM_MBUTTONDOWN
+                    | WM_XBUTTONDOWN
+                    | WM_MBUTTONUP
+                    | WM_RBUTTONUP
+                    | WM_XBUTTONUP
+            ) {
+                return true;
+            }
+        }
+        let up = match m {
+            WM_RBUTTONDOWN => WM_RBUTTONUP,
+            WM_MBUTTONDOWN => WM_MBUTTONUP,
+            WM_XBUTTONDOWN => WM_XBUTTONUP,
+            _ => return false,
+        };
+        let (x, y) = self.xy(l);
+        if self.home.active || !self.in_view(x, y) {
+            return false;
+        }
+        let Some(key) = Key::mouse(m, w) else {
+            return false;
+        };
+        let Some(mods) = Mods::current(w) else {
+            return false;
+        };
+        let chord = Chord { key, mods };
+        let mut binding = self.spaces.pen.button(chord);
+        let mut pan_source = None;
+        if binding == Native
+            && key == Key::Right
+            && matches!(mods, Mods::Plain | Mods::Ctrl)
+            && !self.spaces.pen.driver_buttons
+            && let Some(src) = (if mods == Mods::Ctrl {
+                self.pen_keys.navigation.origin(x, y, true)
+            } else {
+                self.pen_keys.pen_origin(x, y)
+            })
+        {
+            binding = self.spaces.pen.side_fallback(src, mods == Mods::Ctrl);
+            if binding == Pan {
+                pan_source = Some(src);
+            }
+        }
+        self.pen_keys.note(format!(
+            "{}  →  {}",
+            chord.name(self.work.lang()),
+            binding.label(self.work.lang())
+        ));
+        if binding == Native {
+            return false;
+        }
+        if self.drag != Drag::Idle {
+            return true;
+        }
+        if self.work.busy()
+            || self.coach.is_some()
+            || self.transform_ui.is_some()
+            || self.liquify.is_some()
+            || self.shapes.reviewing()
+        {
+            return false;
+        }
+        if binding == Erase {
+            self.down(h, x as f32, y as f32, 1., true, Source::Mouse);
+        } else if !self.start_binding(h, binding, x as f32, y as f32) {
+            return false;
+        }
+        if self.drag != Drag::Idle {
+            self.pen_keys.mouse_up = Some(up);
+            self.pen_keys.pen_pan = pan_source;
+            self.pen_keys.pan_motion = false;
+            self.pen_keys.mouse_x = w >> 16;
+            if !h.is_null() {
+                SetCapture(h);
+            }
+        }
+        true
+    }
+    pub(super) fn bound_wheel(
+        &mut self,
+        delta: i32,
+        horizontal: bool,
+        w: usize,
+        x: i32,
+        y: i32,
+    ) -> bool {
+        if self.home.active
+            || self.drag != Drag::Idle
+            || !self.in_view(x, y)
+            || self.coach.is_some()
+            || self.transform_ui.is_some()
+            || self.liquify.is_some()
+            || self.shapes.reviewing()
+        {
+            return false;
+        }
+        let Some(mods) = Mods::current(w) else {
+            return false;
+        };
+        if matches!(mods, Mods::Plain | Mods::Ctrl) {
+            if !horizontal
+                && (self.spaces.pen.pan_wheels
+                    || self.spaces.pen.scroll(Chord {
+                        key: Key::Wheel,
+                        mods,
+                    }) == 0)
+            {
+                let src = if self.spaces.pen.pan_wheels {
+                    Some(Source::Mouse)
+                } else if self.spaces.pen.driver_buttons {
+                    None
+                } else {
+                    self.pen_keys.navigation.origin(x, y, mods == Mods::Ctrl)
+                };
+                let fallback = match src {
+                    Some(Source::Mouse) => Pan,
+                    Some(source) => self.spaces.pen.side_fallback(source, true),
+                    None => Native,
+                };
+                match fallback {
+                    Pan => {
+                        let units = delta
+                            .saturating_mul(2)
+                            .saturating_add(self.pen_keys.wheel_remainder);
+                        self.pen_keys.wheel_remainder = units % 5;
+                        self.pan.1 = self.pan.1.saturating_add(units / 5);
+                        self.pen_keys.note(format!(
+                            "{} {}  →  {}",
+                            src.unwrap_or_default().name_for(self.work.lang()),
+                            if self.work.lang() == Lang::Ja { "ホイール" } else { "Wheel" },
+                            Pan.label(self.work.lang())
+                        ));
+                        return true;
+                    }
+                    Ignore => return true,
+                    _ => {
+                        self.pen_keys.note(format!(
+                            "{} → {}",
+                            Chord {
+                                key: Key::Wheel,
+                                mods
+                            }
+                            .name(self.work.lang()),
+                            wheel_name(0, self.work.lang())
+                        ));
+                        return false;
+                    }
+                }
+            }
+            return self.wheel_input(delta, horizontal, mods == Mods::Ctrl)
+                || self.horizontal_zoom(delta, horizontal, mods, x, y);
+        }
+        self.apply_scroll(delta, horizontal, mods)
+            || self.horizontal_zoom(delta, horizontal, mods, x, y)
+    }
+    fn horizontal_zoom(
+        &mut self,
+        delta: i32,
+        horizontal: bool,
+        mods: Mods,
+        x: i32,
+        y: i32,
+    ) -> bool {
+        if horizontal
+            && self.spaces.pen.scroll(Chord {
+                key: Key::Horizontal,
+                mods,
+            }) == 4
+        {
+            self.zoom_to(x, y, 1.15f32.powf(delta as f32 / 120.));
+            return true;
+        }
+        false
+    }
+    pub(super) fn wheel_input(&mut self, delta: i32, horizontal: bool, ctrl: bool) -> bool {
+        self.apply_scroll(
+            delta,
+            horizontal,
+            if ctrl { Mods::Ctrl } else { Mods::Plain },
+        )
+    }
+    fn apply_scroll(&mut self, delta: i32, horizontal: bool, mods: Mods) -> bool {
+        let key = if horizontal {
+            Key::Horizontal
+        } else {
+            Key::Wheel
+        };
+        let chord = Chord { key, mods };
+        let option = self.spaces.pen.scroll(chord);
+        self.pen_keys
+            .note(format!("{}  {delta}", chord.name(self.work.lang())));
+        let n = (delta as f32 * 0.4).round() as i32;
+        match (option, horizontal) {
+            (ROTATE_WHEEL, _) => self.rotate_view(delta as f32 / 8.),
+            (3, _) => (),
+            (1, _) => self.pan.1 = self.pan.1.saturating_add(n),
+            (2, false) => self.pan.0 = self.pan.0.saturating_add(n),
+            (4, true) => return false,
+            (_, true) => {
+                // Match rc4.4's vertical gain. A single horizontal line
+                // pulse is smaller than one pixel, so carry its fraction.
+                let units = delta.saturating_mul(2)
+                    .saturating_add(self.pen_keys.horizontal_remainder);
+                self.pen_keys.horizontal_remainder = units % 5;
+                self.pan.0 = self.pan.0.saturating_sub(units / 5);
+            }
+            _ => return false,
+        }
+        true
+    }
+}

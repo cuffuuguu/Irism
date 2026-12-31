@@ -3,11 +3,16 @@
 use crate::*;
 use glam::Vec2;
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
+use std::{collections::{BTreeMap, BTreeSet}, sync::Arc};
 
+mod nib;
+pub use nib::VectorTip;
+mod correct;
+pub use correct::{VectorCorrection, VectorRetrace};
+mod brush;
+pub use brush::VectorBrush;
 mod raster;
-#[cfg(test)]
-mod tests;
+mod sweep;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 pub struct VectorNode {
@@ -43,6 +48,20 @@ pub struct VectorPath {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 pub struct VectorDrawing {
     pub paths: Vec<Arc<VectorPath>>,
+    /// Only an explicitly closed loop has a shared first and last node.
+    /// Old IRSP paths and strokes ending at their start remain open.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub(crate) closed_paths: BTreeSet<usize>,
+    /// A source curve with extra handles can extend beyond the straight
+    /// segment mask. Its cached ink must not survive as a detached arc.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub(crate) curved_paths: BTreeSet<usize>,
+    /// Absent entries use the original round brush, including older IRSPs.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    tips: BTreeMap<usize, VectorTip>,
+    /// Reframing the page must not change which grain samples are visible.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    grain_origin: Option<[i32; 2]>,
 }
 
 /// Segment hits use the fraction from node i to i+1.
@@ -56,18 +75,108 @@ pub struct VectorHit {
 #[derive(Debug)]
 pub enum VectorEdit {
     Add(VectorPath),
+    /// The original and its symmetry copies share one history step.
+    AddStrokes(Vec<VectorPath>),
     Move(usize, usize, [f32; 2]),
+    /// (path, node) pairs can span strokes. A repeated loop endpoint is
+    /// one logical node, even when both indices are present.
+    MoveNodes(BTreeSet<(usize, usize)>, [f32; 2]),
+    ScaleWidths(BTreeSet<(usize, usize)>, f32),
+    /// Bridge open endpoints, or close one stroke by joining its ends.
+    Join((usize, usize), (usize, usize)),
+    /// Apply the drawing color, preserving the original stroke opacity.
+    Recolor(usize, Rgb),
+    SetTips(BTreeSet<usize>, VectorTip),
+    Correct(VectorCorrection),
+    Brush(VectorBrush, Vec<[f32; 2]>, f32),
     Insert(VectorHit),
     Remove(usize, usize),
     Width(usize, usize, f32),
     Trim(VectorHit),
+    /// A single gesture, always resolved against the unmodified drawing.
+    TrimSweep(Vec<[f32; 2]>, f32),
     Delete(usize),
     Rasterize,
 }
 
+/// One path in the old drawing and its replacement range in the new one.
+type Replacement = (usize, std::ops::Range<usize>);
+
 impl VectorDrawing {
+    pub fn is_closed(&self, index: usize) -> bool {
+        self.closed_paths.contains(&index)
+    }
+
+    /// Include the caps. Along a segment both the center and the radius
+    /// interpolate linearly, so their extrema are at the control points.
+    pub(crate) fn ink_bounds(&self) -> Option<[i32; 4]> {
+        let mut nodes = self.paths.iter().flat_map(|path| &path.nodes);
+        let first = nodes.next()?;
+        let mut lo = first.pos() - Vec2::splat(first.width * 0.5);
+        let mut hi = first.pos() + Vec2::splat(first.width * 0.5);
+        for n in nodes {
+            let radius = Vec2::splat(n.width * 0.5);
+            lo = lo.min(n.pos() - radius);
+            hi = hi.max(n.pos() + radius);
+        }
+        Some([lo.x.floor() as i32, lo.y.floor() as i32, hi.x.ceil() as i32, hi.y.ceil() as i32])
+    }
+
+    pub fn extends_beyond(&self, w: usize, h: usize) -> bool {
+        self.ink_bounds().is_some_and(|[l, t, r, b]| {
+            l < 0 || t < 0 || r > w as i32 || b > h as i32
+        })
+    }
+
+    fn replace_with_open_paths(&mut self, index: usize, count: usize) {
+        self.tips = self.tips.iter().filter_map(|(&i, &tip)| {
+            if i == index { None } else { Some((if i > index { i - 1 + count } else { i }, tip)) }
+        }).collect();
+        for indices in [&mut self.closed_paths, &mut self.curved_paths] {
+            *indices = indices.iter().filter_map(|&i| {
+                if i == index { None } else if i > index { Some(i - 1 + count) } else { Some(i) }
+            }).collect();
+        }
+    }
+
+    fn update_node(&mut self, i: usize, j: usize, op: impl FnOnce(&mut VectorNode)) -> Option<()> {
+        let closed = self.is_closed(i);
+        let nodes = &mut Arc::make_mut(self.paths.get_mut(i)?).nodes;
+        op(nodes.get_mut(j)?);
+        let last = nodes.len() - 1;
+        if closed && (j == 0 || j == last) {
+            nodes[last - j] = nodes[j];
+        }
+        Some(())
+    }
+
+    fn update_nodes(
+        &mut self,
+        nodes: BTreeSet<(usize, usize)>,
+        op: impl Fn(&mut VectorNode),
+    ) -> Option<()> {
+        if nodes.is_empty() || nodes.len() > 131_072 {
+            return None;
+        }
+        for &(i, j) in &nodes {
+            if self.is_closed(i)
+                && j == self.paths.get(i)?.nodes.len() - 1
+                && nodes.contains(&(i, 0))
+            {
+                continue;
+            }
+            self.update_node(i, j, &op)?;
+        }
+        Some(())
+    }
+
     pub(crate) fn valid(&self) -> bool {
         self.paths.len() <= 4096
+            && self.tips.iter().all(|(&i, &tip)| i < self.paths.len() && tip != VectorTip::Round)
+            && self.curved_paths.iter().all(|i| *i < self.paths.len())
+            && self.closed_paths.iter().all(|&i| self.paths.get(i).is_some_and(|p| {
+                p.nodes.len() >= 3 && p.nodes.first() == p.nodes.last()
+            }))
             && self.paths.iter().all(|p| {
                 (2..=MAX_POINTS).contains(&p.nodes.len())
                     && p.color[3] != 0
@@ -82,6 +191,54 @@ impl VectorDrawing {
         for (i, p) in self.paths.iter().enumerate() {
             for (j, node) in p.nodes.iter().enumerate() {
                 let d = node.pos().distance(point.into());
+                if d <= best {
+                    best = d;
+                    result = Some((i, j));
+                }
+            }
+        }
+        result
+    }
+
+    pub fn can_join_endpoint(&self, (i, j): (usize, usize)) -> bool {
+        self.paths.get(i).is_some_and(|p| {
+            p.nodes.len() >= 2 && (j == 0 || j == p.nodes.len() - 1)
+        })
+            && !self.is_closed(i)
+            && !self.curved_paths.contains(&i)
+    }
+
+    pub fn can_join(&self, a: (usize, usize), b: (usize, usize)) -> bool {
+        if a == b || !self.can_join_endpoint(a) || !self.can_join_endpoint(b) {
+            return false;
+        }
+        let (p, q) = (&self.paths[a.0], &self.paths[b.0]);
+        let weld = p.nodes[a.1].point == q.nodes[b.1].point;
+        if a.0 == b.0 {
+            return (4..=MAX_POINTS).contains(&(p.nodes.len() + usize::from(!weld)));
+        }
+        p.color == q.color && self.tip(a.0) == self.tip(b.0)
+            && p.nodes.len() + q.nodes.len() - usize::from(weld) <= MAX_POINTS
+    }
+
+    /// Excluding the drag origin lets two coincident endpoints be joined.
+    pub fn nearest_endpoint(
+        &self,
+        point: [f32; 2],
+        radius: f32,
+        exclude: Option<(usize, usize)>,
+    ) -> Option<(usize, usize)> {
+        let mut result = None;
+        let mut best = radius;
+        for (i, path) in self.paths.iter().enumerate() {
+            if !self.can_join_endpoint((i, 0)) {
+                continue;
+            }
+            for j in [0, path.nodes.len() - 1] {
+                if Some((i, j)) == exclude {
+                    continue;
+                }
+                let d = path.nodes[j].pos().distance(point.into());
                 if d <= best {
                     best = d;
                     result = Some((i, j));
@@ -123,7 +280,7 @@ impl VectorDrawing {
             VectorNode{point:q.as_vec2().to_array(),width:(node.width*dx.perp_dot(dy).abs().sqrt()as f32).clamp(0.01,4096.)}
         };
         let mut total=0;
-        for path in &mut self.paths{
+        for (i,path) in self.paths.iter_mut().enumerate(){
             let mut nodes=vec![map(path.nodes[0])];
             for pair in path.nodes.windows(2){
                 let count=(pair[0].pos().distance(pair[1].pos())/spacing).ceil().max(1.) as usize;
@@ -133,12 +290,21 @@ impl VectorDrawing {
                 }
             }
             total+=nodes.len();
+            if self.closed_paths.contains(&i) {
+                let first=nodes[0];
+                *nodes.last_mut()?=first;
+            }
             Arc::make_mut(path).nodes=nodes;
         }
         if !self.valid(){return None;}
         self.render(dst[0],dst[1],None)
     }
     pub(crate) fn transform(&mut self, tr: Transform, dst: [usize; 2]) -> Option<Ink> {
+        if self.tips.values().any(|t| *t == VectorTip::Pencil) {
+            let [x, y] = self.grain_origin.unwrap_or_default().map(f64::from);
+            let origin = tr.point(x, y).map(|v| v.round() as i32);
+            self.grain_origin = (origin != [0; 2]).then_some(origin);
+        }
         for path in &mut self.paths {
             for node in &mut Arc::make_mut(path).nodes {
                 let [x, y] = node.point.map(f64::from);
@@ -155,22 +321,69 @@ impl VectorDrawing {
         self.render(dst[0], dst[1], None)
     }
 
-    fn change(&mut self, edit: VectorEdit) -> Option<()> {
+    fn change(&mut self, edit: VectorEdit) -> Option<Vec<Replacement>> {
         use VectorEdit::*;
+        let mut changes = match &edit {
+            Move(i, ..) | Width(i, ..) | Recolor(i, _) | Remove(i, _) => vec![(*i, *i..i.checked_add(1)?)],
+            Insert(hit) => vec![(hit.path, hit.path..hit.path.checked_add(1)?)],
+            Delete(i) => vec![(*i, *i..*i)],
+            MoveNodes(nodes, _) | ScaleWidths(nodes, _) => {
+                let mut paths: Vec<_> = nodes.iter().map(|&(i, _)| i).collect();
+                paths.dedup();
+                paths.into_iter().map(|i| (i, i..i.saturating_add(1))).collect()
+            }
+            Join((i, _), (k, _)) => {
+                let (a, b) = (*i.min(k), *i.max(k));
+                let mut changes = vec![(a, a..a.saturating_add(1))];
+                if a != b {
+                    changes.push((b, b..b));
+                }
+                changes
+            }
+            _ => Vec::new(),
+        };
         match edit {
             Add(path) => self.paths.push(Arc::new(path)),
-            Move(i, j, point) => {
-                Arc::make_mut(self.paths.get_mut(i)?)
-                    .nodes
-                    .get_mut(j)?
-                    .point = point
+            AddStrokes(paths) => {
+                if !(1..=12).contains(&paths.len()) {
+                    return None;
+                }
+                self.paths.extend(paths.into_iter().map(Arc::new));
             }
-            Width(i, j, width) => {
-                Arc::make_mut(self.paths.get_mut(i)?)
-                    .nodes
-                    .get_mut(j)?
-                    .width = width
+            Move(i, j, point) => self.update_node(i, j, |n| n.point = point)?,
+            MoveNodes(nodes, delta) => self.update_nodes(nodes, |n| {
+                n.point = (n.pos() + Vec2::from(delta)).to_array()
+            })?,
+            ScaleWidths(nodes, factor) => {
+                if !factor.is_finite() || factor <= 0. {
+                    return None;
+                }
+                self.update_nodes(nodes, |n| n.width *= factor)?;
             }
+            Join(a, b) => self.join(a, b)?,
+            Recolor(i, rgb) => {
+                let path = Arc::make_mut(self.paths.get_mut(i)?);
+                path.color[..3].copy_from_slice(&rgb);
+            }
+            SetTips(paths, tip) => {
+                if paths.is_empty() || paths.iter().any(|&i| !self.supports_line_correction(i)) {
+                    return None;
+                }
+                for i in paths {
+                    if self.tip(i) != tip {
+                        self.set_tip(i, tip);
+                        changes.push((i, i..i + 1));
+                    }
+                }
+            }
+            Correct(op) => {
+                let i = op.path();
+                let result = self.preview_correction(&op)?;
+                self.paths[i] = Arc::new(result);
+                changes.push((i, i..i + 1));
+            }
+            Brush(mode, trace, radius) => changes = self.brush(mode, trace, radius)?,
+            Width(i, j, width) => self.update_node(i, j, |n| n.width = width)?,
             Insert(hit) => {
                 let path = Arc::make_mut(self.paths.get_mut(hit.path)?);
                 let i = hit.segment;
@@ -181,114 +394,75 @@ impl VectorDrawing {
                 path.nodes.insert(i + 1, node);
             }
             Remove(i, j) => {
+                let closed = self.is_closed(i);
                 let path = Arc::make_mut(self.paths.get_mut(i)?);
-                if path.nodes.len() <= 2 || j >= path.nodes.len() {
+                if path.nodes.len() <= 2 + usize::from(closed) || j >= path.nodes.len() {
                     return None;
                 }
-                path.nodes.remove(j);
+                if closed && (j == 0 || j == path.nodes.len() - 1) {
+                    path.nodes.remove(0);
+                    let first = path.nodes[0];
+                    *path.nodes.last_mut()? = first;
+                } else {
+                    path.nodes.remove(j);
+                }
             }
             Delete(i) => {
                 self.paths.get(i)?;
                 self.paths.remove(i);
+                self.replace_with_open_paths(i, 0);
             }
-            Trim(hit) => self.trim(hit)?,
+            Trim(hit) => changes = self.trim_paths(Some(hit), &[], 0.)?,
+            TrimSweep(trace, radius) => changes = self.trim_paths(None, &trace, radius)?,
             Rasterize => return None,
         }
-        self.valid().then_some(())
+        if !self.tips.values().any(|t| *t == VectorTip::Pencil) {
+            self.grain_origin = None;
+        }
+        self.valid().then_some(changes)
     }
 
-    // Cut the open interval around the click. Parameterize by segment index
-    // plus its fractional position, so adjacent-node crossings are identical.
-    fn trim(&mut self, hit: VectorHit) -> Option<()> {
-        let p = self.paths.get(hit.path)?;
-        let end = p.nodes.len() - 1;
-        if hit.segment >= end || !(0.0..=1.).contains(&hit.t) {
+    fn join(&mut self, a: (usize, usize), b: (usize, usize)) -> Option<()> {
+        if !self.can_join(a, b) {
             return None;
         }
-        let click = hit.segment as f64 + hit.t as f64;
-        let mut left = 0.;
-        let mut right = end as f64;
-        // Small runs of neighbouring segments usually occupy a tight
-        // rectangle. Reject whole runs before testing individual crossings.
-        let mut ranges = vec![];
-        for (k, other) in self.paths.iter().enumerate() {
-            for start in (0..other.nodes.len() - 1).step_by(32) {
-                let run = &other.nodes[start..(start + 33).min(other.nodes.len())];
-                let mut lo = run[0].pos();
-                let mut hi = lo;
-                for n in &run[1..] {
-                    lo = lo.min(n.pos());
-                    hi = hi.max(n.pos());
-                }
-                ranges.push((lo, hi, k, start, run));
+        // Keep the earlier slot regardless of drag direction. Reversing a
+        // path reverses the associated pressure samples as a unit.
+        let ((i, from), (k, to)) = if a < b { (a, b) } else { (b, a) };
+        if i == k {
+            let nodes = &mut Arc::make_mut(&mut self.paths[i]).nodes;
+            let mut first = nodes[0];
+            if first.point == nodes[to].point {
+                first.width = first.width.max(nodes[to].width);
+                nodes[0] = first;
+                nodes[to] = first;
+            } else {
+                nodes.push(first);
             }
+            self.closed_paths.insert(i);
+            return Some(());
         }
-        let mut budget = 64_000_000usize;
-        for (i, pair) in p.nodes.windows(2).enumerate() {
-            let lo = pair[0].pos().min(pair[1].pos());
-            let hi = pair[0].pos().max(pair[1].pos());
-            let a = pair[0].pos().as_dvec2();
-            let r = pair[1].pos().as_dvec2() - a;
-            budget = budget.checked_sub(ranges.len())?;
-            for &(min, max, k, start, run) in &ranges {
-                if lo.x > max.x || lo.y > max.y || hi.x < min.x || hi.y < min.y {
-                    continue;
-                }
-                budget = budget.checked_sub(run.len() - 1)?;
-                for (offset, edge) in run.windows(2).enumerate() {
-                    let j = start + offset;
-                    if hit.path == k && i.abs_diff(j) <= 1 {
-                        continue;
-                    }
-                    let b = edge[0].pos().as_dvec2();
-                    let s = edge[1].pos().as_dvec2() - b;
-                    let det = r.perp_dot(s);
-                    if det.abs() < 1e-10 {
-                        continue;
-                    }
-                    let t = (b - a).perp_dot(s) / det;
-                    let u = (b - a).perp_dot(r) / det;
-                    if !(0.0..=1.).contains(&u) || !(0.0..=1.).contains(&t) {
-                        continue;
-                    }
-                    let v = i as f64 + t;
-                    if (v - click).abs() < 1e-6 && v > 0. && v < end as f64 {
-                        return None;
-                    }
-                    if v < click && v > left {
-                        left = v;
-                    }
-                    if v > click && v < right {
-                        right = v;
-                    }
-                }
-            }
+        let other = self.paths.remove(k);
+        self.replace_with_open_paths(k, 0);
+        let nodes = &mut Arc::make_mut(&mut self.paths[i]).nodes;
+        if from == 0 {
+            nodes.reverse();
         }
-        let mut kept = Vec::new();
-        let mut keep = |lo: f64, hi: f64| {
-            if hi - lo < 1e-6 {
-                return;
-            }
-            let mut nodes = vec![];
-            for i in lo.floor() as usize..=hi.ceil() as usize {
-                if i == lo.floor() as usize && lo.fract() > 0. {
-                    nodes.push(p.nodes[i].interpolate(p.nodes[i + 1], lo.fract() as f32));
-                } else if i == hi.ceil() as usize && hi.fract() > 0. {
-                    nodes.push(p.nodes[i - 1].interpolate(p.nodes[i], hi.fract() as f32));
-                } else {
-                    nodes.push(p.nodes[i]);
-                }
-            }
-            kept.push(Arc::new(VectorPath {
-                nodes,
-                color: p.color,
-            }));
-        };
-        keep(0., left);
-        keep(right, end as f64);
-        self.paths.splice(hit.path..=hit.path, kept);
+        // Two endpoints already at the same coordinate become one node.
+        // Keep the wider cap rather than leave a zero-length segment.
+        let last = nodes.last_mut()?;
+        let weld = last.point == other.nodes[to].point;
+        if weld {
+            last.width = last.width.max(other.nodes[to].width);
+        }
+        if to == 0 {
+            nodes.extend(other.nodes.iter().skip(usize::from(weld)));
+        } else {
+            nodes.extend(other.nodes.iter().rev().skip(usize::from(weld)));
+        }
         Some(())
     }
+
 }
 
 impl Page {
@@ -332,19 +506,26 @@ impl Engine {
             if p.current().id != id || !p.editable(i) || p.current().alpha_lock {
                 return false;
             }
-            let Some(old) = p.vector(i) else { return false };
             if matches!(edit, VectorEdit::Rasterize) {
                 let l = &mut p.layers[i];
-                Arc::make_mut(&mut l.extra).vector = None;
+                let Some(drawing) = Arc::make_mut(&mut l.extra).vector.take() else {
+                    return false;
+                };
+                if drawing.rasterize_outer(l, p.w, p.h).is_none() {
+                    return false;
+                }
                 l.kind = Kind::Paint;
                 return true;
             }
-            let cache = matches!(edit, VectorEdit::Add(_)).then_some(&p.layers[i].tiles);
+            let Some(old) = p.vector(i) else { return false };
             let mut next = old.clone();
-            if next.change(edit).is_none() || next == *old {
+            let Some(changes) = next.change(edit) else { return false };
+            if next == *old {
                 return false;
             }
-            let Some(ink) = next.render(p.w, p.h, cache) else {
+            let cached = &p.layers[i].tiles;
+            let ink = next.render_change(p.w, p.h, old, &changes, cached);
+            let Some(ink) = ink else {
                 return false;
             };
             let l = &mut p.layers[i];

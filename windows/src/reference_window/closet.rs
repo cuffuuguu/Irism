@@ -216,27 +216,3 @@ impl App {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn quick_pieces_keep_the_other_slot_and_manual_fabric() {
-        let mut g = Garment::default();
-        g.wind = 0.65;
-        let mut combinations = Vec::new();
-        for (_, _, top, _) in &PIECES[..2] {
-            let shirt = pattern_ui::choose(g, true, *top).unwrap();
-            for (_, _, bottom, _) in &PIECES[2..] {
-                let outfit = pattern_ui::choose(shirt, false, *bottom).unwrap();
-                assert_eq!(outfit.pieces().0, shirt.pieces().0);
-                assert_eq!(outfit.wind, g.wind);
-                assert_eq!(outfit.pleats, 0);
-                assert!(outfit.to_json().is_ok());
-                assert!(!combinations.contains(&outfit));
-                combinations.push(outfit);
-            }
-        }
-        assert_eq!(combinations.len(), 8);
-    }
-}

@@ -454,7 +454,7 @@ impl<'a> Reader<'a, '_, '_> {
                 dst.tiles = self.layout.plane(
                     self.zip,
                     chunks,
-                    MAX_TILES - self.doc.tile_count(),
+                    memory::tile_limit().saturating_sub(self.doc.tile_count()),
                     &mut self.remaining,
                 )?;
             }
@@ -467,7 +467,7 @@ impl<'a> Reader<'a, '_, '_> {
                 dst.mask = self.layout.plane(
                     self.zip,
                     chunks,
-                    MAX_TILES - self.doc.tile_count() - dst.tiles.len(),
+                    memory::tile_limit().saturating_sub(self.doc.tile_count()+dst.tiles.len()),
                     &mut self.remaining,
                 )?;
                 if m.get("opacity").and_then(number).is_some_and(|o| o != 1.) {
@@ -537,6 +537,7 @@ fn report() -> ImportReport {
     ImportReport {
         format: "Procreate",
         warnings: vec![],
+        affected: vec![],
     }
 }
 fn document(zip: &mut Package, prefix: &str, metadata: usize) -> io::Result<Engine> {
@@ -607,7 +608,7 @@ fn document(zip: &mut Package, prefix: &str, metadata: usize) -> io::Result<Engi
         doc: doc.clone(),
         report: report.clone(),
         // Account for work even when the decoded tiles contain only defaults.
-        remaining: 4 * MAX_TILES * BYTES,
+        remaining: 4 * MAX_GRID_TILES * BYTES,
         visited: HashSet::new(),
     };
     match reader.read(root) {
@@ -622,7 +623,7 @@ fn document(zip: &mut Package, prefix: &str, metadata: usize) -> io::Result<Engi
             }
             let mut layer = doc.page.fresh("Procreate");
             let mut remaining = MAX_PIXELS * 4;
-            layer.tiles = layout.plane(zip, chunks, MAX_TILES, &mut remaining)?;
+            layer.tiles = layout.plane(zip, chunks, memory::tile_limit(), &mut remaining)?;
             doc.layers.push(layer);
             report.note(Warning::Composite);
             finish_import(doc, report)
@@ -638,7 +639,7 @@ impl Engine {
             return Err(invalid_art());
         }
         let mut zip = ZipArchive::new(Cursor::new(data)).map_err(|_| invalid_art())?;
-        if zip.len() > 4 * MAX_TILES || zip.has_duplicate_names() {
+        if zip.len() > 4 * MAX_GRID_TILES || zip.has_duplicate_names() {
             return Err(invalid_art());
         }
         let mut source = None;

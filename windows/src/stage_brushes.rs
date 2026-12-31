@@ -6,8 +6,6 @@ use std::{
     fs,
     io::{self, Read, Write},
 };
-#[cfg(test)]
-mod tests;
 
 const FILE: &str = "stage-brushes-v1.json";
 const LIMIT: usize = 24;

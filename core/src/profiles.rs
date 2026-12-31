@@ -5,6 +5,9 @@ use moxcms::{
     ColorProfile, DataColorSpace, Layout, RenderingIntent, Transform8BitExecutor, TransformOptions,
 };
 use std::{io, sync::Arc};
+mod proofing;
+pub(crate) use proofing::GamutCheck;
+pub use proofing::{GamutBasis, ProofSwatch, PROOF_DELTA_LIMIT};
 
 pub const JAPAN_COLOR: &[u8] = include_bytes!("../resources/JapanColor2011Coated.icc");
 pub const PRINT_NAME: &str = "Japan Color 2011 Coated";
@@ -105,6 +108,14 @@ impl Convert {
             input: if src_cmyk { 4 } else { 3 },
             output: if dst_cmyk { 4 } else { 3 },
         })
+    }
+    pub(crate) fn rgb(&self, src: Rgb) -> Option<Rgb> {
+        if self.input != 3 || self.output != 3 {
+            return None;
+        }
+        let mut out = [0; 3];
+        self.op.transform(&src, &mut out).ok()?;
+        Some(out)
     }
     pub(crate) fn run(&self, src: &[u8]) -> io::Result<Vec<u8>> {
         if !src.len().is_multiple_of(self.input) {
@@ -294,6 +305,10 @@ impl Engine {
                     std::iter::once(&mut s.page).chain(s.others.iter_mut().map(Arc::make_mut))
                 {
                     for layer in &mut page.layers {
+                        let Some(regenerated) = layer.convert_fill(&op, page.w, page.h) else {
+                            error = Some(bad());
+                            return false;
+                        };
                         if let Some(flats) = &mut Arc::make_mut(&mut layer.extra).flats
                             && let Err(e) = flats.convert(&op)
                         {
@@ -306,7 +321,22 @@ impl Engine {
                             error = Some(e);
                             return false;
                         }
-                        for tile in layer.tiles.values_mut().chain(layer.pigment.values_mut()) {
+                        if let Some(drawing) = &mut Arc::make_mut(&mut layer.extra).vector {
+                            for path in &mut drawing.paths {
+                                let color = &mut Arc::make_mut(path).color;
+                                let Some(rgb) = op.rgb([color[0], color[1], color[2]]) else {
+                                    error = Some(bad());
+                                    return false;
+                                };
+                                color[..3].copy_from_slice(&rgb);
+                            }
+                        }
+                        let outside = Arc::make_mut(&mut layer.outside);
+                        for tile in layer.tiles.values_mut().filter(|_| !regenerated)
+                            .chain(layer.pigment.values_mut())
+                            .chain(outside.tiles.values_mut())
+                            .chain(outside.pigment.values_mut())
+                        {
                             if let Err(e) = op.rgba(Arc::make_mut(tile).as_mut_slice()) {
                                 error = Some(e);
                                 return false;

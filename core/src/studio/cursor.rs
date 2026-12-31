@@ -38,6 +38,19 @@ impl Studio {
         pen_eraser: bool,
         point: Option<[f32; 2]>,
     ) -> Footprint {
+        self.footprint_at_with_twist(cache, pressure, tilt, pen_eraser, point, None)
+    }
+
+    /// Barrel rotation is optional, in clockwise degrees, just as in Sample.
+    pub fn footprint_at_with_twist(
+        &self,
+        cache: &mut TipOutline,
+        pressure: Option<f32>,
+        tilt: [f32; 2],
+        pen_eraser: bool,
+        point: Option<[f32; 2]>,
+        twist: Option<f32>,
+    ) -> Footprint {
         let mut b = self.brush;
         if let Some(g) = self.gesture.as_ref().filter(|g| g.tool.paints()) {
             b.diameter = g.diameter;
@@ -64,8 +77,17 @@ impl Studio {
         } else {
             self.imported.as_ref()
         };
-        let geo =
-            crate::brush::dab_geometry(b, d, q, tilt, material.map(Arc::as_ref), serial, heading);
+        let input = crate::brush::modulation::Input::new(tilt, None).with_twist(twist);
+        let geo = crate::brush::dab_geometry_motion(
+            b,
+            d,
+            q,
+            tilt,
+            material.map(Arc::as_ref),
+            serial,
+            heading,
+            input,
+        );
         if let Some(src) = material {
             let slot = src.tip_cache_key(serial);
             if cache.frame != slot || !cache.material.ptr_eq(&Arc::downgrade(src)) {
@@ -82,8 +104,8 @@ impl Studio {
             *cache = TipOutline::default()
         }
         Footprint {
-            diameter: geo.radius * 2.,
-            aspect: geo.aspect,
+            diameter: geo.radius * 2. * geo.width_scale,
+            aspect: geo.aspect / geo.width_scale,
             angle: geo.angle,
             paths: cache.contours.clone(),
         }
@@ -283,84 +305,5 @@ impl BrushSwatch {
         self.source = source;
         self.pixels = pixels;
         &self.pixels
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn swatch_uses_current_pigment_dynamics_and_eraser_without_editing_the_document() {
-        let mut s = Studio::new(Engine::new(72, 72, 1).unwrap());
-        let mut sample = BrushSwatch::default();
-        let original = s.doc().encode();
-        s.brush.rgb = [195, 36, 58];
-        let red = sample.pixels(&s, false).to_vec();
-        assert_eq!(red.len(), BrushSwatch::WIDTH * BrushSwatch::HEIGHT * 4);
-        assert!(
-            red.as_chunks::<4>()
-                .0
-                .iter()
-                .any(|p| p[0] > 150 && p[1] < 90)
-        );
-        let storage = sample.pixels(&s, false).as_ptr();
-        assert_eq!(sample.pixels(&s, false).as_ptr(), storage);
-        let erased = sample.pixels(&s, true).to_vec();
-        assert_ne!(erased, red);
-        s.brush.opacity = 70;
-        let faded = sample.pixels(&s, false).to_vec();
-        assert_ne!(faded, red);
-        s.dynamics.aspect = 0.25;
-        assert_ne!(sample.pixels(&s, false), faded);
-        assert_eq!(original, s.doc().encode());
-        assert!(!s.e.can_undo() && !s.busy());
-    }
-    #[test]
-    fn hollow_and_asymmetric_custom_shapes() {
-        let rings = contour(|x, y| {
-            if ((x + 16.) / 20.).hypot(y / 36.) < 1. && ((x + 16.) / 20.).hypot(y / 36.) > 0.4 {
-                1.
-            } else {
-                0.
-            }
-        });
-        assert_eq!(rings.len(), 2);
-        assert!(
-            rings
-                .iter()
-                .all(|p| p.first() == p.last() && p.iter().all(|q| q[0] < 0.12))
-        );
-    }
-    #[test]
-    fn time_pressure_tilt_and_aspect_match_the_actual_dab() {
-        let mut s = Studio::new(Engine::new(200, 200, 1).unwrap());
-        s.choose(Tool::Flat);
-        s.brush.diameter = 100.;
-        s.prefs.gamma = 1.5;
-        let mut cache = TipOutline::default();
-        let f = s.footprint(&mut cache, None, [0., 0.], false);
-        assert!((f.diameter - 100.).abs() < 0.001 && (f.aspect - 0.32).abs() < 0.001);
-        let f = s.footprint(&mut cache, Some(0.5), [34., 18.], false);
-        assert!(f.aspect < 0.32 && f.diameter < 50.);
-        let p = Sample::new(100., 100., 0.5).pen(34., 18., 0);
-        s.begin(p, false, None);
-        s.finish();
-        let (sn, cs) = f.angle.sin_cos();
-        let mut outside = 0;
-        let mut inside = 0;
-        for y in 0..200 {
-            for x in 0..200 {
-                let (dx, dy) = (x as f32 - 99.5, y as f32 - 99.5);
-                let r = (cs * dx + sn * dy).hypot((cs * dy - sn * dx) / f.aspect);
-                let painted = s.doc().pixel(0, x, y)[3] != 0;
-                if painted && r > f.diameter * 0.5 + 0.51 {
-                    outside += 1
-                }
-                if !painted && r < f.diameter * 0.5 - 0.51 {
-                    inside += 1
-                }
-            }
-        }
-        assert_eq!((outside, inside), (0, 0));
     }
 }

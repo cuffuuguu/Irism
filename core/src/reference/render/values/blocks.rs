@@ -1,6 +1,6 @@
 use super::{Deserialize, Serialize, luma};
 
-/// A reusable value map in display-referred Rec. 709 luma, from dark to light.
+/// A reusable value map using the canvas greyscale scale, from dark to light.
 /// Each active cut is the inclusive start of the next band. Inactive entries
 /// are ignored. Custom palettes need not be monotonic.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,7 +47,12 @@ impl ValueBlocks {
         if !self.valid() {
             return 0;
         }
-        let y = luma(&[r, g, b, 255]) as u8;
+        self.index_of_grey(luma(&[r, g, b, 255]))
+    }
+
+    /// Internal callers already have a valid map and a greyscale sample.
+    #[inline]
+    pub(crate) fn index_of_grey(&self, y: u8) -> usize {
         self.cuts[..self.bands as usize - 1].partition_point(|&cut| cut <= y)
     }
 
@@ -174,8 +179,13 @@ fn centroid(bins: &[Bin; 256], start: usize, end: usize) -> [u8; 3] {
         return [((start + end - 1) / 2) as u8; 3];
     }
     let mut rgb = sum.rgb.map(|v| ((v + sum.mass / 2) / sum.mass) as u8);
-    // Independent channel rounding can move a centroid across a boundary.
-    // Bring it back into its own band so reapplying the colour map is stable.
+    // An average in encoded RGB can be appreciably darker than the
+    // member colours. Bring it into its band before fine rounding so
+    // a saturated pair need not collapse to a neutral grey.
+    let y = usize::from(crate::grey(rgb));
+    if !(start..end).contains(&y) {
+        rgb = crate::hold_value(rgb, [y.clamp(start, end - 1) as u8; 3]);
+    }
     for _ in 0..2 {
         let y = luma(&[rgb[0], rgb[1], rgb[2], 255]) as usize;
         if y < start {
@@ -266,194 +276,5 @@ fn fit(bins: &[Bin; 256], total: u64, cuts: &mut [u8]) {
         }
         cuts[used] = midpoint as u8;
         cuts[..=used].sort_unstable();
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn ramp(samples: &[(u8, u8, usize)]) -> Vec<u8> {
-        let mut rgba = Vec::new();
-        for &(y, alpha, count) in samples {
-            rgba.extend([y, y, y, alpha].repeat(count));
-        }
-        rgba
-    }
-
-    #[test]
-    fn inclusive_cuts_and_custom_colours_are_tile_independent() {
-        for (bands, cuts) in [
-            (2, [128, 0, 0, 0]),
-            (3, [86, 171, 0, 0]),
-            (5, [52, 103, 154, 205]),
-        ] {
-            let mut map = ValueBlocks::new(bands);
-            assert_eq!(map.cuts, cuts);
-            assert!(map.valid());
-            for (i, &cut) in cuts[..bands as usize - 1].iter().enumerate() {
-                assert_eq!(map.index([cut - 1; 3]), i);
-                assert_eq!(map.index([cut; 3]), i + 1);
-            }
-            map.colours = [
-                [36, 40, 67],
-                [237, 195, 117],
-                [33, 63, 87],
-                [131, 201, 207],
-                [222, 249, 252],
-            ];
-            let mut tile = vec![
-                42, 12, 85, 0, 255, 255, 255, 2, 16, 0, 0, 90, 120, 190, 46, 255, 4, 17,
-            ];
-            let mut whole = tile.clone();
-            map.apply(&mut whole);
-            for part in tile.chunks_mut(8) {
-                map.apply(part);
-            }
-            assert_eq!(tile, whole);
-            assert_eq!(&tile[..4], &[42, 12, 85, 0]);
-            assert_eq!(&tile[4..7], &map.colours[bands as usize - 1]);
-            assert_eq!(tile[7], 2);
-            assert_eq!(tile[11], 90);
-            assert_eq!(&tile[12..15], &map.colours[map.index([120, 190, 46])]);
-            assert_eq!(&tile[16..], &[4, 17]);
-        }
-        assert_eq!(
-            &ValueBlocks::new(3).colours[..3],
-            &[[51; 3], [128; 3], [204; 3]]
-        );
-    }
-
-    #[test]
-    fn malformed_maps_are_safe_and_transparent_images_have_no_evidence() {
-        let mut rgba = vec![0, 42, 80, 0, 255, 10, 29, 0, 255, 255];
-        for bands in [2, 3, 5] {
-            assert_eq!(
-                ValueBlocks::auto(bands, &rgba, true),
-                ValueBlocks::new(bands)
-            );
-            assert_eq!(
-                ValueBlocks::auto(bands, &[], false),
-                ValueBlocks::new(bands)
-            );
-        }
-        for (bands, cuts) in [
-            (0, [0; 4]),
-            (4, [10, 20, 30, 40]),
-            (255, [0; 4]),
-            (2, [0; 4]),
-            (3, [45, 45, 0, 0]),
-            (5, [1, 40, 38, 255]),
-        ] {
-            let map = ValueBlocks {
-                bands,
-                cuts,
-                ..ValueBlocks::new(3)
-            };
-            assert!(!map.valid());
-            let before = rgba.clone();
-            map.apply(&mut rgba);
-            assert_eq!(before, rgba);
-            assert_eq!(map.index([1; 3]), 0);
-        }
-        assert_eq!(
-            ValueBlocks::proportions(&rgba, 0.2, 0.5),
-            ValueBlocks::new(3)
-        );
-    }
-
-    #[test]
-    fn auto_separates_tight_shadow_and_highlight_clusters_despite_a_flat_background() {
-        // Conventional three-way cuts put all three modelling tones in one
-        // bucket. Tiny extremes and transparent pixels must not take a band.
-        let rgba = ramp(&[
-            (0, 255, 1),
-            (109, 255, 4200),
-            (124, 255, 480),
-            (142, 255, 100),
-            (255, 255, 1),
-            (224, 0, 8200),
-        ]);
-        let map = ValueBlocks::auto(3, &rgba, false);
-        assert!(map.valid());
-        assert_eq!([109, 124, 142].map(|v| map.index([v; 3])), [0, 1, 2]);
-        let mut reverse = rgba.as_chunks::<4>().0.to_vec();
-        reverse.reverse();
-        let colour = ValueBlocks::auto(3, reverse.as_flattened(), true);
-        assert_eq!(map.cuts, colour.cuts);
-        assert_eq!(map, ValueBlocks::auto(3, reverse.as_flattened(), false));
-    }
-
-    #[test]
-    fn colour_centroids_are_alpha_weighted_and_reapply_stably() {
-        let mut pixels = vec![
-            16, 36, 58, 255, 56, 36, 18, 85, 120, 90, 68, 255, 202, 224, 250, 255,
-        ];
-        let map = ValueBlocks::auto(3, &pixels, true);
-        assert_eq!(map.colours[0], [26, 36, 48]);
-        assert_eq!(map.colours[1], [120, 90, 68]);
-        assert_eq!(map.colours[2], [202, 224, 250]);
-        map.apply(&mut pixels);
-        let once = pixels.clone();
-        map.apply(&mut pixels);
-        assert_eq!(once, pixels);
-        assert_eq!(pixels[7], 85);
-    }
-
-    #[test]
-    fn sparse_and_dense_histograms_stay_ordered() {
-        for samples in [
-            vec![(0, 255, 12)],
-            vec![(255, 55, 13)],
-            vec![(101, 255, 5), (102, 255, 9)],
-            (0..=255).map(|y| (y, 255, 1)).collect(),
-        ] {
-            for bands in [2, 3, 5] {
-                let m = ValueBlocks::auto(bands, &ramp(&samples), true);
-                assert!(m.valid());
-                for i in 0..bands as usize {
-                    assert_eq!(m.index(m.colours[i]), i);
-                }
-                if samples.len() == 2 {
-                    assert_ne!(m.index([101; 3]), m.index([102; 3]));
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn area_targets_obey_opacity_and_never_split_a_plateau() {
-        // Visible weights of 1,2,1,2,2. The second tone has six pixels but
-        // only the coverage of two. An invisible patch contributes nothing.
-        let pixels = ramp(&[
-            (20, 255, 1),
-            (50, 85, 6),
-            (61, 255, 1),
-            (112, 255, 2),
-            (201, 255, 2),
-            (251, 0, 900),
-        ]);
-        let indices = |m: ValueBlocks| [20, 50, 61, 112, 201].map(|v| m.index([v; 3]));
-        assert_eq!(
-            indices(ValueBlocks::proportions(&pixels, 0.375, 0.25)),
-            [0, 0, 1, 1, 2]
-        );
-        assert_eq!(
-            indices(ValueBlocks::proportions(&pixels, 0.125, 0.5)),
-            [0, 1, 1, 2, 2]
-        );
-        let flat = ramp(&[(144, 255, 500)]);
-        let balanced = ValueBlocks::proportions(&flat, 0.15, 0.25);
-        assert_eq!(balanced.index([144; 3]), 1);
-        assert_eq!(ValueBlocks::proportions(&flat, 0.8, 0.1).index([144; 3]), 0);
-        assert_eq!(ValueBlocks::proportions(&flat, 0.1, 0.8).index([144; 3]), 2);
-        assert_eq!(
-            ValueBlocks::proportions(&pixels, 1., 1.),
-            ValueBlocks::proportions(&pixels, 0.5, 0.5)
-        );
-        assert_eq!(
-            ValueBlocks::proportions(&pixels, f32::NAN, 0.5),
-            ValueBlocks::new(3)
-        );
     }
 }

@@ -7,7 +7,7 @@ impl Stroke {
         if arm == 0
             || aspect != 1.
             || self.imported.is_some()
-            || self.brush.tip == Tip::Pencil
+            || self.material_tip == Tip::Pencil
             || matches!(self.dynamics.nib, Nib::Chalk | Nib::Spray | Nib::Smudge)
         {
             return false;

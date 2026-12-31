@@ -1,7 +1,7 @@
 //! Dark workspace controls shared by the docked and native floating views.
 use super::*;
 use crate::colors_panel::{
-    BLANK, Control, GRID, MixMode, PAD_SIDE, cell, channel_max, channel_name,
+    BLANK, Control, GRID, MixMode, PAD_SIDE, cell, channel_max, channel_name, PaletteAction,
 };
 
 unsafe fn outline(dc: HDC, r: RECT) {
@@ -81,7 +81,7 @@ pub(super) unsafe fn paint(a: &App, dc: HDC, r: RECT, control: Control, over: bo
     let settings = &a.spaces.colors;
     let state = &a.colors;
     let active = match control {
-        Model(hsv) => settings.hsv == hsv,
+        Model(model) => settings.model() == model,
         Mode(mode) => state.pad.mode == mode,
         Pan => !state.sample_view,
         Sample => state.sample_view,
@@ -103,7 +103,11 @@ pub(super) unsafe fn paint(a: &App, dc: HDC, r: RECT, control: Control, over: bo
         icon(dc, r, id, if enabled { INK } else { SHADE }, bg, 16);
     };
     match control {
-        Model(hsv) => text(if hsv { "HSV" } else { "RGB" }),
+        Spectrum(tool) => a.paint_spectrum(dc, r, tool, over),
+        Model(model) => {
+            fill(dc,r,bg);
+            label(dc,r,model.title(),if active{WHITE}else{INK},if w<44{10}else{12},active,true);
+        }
         Track(i) => {
             label(
                 dc,
@@ -203,11 +207,34 @@ pub(super) unsafe fn paint(a: &App, dc: HDC, r: RECT, control: Control, over: bo
                 }
             }
         }
-        HistoryClear => text(&format!(
-            "{}   ·   {}",
-            l.text("清除記錄", "履歴を消去", "Clear history"),
-            settings.history.len()
-        )),
+        Palette(PaletteAction::Readout) => {
+            fill(dc, r, bg);
+            let value = a.history_label();
+            let line = if w >= 158 { format!("{}   ·   {}",value,settings.history.len()) } else { value };
+            label(dc, r, &line, INK, if w < 108 {10} else {12},false,true);
+        }
+        Palette(PaletteAction::Register) if w >= 54 => {
+            fill(dc, r, bg);
+            label(
+                dc, r,
+                tr(l, ["＋ 色組", "＋ 色组", "＋ 登録", "+ Set", "＋ 세트"]),
+                if settings.history.is_empty() { SHADE } else { INK },
+                12, false, true,
+            );
+        }
+        Palette(PaletteAction::Register) => glyph("file.save", !settings.history.is_empty()),
+        Palette(PaletteAction::View) => text("•••"),
+        Palette(PaletteAction::Redo) => glyph("redo", state.pad.can_redo()),
+        Palette(PaletteAction::Source) => glyph("palette", true),
+        Palette(PaletteAction::Pot(i,n)) => {
+            if let Some(c)=a.mix_pot(i,n) {
+                fill(dc,r,hex(c));
+                if over || a.work.brush.rgb == c {outline(dc,r);}
+            } else {
+                fill(dc,r,CAP);
+                stroke_rect(dc,r,STROKE);
+            }
+        }
         Mode(mode) => {
             let (id, name) = match mode {
                 MixMode::Paint => ("water", l.text("上色", "描画", "Paint")),
@@ -260,42 +287,7 @@ pub(super) unsafe fn paint(a: &App, dc: HDC, r: RECT, control: Control, over: bo
         }
         MixUndo => glyph("undo", state.pad.can_undo()),
         MixClear => glyph("layer.remove", !state.pad.pixels.is_empty()),
-        Load => {
-            let load = l.text("載入參考圖…", "画像を開く…", "Open image…");
-            if let Some(image) = &state.reference {
-                let view = crate::colors_panel::view_area(a.dock().area(Pane::SubView));
-                let frame = image.frame(view);
-                let scale = (frame.right - frame.left) as f32 / image.width as f32;
-                let title = if w < 150 {
-                    l.text("載入…", "開く…", "Open…")
-                } else {
-                    load
-                };
-                text(&format!("{title}  {:.1}%", scale * 100.));
-            } else {
-                text(load);
-            }
-        }
-        Remove => glyph("layer.remove", state.reference.is_some()),
-        View => {
-            fill(dc, r, CAP);
-            if let Some(image) = &state.reference {
-                let frame = image.frame(r);
-                let saved = SaveDC(dc);
-                IntersectClipRect(dc, x, y, r.right, r.bottom);
-                dib(
-                    dc,
-                    frame,
-                    image.width,
-                    image.height,
-                    image.bgra.as_ptr().cast(),
-                    frame.right - frame.left < image.width,
-                );
-                RestoreDC(dc, saved);
-            } else {
-                icon(dc, r, "file.open", if over { INK } else { SHADE }, CAP, 27);
-            }
-        }
+        Load | Remove | View | SubView(_) => a.paint_subview(dc, r, control, over),
         Pan => glyph("pan", true),
         Sample => glyph("pick", true),
         Zoom(zoom_in) => glyph(

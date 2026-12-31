@@ -4,10 +4,14 @@
 use crate::*;
 use glam::{Vec2, Vec4};
 use rayon::prelude::*;
+mod resample;
+mod targets;
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     sync::Arc,
 };
+pub use targets::LiquifyIssue;
+use targets::Targets;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LiquifyMode {
@@ -56,7 +60,8 @@ struct Drag {
 
 pub struct LiquifySession {
     source: Snapshot,
-    pixels: Vec<Option<Tile>>,
+    targets: Targets,
+    tile_limit: usize,
     preview: Studio,
     field: Vec<Field>,
     dirty: BTreeSet<u32>,
@@ -67,34 +72,33 @@ pub struct LiquifySession {
 
 impl Studio {
     pub fn liquify_available(&self) -> bool {
-        let d = self.doc();
-        !self.busy()
-            && !self.e.quick_mask()
-            && self.e.target() == Target::Pixels
-            && self.e.selected_layers().len() == 1
-            && d.editable(d.active)
-            && !d.current().alpha_lock
-            && d.current().kind == Kind::Paint
-            && !d.layers[d.active].extra.selection_layer
-            && !d.layers[d.active].tiles.is_empty()
+        Targets::resolve(self).is_ok()
     }
+
     pub fn liquify(&self) -> Option<LiquifySession> {
-        if !self.liquify_available() {
-            return None;
-        }
+        self.try_liquify().ok()
+    }
+
+    pub fn try_liquify(&self) -> Result<LiquifySession, LiquifyIssue> {
+        let targets = Targets::resolve(self)?;
         let d = self.doc();
-        let mut pixels = vec![None; d.span()];
-        for (&k, v) in d.layers[d.active].tiles.iter() {
-            pixels[k as usize] = Some(v.clone());
-        }
         let mut preview = Studio::new(Engine::from_snapshot(d.clone()));
         preview.e.selection = self.e.selection.clone();
+        preview.e.target = self.e.target();
         preview.preview = self.preview;
         preview.helpers = self.helpers;
         preview.checkers = self.checkers;
-        Some(LiquifySession {
+        if self.mask_area_visible() {
+            preview
+                .action("mask.overlay", "")
+                .map_err(|_| LiquifyIssue::Target)?;
+        }
+        Ok(LiquifySession {
             source: d.clone(),
-            pixels,
+            targets,
+            // The preview engine has its own history. Honour the real
+            // document's share of the desktop memory budget.
+            tile_limit: self.e.allocation_limit(),
             preview,
             field: vec![None; d.span()],
             dirty: BTreeSet::new(),
@@ -108,14 +112,27 @@ impl Studio {
 impl LiquifySession {
     pub fn matches(&self, s: &Studio) -> bool {
         let d = s.doc();
-        d.id() == self.source.id()
+        !s.busy()
+            && !s.e.quick_mask()
+            && d.id() == self.source.id()
             && d.version() == self.source.version()
             && d.page_index() == self.source.page_index()
             && d.current().id == self.source.current().id
             && d.w == self.source.w
             && d.h == self.source.h
+            && d.layer_count() == self.source.layer_count()
+            && s.e.target() == self.targets.target
+            && s.e.selected_layers() == self.targets.selected
             && s.e.selection == self.preview.e.selection
-            && s.liquify_available()
+    }
+
+    /// Counts include linked folder masks and omit unlinked, stationary masks.
+    pub fn channel_counts(&self) -> [usize; 2] {
+        [self.targets.paints, self.targets.masks]
+    }
+
+    pub fn limit_hit(&self) -> bool {
+        self.preview.e.limit_hit
     }
 
     pub fn can_undo(&self) -> bool {
@@ -147,7 +164,20 @@ impl LiquifySession {
             bounds[2] = bounds[2].max((x + SIDE).min(doc.w));
             bounds[3] = bounds[3].max((y + SIDE).min(doc.h));
         }
-        (bounds[2] > bounds[0] && bounds[3] > bounds[1]).then_some(bounds)
+        if bounds[2] <= bounds[0] || bounds[3] <= bounds[1] {
+            return None;
+        }
+        // Before flush, the host must also invalidate neighbours that
+        // cleanup fitting or the contrast display can sample.
+        let pad = SIDE
+            * (usize::from(doc.has_cleanup())
+                + usize::from(self.preview.preview == Preview::Contrast));
+        Some([
+            bounds[0].saturating_sub(pad),
+            bounds[1].saturating_sub(pad),
+            (bounds[2] + pad).min(doc.w),
+            (bounds[3] + pad).min(doc.h),
+        ])
     }
 
     pub fn begin(&mut self, brush: LiquifyBrush, p: Sample) -> bool {
@@ -400,117 +430,7 @@ impl LiquifySession {
         }
     }
 
-    #[inline]
-    fn read(&self, x: usize, y: usize) -> Rgba {
-        let (k, j) = at(self.source.cols(), x, y);
-        self.pixels[k as usize]
-            .as_ref()
-            .map_or([0; 4], |v| v.as_chunks::<4>().0[j])
-    }
-
-    // Catmull-Rom interpolation in premultiplied space. Frozen pixels are
-    // never sampled into the selection. A feathered destination mixes once,
-    // regardless of the number of brush strokes made during this session.
-    fn sample(&self, x: usize, y: usize, offset: Vec2) -> Rgba {
-        let origin = self.read(x, y);
-        let selection = self.preview.e.selection.as_ref();
-        let coverage = selection.map_or(255, |s| s.sample(x, y));
-        if coverage == 0 || offset == Vec2::ZERO {
-            return origin;
-        }
-        let target = Vec2::new(x as f32, y as f32) + offset;
-        let (i, j) = (target.x.floor() as i32, target.y.floor() as i32);
-        let weights = |t: f32| {
-            let t2 = t * t;
-            let t3 = t2 * t;
-            [
-                -0.5 * t + t2 - 0.5 * t3,
-                1. - 2.5 * t2 + 1.5 * t3,
-                0.5 * t + 2. * t2 - 1.5 * t3,
-                -0.5 * t2 + 0.5 * t3,
-            ]
-        };
-        let wx = weights(target.x - i as f32);
-        let wy = weights(target.y - j as f32);
-        let premul = |[r, g, b, a]: Rgba| Vec4::new(r as f32, g as f32, b as f32, 1.) * a as f32;
-        let mut sum = Vec4::ZERO;
-        let mut lo = Vec4::splat(f32::MAX);
-        let mut hi = Vec4::ZERO;
-        for (row, sy) in wy.into_iter().enumerate() {
-            let yy = (j + row as i32 - 1).clamp(0, self.source.h as i32 - 1) as usize;
-            for (col, sx) in wx.into_iter().enumerate() {
-                let xx = (i + col as i32 - 1).clamp(0, self.source.w as i32 - 1) as usize;
-                let c = if selection.is_some_and(|s| s.sample(xx, yy) == 0) {
-                    origin
-                } else {
-                    self.read(xx, yy)
-                };
-                let color = premul(c);
-                sum += color * (sx * sy);
-                if (1..=2).contains(&row) && (1..=2).contains(&col) {
-                    lo = lo.min(color);
-                    hi = hi.max(color);
-                }
-            }
-        }
-        // Reject ringing outside the central bilinear footprint at ink edges.
-        let q = premul(origin).lerp(sum.clamp(lo, hi), coverage as f32 / 255.);
-        if q.w < 0.5 {
-            return [0; 4];
-        }
-        let rgb = (q / q.w).round();
-        [rgb.x as u8, rgb.y as u8, rgb.z as u8, q.w.round() as u8]
-    }
-
-    fn render_tile(&self, k: u32) -> (u32, Option<Tile>) {
-        let d = &self.source;
-        let original = &self.pixels[k as usize];
-        let Some(map) = &self.field[k as usize] else {
-            return (k, original.clone());
-        };
-        let left = k as usize % d.cols() * SIDE;
-        let top = k as usize / d.cols() * SIDE;
-        let mut out = original
-            .as_deref()
-            .cloned()
-            .unwrap_or_else(|| vec![0; BYTES]);
-        for (j, p) in out.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-            if map[j] != Vec2::ZERO {
-                *p = self.sample(left + j % SIDE, top + j / SIDE, map[j]);
-            }
-        }
-        if original.as_deref() == Some(&out) {
-            return (k, original.clone());
-        }
-        (k, out.iter().any(|&v| v != 0).then(|| Arc::new(out)))
-    }
-
-    fn flush(&mut self) {
-        if self.dirty.is_empty() {
-            return;
-        }
-        let keys = std::mem::take(&mut self.dirty)
-            .into_iter()
-            .collect::<Vec<_>>();
-        let jobs: Vec<_> = if keys.len() >= 4
-            && let Some(pool) = crate::parallel::workers()
-        {
-            pool.install(|| keys.into_par_iter().map(|k| self.render_tile(k)).collect())
-        } else {
-            keys.into_iter().map(|k| self.render_tile(k)).collect()
-        };
-        let e = &mut self.preview.e;
-        let active = e.state.active;
-        let layer = &mut e.state.layers[active];
-        for (k, tile) in jobs {
-            if let Some(t) = tile {
-                layer.tiles.insert(k, t);
-            } else {
-                layer.tiles.remove(&k);
-            }
-            e.dirty.insert(k);
-        }
-    }
+    // Pixel and mask resampling share the same field in resample.rs.
 
     pub fn invalidate(&mut self) {
         self.preview.e.invalidate()
@@ -524,36 +444,53 @@ impl LiquifySession {
         self.preview.doc()
     }
 
-    /// Commit just the active raster plane. All metadata, selection coverage,
-    /// layer masks and other pages stay in the live document.
+    /// Validate every selected channel before entering one ordered edit.
+    /// Only changed planes are replaced, preserving the rest of the page.
     pub fn apply(&mut self, s: &mut Studio) -> bool {
         if self.drag.is_some() || !self.matches(s) {
             return false;
         }
-        let source = &self.source.layers[self.source.active].tiles;
-        let d = s.doc();
-        let live = &d.layers[d.active].tiles;
-        if live.len() != source.len()
-            || !live
+        let Ok(live) = Targets::resolve(s) else {
+            return false;
+        };
+        if live.channels != self.targets.channels
+            || !self
+                .targets
+                .channels
                 .iter()
-                .all(|(k, t)| source.get(k).is_some_and(|a| Arc::ptr_eq(t, a)))
+                .all(|&c| c.matches(&self.source, s.doc()))
         {
             return false;
         }
+        let limit = s.e.allocation_limit();
+        if self.tile_limit != limit {
+            self.tile_limit = limit;
+            self.dirty.extend(
+                self.field
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, v)| v.as_ref().map(|_| i as u32)),
+            );
+        }
         self.flush();
-        let d = self.preview.doc();
-        let tiles = &d.layers[d.active].tiles;
-        let old = &self.source.layers[self.source.active].tiles;
-        if tiles.len() == old.len()
-            && tiles
-                .iter()
-                .all(|(k, v)| old.get(k).is_some_and(|a| a == v))
-        {
+        if self.limit_hit() {
+            return false;
+        }
+        let preview = self.preview.doc();
+        let changed: Vec<_> = self
+            .targets
+            .channels
+            .iter()
+            .copied()
+            .filter(|c| c.changed(&self.source, preview))
+            .collect();
+        if changed.is_empty() {
             return true;
         }
-        s.e.edit(|d| {
-            let i = d.active;
-            d.layers[i].tiles = tiles.clone();
+        s.e.edit(|doc| {
+            for &channel in &changed {
+                channel.copy(preview, doc);
+            }
             true
         })
     }

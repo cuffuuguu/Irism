@@ -10,6 +10,7 @@ impl App {
             Click::Width(_) => Some(IDC_SIZEWE),
             Click::Height(_, _) => Some(IDC_SIZENS),
             Click::Panel(_) => Some(IDC_SIZEALL),
+            Click::Color(colors_panel::Control::View) => Some(self.subview_cursor()),
             _ => None,
         }
     }
@@ -89,7 +90,7 @@ impl App {
                 )
             }
             let h = CreateWindowExW(
-                WS_EX_TOOLWINDOW,
+                WS_EX_TOOLWINDOW | if matches!(p, Pane::Layers | Pane::SubView) { WS_EX_ACCEPTFILES } else { 0 },
                 name.as_ptr(),
                 title.as_ptr(),
                 style,
@@ -212,6 +213,24 @@ unsafe extern "system" fn palette_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) ->
             }
         }
         match m {
+            WM_SETCURSOR if p==Pane::SubView && l as u16 == HTCLIENT as u16 => {
+                let mut pt=POINT::default();
+                if GetCursorPos(&mut pt)==0 {return None;}
+                let (u,v)=client(h,dpi,pt);
+                if !hit(subview::view_area(a.dock().area(p)),p.virtual_left()+u as i32,v as i32){
+                    return None;
+                }
+                SetCursor(LoadCursorW(null_mut(),a.subview_cursor()));
+                return Some(1);
+            }
+            WM_DROPFILES => {
+                let files=crate::file_drop::take(w);
+                if p == Pane::SubView {
+                    a.subview_import(files);
+                } else {
+                    a.drop_images(a.hwnd, &files);
+                }
+            }
             WM_SIZE | WM_MOVE => {
                 update_rect(a, h, p);
                 if m == WM_SIZE {

@@ -115,7 +115,7 @@ pub fn interpret_revision(
     let whole = Words::new(text.to_lowercase());
     // Keep preservation and negation scopes in the original conservative
     // parser instead of changing a protected item in a subsequent clause.
-    if phrase(&whole,"保留|維持|维持|保持|不改|不動|不动|不變|不变|別動|别动|不要|鎖|锁|keep|without|don't|lock|そのまま|固定|変えず|유지|그대로|잠금").is_some(){
+    if phrase(&whole,"保留|維持|维持|保持|不改|不動|不动|不變|不变|別動|别动|不要|鎖|锁|keep|without|don't|lock|fixed|unchanged|そのまま|固定|変えず|動かさず|유지|그대로|고정|잠금").is_some(){
         let d=interpret_edit(scene,text).map_err(|e|(text.into(),e))?;
         if !d.unsupported.is_empty(){return Err((d.unsupported.join(" · "),EditIssue::Unsupported));}
         return Ok(vec![d.edit]);

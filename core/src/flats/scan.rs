@@ -65,8 +65,12 @@ impl Paper {
 
     #[inline]
     pub fn is_ink(self, rgb: &[u8], coverage: u8) -> bool {
-        // Relative contrast tolerates ivory stock and ordinary scan noise.
-        // A source mask attenuates ink density just as it attenuates alpha.
-        mul(self.white.saturating_sub(lightness(rgb)), coverage) >= 40
+        // A yellow contour can be almost as luminous as the paper while its
+        // blue channel is distinctly darker. Discount the same chroma range
+        // accepted as pale paper in detect(). Masks attenuate both signals.
+        let [r, g, b] = [rgb[0], rgb[1], rgb[2]];
+        let chroma = r.max(g).max(b) - r.min(g).min(b);
+        let contrast = self.white.saturating_sub(lightness(rgb));
+        mul(contrast.max(chroma.saturating_sub(42)), coverage) >= 40
     }
 }

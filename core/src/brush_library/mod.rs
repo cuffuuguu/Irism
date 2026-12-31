@@ -14,15 +14,17 @@ mod dual;
 mod edge;
 mod pattern;
 mod ribbon;
-mod spray;
+pub(crate) mod spray;
 pub use dual::BrushNotice;
 mod library;
 mod mask;
+mod native;
+pub use native::TipSource;
 mod procreate;
 mod sut;
 pub use library::*;
 use mask::{Mask, Polarity};
-pub use sut::import_local_todb;
+pub use sut::{import_local_todb, import_local_todb_with_legacy};
 
 const MIB: usize = 1024 * 1024;
 const MAX_FILE: usize = 256 * MIB;
@@ -43,7 +45,13 @@ impl BrushIssue {
     pub fn message(self, l: Lang) -> &'static str {
         match self {
             Self::Invalid => l.text("無法辨識筆刷資料，請檢查檔案。","ブラシデータを読み取れません。ファイルを確認してください。","Could not read brush data. Check the file."),
-            Self::Unsupported => l.text("支援 SUT、ABR、BRUSH、BRUSHSET 及 PNG。","SUT、ABR、BRUSH、BRUSHSET、PNG に対応しています。","Choose a SUT, ABR, BRUSH, BRUSHSET or PNG file."),
+            Self::Unsupported => match l {
+                Lang::Zh => "支援 Irism 筆刷與筆刷組、SUT、ABR、BRUSH、BRUSHSET 及 PNG。",
+                Lang::ZhHans => "支持 Irism 画笔及画笔组、SUT、ABR、BRUSH、BRUSHSET 和 PNG。",
+                Lang::Ja => "Irism ブラシ・ブラシセット、SUT、ABR、BRUSH、BRUSHSET、PNG に対応しています。",
+                Lang::En => "Choose an Irism brush or set, SUT, ABR, BRUSH, BRUSHSET or PNG file.",
+                Lang::Ko => "Irism 브러시와 브러시 세트, SUT, ABR, BRUSH, BRUSHSET, PNG를 지원합니다.",
+            },
             Self::MissingTip => l.text("缺少可讀取的筆尖圖像。請在原軟體中將筆尖另存為透明 PNG 再匯入。","使用できる先端画像がありません。元のアプリで透過 PNG に書き出して読み込んでください。","No readable brush tip. Export the tip as a transparent PNG from the original app and import that file."),
             Self::TooLarge => l.text("超過筆刷匯入上限。每檔 256 MiB、2048 支。單張最多 8192 px／24 Mpx。","読み込み上限を超えました。1 ファイル 256 MiB・2048 本、1 画像 8192 px・24 Mpx まで。","Import limit exceeded. Up to 256 MiB and 2048 brushes per file, 8192 px and 24 Mpx per image."),
             Self::Storage => l.text("無法存取本機筆刷庫。請確認可用空間及權限。","ローカルのブラシライブラリを開けません。空き容量と権限を確認してください。","Cannot access the local brush library. Check disk space and permissions."),
@@ -76,6 +84,8 @@ pub enum BrushFormat {
     Brush,
     Brushset,
     Png,
+    Irism,
+    IrismImport,
 }
 impl BrushFormat {
     pub fn label(self) -> &'static str {
@@ -85,6 +95,8 @@ impl BrushFormat {
             Self::Brush => "BRUSH",
             Self::Brushset => "BRUSHSET",
             Self::Png => "PNG",
+            Self::Irism => "Irism",
+            Self::IrismImport => "IRBRUSH",
         }
     }
 }
@@ -166,6 +178,21 @@ impl TipControls {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Mapping {
+    // Local catalogue provenance, never accepted from a portable file.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    created_here: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    collection: Option<String>,
+    // Only the installed profile reader sets this. Old SUT files and hand-made
+    // brushes must never authorize replacing the artist's library entries.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    installed_schema: Option<u8>,
+    // Raw stored values are retained only during the current import, to check
+    // legacy profiles before changing their displayed size.
+    #[serde(skip)]
+    legacy_diameter: Option<f32>,
+    #[serde(skip)]
+    legacy_particle: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     csp_icon: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -191,7 +218,8 @@ struct Mapping {
 }
 impl Mapping {
     fn valid(&self) -> bool {
-        self.controls.valid()
+        self.collection.as_ref().is_none_or(|s| !s.is_empty() && clean_name(s)==*s)
+            && self.controls.valid()
             && self.dual.as_ref().is_none_or(|v| v.valid())
             && self.spray.as_ref().is_none_or(|v| v.valid())
             && self.ribbon.as_ref().is_none_or(|v| v.valid())
@@ -220,10 +248,15 @@ pub struct ImportedBrush {
     pub partial: bool,
     shapes: Vec<Mask>,
     secondary: Option<Mask>,
+    dual_frames: Vec<Mask>,
+    dual_grain: Option<Mask>,
     grain: Option<Mask>,
     mapping: Mapping,
 }
 impl ImportedBrush {
+    pub fn collection(&self) -> Option<&str> {
+        self.mapping.collection.as_deref()
+    }
     fn new(name: &str, format: BrushFormat) -> Self {
         Self {
             preset: StoredBrush {
@@ -242,6 +275,8 @@ impl ImportedBrush {
             partial: false,
             shapes: vec![],
             secondary: None,
+            dual_frames: vec![],
+            dual_grain: None,
             grain: None,
             mapping: Mapping::default(),
         }
@@ -265,10 +300,17 @@ impl ImportedBrush {
             && self.shapes.len() <= 64
             && self.mapping.dual.as_ref().map_or_else(
                 || {
-                    self.secondary.is_some() == self.mapping.secondary.is_some()
+                    self.dual_frames.is_empty()
+                        && self.dual_grain.is_none()
+                        && self.secondary.is_some() == self.mapping.secondary.is_some()
                         && (self.secondary.is_none() || !self.shapes.is_empty())
                 },
-                |d| self.mapping.secondary.is_none() && d.pattern == self.secondary.is_some(),
+                |d| {
+                    self.mapping.secondary.is_none()
+                        && d.pattern == self.secondary.is_some()
+                        && d.additional == self.dual_frames.len()
+                        && d.texture.is_some() == self.dual_grain.is_some()
+                },
             )
     }
     fn memory(&self) -> usize {
@@ -276,12 +318,20 @@ impl ImportedBrush {
             .iter()
             .chain(self.grain.iter())
             .chain(self.secondary.iter())
-            .map(|m| m.bytes().len())
+            .chain(self.dual_frames.iter())
+            .chain(self.dual_grain.iter())
+            .map(Mask::memory)
             .sum()
     }
     /// A stamped tip followed by a pressure sweep, sampled with the painting
     /// engine. This never touches the user's canvas, history or selected colour.
     pub fn preview(&self) -> Vec<u8> {
+        let (pixels,substrate)=self.render_preview();
+        pixels.as_chunks::<4>().0.iter().enumerate().map(|(i,p)| {
+            substrate.as_ref().map_or(p[3], |old|p[0].abs_diff(old[i*4]).saturating_mul(2))
+        }).collect()
+    }
+    fn render_preview(&self) -> (Vec<u8>,Option<Vec<u8>>) {
         let mut e = Engine::new(224, 48, 1).expect("valid preview dimensions");
         let b = crate::Brush {
             diameter: 32.,
@@ -324,18 +374,7 @@ impl ImportedBrush {
             e.push(at(2. * i as f32));
         }
         e.end();
-        e.doc()
-            .rgba(false)
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .enumerate()
-            .map(|(i, p)| {
-                substrate
-                    .as_ref()
-                    .map_or(p[3], |old| p[0].abs_diff(old[i * 4]).saturating_mul(2))
-            })
-            .collect()
+        (e.doc().rgba(false),substrate)
     }
 }
 
@@ -385,6 +424,16 @@ pub fn decode_brushes(path: &Path, data: &[u8]) -> Result<BrushPack> {
         .to_ascii_lowercase();
     let name = path.file_stem().unwrap_or_default().to_string_lossy();
     let pack = match ext.as_str() {
+        "irbrush" | "irbrushset" => {
+            let mut group=native::decode(data,ext=="irbrushset")?;
+            let label=clean_name(&name);
+            if ext=="irbrushset" && !label.is_empty() {
+                for brush in &mut group.brushes {
+                    brush.mapping.collection=Some(label.clone());
+                }
+            }
+            group
+        }
         "sut" => sut::decode(data, &name)?,
         "abr" => adobe::decode(data, &name)?,
         "brush" | "brushset" => procreate::decode(data, &name, ext == "brushset")?,

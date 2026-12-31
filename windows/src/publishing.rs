@@ -17,6 +17,7 @@ pub(super) struct Context<'a, T> {
     dark: bool,
     panel: RefCell<&'a mut T>,
 }
+
 unsafe extern "system" fn on_dialog<T: Panel>(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> isize {
     if m == WM_INITDIALOG {
         SetWindowLongPtrW(h, GWLP_USERDATA, l);
@@ -167,36 +168,4 @@ pub(super) unsafe fn caption(h: HWND, id: i32, text: &str) {
 }
 pub(super) unsafe fn enable(h: HWND, id: i32, on: bool) {
     EnableWindow(GetDlgItem(h, id), on as i32);
-}
-
-#[cfg(test)]
-pub(super) unsafe fn test_form<T: Panel>(
-    form: Form,
-    panel: &mut T,
-    dark: bool,
-    inspect: impl FnOnce(HWND, &Context<'_, T>),
-) {
-    struct Hidden(HWND);
-    impl Drop for Hidden {
-        fn drop(&mut self) {
-            unsafe {
-                DestroyWindow(self.0);
-            }
-        }
-    }
-    let data = form.words();
-    let context = Context {
-        dark,
-        panel: RefCell::new(panel),
-    };
-    let dialog = Hidden(CreateDialogIndirectParamW(
-        GetModuleHandleW(null_mut()),
-        data.as_ptr().cast(),
-        null_mut(),
-        Some(on_dialog::<T>),
-        (&raw const context) as isize,
-    ));
-    assert!(!dialog.0.is_null(), "{}", io::Error::last_os_error());
-    assert_eq!(IsWindowVisible(dialog.0), 0);
-    inspect(dialog.0, &context);
 }

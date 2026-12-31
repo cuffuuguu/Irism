@@ -1,5 +1,7 @@
 use crate::*;
 use std::sync::Arc;
+mod refine;
+pub use refine::SelectionEdge;
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub enum Combine {
@@ -9,13 +11,20 @@ pub enum Combine {
     Subtract,
     Intersect,
 }
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct Selection {
     pub(crate) rect: [usize; 4],
     // An empty mask is an opaque rectangle. A tight bounding box keeps lasso
     // operations and the undo snapshot independent of the full canvas height.
     values: Arc<Vec<u8>>,
+    pub(crate) carried: Option<Arc<crate::transform::CarriedSelection>>,
 }
+impl PartialEq for Selection {
+    fn eq(&self, other: &Self) -> bool {
+        self.rect == other.rect && self.values == other.values
+    }
+}
+impl Eq for Selection {}
 impl Selection {
     pub fn bounds(&self) -> [usize; 4] {
         self.rect
@@ -50,6 +59,7 @@ impl Selection {
         (rect[0] < rect[2] && rect[1] < rect[3]).then(|| Self {
             rect,
             values: Arc::default(),
+            carried: None,
         })
     }
     pub(crate) fn from_mask(w: usize, h: usize, bytes: Vec<u8>) -> Option<Self> {
@@ -87,6 +97,7 @@ impl Selection {
         Some(Self {
             rect: trim,
             values: Arc::new(bytes),
+            carried: None,
         })
     }
     pub(crate) fn combine(a: Option<&Self>, b: Option<Self>, mode: Combine) -> Option<Self> {
@@ -146,6 +157,9 @@ impl Engine {
         let next = Selection::combine(self.selection.as_ref(), b, mode);
         if next.is_none() && self.selection.is_some() {
             self.last_selection = self.selection.take();
+            if let Some(previous) = &mut self.last_selection {
+                previous.carried = None;
+            }
         } else if next.is_some() {
             self.last_selection = None;
         }
@@ -181,6 +195,17 @@ impl Engine {
         self.set_selection(sel, mode)
     }
     pub fn select_lasso(&mut self, points: &[[f32; 2]], mode: Combine) -> bool {
+        // Enclosure tools (e.g. the flat-colour bucket) require a binary mask.
+        self.lasso_coverage::<1>(points,mode)
+    }
+    pub fn select_lasso_aa(&mut self, points: &[[f32; 2]], mode: Combine) -> bool {
+        self.lasso_coverage::<4>(points,mode)
+    }
+    fn lasso_coverage<const N:usize>(&mut self, points: &[[f32; 2]], mode: Combine) -> bool {
+        let Ok(mask) = self.lasso_mask::<N>(points) else {return false};
+        self.set_selection(mask, mode)
+    }
+    fn lasso_mask<const N:usize>(&self, points: &[[f32; 2]]) -> Result<Option<Selection>, ()> {
         if points.len() < 3
             || points.len() > 65536
             || points
@@ -188,7 +213,7 @@ impl Engine {
                 .flatten()
                 .any(|v| !v.is_finite() || v.abs() > 1e6)
         {
-            return false;
+            return Err(());
         }
         let mut rect = [self.state.w, self.state.h, 0, 0];
         for &[x, y] in points {
@@ -198,36 +223,49 @@ impl Engine {
             rect[3] = rect[3].max((y.ceil() as usize).min(self.state.h));
         }
         if Selection::rect(rect).is_none() {
-            return self.set_selection(None, mode);
+            return Ok(None);
         }
         let [l, t, r, b] = rect;
         let mut mask = vec![0; (r - l) * (b - t)];
-        let mut events = vec![Vec::<f32>::new(); b - t];
-        let mut a = *points.last().unwrap();
-        let mut crossings = 0;
+        // Four vertical subscans with analytic horizontal coverage. A difference
+        // row accumulates opaque spans without allocating a supersized mask.
+        let mut events=vec![Vec::<f32>::new();N*(b-t)];
+        let mut a=*points.last().unwrap();
+        let mut crossings=0;
         for &p in points {
-            let start = ((a[1].min(p[1]) - 0.5).ceil() as usize).max(t);
-            let end = ((a[1].max(p[1]) - 0.5).ceil() as usize).min(b);
-            crossings += end.saturating_sub(start);
-            if crossings > 16_000_000 {
-                return false;
-            }
+            let start=((a[1].min(p[1])*N as f32-0.5).ceil() as usize).max(t*N);
+            let end=((a[1].max(p[1])*N as f32-0.5).ceil() as usize).min(b*N);
+            crossings+=end.saturating_sub(start);
+            if crossings>16_000_000{return Err(());}
             for y in start..end {
-                let f = (y as f32 + 0.5 - a[1]) / (p[1] - a[1]);
-                events[y - t].push(a[0] + f * (p[0] - a[0]))
+                let f=((y as f32+0.5)/N as f32-a[1])/(p[1]-a[1]);
+                events[y-t*N].push(a[0]+f*(p[0]-a[0]));
             }
-            a = p;
+            a=p;
         }
-        for (y, xs) in events.iter_mut().enumerate() {
-            xs.sort_by(f32::total_cmp);
-            for pair in xs.as_chunks::<2>().0 {
-                let x0 = ((pair[0] - 0.5).ceil() as usize).clamp(l, r);
-                let x1 = ((pair[1] - 0.5).ceil() as usize).clamp(l, r);
-                let offset = y * (r - l);
-                mask[offset + x0 - l..offset + x1 - l].fill(255)
+        let mut diff=vec![0f32;r-l+2];
+        for (row,sub) in mask.chunks_exact_mut(r-l).zip(events.chunks_exact_mut(N)){
+            diff.fill(0.);
+            for xs in sub {
+                xs.sort_by(f32::total_cmp);
+                for pair in xs.as_chunks::<2>().0 {
+                    for (x,sign) in [(pair[0],1.),(pair[1],-1.)]{
+                        let x=if N==1{(x-0.5).ceil()}else{x};
+                        let x=x.clamp(l as f32,r as f32)-l as f32;
+                        let i=x as usize;
+                        let part=x-i as f32;
+                        diff[i]+=sign*(1.-part);
+                        diff[i+1]+=sign*part;
+                    }
+                }
+            }
+            let mut value=0.;
+            for (dst,delta) in row.iter_mut().zip(&diff){
+                value+=delta;
+                *dst=(value*(255./N as f32)).round() as u8;
             }
         }
-        self.set_selection(Selection::trim(rect, mask), mode)
+        Ok(Selection::trim(rect, mask))
     }
     pub fn select_opacity(&mut self, mode: Combine) -> bool {
         self.select_layer_opacity(self.state.active, mode)
@@ -257,48 +295,6 @@ impl Engine {
         )
     }
     pub fn feather(&mut self, radius: usize) -> bool {
-        let Some(s) = &self.selection else {
-            return false;
-        };
-        if radius == 0 || radius > 256 {
-            return false;
-        }
-        let [l, t, r, b] = s.rect;
-        let l = l.saturating_sub(radius);
-        let t = t.saturating_sub(radius);
-        let r = (r + radius).min(self.state.w);
-        let b = (b + radius).min(self.state.h);
-        let w = r - l;
-        let h = b - t;
-        let mut tmp = vec![0; w * h];
-        let mut dst = vec![0; w * h];
-        let size = (2 * radius + 1) as u32;
-        for y in 0..h {
-            let mut sum: u32 = (0..radius.min(w))
-                .map(|x| s.sample(l + x, t + y) as u32)
-                .sum();
-            for x in 0..w {
-                if x + radius < w {
-                    sum += s.sample(l + x + radius, t + y) as u32
-                }
-                if x > radius {
-                    sum -= s.sample(l + x - radius - 1, t + y) as u32
-                }
-                tmp[y * w + x] = ((sum + size / 2) / size) as u8
-            }
-        }
-        for x in 0..w {
-            let mut sum: u32 = (0..radius.min(h)).map(|y| tmp[y * w + x] as u32).sum();
-            for y in 0..h {
-                if y + radius < h {
-                    sum += tmp[(y + radius) * w + x] as u32
-                }
-                if y > radius {
-                    sum -= tmp[(y - radius - 1) * w + x] as u32
-                }
-                dst[y * w + x] = ((sum + size / 2) / size) as u8
-            }
-        }
-        self.set_selection(Selection::trim([l, t, r, b], dst), Combine::Replace)
+        self.refine_selection(SelectionEdge::Feather, radius)
     }
 }

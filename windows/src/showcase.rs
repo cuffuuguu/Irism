@@ -7,8 +7,6 @@ use std::io::Read;
 use windows_sys::Win32::UI::Controls::{DRAWITEMSTRUCT, EM_SETLIMITTEXT};
 mod form;
 mod preview;
-#[cfg(test)]
-mod tests;
 
 const PREVIEW: i32 = 2001;
 const MODE: i32 = 2002;

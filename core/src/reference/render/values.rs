@@ -2,11 +2,10 @@ use super::*;
 mod blocks;
 pub use blocks::ValueBlocks;
 
-/// Display-referred Rec. 709 luma. Integer weights sum to 10,000 so already
-/// neutral samples remain unchanged, including at a value-band boundary.
-fn luma(pixel: &[u8; 4]) -> u32 {
-    (2126 * u32::from(pixel[0]) + 7152 * u32::from(pixel[1]) + 722 * u32::from(pixel[2]) + 5000)
-        / 10000
+/// Input is display sRGB, including the output of the scene renderer.
+/// Match the canvas greyscale preview before choosing any band.
+fn luma(pixel: &[u8; 4]) -> u8 {
+    crate::grey([pixel[0], pixel[1], pixel[2]])
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,20 +31,22 @@ impl ValueMode {
         }
     }
 
-    /// Convert a cached color image without rebuilding geometry. Bands cover
-    /// equal intervals of 8-bit luma. Preserve alpha and incomplete pixels.
+    /// Convert a cached sRGB image without rebuilding geometry. Keep the
+    /// default partitions and palette identical to the value studies.
     pub fn apply(self, rgba: &mut [u8]) {
-        let count = match self {
-            Self::Color => return,
-            Self::Gray => 256,
-            Self::Two => 2,
-            Self::Three => 3,
-            Self::Five => 5,
-        };
-        for pixel in rgba.as_chunks_mut::<4>().0 {
-            let index = luma(pixel) * count / 256;
-            let gray = (index * 255 + (count - 1) / 2) / (count - 1);
-            pixel[..3].fill(gray as u8);
+        match self {
+            Self::Color => (),
+            Self::Gray => {
+                for pixel in rgba.as_chunks_mut::<4>().0 {
+                    if pixel[3] != 0 {
+                        let y = luma(pixel);
+                        pixel[..3].fill(y);
+                    }
+                }
+            }
+            Self::Two => ValueBlocks::new(2).apply(rgba),
+            Self::Three => ValueBlocks::new(3).apply(rgba),
+            Self::Five => ValueBlocks::new(5).apply(rgba),
         }
     }
 }
@@ -61,12 +62,13 @@ pub struct ValueStats {
 }
 impl ValueStats {
     pub fn from_rgba(rgba: &[u8]) -> Self {
+        let map = ValueBlocks::new(3);
         let mut bins = [0u64; 3];
         let mut weighted = 0u64;
         for pixel in rgba.as_chunks::<4>().0 {
             let y = luma(pixel);
             let weight = u64::from(pixel[3]);
-            bins[(y * 3 / 256) as usize] += weight;
+            bins[map.index_of_grey(y)] += weight;
             weighted += u64::from(y) * weight;
         }
         let weight = bins.iter().sum::<u64>().max(1) as f64;

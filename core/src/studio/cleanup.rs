@@ -1,6 +1,70 @@
 use super::*;
 
+/// Vector-only transient state captured at pen-down. Use the very same
+/// camera-linked ruler, axis lock and lens subdivision as raster inking.
+pub struct VectorGuide {
+    perspective: Option<view::PerspectiveStroke>,
+    copies: Vec<SymmetryTransform>,
+    stabilizer: f32,
+    start: Sample,
+    last: Sample,
+    tip: Sample,
+}
+
+impl VectorGuide {
+    pub fn copies(&self) -> &[SymmetryTransform] {
+        &self.copies
+    }
+
+    pub fn stabilizing(&self) -> bool {
+        self.stabilizer > 0.
+    }
+
+    pub fn advance(&mut self, mut p: Sample, line: bool, arc: impl FnMut(Sample)) -> Sample {
+        if let Some(curve) = &mut self.perspective {
+            curve.project(&mut p);
+        }
+        self.tip = p;
+        if !line && self.stabilizer > 0. {
+            // Match the spatial response of an ordinary brush. Only smooth
+            // position, never pressure. Reproject to keep fisheye arcs exact.
+            let dx = p.x - self.last.x;
+            let dy = p.y - self.last.y;
+            let f = 1. - self.stabilizer * 0.91 / (1. + dx.hypot(dy) / 95.);
+            p.x = self.last.x + f * dx;
+            p.y = self.last.y + f * dy;
+            if let Some(curve) = &mut self.perspective {
+                curve.project(&mut p);
+            }
+        }
+        if let Some(curve) = &self.perspective {
+            curve.path(if line { self.start } else { self.last }, p, arc);
+        }
+        self.last = p;
+        p
+    }
+
+    pub fn finish(&self, arc: impl FnMut(Sample)) -> Sample {
+        if let Some(curve) = &self.perspective {
+            curve.path(self.last, self.tip, arc);
+        }
+        self.tip
+    }
+}
+
 impl Studio {
+    pub fn vector_guide(&self, start: Sample, rulers: bool, stabilize: bool) -> VectorGuide {
+        let size = [self.doc().width() as f32, self.doc().height() as f32];
+        VectorGuide {
+            perspective: self.effective_ruler().stroke(size, start, rulers && self.view.snap_enabled),
+            copies: if rulers { self.view.symmetry.copies(size).collect() } else { Vec::new() },
+            stabilizer: if stabilize { self.dynamics.stabilizer.clamp(0., 1.) } else { 0. },
+            start,
+            last: start,
+            tip: start,
+        }
+    }
+
     pub(super) fn cleanup_menu(&self) -> Menu {
         let l = self.lang();
         let d = self.doc();
@@ -19,7 +83,7 @@ impl Studio {
             && d.visible(source);
         let mut m = Menu::new(
             "cleanup",
-            l.text("修線與清稿", "線の修正と清書", "Line repair and cleanup"),
+            l.text("修線與清稿", "線修正と清書", "Line repair and cleanup"),
         );
         m.add(
             "brush.stabilize",
@@ -30,7 +94,7 @@ impl Studio {
                 "cleanup.trim",
                 l.text(
                     "交線修剪　點選多餘線段",
-                    "交点まで消去　不要な線分をクリック",
+                    "交点まで消去",
                     "Trim at intersections · click segment",
                 ),
                 LineRepair::Trim,
@@ -39,19 +103,19 @@ impl Studio {
                 "cleanup.push",
                 l.text(
                     "推拉　拖曳線條",
-                    "線を移動　ドラッグで調整",
+                    "線をつまんで移動",
                     "Push or pull · drag a stroke",
                 ),
                 LineRepair::Push,
             ),
             (
                 "cleanup.thicken",
-                l.text("加粗筆刷", "線幅を太くするブラシ", "Thicken brush"),
+                l.text("加粗筆刷", "線幅修正（太く）", "Thicken brush"),
                 LineRepair::Thicken,
             ),
             (
                 "cleanup.thin",
-                l.text("減細筆刷", "線幅を細くするブラシ", "Thin brush"),
+                l.text("減細筆刷", "線幅修正（細く）", "Thin brush"),
                 LineRepair::Thin,
             ),
         ] {
@@ -71,7 +135,7 @@ impl Studio {
             local.title = l
                 .text(
                     "預覽選區加強或還原…",
-                    "選択範囲の強弱をプレビュー…",
+                    "選択範囲内の清書の強さを調整…",
                     "Preview regional strength…",
                 )
                 .into();
@@ -104,7 +168,7 @@ impl Studio {
             "cleanup.next",
             l.text(
                 "複製清稿結果為新點陣圖層，保留上一輪",
-                "清書を新しいラスターレイヤーに複製して前の工程を保持",
+                "清書結果を新規ラスターレイヤーに複製",
                 "Copy cleanup to a new raster and keep the previous pass",
             ),
         )
@@ -135,7 +199,7 @@ impl Studio {
             "cleanup.protect",
             l.text(
                 "保護選區，顯示原稿",
-                "選択範囲を保護して原画を表示",
+                "選択範囲内は元の線を残す",
                 "Protect selection · show original",
             ),
         )
@@ -144,7 +208,7 @@ impl Studio {
             "cleanup.reset",
             l.text(
                 "選區跟隨圖層強度",
-                "選択範囲をレイヤーの強さに戻す",
+                "選択範囲内の強さをレイヤー設定に戻す",
                 "Reset selection to layer strength",
             ),
         )
@@ -153,7 +217,7 @@ impl Studio {
             "cleanup.uncertain",
             l.text(
                 "選取保留的近鄰線條",
-                "保持した近接線を選択",
+                "清書で残した隣接線を選択",
                 "Select preserved neighbouring lines",
             ),
         )
@@ -181,7 +245,7 @@ impl Studio {
         Some(match self.line_repair()? {
             LineRepair::Trim => l.text(
                 "點選要刪除的線段，保留交點。Esc 結束。",
-                "消す線分をクリック。交点を保持。Esc で終了。",
+                "不要な線をクリックして交点まで消去。Esc で終了。",
                 "Click a segment to trim. Crossings stay intact. Esc to exit.",
             ),
             LineRepair::Push => l.text(

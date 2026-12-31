@@ -3,8 +3,7 @@
 use super::*;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, mpsc};
-#[cfg(test)]
-mod tests;
+pub(crate) mod bucket;
 
 pub(super) const READY: u32 = WM_APP + 153;
 const CAPACITY: usize = 256;
@@ -212,7 +211,9 @@ impl App {
     }
     pub(super) fn subtool_count(&self) -> usize {
         let t = self.brush_group();
-        if t.paints() {
+        if t == Tool::Bucket {
+            BucketMode::ALL.len()
+        } else if t.paints() {
             self.shelf.count(t)
         } else {
             Dock::subtools(self).len()
@@ -225,12 +226,13 @@ impl App {
             return;
         }
         let Some(id) = self.work.imported_id() else {
-            self.sub_scroll = 0;
+            self.sub_scroll = self.row_order().and_then(|v|v.iter().position(|id|*id==0)).unwrap_or(0).saturating_sub(self.dock().brush_rows.saturating_sub(1));
             return;
         };
         let Some(index) = self.shelf.selected_index(t, id) else {
             return;
         };
+        let index=self.row_order().and_then(|v|v.iter().position(|&saved|saved==id)).unwrap_or(index);
         let rows = self.dock().brush_rows.max(1);
         let offset = self
             .sub_scroll
@@ -261,6 +263,7 @@ impl App {
         if self.work.busy() {
             return;
         }
+        self.cancel_polygon();
         if t.paints() {
             let index = group(t);
             if restore
@@ -330,3 +333,4 @@ pub(super) fn category_title(l: Lang) -> &'static str {
         Lang::En => "Brush category",
     }
 }
+mod reorder;

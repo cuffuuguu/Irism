@@ -1,4 +1,5 @@
 use super::*;
+use crate::migration::tr;
 use crate::paint::{cr, dib, fill, hex, label};
 
 #[derive(Clone, Copy)]
@@ -9,6 +10,7 @@ enum Kind {
     Button,
     Channel,
     Swatch,
+    TrialTint,
     Draw,
     Preview(bool),
 }
@@ -311,7 +313,9 @@ impl Panel {
                 advice.effect.title(l)
             ),
         );
-        if self.current.unwrap_or(0) == 0 && let Some(reason) = advice.reason(l) {
+        if self.current.unwrap_or(0) == 0
+            && let Some(reason) = advice.reason(l)
+        {
             s.note(rect(X, 245, COLUMN, 39), reason);
         } else if advice.ambiguous {
             s.note(
@@ -421,8 +425,17 @@ impl Panel {
             Action::Lock,
             format!(
                 "{}  {}",
-                l.text("鎖定明度", "明度固定", "Lock value"),
-                grey(c)
+                tr(
+                    l,
+                    [
+                        "鎖定灰階",
+                        "锁定灰阶",
+                        "グレー固定",
+                        "Lock grey",
+                        "회색값 잠금"
+                    ]
+                ),
+                grey(self.space.to_display(c))
             ),
             self.picker.anchor.is_some(),
         );
@@ -440,12 +453,30 @@ impl Panel {
             for (j, (light, title, rgb)) in [
                 (
                     true,
-                    l.text("選色當光源", "選択色を光源に", "Pick as light"),
+                    tr(
+                        l,
+                        [
+                            "選色當光源",
+                            "选色当光源",
+                            "選択色を光源に",
+                            "Pick as light",
+                            "선택색을 광원으로",
+                        ],
+                    ),
                     self.key,
                 ),
                 (
                     false,
-                    l.text("選色當反光", "選択色を反射光に", "Pick as bounce"),
+                    tr(
+                        l,
+                        [
+                            "選色當反光",
+                            "选色当反光",
+                            "選択色を反射光に",
+                            "Pick as bounce",
+                            "선택색을 반사광으로",
+                        ],
+                    ),
                     self.bounce,
                 ),
             ]
@@ -454,9 +485,27 @@ impl Panel {
             {
                 let text = if rgb.is_some() {
                     if light {
-                        l.text("清除光源", "光源を解除", "Reset light")
+                        tr(
+                            l,
+                            [
+                                "清除光源",
+                                "清除光源",
+                                "光源を解除",
+                                "Reset light",
+                                "광원 해제",
+                            ],
+                        )
                     } else {
-                        l.text("清除反光", "反射光を解除", "Reset bounce")
+                        tr(
+                            l,
+                            [
+                                "清除反光",
+                                "清除反光",
+                                "反射光を解除",
+                                "Reset bounce",
+                                "반사광 해제",
+                            ],
+                        )
                     }
                 } else {
                     title
@@ -472,17 +521,22 @@ impl Panel {
         } else if self.picker.anchor.is_some() {
             s.line(
                 rect(X, 201, COLUMN, 27),
-                if matches!(grey(c), 0 | 255) {
+                if matches!(grey(self.space.to_display(c)), 0 | 255) {
                     l.text(
                         "純黑與純白無法改變色相。可先解除鎖定。",
                         "純黒と純白では色相が変わりません。固定を解除します。",
                         "Unlock pure black or white to change hue.",
                     )
                 } else {
-                    l.text(
-                        "鎖定近似明度。拖曳色相與飽和度來試色。",
-                        "明度をほぼ一定に保ち、色相と彩度を試します。",
-                        "Value held. Explore hue and saturation.",
+                    tr(
+                        l,
+                        [
+                            "灰階亮度已鎖定，可拖曳色相與飽和度。",
+                            "灰阶亮度已锁定，可拖动色相和饱和度。",
+                            "グレーの明るさを保って、色相と彩度を試します。",
+                            "Grey value held. Try a new hue or saturation.",
+                            "회색값을 유지하며 색상과 채도를 바꿔 보세요.",
+                        ],
                     )
                 },
             );
@@ -507,15 +561,7 @@ impl Panel {
                 false,
             );
             if self.guessed {
-                s.line(
-                    rect(X + 169, 234, 183, 26),
-                    l.text("與原稿的局部比較", "元の領域と比較", "Compare to original"),
-                );
-                s.line(rect(X, 262, COLUMN, 20), self.lesson.compare(l, c, a.local));
-                s.note(
-                    rect(X, 284, COLUMN, 60),
-                    self.lesson.practice(l, a, self.key, self.bounce),
-                );
+                self.lesson_cells(s, a);
             } else {
                 s.button(
                     rect(X + 171, 234, 181, 26),
@@ -538,7 +584,12 @@ impl Panel {
             let top = if self.hints.lesson { 345 } else { 244 };
             for (i, (kind, c)) in a.palette(c, self.key, self.bounce).into_iter().enumerate() {
                 let x = X + i as i32 * 89;
-                s.button(rect(x, top, 85, 46), Action::Chip(c), kind.title(l), false)
+                let title = if kind == ColourUse::Glaze && l == Lang::Ko {
+                    "명도 유지"
+                } else {
+                    kind.title(l)
+                };
+                s.button(rect(x, top, 85, 46), Action::Chip(c), title, false)
                     .colour = Some(c);
             }
         }
@@ -550,7 +601,10 @@ impl Panel {
                 _ => 245,
             };
             s.line(rect(X, top, 117, 19), l.text("平均值", "平均", "Means"));
-            s.line(rect(X + 129, top, 68, 19), l.text("明度", "明度", "Value"));
+            s.line(
+                rect(X + 129, top, 68, 19),
+                tr(l, ["灰階", "灰阶", "グレー", "Grey", "회색값"]),
+            );
             s.line(
                 rect(X + 201, top, 81, 19),
                 l.text("冷暖 −/+", "暖寒 −/+", "Warmth −/+"),
@@ -574,6 +628,96 @@ impl Panel {
                 s.line(rect(X + 283, y, 63, 20), format!("{}%", v.saturation));
             }
         }
+    }
+
+    fn lesson_cells(&self, s: &mut Sheet, a: &Study) {
+        let l = self.language;
+        let nearby = self.compare_nearby && a.nearby.is_some();
+        let reference = a.nearby.filter(|_| nearby).unwrap_or(a.local).mean;
+        let title = tr(
+            l,
+            if nearby {
+                [
+                    "對照鄰色 ↔",
+                    "对照邻色 ↔",
+                    "周囲と比較 ↔",
+                    "vs surround ↔",
+                    "주변색과 비교 ↔",
+                ]
+            } else if a.nearby.is_some() {
+                [
+                    "對照選區 ↔",
+                    "对照选区 ↔",
+                    "選択範囲と比較 ↔",
+                    "vs selection ↔",
+                    "선택 영역과 비교 ↔",
+                ]
+            } else if a.selected {
+                [
+                    "對照選區",
+                    "对照选区",
+                    "選択範囲と比較",
+                    "vs selection",
+                    "선택 영역과 비교",
+                ]
+            } else {
+                [
+                    "對照全圖",
+                    "对照全图",
+                    "全体と比較",
+                    "vs picture",
+                    "전체와 비교",
+                ]
+            },
+        );
+        let area = rect(X + 171, 234, 181, 26);
+        if a.nearby.is_some() {
+            s.button(area, Action::CompareNearby, title, nearby).colour = Some(reference);
+        } else {
+            s.line(area, title).colour = Some(reference);
+        }
+        s.line(rect(X, 262, COLUMN, 20), self.compare_pick(reference));
+        if self.lesson != Lesson::Glaze || !self.space.is_supported() {
+            s.note(
+                rect(X, 284, COLUMN, 60),
+                self.lesson.practice(l, a, self.key, self.bounce),
+            );
+            return;
+        }
+        let base = self.space.to_display(self.trial_tints[2]);
+        let caption = if self.picker.anchor.is_some() {
+            format!(
+                "{} {}",
+                tr(
+                    l,
+                    [
+                        "同灰階",
+                        "同灰阶",
+                        "同じグレー",
+                        "Grey value",
+                        "같은 회색값"
+                    ]
+                ),
+                grey(base)
+            )
+        } else {
+            format!(
+                "{} L{:.0}",
+                tr(
+                    l,
+                    ["感知明度", "感知明度", "知覚明度", "Lightness", "지각 명도"]
+                ),
+                100. * to_lch(base)[0]
+            )
+        };
+        s.line(rect(X, 284, 111, 29), caption);
+        for (i, &colour) in self.trial_tints.iter().enumerate() {
+            let r = rect(X + 116 + i as i32 * 48, 284, 44, 29);
+            let cell = s.cell(r, "", Kind::TrialTint, Action::TrialTint(i));
+            cell.colour = Some(colour);
+            cell.active = i == self.active_tint;
+        }
+        s.line(rect(X, 316, COLUMN, 24), self.trial_step(reference));
     }
 
     fn practice_cells(&self, s: &mut Sheet, width: i32, height: i32) {
@@ -658,7 +802,10 @@ impl Panel {
         }
         for (i, (mode, title)) in [
             (Preview::Normal, l.text("彩色", "カラー", "Colour")),
-            (Preview::Greyscale, l.text("明度", "明度", "Value")),
+            (
+                Preview::Greyscale,
+                tr(l, ["灰階", "灰阶", "グレー", "Grey", "흑백"]),
+            ),
             (Preview::Temperature, l.text("冷暖", "暖寒", "Warmth")),
             (Preview::Saturation, l.text("飽和度", "彩度", "Sat.")),
         ]
@@ -804,15 +951,7 @@ unsafe fn show(dc: HDC, area: RECT, picture: &Picture) {
 }
 
 impl Panel {
-    #[cfg(test)]
-    pub(super) fn controls(&self, w: i32, h: i32) -> Vec<(Action, RECT)> {
-        self.layout(w, h)
-            .cells
-            .into_iter()
-            .filter(|c| c.action != Action::Nothing)
-            .map(|c| (c.action, c.r))
-            .collect()
-    }
+
     pub(super) unsafe fn paint(&mut self, dc: HDC, w: i32, h: i32, dark: bool) {
         let sheet = self.layout(w, h);
         let theme = Colours::new(dark);
@@ -884,6 +1023,7 @@ impl Panel {
                         r.left += 126;
                     }
                     if let Some(c) = cell.colour {
+                        let c = self.space.to_display(c);
                         if matches!(cell.action, Action::Chip(_)) {
                             fill(dc, rect(r.left, r.top + 3, width - 6, 21), hex(c));
                             r.top += 24;
@@ -909,6 +1049,23 @@ impl Panel {
                 }
                 Kind::Note => note(dc, r, &cell.text, theme.ink),
                 Kind::Swatch => draw_swatch(dc, r, &self.pad, &mut self.swatches[3]),
+                Kind::TrialTint => {
+                    if let Some(colour) = cell.colour {
+                        if cell.active || cell.action == self.action {
+                            fill(dc, r, theme.accent);
+                            fill(
+                                dc,
+                                rect(r.left + 1, r.top + 1, width - 2, height - 2),
+                                theme.desk,
+                            );
+                        }
+                        fill(
+                            dc,
+                            rect(r.left + 3, r.top + 3, width - 6, height - 6),
+                            hex(self.space.to_display(colour)),
+                        );
+                    }
+                }
                 Kind::Channel => {
                     let Action::Channel(i) = cell.action else {
                         continue;
@@ -921,9 +1078,9 @@ impl Panel {
                         let rgb = if i == 0 && p.anchor.is_none() {
                             hsv_rgb(p.hsv[0], 0.83, 1.)
                         } else {
-                            p.rgb()
+                            self.pick_colour(p)
                         };
-                        strip.push(hex(rgb));
+                        strip.push(hex(self.space.to_display(rgb)));
                     }
                     dib(dc, r, width, 1, strip.as_ptr().cast(), false);
                     let q = self.picker.hsv[i] / if i == 0 { 359.99 } else { 1. };

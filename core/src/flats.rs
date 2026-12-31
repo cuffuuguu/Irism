@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 mod regions;
 mod scan;
+pub(crate) use regions::{sample_drag, seal_sample_gaps};
 use regions::Regions;
 
 pub const MAX_FLAT_GAP: u8 = 12;
@@ -35,7 +36,7 @@ impl Default for FlatData {
         }
     }
 }
-fn path_valid(path: &[[f32; 2]]) -> bool {
+pub(crate) fn path_valid(path: &[[f32; 2]]) -> bool {
     !path.is_empty()
         && path.len() <= MAX_HINT_POINTS
         && path
@@ -111,6 +112,35 @@ impl Page {
         (source != i && matches!(self.layers[source].kind, Kind::Paint | Kind::Cleanup))
             .then_some(source)
     }
+    /// Check the selected reference, not the rest of the document. The guide
+    /// uses this before entering flats, never on a pointer move or repaint.
+    pub fn flat_reference_has_ink(&self, row: usize) -> bool {
+        if !self.visible(row)
+            || !matches!(self.layers[row].kind, Kind::Paint | Kind::Cleanup)
+            || self.layers[row].opacity == 0
+        {
+            return false;
+        }
+        let line = &self.layers[self.cleanup_block(row).0];
+        if line.opacity == 0 {
+            return false;
+        }
+        let paper = scan::Paper::detect(self, row);
+        let cols = self.cols();
+        self.visible_ink(row).iter().any(|(&key, tile)| {
+            let x = key as usize % cols * SIDE;
+            let y = key as usize / cols * SIDE;
+            let width = (self.w - x).min(SIDE);
+            let mask = (line.info.mask && line.mask_enabled).then(|| line.mask.get(&key));
+            (0..(self.h - y).min(SIDE)).any(|r| {
+                (r * SIDE..r * SIDE + width).any(|j| {
+                    let px = &tile[j * 4..j * 4 + 4];
+                    let a = mask.map_or(px[3], |t| mul(px[3], t.map_or(line.mask_default, |m| m[j])));
+                    a > 0 && paper.is_none_or(|p| p.is_ink(&px[..3], a))
+                })
+            })
+        })
+    }
     pub fn divider_at(&self, i: usize, x: usize, y: usize) -> u8 {
         if x >= self.w || y >= self.h {
             return 0;
@@ -128,6 +158,18 @@ impl Page {
     }
 }
 
+pub(crate) fn clear_channel(
+    layer: &mut Layer, divider: bool, selection: Option<&Selection>, w: usize, h: usize,
+) -> bool {
+    let inner = if divider { &mut layer.divider } else { &mut layer.guard };
+    let changed = clear_marks(inner, selection, w, h);
+    if selection.is_some() {
+        return changed;
+    }
+    let outside = Arc::make_mut(&mut layer.outside);
+    let outer = if divider {&mut outside.divider} else {&mut outside.guard};
+    clear_marks(outer, None, w, h) || changed
+}
 pub(crate) fn clear_marks(
     plane: &mut Matte,
     selection: Option<&Selection>,
@@ -249,6 +291,9 @@ impl Engine {
             l.source = None;
             l.guard.clear();
             l.divider.clear();
+            let outer = Arc::make_mut(&mut l.outside);
+            outer.guard.clear();
+            outer.divider.clear();
             true
         })
     }
@@ -268,11 +313,11 @@ impl Engine {
     }
     pub fn clear_dividers(&mut self) -> bool {
         let sel = self.selection.clone();
-        self.edit_flats(|l, w, h| clear_marks(&mut l.divider, sel.as_ref(), w, h))
+        self.edit_flats(|l, w, h| clear_channel(l, true, sel.as_ref(), w, h))
     }
     pub fn release_flat_protection(&mut self) -> bool {
         let sel = self.selection.clone();
-        self.edit_flats(|l, w, h| clear_marks(&mut l.guard, sel.as_ref(), w, h))
+        self.edit_flats(|l, w, h| clear_channel(l, false, sel.as_ref(), w, h))
     }
     pub fn add_flat_hint(&mut self, path: &[[f32; 2]], color: Rgba) -> bool {
         if !path_valid(path) {

@@ -63,9 +63,17 @@ pub(super) fn interpret_expanded(
         interaction::TALK,
         interaction::BACK,
         interaction::SHOULDER,
+        blocking::DIVERGE,
     ] {
         exclude(&mut t, phrases, &mut exclusions);
     }
+    // NEAR can share the action verb with a pose. A negative spacing cue
+    // should leave the verb available for casting and pose recognition.
+    let avoid_near = exclude(
+        &mut t,
+        "靠近|緊挨|紧挨|靠在一起|close together|close to each other|寄り添う",
+        &mut exclusions,
+    );
     let no_roll = direction::Direction::exclusions(&mut t, &mut exclusions);
     let no_key = bans(&mut t, KEY_ALIASES, &mut exclusions);
     let no_env = bans(&mut t, ENV, &mut exclusions);
@@ -282,7 +290,26 @@ pub(super) fn interpret_expanded(
         looking_back,
         knocking,
     };
-    let layout = cues.arrange(base, &t, props.contains(&PropKind::Shelter))?;
+    let near = !avoid_near
+        && n > 1
+        && contact.is_none()
+        && !direction.fight
+        && !direction.cabin
+        && !direction.shoulder
+        && has(blocking::NEAR);
+    let diverge = n > 1 && has(blocking::DIVERGE);
+    if diverge
+        && (has("對視|对视|見つめ合|looking at each other|互相看著|互相看着") || direction.moon)
+    {
+        return Err(CompositionIssue::Pose);
+    }
+    let mut layout = cues.arrange(base, &t, props.contains(&PropKind::Shelter))?;
+    if near && !walking {
+        layout.spread = blocking::place_row(&mut layout.base.figures, true);
+    }
+    if diverge {
+        blocking::fan_out(&mut layout.base.figures);
+    }
     let mut options = Vec::new();
     for i in 0..3 {
         let mut s = layout.base.clone();
@@ -311,7 +338,7 @@ pub(super) fn interpret_expanded(
             poses: banned_poses,
             gestures: banned_gestures,
             framing: direction,
-            relational: contact.is_some(),
+            relational: contact.is_some() || near,
             free_staging: !cast.scoped
                 && direction.varied
                 && contact.is_none()

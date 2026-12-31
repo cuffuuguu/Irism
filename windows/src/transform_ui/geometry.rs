@@ -34,6 +34,7 @@ impl Mode {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Handle {
     Move,
+    Pivot,
     Corner(usize),
     Edge(usize),
     Rotate,
@@ -70,6 +71,43 @@ fn dot(a: P, b: P) -> f64 {
 }
 fn cross(a: P, b: P) -> f64 {
     a[0] * b[1] - a[1] * b[0]
+}
+pub(super) fn measures(q: Quad) -> [f64; 3] {
+    let u = sub(q[1], q[0]);
+    [
+        length(u),
+        length(sub(q[3], q[0])),
+        u[1].atan2(u[0]).to_degrees(),
+    ]
+}
+
+/// Relative edits use the same local axes as the frame handles. Scaling in
+/// page coordinates would shear a rotated selection. The frame centre is
+/// kept fixed before applying the requested rotation and page-space offset.
+pub(super) fn adjust_about(q: Quad, [x, y, w, h, degrees]: [f64; 5], o: P) -> Option<Quad> {
+    if !(0.1..=10000.).contains(&w.abs())
+        || !(0.1..=10000.).contains(&h.abs())
+        || x.abs() > 300000.
+        || y.abs() > 300000.
+        || ![x, y, degrees].iter().all(|v| v.is_finite())
+    {
+        return None;
+    }
+    let u = sub(q[1], q[0]);
+    let v = sub(q[3], q[0]);
+    let det = cross(u, v);
+    let turn = Transform::around([0.; 2], [0.; 2], [1.; 2], degrees % 360.);
+    Some(q.map(|point| {
+        if w == 100. && h == 100. && degrees % 360. == 0. {
+            return add(point, [x, y]);
+        }
+        let p = sub(point, o);
+        let [a, b] = add(
+            mul(u, (w / 100.) * cross(p, v) / det),
+            mul(v, (h / 100.) * cross(u, p) / det),
+        );
+        add(add(o, [x, y]), turn.point(a, b))
+    }))
 }
 fn project(d: P, axis: P) -> P {
     mul(axis, dot(d, axis) / dot(axis, axis).max(1e-16))
@@ -141,19 +179,29 @@ pub(super) fn hit_handle(screen: Quad, p: P, mode: Mode) -> Option<Handle> {
 }
 
 impl Grip {
-    pub(super) fn drag(self, to: P, mode: Mode, shift: bool, ctrl: bool, alt: bool) -> Quad {
+
+    pub(super) fn drag_about(
+        self,
+        to: P,
+        mode: Mode,
+        shift: bool,
+        ctrl: bool,
+        alt: bool,
+        origin: P,
+    ) -> Quad {
         let q = self.start;
         let d = sub(to, self.from);
         if d == [0.; 2] {
             return q;
         }
         let (i, corner) = match self.handle {
+            Handle::Pivot => return q,
             Handle::Move => {
                 let delta = limited(d, shift).map(f64::round);
                 return q.map(|p| add(p, delta));
             }
             Handle::Rotate => {
-                let o = center(q);
+                let o = origin;
                 let (a, b) = (sub(self.from, o), sub(to, o));
                 let mut deg = cross(a, b).atan2(dot(a, b)).to_degrees();
                 if shift {
@@ -210,7 +258,7 @@ impl Grip {
                 } else {
                     edge(q, opposite)
                 };
-                let pivot = if alt { center(q) } else { fixed };
+                let pivot = if alt { origin } else { fixed };
                 let grab = if corner { q[i] } else { edge(q, i) };
                 let axis = sub(grab, pivot);
                 if shift {
@@ -221,12 +269,16 @@ impl Grip {
                 let u = sub(q[prev], q[opposite]);
                 let v = sub(q[next], q[opposite]);
                 let det = cross(u, v);
-                let sx = if corner {
+                let sx = if corner && cross(axis, v).abs() > 1e-9 {
                     cross(d, v) / cross(axis, v)
                 } else {
                     0.
                 };
-                let sy = cross(u, d) / cross(u, axis);
+                let sy = if cross(u, axis).abs() > 1e-9 {
+                    cross(u, d) / cross(u, axis)
+                } else {
+                    0.
+                };
                 q.map(|p| {
                     let a = sub(p, pivot);
                     add(

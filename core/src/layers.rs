@@ -22,6 +22,18 @@ impl Target {
 fn label_ok(label: &str) -> bool {
     !label.trim().is_empty() && label.len() <= 1024 && !label.contains('\0')
 }
+impl Page {
+    /// Keep the original clipping base when inserting under a clipped sibling.
+    /// Match the compositor's sibling order, skipping cleanup and folder contents.
+    pub(crate) fn insert_new_layer(&mut self, index: usize, mut layer: Layer) {
+        layer.clip = self.layers[index..]
+            .iter()
+            .find(|l| l.parent == layer.parent && l.kind != Kind::Cleanup)
+            .is_some_and(|l| l.clip);
+        self.layers.insert(index, layer);
+        self.active = index;
+    }
+}
 impl Engine {
     /// Move a whole sibling block in one undoable drag.
     pub fn reorder(&mut self, to: usize) -> bool {
@@ -95,16 +107,30 @@ impl Engine {
         }
         self.prop(|l| l.alpha_lock = locked)
     }
-    pub fn clipping(&mut self, clip: bool) -> bool {
+    pub(crate) fn can_clip_to_below(&self) -> bool {
         let p = &self.state.page;
-        if p.current().kind == Kind::Cleanup
-            || !p.unlocked(p.active)
-            || clip
-                && !p.layers[..p.active]
-                    .iter()
-                    .rev()
-                    .find(|l| l.parent == p.current().parent && !l.clip && l.kind != Kind::Cleanup)
-                    .is_some_and(|l| l.adjustment.is_none())
+        !p.current().pass_through
+            && p.layers[..p.active]
+                .iter()
+                .enumerate()
+                .rev()
+                .find(|(_, l)| l.parent == p.current().parent && !l.clip && l.kind != Kind::Cleanup)
+                .is_some_and(|(i, l)| {
+                    if l.adjustment.is_some() {
+                        return false;
+                    }
+                    // PSD folders default to pass-through. Clipping isolates the
+                    // folder temporarily. Only allow that if its contents do not
+                    // need the parent backdrop (adjustments or blend effects).
+                    !l.pass_through || (l.kind == Kind::Group
+                        && p.layers[p.start(i)..i].iter().all(|child|
+                            child.adjustment.is_none() && child.blend == Blend::Normal))
+                })
+    }
+    pub fn clipping(&mut self, clip: bool) -> bool {
+        if self.state.current().kind == Kind::Cleanup
+            || !self.state.unlocked(self.state.active)
+            || clip && !self.can_clip_to_below()
         {
             return false;
         }
@@ -115,6 +141,21 @@ impl Engine {
             return false;
         }
         self.prop(|l| l.role = role)
+    }
+    /// Retouch above the entire source stack, even when a child is active.
+    pub fn add_top_paint_layer(&mut self, name: &str) -> bool {
+        if !label_ok(name) {
+            return false;
+        }
+        self.edit(|s| {
+            if s.layers.len() >= MAX_LAYERS {
+                return false;
+            }
+            let layer = s.page.fresh(name.trim());
+            s.page.layers.push(layer);
+            s.page.active = s.page.layers.len() - 1;
+            true
+        })
     }
     pub fn add_layer(&mut self, name: &str) -> bool {
         if !label_ok(name) {
@@ -136,8 +177,7 @@ impl Engine {
                 l.parent = p.current().parent;
                 p.active + 1
             };
-            p.layers.insert(i, l);
-            p.active = i;
+            p.insert_new_layer(i, l);
             true
         })
     }
@@ -344,20 +384,26 @@ impl Engine {
                     }
                 } else {
                     l.mask.clear();
+                    Arc::make_mut(&mut l.outside).mask.clear();
                     l.mask_default = 255
                 }
                 return true;
             }
             if target == Target::Divider {
-                return crate::flats::clear_marks(&mut l.divider, sel.as_ref(), w, h);
+                return crate::flats::clear_channel(l, true, sel.as_ref(), w, h);
             }
+            let outside_ink = if l.extra.has_pigment {
+                !l.outside.pigment.is_empty()
+            } else {
+                !l.outside.tiles.is_empty()
+            };
             let ink = if l.extra.has_pigment {
                 &mut l.pigment
             } else {
                 &mut l.tiles
             };
             if target != Target::Pixels
-                || ink.is_empty()
+                || ink.is_empty() && !outside_ink
                 || l.info.alpha_lock
                 || !matches!(l.info.kind, Kind::Paint | Kind::Flats | Kind::Glaze)
             {
@@ -386,6 +432,10 @@ impl Engine {
                 ink.retain(|_, t| t.iter().any(|&b| b != 0))
             } else {
                 ink.clear();
+                let outer = Arc::make_mut(&mut l.outside);
+                outer.tiles.clear();
+                outer.pigment.clear();
+                outer.guard.clear();
                 l.guard.clear()
             }
             Arc::make_mut(&mut l.extra).traces.clear();
@@ -404,6 +454,7 @@ impl Engine {
                 return false;
             }
             l.info.mask = true;
+            l.mask_unlinked = false;
             l.mask_enabled = true;
             if let Some(sel) = sel {
                 l.mask_default = if hide { 255 } else { 0 };
@@ -432,6 +483,23 @@ impl Engine {
             && self.state.current().mask
             && self.prop(|l| l.mask_enabled = enabled)
     }
+    pub fn link_mask(&mut self, linked: bool) -> bool {
+        self.state.current().mask
+            && self.state.unlocked(self.state.active)
+            && self.selected_layers().len() == 1
+            && self.prop(|l| l.mask_unlinked = !linked)
+    }
+    /// Shift-clicking a mask must not redirect the next stroke or change the layer set.
+    pub fn toggle_mask_row(&mut self, row: usize) -> bool {
+        if !self.state.info(row).is_some_and(|l| l.mask) || !self.state.unlocked(row) {
+            return false;
+        }
+        self.edit(|s| {
+            let info = &mut s.page.layers[row].info;
+            info.mask_enabled = !info.mask_enabled;
+            true
+        })
+    }
     pub fn remove_mask(&mut self, apply: bool) -> bool {
         self.edit(|s| {
             let p = &mut s.page;
@@ -443,25 +511,33 @@ impl Engine {
                 return false;
             }
             if apply {
-                for (k, t) in l.tiles.iter_mut() {
-                    let m = l.mask.get(k);
-                    for (i, pix) in Arc::make_mut(t)
-                        .as_chunks_mut::<4>()
-                        .0
-                        .iter_mut()
-                        .enumerate()
-                    {
-                        pix[3] = mul(pix[3], m.map_or(l.info.mask_default, |v| v[i]));
-                        if pix[3] == 0 {
-                            *pix = [0; 4]
+                let default = l.mask_default;
+                let bake = |tiles: &mut Ink, mask: &Matte| {
+                    for (k, t) in tiles.iter_mut() {
+                        let m = mask.get(k);
+                        for (i, pix) in Arc::make_mut(t)
+                            .as_chunks_mut::<4>()
+                            .0
+                            .iter_mut()
+                            .enumerate()
+                        {
+                            pix[3] = mul(pix[3], m.map_or(default, |v| v[i]));
+                            if pix[3] == 0 {
+                                *pix = [0; 4]
+                            }
                         }
                     }
-                }
-                l.tiles.retain(|_, t| t.iter().any(|&v| v != 0))
+                    tiles.retain(|_, t| t.iter().any(|&v| v != 0))
+                };
+                bake(&mut l.tiles, &l.mask);
+                let outer = Arc::make_mut(&mut l.outside);
+                bake(&mut outer.tiles, &outer.mask);
             }
             l.mask.clear();
+            Arc::make_mut(&mut l.outside).mask.clear();
             l.mask_default = 255;
             l.info.mask = false;
+            l.mask_unlinked = false;
             l.mask_enabled = true;
             true
         })
@@ -500,6 +576,8 @@ impl Engine {
                     merged.tiles.insert(k, Arc::new(t));
                 }
             }
+            let Some(outside) = pair.bake_outside(View::DISPLAY) else { return false };
+            Arc::make_mut(&mut merged.outside).tiles = outside;
             p.layers.remove(i);
             p.active = i - 1;
             p.layers[p.active] = merged;
@@ -525,32 +603,14 @@ impl Engine {
             }
             let mut layer = p.fresh(name);
             layer.parent = p.current().parent;
-            if x == 0 && y == 0 && w == p.w && h == p.h {
-                layer.tiles = Ink::from_bytes(w, h, rgba, 0)
-            } else {
-                let cols = p.cols();
-                for row in 0..h {
-                    for col in 0..w {
-                        let a = col as i64 + x as i64;
-                        let b = row as i64 + y as i64;
-                        if a < 0 || b < 0 || a >= p.w as i64 || b >= p.h as i64 {
-                            continue;
-                        }
-                        let j = (row * w + col) * 4;
-                        if rgba[j + 3] != 0 {
-                            layer.tiles.set(
-                                cols,
-                                a as usize,
-                                b as usize,
-                                rgba[j..j + 4].try_into().unwrap(),
-                                0,
-                            )
-                        }
-                    }
-                }
+            layer.tiles = Ink::from_bytes(w, h, rgba, 0);
+            if (x != 0 || y != 0 || w != p.w || h != p.h)
+                && !crate::transform::off_canvas::shift(
+                    &mut layer, [w, h], [p.w, p.h], [i64::from(x), i64::from(y)],
+                ) {
+                return false;
             }
-            p.active += 1;
-            p.layers.insert(p.active, layer);
+            p.insert_new_layer(p.active + 1, layer);
             true
         })
     }

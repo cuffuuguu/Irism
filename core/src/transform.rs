@@ -3,8 +3,15 @@
 use crate::*;
 use glam::{DMat3, DVec2, DVec3};
 use std::sync::Arc;
+mod filter;
+mod mask;
 mod mesh;
+pub use filter::TransformFilter;
+mod carried;
+pub(crate) use carried::CarriedSelection;
+pub(crate) mod off_canvas;
 mod preview;
+mod retained;
 pub use mesh::{MeshGrid, MeshWarp};
 pub use preview::TransformPreview;
 
@@ -44,6 +51,15 @@ impl Transform {
         let turn = cross(0).signum();
         if (0..4).any(|i| cross(i) * turn < 1e-6) {
             return None;
+        }
+        // Avoid losing an integer nudge for dimensions where
+        // width * (1 / width) is slightly below 1 in floating point.
+        let delta = q[0] - DVec2::new(x0 as f64, y0 as f64);
+        if [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+            .map(|(x, y)| DVec2::new(x as f64, y as f64) + delta)
+            == q
+        {
+            return Some(Self::translate(delta.x, delta.y));
         }
         let a = q[1] - q[2];
         let b = q[3] - q[2];
@@ -107,25 +123,36 @@ struct Map<'a> {
     mesh: Option<&'a MeshWarp>,
     src: [usize; 2],
     dst: [usize; 2],
-    nearest: bool,
+    filter: TransformFilter,
     edge: bool,
 }
-pub(crate) fn warp_lettering<const N: usize>(
-    tiles: &Plane<N>,
-    src: [usize; 2],
-    dst: [usize; 2],
-    transform: DMat3,
-) -> Plane<N> {
-    Map {
-        inv: Transform(transform.inverse()),
-        mesh: None,
-        src,
-        dst,
-        nearest: false,
-        edge: false,
+
+/// Rejoin matching cut edges before compositing the part that overlaps
+/// unselected paint. A half-covered pixel cut from an opaque layer leaves
+/// half a pixel behind. Source-over alone would turn the two halves into 75%.
+fn rejoin(base: &mut Rgba, cut: u8, ink: Rgba, coverage: u8) {
+    let [r, g, b, alpha] = ink;
+    if matches!(cut, 0 | 255)
+        || matches!(coverage, 0 | 255)
+        || matches!(alpha, 0 | 255)
+        || base[3] == 0
+    {
+        over(base, [r, g, b], alpha as u32);
+        return;
     }
-    .warp(tiles, 0)
+    // Only the excess coverage can occlude the residual paint. Its
+    // opacity within the incoming mask is alpha / coverage.
+    let units = (255 - cut) as u64 * coverage as u64;
+    let occluded = coverage.saturating_sub(cut) as u64 * alpha as u64;
+    let old = base[3] as u64 * (units - occluded);
+    let new = alpha as u64 * units;
+    let total = old + new;
+    for k in 0..3 {
+        base[k] = ((base[k] as u64 * old + ink[k] as u64 * new + total / 2) / total) as u8;
+    }
+    base[3] = ((total + units / 2) / units).min(255) as u8;
 }
+
 impl Map<'_> {
     fn output_bounds(self, src: [usize; 4]) -> [usize; 4] {
         if let Some(grid) = self.mesh {
@@ -141,41 +168,78 @@ impl Map<'_> {
         default: u8,
         selection: Option<&Selection>,
     ) -> ([u8; C], u8) {
+        self.sample_signed(input, [x as i64, y as i64], default, selection, None)
+    }
+    fn sample_signed<const C: usize>(
+        self,
+        input: &Plane<C>,
+        [x, y]: [i64; 2],
+        default: u8,
+        selection: Option<&Selection>,
+        outside: Option<&dyn Fn([i64; 2]) -> [u8; C]>,
+    ) -> ([u8; C], u8) {
         let [w, h] = self.src;
         let center = [x as f64 + 0.5, y as f64 + 0.5];
         let [sx, sy] = if let Some(grid) = self.mesh {
             let [l, t, r, b] = grid.grid().bounds();
             let Some(p) = grid.inverse(center) else {
                 // Channels such as a mask can extend beyond the visible ink.
-                if selection.is_none() && (!(l..r).contains(&x) || !(t..b).contains(&y)) {
-                    return (input.read(w.div_ceil(SIDE), x, y, default), 0);
+                if selection.is_none()
+                    && (0..w as i64).contains(&x)
+                    && (0..h as i64).contains(&y)
+                    && (!(l..r).contains(&(x as usize)) || !(t..b).contains(&(y as usize)))
+                {
+                    return (
+                        input.read(w.div_ceil(SIDE), x as usize, y as usize, default),
+                        0,
+                    );
                 }
                 return ([default; C], 0);
             };
             // The mapped pixel centre is inside the deformed surface. Clamp
             // the filter footprint, not the geometry, at the outer edge.
-            [p[0].clamp(l as f64+0.5,r as f64-0.5),p[1].clamp(t as f64+0.5,b as f64-0.5)]
+            [
+                p[0].clamp(l as f64 + 0.5, r as f64 - 0.5),
+                p[1].clamp(t as f64 + 0.5, b as f64 - 0.5),
+            ]
         } else {
             self.inv.point(center[0], center[1])
         };
-        if sx < -0.5 || sy < -0.5 || sx > w as f64 + 0.5 || sy > h as f64 + 0.5 {
+        if (outside.is_none()
+            && self.filter != TransformFilter::Area
+            && (sx < -0.5 || sy < -0.5 || sx > w as f64 + 0.5 || sy > h as f64 + 0.5))
+            || !(sx.abs() < i32::MAX as f64 && sy.abs() < i32::MAX as f64)
+        {
             return ([default; C], 0);
         }
+        // A matte's implicit default is an actual sample. Only a selected
+        // cutout has zero coverage beyond its support.
+        let blank = (
+            [default; C],
+            if C == 1 && selection.is_none() {
+                255
+            } else {
+                0
+            },
+        );
         let get = |a: isize, b: isize| {
             if let Some(mesh) = self.mesh {
                 let [l, t, r, bot] = mesh.grid().bounds();
                 if a < l as isize || a >= r as isize || b < t as isize || b >= bot as isize {
-                    return ([default; C], 0);
+                    return blank;
                 }
             }
-            let (a, b) = if self.edge {
+            let (a, b) = if self.edge && outside.is_none() {
                 (
                     a.clamp(0, w as isize - 1) as usize,
                     b.clamp(0, h as isize - 1) as usize,
                 )
             } else {
                 if a < 0 || b < 0 || a >= w as isize || b >= h as isize {
-                    return ([default; C], 0);
+                    if let Some(read) = outside {
+                        return (read([a as i64, b as i64]), 255);
+                    }
+                    return blank;
                 }
                 (a as usize, b as usize)
             };
@@ -186,8 +250,13 @@ impl Map<'_> {
             }
             (c, opacity)
         };
-        if self.nearest {
+        if self.filter == TransformFilter::Nearest {
             return get(sx.floor() as isize, sy.floor() as isize);
+        }
+        if self.filter == TransformFilter::Area
+            && let Some(value) = self.area_sample(center, [sx, sy], &get)
+        {
+            return value;
         }
         let fx = sx - 0.5;
         let fy = sy - 0.5;
@@ -200,22 +269,42 @@ impl Map<'_> {
         }
         let mut total = [0f32; C];
         let mut sum = 0.;
-        for (i, j, f) in [
-            (ix, iy, (1. - u) * (1. - v)),
-            (ix + 1, iy, u * (1. - v)),
-            (ix, iy + 1, (1. - u) * v),
-            (ix + 1, iy + 1, u * v),
-        ] {
-            let (c, a) = get(i, j);
-            sum += f * a as f32;
-            if C == 4 {
-                let weight = f * c[3] as f32;
-                for k in 0..3 {
-                    total[k] += weight * c[k] as f32
+        // Catmull-Rom in premultiplied light for artwork transforms.
+        // Keep explicit image-size bilinear and nearest-neighbour modes.
+        let weights = |t: f32| {
+            if self.filter == TransformFilter::Bilinear {
+                return [0., 1. - t, t, 0.];
+            }
+            let u = 1. - t;
+            [
+                -0.5 * t * u * u,
+                1. - 2.5 * t * t + 1.5 * t * t * t,
+                1. - 2.5 * u * u + 1.5 * u * u * u,
+                -0.5 * u * t * t,
+            ]
+        };
+        let wx = weights(u);
+        for (dy, ay) in weights(v).into_iter().enumerate() {
+            if ay == 0. {
+                continue;
+            }
+            for (dx, ax) in wx.into_iter().enumerate() {
+                let f = ax * ay;
+                if f == 0. {
+                    continue;
                 }
-                total[3] += weight
-            } else {
-                total[0] += c[0] as f32 * f
+                let (i, j) = (ix + dx as isize - 1, iy + dy as isize - 1);
+                let (c, a) = get(i, j);
+                sum += f * a as f32;
+                if C == 4 {
+                    let weight = f * c[3] as f32;
+                    for k in 0..3 {
+                        total[k] += weight * c[k] as f32
+                    }
+                    total[3] += weight
+                } else {
+                    total[0] += c[0] as f32 * a as f32 * f
+                }
             }
         }
         if C == 4 {
@@ -225,6 +314,8 @@ impl Map<'_> {
             for k in 0..3 {
                 total[k] /= total[3]
             }
+        } else {
+            total[0] /= sum.max(f32::EPSILON);
         }
         (total.map(|f| f.round() as u8), sum.round() as u8)
     }
@@ -250,47 +341,12 @@ impl Map<'_> {
         }
     }
     fn warp<const C: usize>(self, input: &Plane<C>, default: u8) -> Plane<C> {
-        let mut result = Plane::default();
-        let w = self.dst[0];
-        let [l, t, r, b] = self.warp_bounds(input);
-        if self.mesh.is_some() {
-            use rayon::prelude::*;
-            let cols = w.div_ceil(SIDE);
-            let tiles: Vec<_> = (t / SIDE..b.div_ceil(SIDE))
-                .flat_map(|ty| (l / SIDE..r.div_ceil(SIDE)).map(move |tx| (tx, ty)))
-                .collect();
-            let sample = |&(tx, ty): &(usize, usize)| {
-                let mut buffer = vec![default; AREA * C];
-                for y in (ty * SIDE).max(t)..((ty + 1) * SIDE).min(b) {
-                    for x in (tx * SIDE).max(l)..((tx + 1) * SIDE).min(r) {
-                        let value = self.sample(input, x, y, default, None).0;
-                        let j = (y % SIDE * SIDE + x % SIDE) * C;
-                        buffer[j..j + C].copy_from_slice(&value);
-                    }
-                }
-                buffer
-                    .iter()
-                    .any(|&x| x != default)
-                    .then(|| ((ty * cols + tx) as u32, Arc::new(buffer)))
-            };
-            let parts: Vec<_> = match crate::parallel::workers() {
-                Some(workers) if tiles.len() >= 8 => {
-                    workers.install(|| tiles.par_iter().filter_map(sample).collect())
-                }
-                _ => tiles.iter().filter_map(sample).collect(),
-            };
-            result.extend(parts);
-            return result;
+        if input.is_empty() {
+            return Plane::default();
         }
-        for y in t..b {
-            for x in l..r {
-                let (c, _) = self.sample(input, x, y, default, None);
-                if c != [default; C] {
-                    result.set(w.div_ceil(SIDE), x, y, c, default)
-                }
-            }
-        }
-        result
+        filter::render_tiles(self.dst, self.warp_bounds(input), default, |x, y| {
+            self.sample(input, x, y, default, None).0
+        })
     }
     fn layer(self, l: &mut Layer) -> bool {
         if let Some(vector) = &mut Arc::make_mut(&mut l.extra).vector {
@@ -303,17 +359,10 @@ impl Map<'_> {
                 return false;
             };
             l.tiles = ink;
-        } else {
-            l.tiles = self.warp(&l.tiles, 0);
         }
-        l.pigment = self.warp(&l.pigment, 0);
-        l.mask = self.warp(&l.mask, l.mask_default);
-        l.guard = self.warp(&l.guard, l.influence_default());
-        l.divider = Self {
-            nearest: true,
-            ..self
+        if self.retained_channels(l).is_none() {
+            return false;
         }
-        .warp(&l.divider, 0);
         let forward = self.inv.inverse();
         let point = |x, y| {
             self.mesh
@@ -400,36 +449,89 @@ impl Engine {
             false
         }
     }
+    /// Pixel selections target only explicitly selected paint layers. Whole
+    /// layer edits include folder contents and the source/cleanup pair once,
+    /// even when both a folder and its child are in the layer selection.
+    pub(crate) fn transform_rows(&self) -> Vec<usize> {
+        if self.independent_mask() {
+            return vec![self.doc().active];
+        }
+        let mut rows = self.selected_layers();
+        if self.selection().is_none() {
+            let p = self.doc();
+            let mut end = p.layer_count();
+            let mut blocks = Vec::new();
+            for &i in rows.iter().rev() {
+                if i < end {
+                    let (first, last) = p.cleanup_block(i);
+                    blocks.extend((first..=last).rev());
+                    end = first;
+                }
+            }
+            blocks.reverse();
+            rows = blocks;
+        }
+        rows
+    }
     pub fn can_transform(&self) -> bool {
         let p = self.doc();
-        if self.is_drawing() || !p.editable(p.active) {
+        if self.is_drawing() || self.quick_mask() {
             return false;
         }
+        if self.independent_mask() {
+            return p.editable(p.active)
+                && !p.position_locked(p.active)
+                && p.current().mask_enabled;
+        }
         if self.selection().is_some() {
-            (p.current().kind == Kind::Paint || p.layers[p.active].extra.has_pigment)
-                && !p.current().alpha_lock
-                && !p.glaze_missing(p.active)
+            self.selected_layers().iter().all(|&i| {
+                let l = &p.layers[i];
+                (l.kind == Kind::Paint || l.extra.has_pigment)
+                    && p.editable(i)
+                    && !p.position_locked(i)
+                    && !l.alpha_lock
+                    && !p.glaze_missing(i)
+            })
         } else {
-            let (first, last) = p.cleanup_block(p.active);
-            p.layers[first..=last]
-                .iter()
-                .all(|l| !l.locked && l.kind != Kind::Scene)
+            self.selected_layers().iter().all(|&i| p.editable(i))
+                && self.transform_rows().iter().all(|&i| {
+                    let l = &p.layers[i];
+                    !l.locked && !p.position_locked(i) && l.kind != Kind::Scene
+                })
         }
     }
     pub fn transform(&mut self, tr: Transform, nearest: bool) -> bool {
-        self.warp_transform(tr, nearest, None)
+        self.transform_filtered(tr, TransformFilter::legacy(nearest))
+    }
+    pub fn transform_filtered(&mut self, tr: Transform, filter: TransformFilter) -> bool {
+        self.warp_transform(tr, filter, None)
     }
     pub fn can_mesh_transform(&self) -> bool {
-        if !self.can_transform() {
+        if !self.can_transform() || self.mesh_crosses_canvas() {
             return false;
         }
+        if self.independent_mask() {
+            return true;
+        }
         let p = self.doc();
-        let (first, last) = p.cleanup_block(p.active);
-        p.layers[first..=last]
-            .iter()
-            .all(|l| !matches!(l.kind, Kind::Scene | Kind::Lettering))
+        self.transform_rows().iter().all(|&i| {
+            let l = &p.layers[i];
+            !matches!(l.kind, Kind::Scene | Kind::Lettering)
+        })
+    }
+    pub fn mesh_crosses_canvas(&self) -> bool {
+        let rows = self.transform_rows();
+        let mask = self.independent_mask();
+        !mask && self.carried_selection(&rows).is_some()
+            || self.selection().is_none()
+                && rows
+                    .iter()
+                    .any(|&i| self.doc().layers[i].mesh_outside(mask))
     }
     pub fn mesh_transform(&mut self, mesh: &MeshWarp) -> bool {
+        self.mesh_transform_filtered(mesh, TransformFilter::Bicubic)
+    }
+    pub fn mesh_transform_filtered(&mut self, mesh: &MeshWarp, filter: TransformFilter) -> bool {
         let [_, _, r, b] = mesh.grid().bounds();
         if !self.can_mesh_transform()
             || !mesh.grid().changed()
@@ -441,13 +543,30 @@ impl Engine {
         {
             return false;
         }
-        self.warp_transform(Transform::translate(0., 0.), false, Some(mesh))
+        self.warp_transform(Transform::translate(0., 0.), filter, Some(mesh))
     }
-    fn warp_transform(&mut self, tr: Transform, nearest: bool, mesh: Option<&MeshWarp>) -> bool {
+    fn warp_transform(
+        &mut self,
+        tr: Transform,
+        filter: TransformFilter,
+        mesh: Option<&MeshWarp>,
+    ) -> bool {
         if !tr.valid() || !self.can_transform() {
             return false;
         }
-        let sel = self.selection.clone();
+        let rows = self.transform_rows();
+        let mask_only = self.independent_mask();
+        let previous = if mask_only {
+            None
+        } else {
+            self.carried_selection(&rows).cloned()
+        };
+        let (tr, sel) = if let Some(carry) = &previous {
+            (Transform(tr.0 * carry.offset.0), Some(carry.mask.clone()))
+        } else {
+            (tr, self.selection.clone())
+        };
+        let mut carry = None;
         let mut moved = None;
         let ok = self.edit(|d| {
             let p = &mut d.page;
@@ -457,52 +576,69 @@ impl Engine {
                 mesh,
                 src: [w, h],
                 dst: [w, h],
-                nearest,
+                filter,
                 edge: false,
             };
-            if let Some(sel) = &sel {
+            if mask_only {
                 let l = &mut p.layers[p.active];
-                let ink = if l.extra.has_pigment {
-                    &mut l.pigment
-                } else {
-                    &mut l.tiles
-                };
-                let input = ink.clone();
-                for (x, y, v) in sel.pixels(w, h) {
-                    let mut c = input.read(cols, x, y, 0);
-                    c[3] = mul(c[3], 255 - v);
-                    if c[3] == 0 {
-                        c = [0; 4]
-                    }
-                    ink.set(cols, x, y, c, 0)
+                if let Some(sel) = &sel {
+                    let Some(value) = map.mask_selection(l, sel) else {
+                        return false;
+                    };
+                    moved = value;
+                    return true;
                 }
+                return map.mask_layer(l);
+            }
+            if let Some(sel) = &sel {
+                if let Some(previous) = &previous {
+                    previous.restore(p, &rows);
+                }
+                if mesh.is_none() {
+                    carry = CarriedSelection::capture(p, &rows, sel, tr);
+                }
+                // The transformed selection mask is common to every layer.
                 let [a, b, r, bot] = map.output_bounds(sel.bounds());
-                let mut next = vec![0; w * h];
-                for y in b..bot {
-                    for x in a..r {
-                        let (c, mask) = map.sample(&input, x, y, 0, Some(sel));
-                        next[y * w + x] = mask;
-                        if c[3] == 0 {
-                            continue;
-                        }
-                        let mut old = ink.read(cols, x, y, 0);
-                        over(&mut old, [c[0], c[1], c[2]], c[3] as u32);
-                        ink.set(cols, x, y, old, 0)
+                let (a, b) = (a.min(r), b.min(bot));
+                let mut next = vec![0; (r - a) * (bot - b)];
+                for &i in &rows {
+                    let l = &mut p.layers[i];
+                    if !map.retain_selection(l, sel) {
+                        return false;
                     }
+                    let ink = if l.extra.has_pigment {
+                        &mut l.pigment
+                    } else {
+                        &mut l.tiles
+                    };
+                    let input = ink.clone();
+                    for (x, y, v) in sel.pixels(w, h) {
+                        let mut c = input.read(cols, x, y, 0);
+                        c[3] = mul(c[3], 255 - v);
+                        if c[3] == 0 {
+                            c = [0; 4]
+                        }
+                        ink.set(cols, x, y, c, 0)
+                    }
+                    for y in b..bot {
+                        for x in a..r {
+                            let (c, mask) = map.sample(&input, x, y, 0, Some(sel));
+                            next[(y - b) * (r - a) + x - a] = mask;
+                            if c[3] == 0 {
+                                continue;
+                            }
+                            let mut old = ink.read(cols, x, y, 0);
+                            rejoin(&mut old, sel.sample(x, y), c, mask);
+                            ink.set(cols, x, y, old, 0)
+                        }
+                    }
+                    Arc::make_mut(&mut l.extra).traces.clear();
+                    ink.retain(|_, v| v.iter().any(|&a| a != 0));
                 }
-                moved = Selection::from_mask(w, h, next);
-                Arc::make_mut(&mut l.extra).traces.clear();
-                ink.retain(|_, v| v.iter().any(|&a| a != 0))
+                moved = Selection::trim([a, b, r, bot], next);
             } else {
-                let (first, last) = p.cleanup_block(p.active);
-                if p.layers[first..=last]
-                    .iter()
-                    .any(|l| l.locked || l.kind == Kind::Scene)
-                {
-                    return false;
-                }
-                for l in &mut p.layers[first..=last] {
-                    if !map.layer(l) {
+                for &i in &rows {
+                    if !map.art_only(&mut p.layers[i]) {
                         return false;
                     }
                 }
@@ -510,6 +646,9 @@ impl Engine {
             true
         });
         if ok {
+            if let (Some(carry), Some(mask)) = (carry, &mut moved) {
+                carry.attach(self.doc(), &rows, mask);
+            }
             self.selection = moved
         }
         ok
@@ -526,11 +665,41 @@ impl Engine {
             w,
             h,
             Transform::translate(dx as f64, dy as f64),
-            true,
+            TransformFilter::Nearest,
             false,
+            None,
         )
     }
     pub fn resample(&mut self, w: usize, h: usize, nearest: bool) -> bool {
+        self.resample_dpi(w, h, nearest, None)
+    }
+    pub fn resample_dpi(&mut self, w: usize, h: usize, nearest: bool, dpi: Option<u16>) -> bool {
+        self.resample_filtered(
+            w,
+            h,
+            if nearest {
+                TransformFilter::Nearest
+            } else {
+                TransformFilter::Bilinear
+            },
+            dpi,
+        )
+    }
+    pub fn resample_filtered(
+        &mut self,
+        w: usize,
+        h: usize,
+        filter: TransformFilter,
+        dpi: Option<u16>,
+    ) -> bool {
+        if dpi.is_some_and(|v| !(1..=9600).contains(&v)) {
+            return false;
+        }
+        if let Some(v) = dpi
+            && (w, h) == (self.doc().width(), self.doc().height())
+        {
+            return self.dpi(v);
+        }
         let t = Transform::around(
             [0.; 2],
             [0.; 2],
@@ -540,9 +709,17 @@ impl Engine {
             ],
             0.,
         );
-        self.resize_art(w, h, t, nearest, true)
+        self.resize_art(w, h, t, filter, true, dpi)
     }
-    fn resize_art(&mut self, w: usize, h: usize, tr: Transform, nearest: bool, edge: bool) -> bool {
+    fn resize_art(
+        &mut self,
+        w: usize,
+        h: usize,
+        tr: Transform,
+        filter: TransformFilter,
+        edge: bool,
+        dpi: Option<u16>,
+    ) -> bool {
         if !shape_ok(w, h) || !tr.valid() {
             return false;
         }
@@ -553,7 +730,7 @@ impl Engine {
                 mesh: None,
                 src: [p.w, p.h],
                 dst: [w, h],
-                nearest,
+                filter,
                 edge,
             };
             let mut count = 0;
@@ -568,6 +745,12 @@ impl Engine {
             }
             p.w = w;
             p.h = h;
+            if let Some(v) = dpi
+                && d.settings.dpi != v
+            {
+                d.settings.dpi = v;
+                d.sync_screen_dpi();
+            }
             true
         });
         if ok {

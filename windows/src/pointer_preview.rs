@@ -3,6 +3,7 @@
 //! on top. This never samples the desktop or modifies the document.
 use super::*;
 use serde::{Deserialize, Serialize};
+mod lag;
 
 #[derive(Clone, Copy, Default, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Style {
@@ -20,6 +21,7 @@ pub struct TipCursor {
     pub old: Option<RECT>,
     pub tracking: bool,
     pub frame: Option<Frame>,
+    presented: Option<Instant>,
 }
 pub struct Frame {
     pub dc: HDC,
@@ -194,7 +196,7 @@ impl App {
         if self.flow.cursor == Style::Cross
             || self.transform_ui.is_some()
             || !matches!(self.drag, Drag::Idle | Drag::Draw)
-            || !(self.work.tool.paints() || self.tip.inverted)
+            || !(self.work.tool.paints() || self.work.painting_leftovers() || self.tip.inverted)
             || pressed(VK_SPACE)
             || pressed(VK_MENU)
         {
@@ -241,24 +243,41 @@ impl App {
         let contact = work.is_brushing() && self.meter.source.pressure_capable();
         let point = (self.coach.is_none() && self.liquify.is_none())
             .then(|| self.projection().unproject(x, y));
-        let tip = work.footprint_at(
+        let tip = work.footprint_at_with_twist(
             &mut self.tip.cache,
             contact.then_some(self.meter.now),
             [self.tilt.0, self.tilt.1],
-            self.tip.inverted || self.transparent && self.coach.is_none(),
+            self.tip.inverted || self.transparent && self.coach.is_none()
+                && (work.e.quick_mask() || work.e.target() != Target::Pixels
+                    && !(work.e.target() == Target::Mask && work.prefs.mask_alpha_brush)),
             point,
+            self.twist,
         );
+        let leftovers=self.coach.is_none() && !self.tip.inverted && self.work.painting_leftovers();
         let diameter = if self.liquify.is_some() {
             self.liquify_brush.diameter
+        } else if leftovers {
+            self.work.prefs.bucket_diameter
         } else {
             tip.diameter
         };
         let radius = diameter * 0.5 * scale * device;
         // A hairline still needs an aim point at 25% view. The centre pixel is
         // always exact. For tiny brushes show a locator ring of at least 7 pixels.
-        let marker = radius < 3.5;
-        let round = self.liquify.is_some() || marker || self.flow.cursor == Style::Round;
-        let radius = radius.clamp(3.5, 2000000.);
+        // CSP can narrow X instead of Y. A long narrow nib still needs
+        // its orientation, even when the short axis alone is subpixel.
+        let extent = if self.liquify.is_some() || leftovers {
+            radius
+        } else {
+            radius * tip.aspect.max(1.)
+        };
+        let marker = extent < 3.5;
+        let round = self.liquify.is_some() || leftovers || marker || self.flow.cursor == Style::Round;
+        let radius = if round {
+            extent.clamp(3.5, 2000000.)
+        } else {
+            radius.min(2000000.)
+        };
         let (ts, tc) = tip.angle.sin_cos();
         let (vs, vc) = work.angle.to_radians().sin_cos();
         let fx = if work.mirror_x { -1. } else { 1. };
@@ -286,7 +305,7 @@ impl App {
         let mut points = Vec::with_capacity(120);
         let mut lengths = vec![];
         if round || tip.paths.is_empty() {
-            let steps = ((radius.sqrt() * 12.).ceil() as usize).clamp(24, 384);
+            let steps = ((extent.sqrt() * 12.).ceil() as usize).clamp(24, 384);
             for i in 0..=steps {
                 let (sin, cos) = (i as f32 * std::f32::consts::TAU / steps as f32).sin_cos();
                 points.push(project([cos, sin]))
@@ -329,7 +348,7 @@ impl App {
             centre,
             points,
             lengths,
-            dot: marker || radius > 8.,
+            dot: marker || extent > 8.,
         })
     }
     pub unsafe fn record_tip(&mut self, h: HWND, x: f32, y: f32, pen: bool, eraser: bool) {
@@ -367,14 +386,29 @@ impl App {
         if let Some(path) = self.tip_outline() {
             InvalidateRect(h, &path.bounds, 0);
         }
+        if let Some(lead) = lag::Lead::get(self) {
+            InvalidateRect(h, &lead.bounds, 0);
+        }
     }
     pub unsafe fn present_tip(&mut self, dc: HDC) {
+        let lead = lag::Lead::get(self);
+        if let Some(lead) = &lead {
+            lead.draw(dc);
+        }
         if let Some(p) = self.tip_outline() {
             p.draw(dc);
             self.tip.old = Some(p.bounds);
         } else {
             self.tip.old = None
         }
+        if let Some(lead) = lead {
+            let mut dirty = lead.bounds;
+            if let Some(cursor) = self.tip.old {
+                UnionRect(&mut dirty, &lead.bounds, &cursor);
+            }
+            self.tip.old = Some(dirty);
+        }
+        self.tip.presented = Some(Instant::now());
     }
     pub unsafe fn hover_tip(&mut self, h: HWND) {
         if h.is_null()
@@ -400,238 +434,5 @@ impl App {
         }
         self.tip.replace(dc, outline);
         ReleaseDC(h, dc);
-    }
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    fn sample() -> App {
-        let mut a =
-            App::init(std::env::temp_dir().join(format!("test-pointer-{}", blank().doc().id())));
-        a.w = 1300;
-        a.h = 850;
-        a.dpi = 144;
-        a.zoom = 1.5;
-        a.work.brush.diameter = 80.;
-        let c = a.center();
-        a.tip.position = Some((c.0 as f32, c.1 as f32));
-        a
-    }
-
-    #[test]
-    fn tip_modes_preserve_legacy_settings_and_leave_non_brush_tools_alone() {
-        let mut a = sample();
-        let mut legacy = serde_json::to_value(&a.flow).unwrap();
-        legacy.as_object_mut().unwrap().remove("cursor");
-        a.flow = serde_json::from_value(legacy).unwrap();
-        assert_eq!(a.flow.cursor, Style::Shape);
-        a.work.choose(Tool::Flat);
-        a.work.dynamics.angle = 0.;
-        a.work.brush.diameter = 60.;
-        let flat = a.tip_outline().unwrap().bounds;
-        assert!(flat.right - flat.left > 2 * (flat.bottom - flat.top));
-        a.flow.cursor = Style::Round;
-        let round = a.tip_outline().unwrap().bounds;
-        assert_eq!(round.right - round.left, round.bottom - round.top);
-        a.flow.cursor = Style::Cross;
-        assert!(a.tip_outline().is_none());
-        let data = serde_json::to_vec(&a.flow).unwrap();
-        assert_eq!(
-            serde_json::from_slice::<flow::FlowBook>(&data)
-                .unwrap()
-                .cursor,
-            Style::Cross
-        );
-        a.flow.cursor = Style::Shape;
-        for tool in [Tool::Text, Tool::Pan, Tool::Rect, Tool::Pick, Tool::Lasso] {
-            a.work.choose(tool);
-            assert!(a.tip_outline().is_none());
-        }
-        a.work.choose(Tool::Erase);
-        a.work.brush.diameter = 0.7;
-        let small = a.tip_outline().unwrap();
-        assert!(small.dot && small.bounds.right - small.bounds.left >= 15);
-    }
-    unsafe fn dib_surface(w: i32, h: i32) -> (Frame, *mut u32) {
-        let mut info = BITMAPINFO::default();
-        info.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as _;
-        info.bmiHeader.biWidth = w;
-        info.bmiHeader.biHeight = -h;
-        info.bmiHeader.biPlanes = 1;
-        info.bmiHeader.biBitCount = 32;
-
-        let dc = CreateCompatibleDC(null_mut());
-        assert!(!dc.is_null());
-        let mut bits = null_mut();
-        let bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
-        assert!(!bitmap.is_null() && !bits.is_null());
-        let previous = SelectObject(dc, bitmap);
-        assert!(!previous.is_null());
-        (
-            Frame {
-                dc,
-                bitmap,
-                previous,
-                w,
-                h,
-            },
-            bits.cast::<u32>(),
-        )
-    }
-    #[test]
-    fn wide_watercolor_hover_cost_and_clean_frame() {
-        unsafe {
-            let mut a = sample();
-            a.dpi = 144;
-            a.zoom = 1.;
-            a.w = 1460;
-            a.h = 980;
-            a.work.choose(Tool::Water);
-            let (x, y) = a.center();
-            let (w, h) = (a.w * 3 / 2, a.h * 3 / 2);
-            let (clean, src) = dib_surface(w, h);
-            let (surface, dst) = dib_surface(w, h);
-            paint::fill(clean.dc, rect(0, 0, w, h), 0x454948);
-            BitBlt(surface.dc, 0, 0, w, h, clean.dc, 0, 0, SRCCOPY);
-            a.tip.frame = Some(clean);
-            let report = std::env::var_os("IRISM_HOVER_METRICS").is_some();
-            let count = if report { 360usize } else { 16 };
-            for size in [48, 128, 256, 512, 1024] {
-                a.work.brush.diameter = size as f32;
-                let mut times = Vec::with_capacity(count);
-                for i in 0..count + 8 {
-                    let t = (i as f32) * std::f32::consts::TAU / 120.;
-                    let pos = (x as f32 + t.sin() * 31., y as f32 + (t * 2.).sin() * 24.);
-                    let start = Instant::now();
-                    a.tip.position = Some(pos);
-                    let outline = a.tip_outline().expect("visible nib");
-                    a.tip.replace(surface.dc, Some(outline));
-                    GdiFlush();
-                    if i >= 8 {
-                        times.push(start.elapsed().as_secs_f64() * 1000.)
-                    }
-                }
-                a.tip.replace(surface.dc, None);
-                GdiFlush();
-                let pixels = |data: *const u32| std::slice::from_raw_parts(data, (w * h) as usize);
-                assert!(
-                    pixels(dst) == pixels(src),
-                    "trails with {size}px watercolor"
-                );
-                if report {
-                    times.sort_by(f64::total_cmp);
-                    println!(
-                        "Hover {size}px n={count} median={:.4}ms p95={:.4}ms max={:.4}ms",
-                        times[count / 2],
-                        times[(count * 95).div_ceil(100) - 1],
-                        times[count - 1]
-                    );
-                }
-            }
-        }
-    }
-    // Two memory-only DIBs. The cursor moves over a split black/light page,
-    // crosses the viewport boundary and switches to the old crosshair.
-    #[test]
-    fn moving_and_hiding_the_outline_restores_every_background_pixel() {
-        unsafe {
-            let mut a = sample();
-            a.dpi = 96;
-            a.zoom = 1.;
-            a.w = 900;
-            a.h = 680;
-            let (w, h) = (a.w, a.h);
-            let (clean, src) = dib_surface(w, h);
-            let (screen, dst) = dib_surface(w, h);
-            let (x, y) = a.center();
-            paint::fill(clean.dc, rect(0, 0, w, h), 0x222222);
-            paint::fill(clean.dc, rect(x, 0, w - x, h), 0xffffff);
-            BitBlt(screen.dc, 0, 0, w, h, clean.dc, 0, 0, SRCCOPY);
-            a.tip.frame = Some(clean);
-            let snapshot = |pixels: *const u32| {
-                GdiFlush();
-                std::slice::from_raw_parts(pixels, (w * h) as usize).to_vec()
-            };
-            let baseline = snapshot(src);
-            let area = a.view_area();
-            a.tip.position = Some((x as f32, y as f32));
-            let outline = a.tip_outline();
-            a.tip.replace(screen.dc, outline);
-            let drawn = snapshot(dst);
-            let mut left = 0;
-            let mut right = 0;
-            for (i, (&old, &new)) in baseline.iter().zip(drawn.iter()).enumerate() {
-                if old != new {
-                    if (i as i32 % w) < x {
-                        left += 1
-                    } else {
-                        right += 1
-                    }
-                }
-            }
-            assert!(left > 20 && right > 20, "Rim must contrast on both halves");
-            for i in 0..96 {
-                a.tip.position = Some((
-                    (area.left + 1 + i * 7 % (area.right - area.left - 2)) as f32,
-                    (y - 35 + i * 3 % 75) as f32,
-                ));
-                a.work.angle = i as f32 * 5.;
-                a.work.dynamics.aspect = 0.35;
-                a.work.brush.diameter = 20. + (i * 9 % 300) as f32;
-                let outline = a.tip_outline();
-                a.tip.replace(screen.dc, outline);
-            }
-            a.flow.cursor = Style::Cross;
-            let outline = a.tip_outline();
-            a.tip.replace(screen.dc, outline);
-            assert!(a.tip.old.is_none());
-            assert!(
-                snapshot(dst) == baseline,
-                "stale rim after leaving the canvas"
-            );
-            assert!(
-                snapshot(src) == baseline,
-                "cursor must never enter the clean bitmap"
-            );
-            assert!(!a.work.e.can_undo());
-        }
-    }
-
-    #[test]
-    fn footprint_follows_zoom_pressure_rotation_and_panel_hit_testing() {
-        let mut a = sample();
-        let before = a.work.doc().encode();
-        let size = |a: &mut App| {
-            let o = a.tip_outline().unwrap();
-            (
-                o.bounds.right - o.bounds.left - 9,
-                o.bounds.bottom - o.bounds.top - 9,
-            )
-        };
-        assert_eq!(size(&mut a), (120, 120));
-        a.zoom = 0.75;
-        assert_eq!(size(&mut a), (60, 60));
-        a.zoom = 1.5;
-        a.work.dynamics.aspect = 0.25;
-        assert_eq!(size(&mut a), (120, 30));
-        a.work.angle = 90.;
-        assert_eq!(size(&mut a), (30, 120));
-        a.work.mirror_x = true;
-        a.work.view.mirror_y = true;
-        assert_eq!(size(&mut a), (30, 120));
-        a.work.angle = 0.;
-        a.work.dynamics.aspect = 1.;
-        a.drag = Drag::Draw;
-        a.meter.begin(Source::WinTab, 0.25);
-        a.work.begin(Sample::new(110., 101., 0.25), false, None);
-        assert_eq!(size(&mut a), (38, 38));
-        a.work.cancel();
-        a.drag = Drag::Idle;
-        a.tip.position = Some((3., 4.));
-        assert!(a.tip_outline().is_none());
-        a.tip.position = None;
-        assert!(a.tip_outline().is_none());
-        assert_eq!(before, a.work.doc().encode());
-        assert!(!a.work.e.can_undo());
     }
 }

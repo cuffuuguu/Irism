@@ -1,6 +1,8 @@
 //! A brush edit transaction with its own raster canvas. Pen samples stay in
 //! device space until replay so pressure and stabilization remain editable.
 use super::*;
+mod feel;
+pub use feel::BrushDetail;
 
 impl Studio {
     /// Capture a reusable local preset. A transient tip has no stable library
@@ -41,6 +43,7 @@ impl Studio {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BrushKnob {
+    Detail(BrushDetail),
     Diameter,
     Hardness,
     Spacing,
@@ -88,6 +91,7 @@ impl BrushKnob {
             }]
         };
         match self {
+            Self::Detail(k) => five(k.titles()),
             Self::CspAmount => five(["顏料量", "颜料量", "絵の具量", "Amount of paint", "물감량"]),
             Self::CspDensity => five([
                 "顏料濃度",
@@ -119,6 +123,7 @@ impl BrushKnob {
     }
     pub fn unit(self) -> &'static str {
         match self {
+            Self::Detail(k) => k.unit(),
             Self::Diameter => " px",
             Self::Angle => "°",
             Self::Curve => "",
@@ -127,6 +132,7 @@ impl BrushKnob {
     }
     pub fn limits(self) -> [f32; 2] {
         match self {
+            Self::Detail(k) => k.limits(),
             Self::Diameter => [0.25, 2048.],
             Self::Angle => [-180., 180.],
             Self::Aspect => [5., 100.],
@@ -138,6 +144,7 @@ impl BrushKnob {
     }
     pub fn step(self) -> f32 {
         match self {
+            Self::Detail(k) => k.step(),
             Self::Curve => 0.01,
             Self::CspBleed => 0.1,
             Self::Diameter => 0.25,
@@ -189,6 +196,7 @@ struct Settings {
 struct Trial {
     points: Vec<Sample>,
     erase: bool,
+    view_scale: f32,
 }
 
 /// Discard this object to cancel. Only apply() can mutate the caller's
@@ -270,11 +278,10 @@ impl BrushStudio {
             .imported
             .as_ref()
             .and_then(|tip| tip.preset.tip_controls);
-        let original_mix = work.imported.as_ref().and_then(|tip| tip.controls().csp);
+        let original_mix = work.imported.as_ref().and_then(|tip| tip.controls().csp)
+            .or(work.dynamics.feel.native_paint);
         let source_mix = work.imported.as_ref().and_then(|t| t.original_csp());
-        let coloured = if work.imported.as_ref().is_some_and(|tip| {
-            tip.format == BrushFormat::Sut && tip.preset.dynamics.nib == Nib::Water
-        }) {
+        let coloured = if work.dynamics.nib == Nib::Water {
             // Real paint on the editable trial layer, not just a background
             // texture. Both the sample and pen trials cross the same colours.
             let mut card = Engine::from_snapshot(blank.clone());
@@ -333,7 +340,8 @@ impl BrushStudio {
         self.coloured.is_some()
     }
     pub fn csp(&self) -> Option<CspPaint> {
-        self.pad.imported.as_ref()?.controls().csp
+        self.pad.imported.as_ref().and_then(|tip| tip.controls().csp)
+            .or(self.edit.dynamics.feel.native_paint)
     }
     pub fn coloured_pad(&self) -> bool {
         self.use_colour && self.csp_supported()
@@ -348,17 +356,14 @@ impl BrushStudio {
         if self.pending.is_some() || !self.csp_supported() || mix.is_some_and(|m| !m.valid()) {
             return false;
         }
-        let Some(tip) = self.pad.imported.as_mut() else {
-            return false;
-        };
-        let tip = Arc::make_mut(tip);
-        let mut controls = tip.controls();
-        controls.csp = mix;
-        tip.preset.tip_controls = if mix == self.original_mix {
-            self.original_tip
-        } else {
-            Some(controls)
-        };
+        if self.native_water() {
+            self.edit.dynamics.feel.native_paint = mix;
+        } else if let Some(tip) = self.pad.imported.as_mut() {
+            let tip = Arc::make_mut(tip);
+            let mut controls = tip.controls();
+            controls.csp = mix;
+            tip.preset.tip_controls = Some(controls);
+        }
         if let Some(paint) = mix {
             self.last_mix = paint;
         }
@@ -373,6 +378,8 @@ impl BrushStudio {
     pub fn reset_csp(&mut self) {
         let source = self.pad.imported.as_ref().and_then(|t| t.original_csp());
         if self.set_mix(source) {
+            self.edit.dynamics.feel.perceptual = None;
+            self.edit.dynamics.feel.fine_blend = false;
             self.last_mix = source.unwrap_or_default();
             self.restore_mix = true;
         }
@@ -381,6 +388,7 @@ impl BrushStudio {
         let b = self.edit.brush;
         let d = self.edit.dynamics;
         match k {
+            BrushKnob::Detail(k) => self.detail_value(k),
             BrushKnob::CspAmount => self.last_mix.amount * 100.,
             BrushKnob::CspDensity => self.last_mix.density * 100.,
             BrushKnob::CspStretch => self.last_mix.stretch * 100.,
@@ -411,6 +419,7 @@ impl BrushStudio {
         }
         let d = &mut self.edit.dynamics;
         match k {
+            BrushKnob::Detail(k) => return self.set_detail(k, v),
             BrushKnob::CspAmount
             | BrushKnob::CspDensity
             | BrushKnob::CspStretch
@@ -510,6 +519,9 @@ impl BrushStudio {
                 self.restore_mix = false;
                 self.use_colour = self.original_mix.is_some() && !self.transparent;
             }
+            if let Some(tip) = self.pad.imported.as_mut() {
+                Arc::make_mut(tip).preset.tip_controls = self.original_tip;
+            }
             self.replay = true;
         }
     }
@@ -540,6 +552,7 @@ impl BrushStudio {
         self.strokes.push(Trial {
             points,
             erase: self.transparent,
+            view_scale: 1.,
         });
         self.replay = true;
     }
@@ -572,6 +585,7 @@ impl BrushStudio {
         self.pad.dynamics = self.edit.dynamics;
         for stroke in &self.strokes {
             if self.pad.begin(stroke.points[0], stroke.erase, None) {
+                self.pad.e.set_stroke_view_scale(stroke.view_scale);
                 for p in &stroke.points[1..] {
                     self.pad.update(*p)
                 }
@@ -581,6 +595,11 @@ impl BrushStudio {
         self.replay = false;
     }
     pub fn begin_trial(&mut self, p: Sample, eraser: bool) -> bool {
+        self.begin_trial_at_scale(p, eraser, 1.)
+    }
+    /// Physical pixels per pad pixel at pen-down. Keep this per trial so
+    /// changing monitors or adjusting a brush cannot change earlier paths.
+    pub fn begin_trial_at_scale(&mut self, p: Sample, eraser: bool, view_scale: f32) -> bool {
         if self.pending.is_some()
             || !p.valid()
             || p.pressure <= 0.
@@ -597,9 +616,16 @@ impl BrushStudio {
         if !self.pad.begin(p, erase, None) {
             return false;
         }
+        let view_scale = if view_scale.is_finite() && view_scale > 0. {
+            view_scale
+        } else {
+            1.
+        };
+        self.pad.e.set_stroke_view_scale(view_scale);
         self.pending = Some(Trial {
             points: vec![p],
             erase,
+            view_scale,
         });
         true
     }
@@ -607,7 +633,8 @@ impl BrushStudio {
         let Some(trial) = self.pending.as_mut() else {
             return;
         };
-        if !p.valid() || p.pressure <= 0. {
+        if !p.valid() || p.pressure < 0.
+            || (p.pressure == 0. && self.pad.e.hold_interval_ms().is_none()) {
             return;
         }
         p.x = p.x.clamp(-1., Self::WIDTH as f32 + 1.);
@@ -622,6 +649,24 @@ impl BrushStudio {
         }
         trial.points.push(p);
         self.pad.update(p);
+    }
+    /// Only the active private trial owns a hold timer, never the canned
+    /// sample or a brush parameter control.
+    pub fn trial_hold_interval_ms(&self) -> Option<u32> {
+        self.pending.as_ref()?;
+        self.pad.e.hold_interval_ms()
+    }
+    pub fn hold_trial(&mut self, ms: u32) -> bool {
+        let Some(p) = self.pending.as_ref().and_then(|t| t.points.last().copied()) else {
+            return false;
+        };
+        let Some(period) = self.trial_hold_interval_ms() else { return false };
+        if !(period..=i32::MAX as u32).contains(&ms.wrapping_sub(p.ms)) {
+            return false;
+        }
+        // Store the raw pad pressure for consistent curve changes and replay.
+        self.push_trial(Sample { ms, ..p });
+        true
     }
     pub fn finish_trial(&mut self, cancel: bool) {
         let Some(trial) = self.pending.take() else {
@@ -707,7 +752,9 @@ impl BrushStudio {
         } else {
             None
         };
-        if self.csp_supported() && (self.restore_mix || self.csp() != self.original_mix) {
+        if self.csp_supported() && !self.native_water()
+            && (self.restore_mix || self.csp() != self.original_mix)
+        {
             if let Some(tip) = self
                 .pad
                 .imported
@@ -718,6 +765,8 @@ impl BrushStudio {
                     .and_then(|db| db.update_csp(tip))
                     .map_err(|e| e.message(l).to_owned())?;
             }
+        }
+        if self.pad.imported.as_ref().and_then(|b| b.preset.tip_controls) != self.original_tip {
             work.imported.clone_from(&self.pad.imported);
         }
         if let Some(preset) = pending_favourite {

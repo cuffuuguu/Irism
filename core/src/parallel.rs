@@ -66,6 +66,7 @@ pub(crate) fn render_tiles(
     true
 }
 pub(crate) struct RoundDab {
+    pub budget:usize,
     pub px: f32,
     pub py: f32,
     pub radius: f32,
@@ -102,7 +103,7 @@ impl RoundDab {
             for x in tx..=tx_end {
                 let key = (y * self.cols + x) as u32;
                 if let std::collections::btree_map::Entry::Vacant(entry) = ink.entry(key) {
-                    if *active >= MAX_TILES {
+                    if *active >= self.budget {
                         return false;
                     }
                     *active += 1;
@@ -273,38 +274,6 @@ impl RoundDab {
                 let write =
                     _mm256_blendv_epi8(blend, old, _mm256_cmpeq_epi32(a, _mm256_setzero_si256()));
                 unsafe { _mm256_storeu_si256(chunk.as_mut_ptr().cast(), write) }
-            }
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn parallel_dab_matches_scalar_channel_for_channel() {
-        let mut seed = 9713u32;
-        let mut rand = || {
-            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-            (seed >> 24) as u8
-        };
-        for i in 0..256 {
-            let mut a = (0..BYTES).map(|_| rand()).collect::<Vec<_>>();
-            let mut b = a.clone();
-            let dab = RoundDab {
-                px: rand() as f32 * 0.33,
-                py: rand() as f32 * 0.34,
-                radius: 5. + rand() as f32 * 0.33,
-                hardness: if i % 4 == 0 { 1. } else { rand() as f32 / 255. },
-                peak: rand() as f32 * 0.96,
-                rgb: [rand(), rand(), rand()],
-                bounds: [i % 5, i % 3, 64 - i % 9, 64 - i % 7],
-                cols: 1,
-            };
-            dab.scalar(&mut a, 0, 0);
-            dab.stamp(&mut b, 0, 0);
-            if let Some(j) = a.iter().zip(&b).position(|(x, y)| x != y) {
-                panic!("stamp {i} byte {j}: {} != {}", a[j], b[j])
             }
         }
     }

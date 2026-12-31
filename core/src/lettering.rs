@@ -8,8 +8,8 @@ mod geometry;
 mod menu;
 mod render;
 mod story;
-pub use story::StoryEntry;
 use geometry::*;
+pub use story::StoryEntry;
 pub const TEXT_PIXELS: usize = 16_777_216;
 pub const TEXT_UNITS: usize = 8192;
 type Pt = [f32; 2];
@@ -164,6 +164,10 @@ pub struct Lettering {
     source: [usize; 2],
     matrix: [f64; 9],
     text_bounds: Option<[f32; 4]>,
+    // Only the first, disjoint CLIP caption is editable. The remaining
+    // regions identify protected siblings, not additional raster layers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    clip_frames: Option<Vec<[u32; 4]>>,
 }
 impl Lettering {
     pub fn object(&self) -> &ComicObject {
@@ -179,9 +183,125 @@ impl Lettering {
             source,
             matrix: DMat3::IDENTITY.to_cols_array(),
             text_bounds: Some(bounds),
+            clip_frames: None,
         };
         item.valid().then_some(item)
     }
+    pub fn partial_text_frame(&self) -> Option<[u32; 4]> {
+        self.clip_frames.as_ref()?.first().copied()
+    }
+
+    pub fn protected_text_hit(&self, point: Pt) -> bool {
+        let Some(frames) = &self.clip_frames else {
+            return false;
+        };
+        let Some([x, y]) = self.local(point) else {
+            return false;
+        };
+        frames
+            .iter()
+            .skip(1)
+            .any(|&[l, t, r, b]| x >= l as f32 && y >= t as f32 && x < r as f32 && y < b as f32)
+    }
+
+    #[cfg(feature = "clip-interop")]
+    pub(crate) fn with_clip_frames(mut self, frames: Vec<[u32; 4]>) -> Option<Self> {
+        self.clip_frames = Some(frames);
+        self.valid().then_some(self)
+    }
+
+    fn valid_frames(&self) -> bool {
+        let Some(frames) = &self.clip_frames else {
+            return true;
+        };
+        let ComicObject::Text(t) = &self.object else {
+            return false;
+        };
+        let Some([l, top, r, b]) = self.text_bounds else {
+            return false;
+        };
+        if !(2..=64).contains(&frames.len())
+            || t.vertical
+            || t.stroke != 0
+            || t.wrap != 0
+            || t.content.contains(['\r', '\n', '\t'])
+        {
+            return false;
+        }
+        let [x, y, right, bottom] = frames[0];
+        if t.at != [x as f32, y as f32]
+            || l >= r
+            || top >= b
+            || l < t.at[0]
+            || top < t.at[1]
+            || r > right as f32
+            || b > bottom as f32
+        {
+            return false;
+        }
+        frames.iter().enumerate().all(|(i, &[x, y, r, b])| {
+            x < r
+                && y < b
+                && r as usize <= self.source[0]
+                && b as usize <= self.source[1]
+                && (r - x) as usize * (b - y) as usize <= TEXT_PIXELS
+                && frames[..i]
+                    .iter()
+                    .all(|&[u, v, a, c]| x >= a || y >= c || r <= u || b <= v)
+        })
+    }
+
+    /// Region edits regenerate only one disjoint caption. Retain the existing
+    /// plane outside its rectangle, including siblings sharing the same tile.
+    fn edit_region(
+        &self,
+        old: &Self,
+        mut base: Ink,
+        fresh: &Ink,
+        mask: &GlyphMask,
+        dims: [usize; 2],
+    ) -> Option<Ink> {
+        let [x, y, r, b] = self.partial_text_frame()?;
+        let (ComicObject::Text(prior), ComicObject::Text(text)) = (&old.object, &self.object)
+        else {
+            return None;
+        };
+        let allowed = TextBlock {
+            content: text.content.clone(),
+            color: text.color,
+            ..prior.clone()
+        };
+        if !self.valid()
+            || self.transform() != DMat3::IDENTITY
+            || self.source != dims
+            || text != &allowed
+            || text.content.encode_utf16().count() > prior.content.encode_utf16().count()
+        {
+            return None;
+        }
+        // render() clips to the document. Check actual mask coverage before
+        // accepting even an overhang that would otherwise have been clipped.
+        let [dx, dy] = mask.origin;
+        for (i, &alpha) in mask.alpha.iter().enumerate() {
+            if alpha == 0 {
+                continue;
+            }
+            let u = dx as i64 + (i % mask.size[0]) as i64;
+            let v = dy as i64 + (i / mask.size[0]) as i64;
+            if u < 0 || v < 0 || u >= i64::from(r - x) || v >= i64::from(b - y) {
+                return None;
+            }
+        }
+        let cols = dims[0].div_ceil(SIDE);
+        for j in y as usize..b as usize {
+            for i in x as usize..r as usize {
+                base.set(cols, i, j, fresh.read(cols, i, j, 0), 0);
+            }
+        }
+        base.retain(|_, tile| tile.iter().any(|&x| x != 0));
+        Some(base)
+    }
+
     pub(crate) fn transform(&self) -> DMat3 {
         DMat3::from_cols_array(&self.matrix)
     }
@@ -195,6 +315,7 @@ impl Lettering {
             && m.determinant().abs() > 1.0e-12
             && m.inverse().is_finite()
             && self.object.valid()
+            && self.valid_frames()
             && matches!(self.object, ComicObject::Text(_)) == self.text_bounds.is_some()
             && self
                 .text_bounds
@@ -250,15 +371,6 @@ impl Lettering {
             ComicObject::Lines(_) => false,
         }
     }
-    fn map<const N: usize>(&self, tiles: Plane<N>, page: &Page) -> Plane<N> {
-        let dst = [page.w, page.h];
-        let transform = self.transform();
-        if transform == DMat3::IDENTITY && self.source == dst {
-            tiles
-        } else {
-            crate::transform::warp_lettering(&tiles, self.source, dst, transform)
-        }
-    }
 }
 impl Page {
     pub fn lettering(&self, i: usize) -> Option<&Lettering> {
@@ -304,13 +416,33 @@ impl Engine {
                     source: [p.w, p.h],
                     matrix: DMat3::IDENTITY.to_cols_array(),
                     text_bounds: None,
+                    clip_frames: None,
                 }
             };
-            let Some(ink) = desc.render(glyphs) else {
-                return false;
+            let (ink, outer) = if desc.partial_text_frame().is_some() {
+                let Some(ink) = desc.render(glyphs) else {
+                    return false;
+                };
+                let (Some(old), Some(mask)) = (p.lettering(p.active), glyphs) else {
+                    return false;
+                };
+                let Some(merged) = desc.edit_region(
+                    old,
+                    p.layers[p.active].tiles.clone(),
+                    &ink,
+                    mask,
+                    [p.w, p.h],
+                ) else {
+                    return false;
+                };
+                (merged, p.layers[p.active].outside.tiles.clone())
+            } else {
+                let Some(result) = desc.render_object(glyphs, [p.w, p.h]) else {
+                    return false;
+                };
+                result
             };
-            let ink = desc.map(ink, p);
-            if ink.is_empty() {
+            if ink.is_empty() && outer.is_empty() {
                 return false;
             }
             if id.is_none() {
@@ -331,6 +463,7 @@ impl Engine {
             }
             let layer = &mut p.layers[p.active];
             layer.tiles = ink;
+            Arc::make_mut(&mut layer.outside).tiles = outer;
             Arc::make_mut(&mut layer.extra).lettering = Some(desc);
             true
         })
@@ -393,8 +526,22 @@ impl Engine {
             if panels.is_empty() {
                 return false;
             }
-            let mask = desc.map(render::fill_panels(desc.source, &panels), p);
-            if mask.is_empty() {
+            let Some((desc, [dx, dy])) = desc.local_figure() else {
+                return false;
+            };
+            for at in panels.iter_mut().flatten() {
+                at[0] -= dx;
+                at[1] -= dy;
+            }
+            let Some((mask, outer)) = crate::transform::off_canvas::object_mask(
+                render::fill_panels(desc.source, &panels),
+                desc.source,
+                [p.w, p.h],
+                desc.transform(),
+            ) else {
+                return false;
+            };
+            if mask.is_empty() && outer.is_empty() {
                 return false;
             }
             if let Some((_, name, paint)) = folder {
@@ -412,6 +559,7 @@ impl Engine {
             layer.mask_default = 0;
             layer.mask_enabled = true;
             layer.mask = mask;
+            Arc::make_mut(&mut layer.outside).mask = outer;
             true
         })
     }

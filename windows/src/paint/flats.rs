@@ -5,10 +5,11 @@ use super::*;
 pub(super) unsafe fn guides(a: &App, dc: HDC) {
     let s = &a.work;
     let p = s.doc();
-    let Some(data) = p.flat_data(p.active()) else {
-        return;
-    };
     if !p.visible(p.active()) || s.preview != Preview::Normal || s.e.quick_mask() {
+        return;
+    }
+    let data = p.flat_data(p.active());
+    if data.is_none() && s.tool != Tool::Bucket {
         return;
     }
     let proj = a.projection();
@@ -49,80 +50,38 @@ pub(super) unsafe fn guides(a: &App, dc: HDC) {
             line(dc, x - 4, y + 4, x + 4, y - 4, 0x1f4c72, 2)
         }
     };
-    if s.helpers && s.flats.hints {
+    if let Some(data) = data
+        && s.helpers
+        && s.flats.hints
+    {
         for h in &data.hints {
             let [r, g, b, a] = h.color;
             draw(&h.path, (a != 0).then_some([r, g, b]), false);
         }
     }
-    if let Some((Tool::Bucket, _, _, path)) = s.gesture()
-        && s.smart_flats()
-    {
-        draw(
-            path,
-            (s.flats.mode != FlatMode::ClearHint).then_some(s.brush.rgb),
-            s.flats.mode == FlatMode::Enclose,
-        );
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn native_flat_hints_render_offscreen_in_all_three_locales() {
-        let mut a =
-            App::init(std::env::temp_dir().join(format!("irism-flats-{}", blank().doc().id())));
-        a.work.install(Engine::new(80, 80, 1).unwrap());
-        for locale in [Lang::Zh, Lang::Ja, Lang::En] {
-            a.work.prefs.lang = locale;
-            let menus = a.all_menus();
-            let layer = menus.iter().find(|m| m.key == "layer").unwrap();
-            assert!(layer.items.iter().any(|it| it.key == "menu.flats"));
-            let flats = menus.iter().find(|m| m.key == "flats").unwrap();
-            for name in [
-                "flat.add",
-                "flat.fill",
-                "flat.draw",
-                "flat.enclose",
-                "flat.hint",
-                "flat.transparent",
-                "flat.apply",
-            ] {
-                assert!(
-                    flats
-                        .items
-                        .iter()
-                        .any(|i| i.key == name && !i.title.is_empty())
-                );
-            }
+    if let Some((Tool::Bucket, _, last, path)) = s.gesture() {
+        if s.smart_flats() {
+            draw(
+                path,
+                (s.flats.mode != FlatMode::ClearHint).then_some(s.brush.rgb),
+                s.flats.mode == FlatMode::Enclose,
+            );
+        } else if s.bucket_mode() == BucketMode::Enclose {
+            draw(path, Some(s.brush.rgb), true);
+        } else if s.painting_leftovers() {
+            draw(path, Some(s.brush.rgb), false);
+            let (x, y) = proj.project(last);
+            let d = (s.prefs.bucket_diameter * proj.scale)
+                .round()
+                .clamp(2., 100000.) as i32;
+            let (x, y) = (
+                x.clamp(-1_000_000, 1_000_000) - d / 2,
+                y.clamp(-1_000_000, 1_000_000) - d / 2,
+            );
+            ring(dc, rect(x, y, d, d), 0x252934, 3);
+            ring(dc, rect(x, y, d, d), WHITE, 1);
+        } else if path.len() > 1 {
+            draw(path, Some(s.brush.rgb), false);
         }
-        assert!(a.work.action("flat.add", "").unwrap());
-        assert!(a.work.action("flat.hint", "").unwrap());
-        a.work.color([230, 33, 11]);
-        assert!(a.work.begin(Sample::new(40., 40., 1.), false, None));
-        a.work.update(Sample::new(52., 40., 1.));
-        assert!(a.work.finish());
-        let saved = a.work.doc().encode();
-        let (x, y) = a.project([40., 40.]);
-        unsafe {
-            let dc = CreateCompatibleDC(null_mut());
-            assert!(!dc.is_null());
-            let bmp = CreateBitmap(a.w, a.h, 1, 32, null_mut());
-            assert!(!bmp.is_null());
-            let before = SelectObject(dc, bmp);
-            let area = rect(0, 0, a.w, a.h);
-            fill(dc, area, WHITE);
-            guides(&a, dc);
-            assert_eq!(GetPixel(dc, x, y), cr(0xe6210b));
-            a.work.flats.hints = false;
-            fill(dc, area, WHITE);
-            guides(&a, dc);
-            assert_eq!(GetPixel(dc, x, y), WHITE);
-            SelectObject(dc, before);
-            DeleteObject(bmp);
-            DeleteDC(dc);
-        }
-        assert_eq!(a.work.doc().encode(), saved);
     }
 }

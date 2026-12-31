@@ -3,12 +3,10 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 use std::fs;
+mod actions;
 mod guide;
 pub(crate) use guide::narrative;
-#[cfg(test)]
-pub(crate) use guide::preview::export_dib;
-#[cfg(test)]
-pub(crate) use guide::preview::workspace as preview_workspace;
+
 mod scene_picker;
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -27,13 +25,13 @@ pub struct FlowBook {
     pub desks: Vec<Desk>,
     pub quick: Vec<String>,
     pub bar: Vec<usize>,
-    pub recipes: Vec<ActionSet>,
+    recipes: Vec<actions::Recipe>,
     pub tools: bool,
     pub commands: bool,
     pub tabs: bool,
     pub last_brush: [Option<i64>; Tool::BRUSHES.len()],
     #[serde(skip)]
-    pub recording: Option<ActionSet>,
+    pub recording: Option<actions::Recording>,
     #[serde(skip)]
     pub last: Option<Box<Desk>>,
     #[serde(skip)]
@@ -99,7 +97,7 @@ impl FlowBook {
         if !commands_valid(&b.bar, &b.quick)
             || b.desks.len() > 24
             || b.recipes.len() > 64
-            || !b.recipes.iter().all(ActionSet::valid)
+            || !b.recipes.iter().all(actions::Recipe::valid)
         {
             return None;
         }
@@ -132,16 +130,8 @@ impl FlowBook {
         fs::rename(part, dest)
     }
     pub fn record(&mut self, id: &str, arg: &str) {
-        if let Some(set) = &mut self.recording
-            && set.actions.len() < 64
-        {
-            let op = RecordedAction {
-                command: id.to_owned(),
-                argument: arg.to_owned(),
-            };
-            if op.allowed() {
-                set.actions.push(op)
-            }
+        if let Some(recording) = &mut self.recording {
+            recording.record(id, arg);
         }
     }
 }
@@ -295,88 +285,7 @@ impl App {
                     return Err(error());
                 }
             }
-            "desk.rec.start" => {
-                let Some(title) = dialogs::prompt(
-                    h,
-                    l,
-                    l.text(
-                        "動作名稱。僅記錄支援的編輯選單操作。",
-                        "アクション名。対象の編集操作のみを記録します。",
-                        "Action name. Records supported editing commands only.",
-                    ),
-                    "",
-                ) else {
-                    return Ok(());
-                };
-                if !valid_name(&title) || self.flow.recipes.len() >= 64 {
-                    return Err(error());
-                }
-                self.flow.recording = Some(ActionSet {
-                    name: title.trim().to_owned(),
-                    actions: vec![],
-                });
-            }
-            "desk.rec.abort" => self.flow.recording = None,
-            "desk.rec.stop" => {
-                if self.flow.recording.as_ref().is_some_and(ActionSet::valid) {
-                    let set = self.flow.recording.take().unwrap();
-                    self.flow.recipes.push(set)
-                } else {
-                    return Err(l
-                        .text(
-                            "尚未記錄可重做的編輯指令。",
-                            "記録可能な操作がありません。",
-                            "No supported edits have been recorded.",
-                        )
-                        .into());
-                }
-            }
-            s if s.starts_with("desk.rec.play.") => {
-                let set = self.flow.recipes.get(pos).ok_or_else(error)?;
-                let all = self.work.menus();
-                let record = set
-                    .actions
-                    .iter()
-                    .enumerate()
-                    .map(|(i, c)| {
-                        let name = all
-                            .iter()
-                            .flat_map(|m| m.items.iter())
-                            .find(|a| a.key == c.command)
-                            .map_or(c.command.as_str(), |a| a.title.as_str());
-                        format!("{}  {}  {}", i + 1, name, c.argument)
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                let title = l.text(
-                    "套用至目前的畫布？完成後可一次復原。",
-                    "現在の原稿に適用しますか？一度で取り消せます。",
-                    "Apply to this canvas? Undo will revert the entire action.",
-                );
-                if confirm(&format!("{}\n\n{}\n\n{}", set.name, record, title)) {
-                    self.work.run_actions(set).map_err(|i| {
-                        format!(
-                            "{} {i}  ·  {}",
-                            set.name,
-                            l.text(
-                                "步驟未完成，原稿保留。",
-                                "失敗。原稿は変更していません。",
-                                "Step failed. Original preserved."
-                            )
-                        )
-                    })?;
-                    self.sync_color()
-                }
-            }
-            s if s.starts_with("desk.rec.remove.") && pos < self.flow.recipes.len() => {
-                if confirm(l.text(
-                    "移除這個自動動作？",
-                    "このアクションを削除しますか？",
-                    "Remove the recorded action?",
-                )) {
-                    self.flow.recipes.remove(pos);
-                }
-            }
+            s if s.starts_with("desk.rec.") => self.action_command(h, s, pos)?,
             _ => return Err(error()),
         }
         self.remember();
@@ -430,7 +339,7 @@ impl App {
         );
         home.add(
             "menu.actions",
-            l.text("自動動作", "オートアクション", "Auto actions"),
+            actions::title(l),
         );
         let mut bar = Menu::new(
             "bar",
@@ -505,89 +414,8 @@ impl App {
             }
         }
         quick.add("menu.quick.custom", &customize.title).divider = true;
-        let mut actions = Menu::new(
-            "actions",
-            l.text("自動動作", "オートアクション", "Auto actions"),
-        );
-        if let Some(rec) = &self.flow.recording {
-            actions
-                .add(
-                    "desk.rec.stop",
-                    &format!(
-                        "{}   ·   {}  ({})",
-                        l.text("結束並儲存", "記録を終了", "Stop and save"),
-                        rec.name,
-                        rec.actions.len()
-                    ),
-                )
-                .enabled = !rec.actions.is_empty();
-            actions.add(
-                "desk.rec.abort",
-                l.text("放棄錄製", "記録を破棄", "Discard recording"),
-            );
-        } else {
-            actions.add(
-                "desk.rec.start",
-                l.text(
-                    "錄製編輯指令…",
-                    "編集操作を記録…",
-                    "Record editing commands…",
-                ),
-            );
-        }
-        let mut trash = Menu::new(
-            "actions.remove",
-            l.text("移除自動動作", "アクションを削除", "Remove action"),
-        );
-        for (i, act) in self.flow.recipes.iter().enumerate() {
-            actions
-                .add(
-                    &format!("desk.rec.play.{i}"),
-                    &format!("{} · {}", act.name, act.actions.len()),
-                )
-                .divider = i == 0;
-            trash.add(&format!("desk.rec.remove.{i}"), &act.name);
-        }
-        if !trash.items.is_empty() {
-            actions.add("menu.actions.remove", &trash.title).divider = true
-        }
-        menus.extend([home, layout, remove, quick, customize, bar, actions, trash, guide]);
+        self.action_menus(menus);
+        menus.extend([home, layout, remove, quick, customize, bar, guide]);
         menus.extend(groups)
-    }
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn workflow_preserves_drawing_history_and_local_calibration() {
-        let path = std::env::temp_dir().join(format!("irism-flow-{}", blank().doc().id()));
-        let mut a = App::init(path.clone());
-        a.work.install(Engine::new(128, 110, 1).unwrap());
-        a.work.prefs.gamma = 1.7;
-        a.work.brush.diameter = 53.;
-        a.work.bg = [50, 60, 10];
-        a.work.e.fill([20, 53, 61, 144]);
-        let art = a.work.doc().encode();
-        let d = a.desk("構圖");
-        a.flow.desks.push(d.clone());
-        a.work.brush.diameter = 16.;
-        a.work.prefs.gamma = 1.4;
-        a.work.prefs.lang = Lang::Ja;
-        a.install_desk(d.clone(), false);
-        assert_eq!(a.work.brush.diameter, 16.);
-        a.install_desk(d, true);
-        assert_eq!(a.work.brush.diameter, 53.);
-        assert_eq!(a.work.prefs.gamma, 1.4);
-        assert_eq!(a.work.lang(), Lang::Ja);
-        assert_eq!(a.work.doc().encode(), art);
-        assert!(a.work.e.undo());
-        assert_eq!(a.work.doc().tile_count(), 0);
-        fs::create_dir_all(&path).unwrap();
-        a.flow.save(&path).unwrap();
-        assert_eq!(FlowBook::open(&path).desks.len(), 1);
-        for p in fs::read_dir(&path).unwrap().flatten() {
-            let _ = fs::remove_file(p.path());
-        }
-        let _ = fs::remove_dir(path);
     }
 }

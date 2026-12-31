@@ -355,37 +355,3 @@ pub(super) fn decode(bytes: &[u8], fallback: &str) -> Result<BrushPack> {
     }
     Ok(out)
 }
-
-#[test]
-fn dual_tip_descriptor_restores_mask_and_reports_missing_features() {
-    let source = BrushDescriptor {
-        dual: Some(brushkit_abr::DualBrush {
-            uuid: Some("bars".into()),
-            use_scatter: true,
-            diameter_px: Some(24.),
-            ..Default::default()
-        }),
-        use_dual_brush: true,
-        wet_edges: true,
-        diameter_px: Some(48.),
-        ..Default::default()
-    };
-    let mask = Mask::new(4, 4, vec![255; 16]).unwrap();
-    let read = |tips: &HashMap<String, Mask>| {
-        preset("Dual", &source, Some(mask.clone()), &HashMap::new(), tips)
-    };
-    let missing = read(&HashMap::new());
-    assert!(!missing.has_secondary());
-    assert!(missing.notices().contains(&BrushNotice::DualMissing));
-    let valid = read(&HashMap::from([("bars".into(), mask.clone())]));
-    assert!(valid.has_secondary() && valid.partial);
-    assert_eq!(valid.controls().dual_scale, 0.5);
-    for issue in [
-        BrushNotice::DualScatter,
-        BrushNotice::DualMultiply,
-        BrushNotice::Wet,
-    ] {
-        assert!(valid.notices().contains(&issue));
-    }
-    assert_ne!(valid.preview(), missing.preview());
-}

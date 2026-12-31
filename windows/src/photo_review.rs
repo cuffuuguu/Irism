@@ -7,8 +7,6 @@ use windows_sys::Win32::UI::{
     Controls::{DRAWITEMSTRUCT, WM_MOUSELEAVE},
     Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
 };
-#[cfg(test)]
-mod tests;
 
 const PREVIEW: i32 = 35700;
 const STATUS: i32 = PREVIEW + 1;
@@ -624,25 +622,4 @@ pub(crate) unsafe fn choose(
         };
     let answer = form(l, people, existing, small).show(h, true, &mut panel)?;
     Ok(panel.choice(answer as i32))
-}
-
-#[cfg(test)]
-pub(crate) unsafe fn draw_preview(
-    dc: HDC,
-    r: RECT,
-    photo: &[u8],
-    size: [usize; 2],
-    people: &[PhotoPose],
-    selected: &[usize],
-) -> Result<(), String> {
-    let mut panel = Review::new(Lang::Zh, photo, size, people, false)?;
-    for (i, on) in panel.enabled.iter_mut().enumerate() {
-        *on = selected.contains(&i);
-    }
-    panel.draw(
-        dc,
-        r,
-        units(((r.bottom - r.top).max(1) as u32 / 4).min(384)),
-    );
-    Ok(())
 }

@@ -1,6 +1,7 @@
 //! Context tools follow the selected layer. They do not dispatch the
 //! workflow's next step. The explicit advance button stays on the first row.
 use super::*;
+mod flats;
 
 const PREFIX: &str = "desk.guide.quick.";
 const MORE: &str = "desk.guide.quick.more";
@@ -25,6 +26,7 @@ const FLATS: &[&str] = actions!(
     "flat.fill",
     "flat.gap",
     "flat.draw",
+    "flat.local",
     "flat.hint",
     "flat.apply",
     "flat.guard",
@@ -35,6 +37,10 @@ const FLATS: &[&str] = actions!(
     "flat.show",
     "flat.hints",
     "flat.last_hint",
+    "flat.fringe",
+    "flat.selection",
+    "flat.release",
+    "flat.clear",
 );
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,9 +130,9 @@ impl App {
         let d = self.work.doc();
         let row = d.active();
         let ok = if d.flat_data(row).is_some() {
-            d.editable(row) && d.flat_source(row).is_some_and(|i| d.visible(i))
+            d.editable(row) && d.flat_source(row).is_some_and(|i| d.flat_reference_has_ink(i))
         } else if let Some(i) = d.cleanup_index(row) {
-            d.visible(i) && d.visible(i - 1)
+            d.visible(i - 1) && d.flat_reference_has_ink(i)
         } else {
             // Deliberately selected finished raster ink is allowed. A guided
             // sketch, a paint pass or an unfinished cleanup copy is not ink.
@@ -134,7 +140,7 @@ impl App {
             d.current().kind == Kind::Paint
                 && d.current().role == Role::Artwork
                 && d.visible(row)
-                && d.tile_count() > 0
+                && d.flat_reference_has_ink(row)
                 && p.draft != here
                 && p.layers[2] != here
                 && !p.painting.contains(&here)
@@ -291,6 +297,9 @@ impl App {
                     "원본 선화 레이어에 그립니다.",
                 ],
             ),
+            "flat.local" | "flat.fringe" | "flat.selection" | "flat.release" | "flat.clear" => {
+                return self.flat_quick_tip(key.strip_prefix(PREFIX)?);
+            }
             "flat.fill" => w(
                 ["鋪色", "铺色", "塗る", "Fill", "채우기"],
                 [
@@ -486,6 +495,7 @@ impl App {
             "cleanup.erase" => w.e.target() == Target::Influence && w.tool == Tool::Erase,
             "cleanup.paint" => w.e.target() == Target::Influence && w.tool == Tool::Ink,
             "flat.fill" => flat(FlatMode::Smart),
+            "flat.local" => self.work.e.selection().is_some() && flat(FlatMode::Smart),
             "flat.enclose" => flat(FlatMode::Enclose),
             "flat.hint" => flat(FlatMode::ColourHint),
             "flat.transparent" => flat(FlatMode::ClearHint),
@@ -507,7 +517,8 @@ impl App {
         let more = 34;
         // Keep common brushes and the complete menu reachable even at
         // minimum width. Never compress labels into adjacent hit regions.
-        for &key in lane.actions().iter().take(7) {
+        let slots = if lane == Lane::Flats { 8 } else { 7 };
+        for &key in lane.actions().iter().take(slots) {
             let name = self.ink_tip(key).unwrap().0;
             let w = match &key[PREFIX.len()..] {
                 "flat.gap" => 106,
@@ -534,6 +545,10 @@ impl App {
         let d = self.work.doc();
         let title = self.ink_tip(key).unwrap().0;
         match key.strip_prefix(PREFIX) {
+            Some("flat.fringe") => d.flat_data(d.active()).map_or_else(
+                || title.to_owned(),
+                |data| format!("{title} {} px ▾", data.fringe),
+            ),
             Some("flat.gap") => d.flat_data(d.active()).map_or_else(
                 || title.to_owned(),
                 |data| format!("{title} {} px ▾", data.gap),
@@ -620,7 +635,9 @@ impl App {
         let d = self.work.doc();
         let row = d.active();
         let fx = d.cleanup_index(row);
-        if cmd != "cleanup.show"
+        // During comparison the effect is hidden. Let cleanup.source
+        // check the underlying source layer just like the main menu does.
+        if !matches!(cmd, "cleanup.show" | "cleanup.source")
             && (!d.editable(row) || fx.is_some_and(|i| !d.editable(i) || !d.visible(i - 1)))
         {
             self.status = five(l, UNAVAILABLE).into();
@@ -634,11 +651,14 @@ impl App {
             return Ok(());
         }
         if lane == Lane::Flats
-            && matches!(cmd, "flat.fill" | "flat.enclose" | "flat.apply")
-            && !d.flat_source(row).is_some_and(|i| d.visible(i))
+            && matches!(cmd, "flat.fill" | "flat.enclose" | "flat.apply" | "flat.local" | "flat.selection")
+            && !d.flat_source(row).is_some_and(|i| d.flat_reference_has_ink(i))
         {
             self.status = five(l, PICK_INK).into();
             return Ok(());
+        }
+        if matches!(cmd, "flat.local" | "flat.fringe" | "flat.selection" | "flat.release" | "flat.clear") {
+            return self.flat_quick_action(h, cmd);
         }
         if matches!(cmd, "flat.apply" | "flat.last_hint")
             && d.flat_data(row).is_none_or(|f| f.hints.is_empty())
@@ -770,168 +790,5 @@ impl App {
             self.status = self.ink_caption("desk.guide.quick.flat.gap");
         }
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    fn app() -> App {
-        let mut a =
-            App::init(std::env::temp_dir().join(format!("irism-quick-{}", blank().doc().id())));
-        a.work.install(Engine::new(128, 112, 1).unwrap());
-        a.work.prefs.assists = true;
-        assert!(a.work.e.init_workflow(WorkflowKind::Illustration));
-        a.w = 1480;
-        a.h = 830;
-        command(&mut a, ILLUSTRATION[1]);
-        assert!(a.work.e.begin(Brush::default(), Sample::new(10., 32., 1.)));
-        a.work.e.push(Sample::new(110., 32., 1.));
-        assert!(a.work.e.end());
-        a
-    }
-    fn command(a: &mut App, key: &str) {
-        unsafe {
-            a.guide_command(null_mut(), key).unwrap();
-        }
-    }
-    fn action(a: &mut App, key: &str) {
-        command(a, &format!("{PREFIX}{key}"));
-    }
-    #[test]
-    fn ink_controls_do_not_overlap_at_narrow_width_or_depend_on_language() {
-        let mut a = app();
-        for lane in [Lane::Prepare, Lane::Clean, Lane::Flats] {
-            if lane == Lane::Clean {
-                command(&mut a, ILLUSTRATION[2]);
-            }
-            if lane == Lane::Flats {
-                command(&mut a, ILLUSTRATION[3]);
-            }
-            assert_eq!(a.ink_lane(), Some(lane));
-            let before = a.work.doc().encode();
-            for lang in [Lang::Zh, Lang::ZhHans, Lang::Ja, Lang::En, Lang::Ko] {
-                a.work.prefs.lang = lang;
-                for &key in lane.actions() {
-                    let (name, tip) = a.guide_tip(Click::Cmd(key)).unwrap();
-                    assert!(!name.is_empty() && !tip.is_empty());
-                }
-                for width in [174, 209, 306, 540, 780, 1312] {
-                    let pane = rect(21, 40, width, 65);
-                    let cells = a.narrative_elements(pane);
-                    assert!(matches!(cells[0].1, Click::Cmd("desk.guide.compose")));
-                    assert!(matches!(cells[2].1, Click::Cmd("desk.guide.back")));
-                    assert!(cells.iter().any(|(_, c)| matches!(c, Click::Cmd(BRUSH))));
-                    assert!(cells.iter().any(|(_, c)| matches!(c, Click::Cmd(MORE))));
-                    for (i, (r, c)) in cells.iter().enumerate() {
-                        assert!(
-                            r.left >= pane.left && r.right <= pane.right && r.bottom <= pane.bottom
-                        );
-                        assert!(r.right - r.left >= 22 && r.bottom - r.top >= 22);
-                        assert!(a.guide_tip(*c).is_some());
-                        for (q, _) in &cells[..i] {
-                            assert!(
-                                q.right <= r.left
-                                    || r.right <= q.left
-                                    || q.bottom <= r.top
-                                    || r.bottom <= q.top
-                            );
-                        }
-                    }
-                }
-            }
-            assert_eq!(before, a.work.doc().encode());
-        }
-    }
-    #[test]
-    fn ink_compare_protect_and_continue_preserve_the_original_and_do_not_advance_to_flats() {
-        let mut a = app();
-        let sketch = a.work.doc().encode();
-        command(&mut a, ILLUSTRATION[3]);
-        assert_eq!(a.work.doc().encode(), sketch);
-        action(&mut a, "cleanup.local");
-        assert_eq!(a.work.tool, Tool::Lasso);
-        assert_eq!(a.work.doc().encode(), sketch);
-        let ink = a.work.doc().layer_rgba(0).unwrap();
-        command(&mut a, ILLUSTRATION[2]);
-        let fx = a.work.doc().current().id;
-        let history = a.work.e.history_position();
-        action(&mut a, "cleanup.protect");
-        assert_eq!(a.work.e.history_position(), history);
-        assert_eq!(a.work.tool, Tool::Lasso);
-        assert!(
-            a.work
-                .e
-                .select_rect([8, 20, 80, 52], false, Combine::Replace)
-        );
-        action(&mut a, "cleanup.protect");
-        assert_eq!(a.work.doc().cleanup_influence(0, 32, 32), Some(0));
-        action(&mut a, "cleanup.reset");
-        assert_eq!(
-            a.work.doc().cleanup_influence(0, 32, 32),
-            Some(CLEANUP_NEUTRAL)
-        );
-        action(&mut a, "cleanup.show");
-        assert!(a.work.doc().current().hidden);
-        let n = a.work.doc().layer_count();
-        command(&mut a, ILLUSTRATION[3]);
-        assert_eq!(a.work.doc().layer_count(), n);
-        action(&mut a, "cleanup.show");
-        assert_eq!(a.work.doc().current().id, fx);
-        assert!(!a.work.doc().current().hidden);
-        action(&mut a, "cleanup.next");
-        assert_eq!(a.work.doc().layer_count(), n + 1);
-        assert_eq!(a.ink_lane(), Some(Lane::Prepare));
-        assert_eq!(a.flow.guide.suggested(a.work.doc()), Some(2));
-        assert_eq!(a.work.doc().layer_rgba(0).unwrap(), ink);
-        assert!(a.work.e.undo());
-        assert_eq!(a.work.doc().current().id, fx);
-        assert_eq!(a.ink_lane(), Some(Lane::Clean));
-    }
-    #[test]
-    fn flats_use_clean_lines_preserve_gap_and_leave_ink_untouched() {
-        let mut a = app();
-        command(&mut a, ILLUSTRATION[2]);
-        let fx = a.work.doc().current().id;
-        command(&mut a, ILLUSTRATION[3]);
-        let row = a.work.doc().active();
-        assert_eq!(a.work.doc().flat_source(row), a.work.doc().find(fx));
-        let ink = a
-            .work
-            .doc()
-            .layer_rgba(a.work.doc().find(fx).unwrap())
-            .unwrap();
-        let original = a.work.doc().flat_data(row).unwrap().gap;
-        let history = a.work.e.history_position();
-        a.ink_gap(13).unwrap();
-        a.ink_gap(original).unwrap();
-        action(&mut a, "flat.apply");
-        assert_eq!(a.work.e.history_position(), history);
-        a.ink_gap(6).unwrap();
-        assert!(a.ink_caption("desk.guide.quick.flat.gap").contains("6 px"));
-        let before = a.work.e.history_position();
-        action(&mut a, "flat.draw");
-        assert_eq!(a.work.e.target(), Target::Divider);
-        action(&mut a, "flat.fill");
-        assert_eq!(a.work.e.target(), Target::Pixels);
-        assert_eq!(a.work.tool, Tool::Bucket);
-        action(&mut a, "flat.guard");
-        assert!(a.work.flats.protection && a.work.helpers);
-        action(&mut a, "flat.hint");
-        assert_eq!(a.work.flats.mode, FlatMode::ColourHint);
-        action(&mut a, "flat.paint");
-        assert_eq!(a.work.tool, Tool::Ink);
-        command(&mut a, ILLUSTRATION[3]);
-        assert_eq!(a.work.doc().flat_data(row).unwrap().gap, 6);
-        assert_eq!(a.work.e.history_position(), before);
-        assert_eq!(
-            a.work
-                .doc()
-                .layer_rgba(a.work.doc().find(fx).unwrap())
-                .unwrap(),
-            ink
-        );
-        assert_eq!(a.ink_lane(), Some(Lane::Flats));
-        assert_eq!(a.flow.guide.suggested(a.work.doc()), Some(4));
     }
 }

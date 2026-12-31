@@ -1,10 +1,13 @@
 use super::*;
+use crate::brush::modulation::{Input, Motion};
 use rusqlite::Row;
 
 // Preserve an inactive channel as constant. Random is independent of pen
 // pressure, evaluated per stamp, never while computing the next interval.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct Response {
+    #[serde(default, skip_serializing_if = "Motion::is_empty")]
+    motion: Motion,
     floor: f32,
     random: f32,
     points: Vec<[f32; 2]>,
@@ -12,6 +15,7 @@ pub(super) struct Response {
 impl Default for Response {
     fn default() -> Self {
         Self {
+            motion: Motion::default(),
             floor: 1.,
             random: 0.,
             points: vec![],
@@ -20,9 +24,8 @@ impl Default for Response {
 }
 impl Response {
     fn read(row: &Row<'_>, key: &str, unsupported: &mut bool) -> Self {
-        let Some((floor, points)) = sut::pressure(row, key) else {
-            return Self::default();
-        };
+        let motion = Motion::read(row, key, unsupported);
+        let parsed = sut::pressure(row, key);
         let Ok(data) = row
             .get_ref(key)
             .and_then(|r| r.as_blob().map_err(Into::into))
@@ -35,13 +38,15 @@ impl Response {
                 .unwrap_or(0)
         };
         let flags = word(8);
-        *unsupported |= flags & !(0x10 | 0x80) != 0;
+        *unsupported |= flags & !0xf0 != 0 || (flags & 0x10 != 0 && parsed.is_none());
+        let (floor, points) = parsed.unwrap_or((1., vec![]));
         let random = if flags & 0x80 != 0 && word(0) >= 28 {
             1. - word(24).min(100) as f32 / 100.
         } else {
             0.
         };
         let out = Self {
+            motion,
             floor,
             random,
             points,
@@ -54,13 +59,17 @@ impl Response {
         }
     }
     fn valid(&self) -> bool {
-        (0.0..=1.).contains(&self.floor)
+        self.motion.valid()
+            && (0.0..=1.).contains(&self.floor)
             && (0.0..=1.).contains(&self.random)
             && self.points.len() <= 64
             && self.points.iter().flatten().all(|v| (0.0..=1.).contains(v))
             && self.points.windows(2).all(|p| p[0][0] < p[1][0])
     }
-    pub(super) fn at(&self, q: f32) -> f32 {
+    pub(super) fn at(&self, q: f32, input: Input) -> f32 {
+        self.pressure_value(q) * self.motion.factor(input)
+    }
+    fn pressure_value(&self, q: f32) -> f32 {
         let q = if q.is_finite() { q.clamp(0., 1.) } else { 0. };
         if self.floor == 1. {
             return 1.;
@@ -95,6 +104,11 @@ impl Response {
 pub(crate) struct DualSettings {
     pub(in crate::brush_library) pattern: bool,
     pub(super) mode: u8,
+    pub(super) rgb: bool,
+    pub(super) darken: bool,
+    pub(super) order: u8,
+    pub(in crate::brush_library) additional: usize,
+    pub(in crate::brush_library) texture: Option<Paper>,
     pub(super) base: f32,
     pub(super) linked: bool,
     pub(super) hardness: f32,
@@ -103,6 +117,9 @@ pub(crate) struct DualSettings {
     pub(super) vertical: bool,
     pub(super) flip: [u8; 2],
     pub(super) follow: bool,
+    pub(super) azimuth: bool,
+    pub(super) twist: bool,
+    pub(super) ribbon: bool,
     pub(super) spin: f32,
     pub(super) flow: f32,
     pub(super) adjust_flow: bool,
@@ -112,6 +129,15 @@ pub(crate) struct DualSettings {
     pub(super) aspect_curve: Response,
     pub(super) interval_curve: Response,
     pub(super) spray: Option<Spray>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(in crate::brush_library) struct Paper {
+    pub(super) scale: f32,
+    pub(super) rotate: f32,
+    pub(super) invert: bool,
+    pub(super) depth: f32,
+    pub(super) response: pattern::TextureResponse,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -128,6 +154,11 @@ impl Default for DualSettings {
         Self {
             pattern: false,
             mode: 1,
+            rgb: false,
+            darken: true,
+            order: 0,
+            additional: 0,
+            texture: None,
             base: 64.,
             linked: true,
             hardness: 1.,
@@ -136,6 +167,9 @@ impl Default for DualSettings {
             vertical: true,
             flip: [0; 2],
             follow: false,
+            azimuth: false,
+            twist: false,
+            ribbon: false,
             spin: 0.,
             flow: 1.,
             adjust_flow: false,
@@ -151,9 +185,19 @@ impl Default for DualSettings {
 impl DualSettings {
     pub(in crate::brush_library) fn valid(&self) -> bool {
         self.mode <= 12
+            && self.order <= 5
+            && (!self.ribbon || self.pattern && self.spray.is_none())
+            && self.additional < 64
+            && (self.additional == 0 || self.pattern)
+            && self.texture.as_ref().is_none_or(|v| {
+                v.response.valid()
+                    && (0.01..=100.).contains(&v.scale)
+                    && v.rotate.abs() <= 3600.
+                    && (0.0..=1.).contains(&v.depth)
+            })
             && (0.25..=2048.).contains(&self.base)
             && self.aa <= 3
-            && self.flip.iter().all(|&x| x <= 2)
+            && self.flip.iter().all(|&x| x <= 3)
             && (0.01..=4.).contains(&self.thickness)
             && (0.001..=10.).contains(&self.interval)
             && [self.spin, self.flow, self.hardness]
@@ -176,13 +220,89 @@ impl DualSettings {
             })
     }
 
-    pub(super) fn diameter(&self, nominal: f32, scale: f32, q: f32) -> f32 {
+    pub(super) fn diameter(&self, nominal: f32, scale: f32, q: f32, input: Input) -> f32 {
         let d = if self.linked { nominal } else { self.base };
-        (d * scale * self.size_curve.at(q)).clamp(0., 2048.)
+        (d * scale * self.size_curve.at(q, input)).clamp(0., 2048.)
     }
 }
 
 impl ImportedBrush {
+    pub(in crate::brush_library) fn load_dual_patterns(
+        &mut self,
+        row: &Row<'_>,
+        expected: usize,
+        mut shapes: Vec<(Mask, bool)>,
+    ) {
+        let mut notice = Vec::new();
+        shapes.retain(|(mask, _)| mask.bytes().iter().any(|&p| p > 0));
+        shapes.truncate(64);
+        if shapes.len() < expected {
+            notice.push(BrushNotice::MissingPatterns);
+        }
+        if shapes.iter().any(|v| v.1) {
+            notice.push(BrushNotice::MaterialPreview);
+        }
+        if shapes.iter().any(|v| v.0.lost_colour()) {
+            notice.push(BrushNotice::Colour);
+        }
+        let mut iter = shapes.into_iter().map(|(v, _)| v);
+        self.load_dual(row, iter.next());
+        if let Some(d) = &mut self.mapping.dual
+            && d.pattern
+        {
+            self.dual_frames = iter.collect();
+            d.additional = self.dual_frames.len();
+        }
+        self.partial |= !notice.is_empty();
+        self.mapping.notices.extend(notice);
+    }
+
+    pub(in crate::brush_library) fn load_dual_texture(
+        &mut self,
+        row: &Row<'_>,
+        grain: Option<(Mask, bool)>,
+    ) {
+        let Some(d) = self.mapping.dual.as_mut() else {
+            return;
+        };
+        let Some((grain, preview)) = grain else {
+            self.partial = true;
+            self.mapping.notices.push(BrushNotice::Texture);
+            return;
+        };
+        if preview {
+            self.partial = true;
+            self.mapping.notices.push(BrushNotice::MaterialPreview);
+        }
+        let get = |k: &str, default: f32| {
+            row.get::<_, f32>(k)
+                .ok()
+                .filter(|x| x.is_finite())
+                .unwrap_or(default)
+        };
+        let mut partial = false;
+        let response = pattern::TextureResponse::read(row, "Dual", &mut partial);
+        let scale = get("DualTextureScale", 100.) * 0.01;
+        let depth = get("DualTextureDensity", 100.) * 0.01;
+        if response.approximate()
+            || partial
+            || get("DualTextureBrightness", 0.).abs() >= 100.
+            || !(0.01..=100.).contains(&scale)
+            || !(0.0..=1.).contains(&depth)
+        {
+            self.partial = true;
+            self.mapping.notices.push(BrushNotice::TextureDynamics);
+        }
+        d.texture = Some(Paper {
+            scale: scale.clamp(0.01, 100.),
+            depth: depth.clamp(0., 1.),
+            rotate: get("DualTextureRotate", 0.) % 360.,
+            invert: get("DualTextureReverseDensity", 0.) != 0.,
+            response,
+        });
+        self.dual_grain = Some(grain);
+    }
+
     pub(in crate::brush_library) fn load_dual(&mut self, row: &Row<'_>, second: Option<Mask>) {
         let get = |key: &str| row.get::<_, f32>(key).ok().filter(|n| n.is_finite());
         if get("UseDualBrush").unwrap_or(0.) == 0. {
@@ -198,6 +318,8 @@ impl ImportedBrush {
             )
         });
         self.secondary = None;
+        self.dual_frames.clear();
+        self.dual_grain = None;
         self.mapping.secondary = None;
         self.mapping.dual = None;
         let pattern = match get("DualUsePatternImage") {
@@ -214,7 +336,7 @@ impl ImportedBrush {
                 return;
             }
         };
-        let mut unsupported = on("DualRibbon") || on("DualSizeUnit") || on("DualContinuousPlot");
+        let mut unsupported = on("DualSizeUnit");
         let mut note = |n| {
             if !self.mapping.notices.contains(&n) {
                 self.mapping.notices.push(n);
@@ -222,19 +344,16 @@ impl ImportedBrush {
             self.partial = true;
         };
         let mode = number("DualBrushCompositeMode", 1.);
-        if !(0.0..=12.).contains(&mode) || mode.fract() != 0. || mode == 12. {
+        if !(0.0..=12.).contains(&mode)
+            || mode.fract() != 0.
+            || mode == 12.
+            || on("ChangeRGBByDual") && mode != 0.
+        {
             note(BrushNotice::Blend);
         }
-        if on("ChangeRGBByDual") {
-            note(BrushNotice::Colour);
-        }
-        if row
-            .get_ref("DualTextureImage")
-            .ok()
-            .and_then(|v| v.as_blob().ok())
-            .is_some_and(|b| b.len() > 8 && b.iter().any(|&x| x != 0))
-        {
-            note(BrushNotice::TextureDynamics);
+        let order = number("DualPatternOrderType", 0.);
+        if !(0.0..=5.).contains(&order) || order.fract() != 0. {
+            unsupported = true
         }
         let interval = match number("DualAutoIntervalType", 0.) as i32 {
             1 => 0.02,
@@ -273,10 +392,40 @@ impl ImportedBrush {
                 "DualRotationRandomScale",
             )
         };
-        let rotation = number(rotation, number("DualRotationEffector", 0.)) as u32;
-        unsupported |= rotation & 0x30 != 0;
+        let raw_rotation = number(rotation, number("DualRotationEffector", 0.));
+        let rotation = raw_rotation as u32;
+        unsupported |= raw_rotation != rotation as f32;
+        // Tilt direction and barrel twist are separate CSP inputs. A
+        // device with no twist samples must not substitute its azimuth.
+        // The primary control has been verified in CSP 5.2.2. The matching
+        // secondary bits still need direct calibration against tablet strokes.
+        if rotation & 0x10 != 0 {
+            note(BrushNotice::Pose);
+        }
+        if rotation & 0x20 != 0 {
+            note(BrushNotice::PenRotation);
+        }
+        unsupported |= rotation & !0xf3 != 0;
+        // Continuous plot is driven by the engine's hold timer. Do not
+        // silently apply the timing of spaced stamps to a ribbon strip.
+        let ribbon = on("DualRibbon") && pattern && spray.is_none() && !on("DualContinuousPlot");
+        if on("DualRibbon") {
+            note(BrushNotice::DualRibbon);
+            unsupported |= !ribbon;
+        }
+        let antialias = number("DualAntiAlias", 2.);
+        let valid_aa = antialias.fract()==0. && (0.0..=3.).contains(&antialias);
+        unsupported |= !valid_aa;
         let settings = DualSettings {
             pattern,
+            rgb: on("ChangeRGBByDual"),
+            darken: number(
+                "DualBlendPatternByDarken2",
+                number("DualBlendPatternByDarken", 0.),
+            ) != 0.,
+            order: order.clamp(0., 5.) as u8,
+            additional: 0,
+            texture: None,
             mode: if mode.fract() == 0. && (0.0..=12.).contains(&mode) {
                 mode as u8
             } else {
@@ -285,12 +434,15 @@ impl ImportedBrush {
             base: self.preset.size,
             linked: number("SyncDualBrushSize", 1.) != 0.,
             hardness: pct("DualHardness", 100.),
-            aa: number("DualAntiAlias", 2.).clamp(0., 3.) as u8,
+            aa: if valid_aa { antialias as u8 } else { 2 },
             thickness: (number("DualThickness", 100.) / 100.).clamp(0.01, 4.),
             vertical: number("DualVerticalThicknes", number("DualVerticalThickness", 1.)) != 0.,
             flip: ["DualPatternReverseHorizontal", "DualPatternReverseVertical"]
-                .map(|k| number(k, 0.).clamp(0., 2.) as u8),
+                .map(|k| number(k, 0.).clamp(0., 3.) as u8),
             follow: rotation & 0x40 != 0,
+            azimuth: rotation & 0x10 != 0,
+            twist: rotation & 0x20 != 0,
+            ribbon,
             spin: if rotation & 0x80 != 0 {
                 pct(jitter, 100.)
             } else {

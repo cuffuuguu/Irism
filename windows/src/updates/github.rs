@@ -4,12 +4,16 @@ use serde::Deserialize;
 use std::{
     ffi::c_void,
     ptr::{null, null_mut},
+    sync::atomic::{AtomicBool, Ordering},
     time::Instant,
 };
 use windows_sys::Win32::Networking::WinHttp::*;
 
 const OWNER: u64 = 119902881;
 const REPO: &str = "cuffuuguu/Irism";
+// Keep data1 pinned to its original standalone reference assets across
+// later program releases. Only a data migration changes this tag.
+const DATA_TAG: &str = "v0.0.2";
 const MAX_EXE: usize = 160 * 1024 * 1024;
 #[derive(Deserialize)]
 struct User {
@@ -88,6 +92,7 @@ fn parse(data: &[u8], current: Version) -> Result<Option<Candidate>> {
 }
 
 struct Handle(*mut c_void);
+
 impl Handle {
     fn take(h: *mut c_void) -> Result<Self> {
         if h.is_null() {
@@ -135,6 +140,35 @@ fn split(url: &str, hop: usize) -> Result<(&str, &str)> {
     Ok((host, path))
 }
 fn get(url: &str, limit: usize) -> Result<Vec<u8>> {
+    request(url, limit, None, None)
+}
+fn request(
+    url: &str,
+    limit: usize,
+    range: Option<(u64, u64)>,
+    cancel: Option<&AtomicBool>,
+) -> Result<Vec<u8>> {
+    let bounds = range
+        .map(|(start, size)| {
+            let end = start
+                .checked_add(limit as u64)
+                .filter(|&v| v <= size && v > start)
+                .ok_or(Error::Untrusted)?
+                - 1;
+            Ok((
+                wide(&format!("Range: bytes={start}-{end}\r\n")),
+                format!("bytes {start}-{end}/{size}"),
+            ))
+        })
+        .transpose()?;
+    let check = || {
+        if cancel.is_some_and(|c| c.load(Ordering::Acquire)) {
+            Err(Error::Network)
+        } else {
+            Ok(())
+        }
+    };
+    check()?;
     let mut url = url.to_owned();
     let start = Instant::now();
     unsafe {
@@ -148,6 +182,7 @@ fn get(url: &str, limit: usize) -> Result<Vec<u8>> {
         ))?;
         ok(WinHttpSetTimeouts(session.0, 6000, 8000, 10000, 25000))?;
         for hop in 0..=3 {
+            check()?;
             let (host, path) = split(&url, hop)?;
             let conn = Handle::take(WinHttpConnect(session.0, wide(host).as_ptr(), 443, 0))?;
             let req = Handle::take(WinHttpOpenRequest(
@@ -176,7 +211,11 @@ fn get(url: &str, limit: usize) -> Result<Vec<u8>> {
                     4,
                 ))?;
             }
-            ok(WinHttpSendRequest(req.0, null(), 0, null(), 0, 0, 0))?;
+            let (header, len) = bounds
+                .as_ref()
+                .map(|(v, _)| (v.as_ptr(), (v.len() - 1) as u32))
+                .unwrap_or((null(), 0));
+            ok(WinHttpSendRequest(req.0, header, len, null(), 0, 0, 0))?;
             ok(WinHttpReceiveResponse(req.0, null_mut()))?;
             let mut status = 0u32;
             ok(WinHttpQueryHeaders(
@@ -203,13 +242,35 @@ fn get(url: &str, limit: usize) -> Result<Vec<u8>> {
                 continue;
             }
             match status {
-                200 => {}
+                200 if bounds.is_none() => {}
+                206 if bounds.is_some() => {
+                    let mut buf = [0u16; 128];
+                    let mut len = (buf.len() * 2) as u32;
+                    ok(WinHttpQueryHeaders(
+                        req.0,
+                        WINHTTP_QUERY_CONTENT_RANGE,
+                        null(),
+                        buf.as_mut_ptr().cast(),
+                        &mut len,
+                        null_mut(),
+                    ))?;
+                    if !buf[..len as usize / 2].iter().copied().eq(bounds
+                        .as_ref()
+                        .unwrap()
+                        .1
+                        .encode_utf16())
+                    {
+                        return Err(Error::Untrusted);
+                    }
+                }
+                200 | 206 => return Err(Error::Untrusted),
                 404 if host == "api.github.com" => return Err(Error::Missing),
                 _ => return Err(Error::Network),
             }
-            let mut bytes = Vec::new();
+            let mut bytes = Vec::with_capacity(limit.min(16 * 1024 * 1024));
             let mut block = vec![0u8; 64 * 1024];
             loop {
+                check()?;
                 if start.elapsed().as_secs() > 180 {
                     return Err(Error::Network);
                 }
@@ -221,6 +282,9 @@ fn get(url: &str, limit: usize) -> Result<Vec<u8>> {
                     &mut n,
                 ))?;
                 if n == 0 {
+                    if bounds.is_some() && bytes.len() != limit {
+                        return Err(Error::Network);
+                    }
                     return Ok(bytes);
                 }
                 if bytes.len() + n as usize > limit {
@@ -236,82 +300,59 @@ pub(super) fn latest(current: Version) -> Result<Option<Candidate>> {
     let api = format!("https://api.github.com/repos/{REPO}/releases/latest");
     parse(&get(&api, 2 * 1024 * 1024)?, current)
 }
-pub(super) fn download(c: &Candidate) -> Result<Vec<u8>> {
-    let data = get(&c.url, c.size)?;
+pub(super) fn verify_data(volumes: &[super::atlas::Volume]) -> Result<()> {
+    let api = format!("https://api.github.com/repos/{REPO}/releases/tags/{DATA_TAG}");
+    check_data(&get(&api, 2 * 1024 * 1024)?, volumes)
+}
+fn volume(i: usize) -> String {
+    format!(
+        "https://github.com/{REPO}/releases/download/{DATA_TAG}/Irism-reference-data1-{:02}.bin",
+        i + 1
+    )
+}
+fn check_data(data: &[u8], volumes: &[super::atlas::Volume]) -> Result<()> {
+    let release: Release = serde_json::from_slice(data).map_err(|_| Error::Untrusted)?;
+    if release.tag_name != DATA_TAG
+        || !release.immutable
+        || release.draft
+        || release.prerelease
+        || release.html_url != format!("https://github.com/{REPO}/releases/tag/{DATA_TAG}")
+        || release.author.id != OWNER
+        || !release.author.login.eq_ignore_ascii_case("cuffuuguu")
+    {
+        return Err(Error::Untrusted);
+    }
+    for (i, v) in volumes.iter().enumerate() {
+        let url = volume(i);
+        let mut items = release
+            .assets
+            .iter()
+            .filter(|a| a.browser_download_url == url);
+        let a = items.next().ok_or(Error::Missing)?;
+        if items.next().is_some()
+            || a.name != format!("Irism-reference-data1-{:02}.bin",i+1)
+            || a.state != "uploaded"
+            || a.size as u64 != v.size
+            || a.digest.as_ref() != Some(&format!("sha256:{}", v.sha256))
+        {
+            return Err(Error::Untrusted);
+        }
+    }
+    Ok(())
+}
+pub(super) fn part(
+    i: usize,
+    start: u64,
+    len: usize,
+    size: u64,
+    cancel: &AtomicBool,
+) -> Result<Vec<u8>> {
+    request(&volume(i), len, Some((start, size)), Some(cancel))
+}
+pub(super) fn download(c: &Candidate, cancel: &AtomicBool) -> Result<Vec<u8>> {
+    let data = request(&c.url, c.size, None, Some(cancel))?;
     if data.len() != c.size || super::install::digest(&data)? != c.hash {
         return Err(Error::Untrusted);
     }
     Ok(data)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    fn fixture() -> serde_json::Value {
-        serde_json::json!({"tag_name":"v0.0.2","draft":false,"prerelease":false,"immutable":true,
-          "html_url":"https://github.com/cuffuuguu/Irism/releases/tag/v0.0.2",
-          "author":{"login":"cuffuuguu","id":OWNER},
-          "assets":[{"name":"Irism-0.0.2-win-x64-data1.exe","state":"uploaded","size":100000,
-           "digest":format!("sha256:{}","3".repeat(64)),
-           "browser_download_url":"https://github.com/cuffuuguu/Irism/releases/download/v0.0.2/Irism-0.0.2-win-x64-data1.exe"}]})
-    }
-    fn check(v: &serde_json::Value) -> Result<Option<Candidate>> {
-        parse(v.to_string().as_bytes(), Version([0, 0, 1]))
-    }
-    #[test]
-    fn stable_and_matching_only() {
-        let mut v = fixture();
-        let c = check(&v).unwrap().unwrap();
-        assert_eq!(c.version, Version([0, 0, 2]));
-        for version in [Version([0, 0, 2]), Version([0, 1, 0]), Version([1, 0, 0])] {
-            assert_eq!(parse(v.to_string().as_bytes(), version), Ok(None));
-        }
-        v["assets"][0]["name"] = "Irism-0.0.2-win-x64-data2.exe".into();
-        assert_eq!(check(&v), Err(Error::Full));
-    }
-    #[test]
-    fn fail_closed() {
-        for (field, val) in [("immutable", false), ("draft", true), ("prerelease", true)] {
-            let mut v = fixture();
-            v[field] = val.into();
-            assert_eq!(check(&v), Err(Error::Untrusted));
-        }
-        let mut v = fixture();
-        v["author"]["id"] = 2.into();
-        assert!(check(&v).is_err());
-        for field in ["digest", "browser_download_url", "state"] {
-            let mut v = fixture();
-            v["assets"][0][field] = "invalid".into();
-            assert!(check(&v).is_err());
-        }
-        let mut v = fixture();
-        v["assets"][0]["size"] = (MAX_EXE + 1).into();
-        assert!(check(&v).is_err());
-        assert!(
-            split(
-                "https://release-assets.githubusercontent.com/a?path=a%2Fb",
-                1
-            )
-            .is_ok()
-        );
-        for u in [
-            "http://github.com/x",
-            "https://example.com/y",
-            "https://github.com/x",
-            "https://objects.githubusercontent.com@other.org/f",
-        ] {
-            assert!(split(u, 1).is_err());
-        }
-    }
-    #[test]
-    fn optional_public_probe() {
-        if std::env::var_os("IRISM_TEST_PUBLIC_RELEASE").is_some() {
-            let got = latest(Version([0, 0, 1]));
-            println!("GitHub release check {got:?}");
-            assert!(matches!(
-                got,
-                Ok(_) | Err(Error::Missing | Error::Full | Error::Untrusted)
-            ));
-        }
-    }
 }

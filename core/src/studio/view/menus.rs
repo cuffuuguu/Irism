@@ -225,11 +225,11 @@ impl Studio {
             "view.quick",
             tr("選擇範圍啟動器", "選択範囲ランチャー", "Selection launcher"),
         );
-        let single = p.buttons.iter().filter(|&&v| v).count() == 1;
-        for (i, key) in QUICK_COMMANDS.into_iter().enumerate() {
+        let single = p.launcher_buttons().filter(|&on| on).count() == 1;
+        for (i, (key, on)) in QUICK_COMMANDS.into_iter().zip(p.launcher_buttons()).enumerate() {
             if let Some(item) = menus.iter().flat_map(|m| &m.items).find(|it| it.key == key) {
-                m.mark(&format!("view.quick.{i}"), &item.title, p.buttons[i])
-                    .enabled = !single || !p.buttons[i];
+                m.mark(&format!("view.quick.{i}"), &item.title, on)
+                    .enabled = !single || !on;
             }
         }
         m.add(
@@ -395,6 +395,9 @@ impl Studio {
                 mode == self.preview,
             )
             .divider = mode == Preview::Greyscale;
+            if mode==Preview::Proof {
+                m.mark("view.gamut",self.gamut_title(),self.gamut_warning_visible()).enabled=matches!(self.preview,Preview::Normal|Preview::Proof);
+            }
         }
         if let Some(canvas) = menus.iter().find(|m| m.key == "canvas") {
             m.items.extend(

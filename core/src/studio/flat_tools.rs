@@ -348,6 +348,9 @@ impl Studio {
                     return Ok(false);
                 }
                 self.choose(Tool::Bucket);
+                if id == "flat.regular" {
+                    self.prefs.bucket_mode = BucketMode::Other;
+                }
                 self.flats.mode = match id {
                     "flat.enclose" => FlatMode::Enclose,
                     "flat.hint" => FlatMode::ColourHint,

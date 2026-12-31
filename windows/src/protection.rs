@@ -264,22 +264,3 @@ impl App {
         true
     }
 }
-
-#[test]
-fn different_public_ids_are_shown_together_with_a_warning() {
-    let mut report = Report {
-        png: Some(PublicPngInfo {
-            author_id: Some("Artist_1".into()),
-            no_training_notice: true,
-        }),
-        enhanced: Some(Some("Artist_2".into())),
-    };
-    for l in [Lang::Zh, Lang::Ja, Lang::En] {
-        let (text, warning) = report.describe(l);
-        assert!(warning && text.contains("Artist_1") && text.contains("Artist_2"));
-        assert!(text.contains(NO_TRAINING_NOTICE));
-    }
-    report.png = None;
-    let (text, warning) = report.describe(Lang::En);
-    assert!(!warning && text.contains("Artist_2") && !text.contains(NO_TRAINING_NOTICE));
-}

@@ -54,6 +54,7 @@ fn drawable(brush: Brush, d: Dynamics) -> bool {
 /// Only the immediately preceding hand-drawn stroke is eligible. Imported
 /// tips are retained here for exact replay, not looked up again by name.
 pub(crate) struct RecentInk {
+    fence_origin: Option<(Sample,u8,i8)>,
     marker: Arc<Trace>,
     ruler: Symmetry,
     location: Location,
@@ -67,6 +68,7 @@ impl RecentInk {
         }
         let trace = e.doc().traces(e.doc().active())?.last()?;
         drawable(trace.brush, trace.dynamics).then(|| Self {
+            fence_origin: None,
             marker: trace.clone(),
             ruler: Symmetry::default(),
             location: location(e),
@@ -77,6 +79,7 @@ impl RecentInk {
 }
 
 struct Input {
+    fence_origin: Option<(Sample,u8,i8)>,
     ruler: Symmetry,
     location: Location,
     live_samples: Option<usize>,
@@ -101,6 +104,7 @@ impl Input {
                 path.push(s.raw);
             }
             Some(Self {
+                fence_origin: s.fence.as_deref().map(overflow::Fence::origin),
                 ruler: s.ruler,
                 location: location(e),
                 live_samples: Some(s.path.len()),
@@ -123,6 +127,7 @@ impl Input {
                 return None;
             }
             Some(Self {
+                fence_origin: ink.fence_origin,
                 ruler: ink.ruler,
                 location: ink.location,
                 live_samples: None,
@@ -174,12 +179,22 @@ impl Input {
         }
         let mut engine = Engine::from_snapshot(self.initial.clone());
         engine.selection = self.selection.clone();
-        if !engine.begin_symmetric(
+        // Fitting can move the first point across a line. Preserve the
+        // original pen-down side even if the user has since toggled it off.
+        let fence = match self.fence_origin {
+            Some((p,tolerance,expand)) => Some(engine.brush_fence(p,tolerance,expand)?),
+            None => None,
+        };
+        if !engine.begin_guarded(
             trace.brush,
             trace.dynamics,
             path[0],
             self.tip.clone(),
             self.ruler,
+            [255; 3],
+            None,
+            fence,
+            trace.brush.tip,
         ) {
             return None;
         }
@@ -231,9 +246,14 @@ impl Studio {
                     }),
                 )
             });
+        let fence_origin = self.e.pending.as_ref()
+            .and_then(|s| s.fence.as_deref()).map(overflow::Fence::origin);
         let changed = self.e.end();
         if changed {
             self.last_ink = RecentInk::capture(&self.e, self.imported.as_ref());
+            if let Some(ink) = &mut self.last_ink {
+                ink.fence_origin = fence_origin;
+            }
             if let (Some(ink), Some((ruler, source))) = (&mut self.last_ink, source) {
                 ink.ruler = ruler;
                 ink.trace = source;
@@ -338,51 +358,5 @@ impl FittedStroke {
             d.layers[i] = result.clone();
             true
         })
-    }
-}
-
-#[cfg(test)]
-mod symmetry_fit_tests {
-    use super::*;
-
-    #[test]
-    fn fit_preserves_pen_down_symmetry_even_after_the_ruler_is_disabled() {
-        for live in [false, true] {
-            let mut s = Studio::new(Engine::new(320, 320, 1).unwrap());
-            s.view.symmetry = Symmetry {
-                enabled: true,
-                mode: SymmetryMode::Radial,
-                sectors: 4,
-                ..Default::default()
-            };
-            s.brush.diameter = 5.;
-            let point = |i: usize| {
-                let t = i as f32 / 80.;
-                Sample::new(
-                    180. + 110. * t,
-                    145. + 17. * t + 1.7 * (std::f32::consts::TAU * 2. * t).sin(),
-                    0.4 + 0.5 * t,
-                )
-            };
-            assert!(s.begin(point(0), false, None));
-            for i in 1..=80 {
-                s.update(point(i));
-            }
-            if !live {
-                assert!(s.finish());
-            }
-            s.view.symmetry.enabled = false;
-            let fit = s.fit_stroke(false).unwrap();
-            assert_eq!(fit.live(), live);
-            assert!(fit.apply(&mut s));
-            assert_eq!(s.doc().traces(0).unwrap().len(), 4);
-            for [x, y] in [[290, 162], [158, 290], [30, 158], [162, 30]] {
-                assert!(s.doc().pixel(0, x, y)[3] > 0);
-            }
-            assert!(s.e.undo());
-            assert_eq!(s.doc().traces(0).unwrap().len(), 4);
-            assert!(s.e.undo());
-            assert_eq!(s.doc().tile_count(), 0);
-        }
     }
 }

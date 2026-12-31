@@ -8,6 +8,7 @@ mod adaptive;
 mod cursor;
 pub use cursor::*;
 mod cleanup;
+pub use cleanup::VectorGuide;
 mod commands;
 pub use actions::*;
 pub use commands::*;
@@ -22,7 +23,11 @@ pub use brush_studio::*;
 pub use filter::*;
 mod layer_menu;
 mod menus;
+mod sample_tools;
+mod bucket_tools;
+pub use bucket_tools::BucketMode;
 mod selection_ui;
+pub use selection_ui::LassoMode;
 mod view;
 pub use display::*;
 pub use menus::*;
@@ -310,6 +315,19 @@ pub struct Preferences {
     pub assists: bool,
     pub automatic_ideas: bool,
     pub adaptive_diameter: bool,
+    pub brush_overflow: bool,
+    pub brush_tolerance: u8,
+    pub brush_expand: i8,
+    pub sampling: SampleOptions,
+    pub bucket_mode: BucketMode,
+    pub bucket_multi: SampleSource,
+    pub bucket_opacity: u8,
+    pub bucket_diameter: f32,
+    pub sample_gap: u8,
+    pub sample_expand: i8,
+    pub sample_tolerance: u8,
+    pub wand_contiguous: bool,
+    pub mask_alpha_brush: bool,
     pub hold_to_shape: bool,
     // Retire compact mode even when a named workspace was saved with it.
     #[serde(skip, default = "painter_workspace")]
@@ -352,6 +370,19 @@ impl Default for Preferences {
             assists: true,
             automatic_ideas: true,
             adaptive_diameter: false,
+            brush_overflow: false,
+            brush_tolerance: 0,
+            brush_expand: 0,
+            sampling: SampleOptions::default(),
+            bucket_mode: BucketMode::Other,
+            bucket_multi: SampleSource::Visible,
+            bucket_opacity: 100,
+            bucket_diameter: 40.,
+            sample_gap: 0,
+            sample_expand: 0,
+            sample_tolerance: 18,
+            wand_contiguous: true,
+            mask_alpha_brush: false,
             hold_to_shape: false,
             painter: true,
             hide_brushes: false,
@@ -368,6 +399,9 @@ impl Preferences {
         }
         let v: Self = serde_json::from_slice(data).ok()?;
         ((0.25..=4.).contains(&v.gamma)
+            && v.sample_gap <= 32 && (-32..=32).contains(&v.sample_expand)
+            && v.brush_tolerance < 255 && v.brush_expand.unsigned_abs() <= 16
+            && v.bucket_opacity <= 100 && (1.0..=2048.).contains(&v.bucket_diameter)
             && v.view.valid()
             && v.favorites.len() <= 64
             && v.active_imported.as_ref().is_none_or(StoredBrush::valid)
@@ -520,6 +554,8 @@ impl Preferences {
 pub type GesturePath<'a> = (Tool, [f32; 2], [f32; 2], &'a [[f32; 2]]);
 struct Gesture {
     tool: Tool,
+    erase_fill: bool,
+    sampling: SampleOptions,
     perspective: Option<view::PerspectiveStroke>,
     diameter: f32,
     start: Sample,
@@ -530,6 +566,7 @@ struct Gesture {
 }
 pub struct Studio {
     repair: Option<LineRepair>,
+    lasso_mode: LassoMode,
     pub e: Engine,
     pub prefs: Preferences,
     pub tool: Tool,
@@ -541,11 +578,17 @@ pub struct Studio {
     pub bg: Rgb,
     /// Stable anchor for picker drags, independent of 8-bit rounding.
     pub value_lock: Option<Rgb>,
+    /// Fixed, display-sRGB reference for perceptual picking. The existing
+    /// document-grey lock is a separate option, never applied on top of this.
+    pub lightness_lock: Option<Rgb>,
+    pub wheel_locks: crate::spectrum::WheelLocks,
     pub tolerance: u8,
     pub merged: bool,
     pub combine: Combine,
     pub clip: Option<Clipboard>,
     pub preview: Preview,
+    gamut_warning: bool,
+    mask_overlay: Option<(u128, usize, u32)>,
     pub helpers: bool,
     pub flats: FlatTools,
     pub checkers: bool,
@@ -560,6 +603,7 @@ impl Studio {
     pub fn new(e: Engine) -> Self {
         Self {
             repair: None,
+            lasso_mode: LassoMode::Freehand,
             e,
             prefs: Preferences::default(),
             tool: Tool::Ink,
@@ -570,11 +614,15 @@ impl Studio {
             last_ink: None,
             bg: [255; 3],
             value_lock: None,
+            lightness_lock: None,
+            wheel_locks: Default::default(),
             tolerance: 18,
             merged: true,
             combine: Combine::Replace,
             clip: None,
             preview: Preview::Normal,
+            gamut_warning: false,
+            mask_overlay: None,
             helpers: true,
             flats: FlatTools::default(),
             checkers: false,
@@ -593,20 +641,27 @@ impl Studio {
         self.e.doc()
     }
     pub fn install(&mut self, e: Engine) {
+        self.lasso_mode = LassoMode::Freehand;
         self.last_ink = None;
         self.e = e;
         self.repair = None;
         self.value_lock = None;
+        self.lightness_lock = None;
+        self.wheel_locks = Default::default();
         self.gesture = None;
         self.display = None;
         self.flats = FlatTools::default();
         self.preview = Preview::Normal;
+        self.gamut_warning = false;
+        self.mask_overlay = None;
         self.mirror_x = false;
         self.angle = 0.;
         self.view = CanvasAids::default();
         self.status.clear()
     }
     pub fn apply_prefs(&mut self, prefs: Preferences) {
+        self.merged = prefs.sampling.source != SampleSource::Current;
+        self.tolerance = prefs.sample_tolerance;
         self.brush.rgb = prefs.fg;
         self.bg = prefs.bg;
         let t = prefs.tool;
@@ -624,6 +679,8 @@ impl Studio {
     }
     pub fn settings_bytes(&mut self) -> Vec<u8> {
         self.remember();
+        self.prefs.sampling.source = self.sample_source();
+        self.prefs.sample_tolerance = self.tolerance;
         self.prefs.fg = self.brush.rgb;
         self.prefs.bg = self.bg;
         self.prefs.tool = self.tool;
@@ -653,6 +710,7 @@ impl Studio {
     }
     pub fn choose(&mut self, t: Tool) {
         if self.gesture.is_none() {
+            self.lasso_mode = LassoMode::Freehand;
             self.repair = None;
         }
         if !self.busy() && t == Tool::Bucket {
@@ -696,22 +754,38 @@ impl Studio {
             }
         }
     }
+    pub fn resolve_foreground(&self, rgb: Rgb) -> Rgb {
+        if let Some(base) = self.value_lock {
+            return self.doc().glaze_color(rgb, base);
+        }
+        if self.lightness_lock.is_some() || self.wheel_locks.active() {
+            let space = crate::spectrum::ColourSpace::new(self.doc());
+            if let Some(c) = space.try_to_display(rgb) {
+                let fallback = if self.wheel_locks.chroma.is_some() && c[0]==c[1] && c[1]==c[2] {
+                    crate::spectrum::to_lch(space.to_display(self.brush.rgb))[2]
+                } else { 0. };
+                let held=self.wheel_locks.apply(c,self.lightness_lock,fallback);
+                return space.try_to_working(held).unwrap_or(rgb);
+            }
+        }
+        rgb
+    }
     pub fn color(&mut self, rgb: Rgb) {
-        self.brush.rgb = self
-            .value_lock
-            .map_or(rgb, |base| self.doc().glaze_color(rgb, base));
+        self.brush.rgb = self.resolve_foreground(rgb);
         if self.tool == Tool::Erase {
             self.choose(Tool::Ink)
         }
     }
     pub fn pick(&mut self, x: usize, y: usize) {
         let d = self.doc();
-        let color = if self.merged {
-            d.eyedropper(x, y, usize::MAX)
-        } else {
-            d.pixel(d.active, x, y)
+        let Some(color) = self.e.sample_from(x, y, self.sample_options()) else {
+            self.status = self.sampling_warning().into();
+            return;
         };
         let c = std::array::from_fn(|j| mix(d.settings.paper[j], color[j], color[3]));
+        if self.status == self.sampling_warning() {
+            self.status.clear();
+        }
         self.color(c)
     }
     pub fn busy(&self) -> bool {
@@ -720,7 +794,28 @@ impl Studio {
     pub fn is_brushing(&self) -> bool {
         self.e.is_drawing()
     }
-    pub fn begin(&mut self, mut p: Sample, eraser: bool, combine: Option<Combine>) -> bool {
+    pub fn begin(&mut self, p: Sample, eraser: bool, combine: Option<Combine>) -> bool {
+        self.begin_with_transparency(p, eraser, false, combine)
+    }
+    pub fn begin_with_transparency(
+        &mut self,
+        p: Sample,
+        eraser: bool,
+        transparent: bool,
+        combine: Option<Combine>,
+    ) -> bool {
+        self.begin_with_input(p, eraser, transparent, combine, false)
+    }
+    /// A modifier can invert multiple-layer sampling for the current
+    /// bucket/wand gesture. Neither release nor cancellation changes prefs.
+    pub fn begin_with_input(
+        &mut self,
+        mut p: Sample,
+        eraser: bool,
+        transparent: bool,
+        combine: Option<Combine>,
+        toggle_sampling: bool,
+    ) -> bool {
         if self.busy()
             || !p.valid()
             || p.x < 0.
@@ -731,6 +826,13 @@ impl Studio {
             return false;
         }
         self.repair = self.line_repair();
+        // In alpha mode transparent ink keeps the selected brush's stamp and dynamics.
+        let alpha_mask = self.prefs.mask_alpha_brush
+            && self.e.target() == Target::Mask
+            && !self.e.quick_mask();
+        let keep_tip = transparent && !eraser && self.tool.paints()
+            && self.e.target() == Target::Pixels && !self.e.quick_mask();
+        let eraser = eraser || transparent && self.tool.paints() && !alpha_mask;
         let tool = if eraser {
             Tool::Erase
         } else if self.repair.is_some() {
@@ -744,21 +846,54 @@ impl Studio {
         if tool == Tool::Pan || tool == Tool::Rotate {
             return false;
         }
+        let mut sampling = self.sample_options();
+        let region_tool = tool == Tool::Wand || tool == Tool::Bucket && !self.smart_flats();
+        if toggle_sampling && region_tool {
+            sampling.source = if sampling.source == SampleSource::Current {
+                SampleSource::Visible
+            } else {
+                SampleSource::Current
+            };
+        }
+        if (region_tool || tool == Tool::Pick) && !self.e.sample_source_available(sampling)
+        {
+            self.status = self.sampling_warning().into();
+            return false;
+        }
         let mut b = self.brush;
         let dyns = self.dynamics;
         if eraser {
             b.tip = Tip::Eraser;
-        } else if tool.paints() {
+        }
+        if tool.paints() && (!eraser || keep_tip) {
             b.diameter = self.effective_diameter([p.x, p.y], false);
         }
         p.pressure = p.pressure.clamp(0., 1.).powf(self.prefs.gamma);
+        if self.status == self.overflow_warning() {
+            self.status.clear();
+        }
+        let fence = if tool.paints() && self.prefs.brush_overflow
+            && self.e.target() == Target::Pixels && !self.e.quick_mask()
+        {
+            let Some(fence) = self.e.brush_fence(p,self.prefs.brush_tolerance,self.prefs.brush_expand) else {
+                self.status = self.overflow_warning().into();
+                return false;
+            };
+            Some(fence)
+        } else {
+            None
+        };
         if tool.paints()
-            && !self.e.begin_coloured(
+            && !self.e.begin_guarded(
                 b,
                 dyns,
                 p,
-                if eraser { None } else { self.imported.clone() },
-                self.view.symmetry, self.bg,
+                if eraser && !keep_tip { None } else { self.imported.clone() },
+                self.view.symmetry,
+                self.bg,
+                alpha_mask.then_some(if transparent || b.tip == Tip::Eraser { 0 } else { 255 }),
+                fence,
+                if keep_tip { self.brush.tip } else { b.tip },
             )
         {
             return false;
@@ -768,6 +903,8 @@ impl Studio {
         }
         self.gesture = Some(Gesture {
             tool,
+            erase_fill: transparent,
+            sampling,
             perspective: self.effective_ruler().stroke(
                 [self.doc().width() as f32, self.doc().height() as f32],
                 p,
@@ -858,7 +995,7 @@ impl Studio {
         use Tool::*;
         match g.tool {
             Bucket if self.smart_flats() => self.finish_flats(&g.path, fg),
-            Bucket => self.e.bucket(x, y, self.tolerance, self.merged, fg),
+            Bucket => self.finish_bucket(&g.path, g.sampling, fg),
             Gradient | Radial => self.e.gradient(a, b, fg, bg, g.tool == Radial),
             Rect | Ellipse => self.e.select_rect(
                 [
@@ -870,10 +1007,11 @@ impl Studio {
                 g.tool == Ellipse,
                 g.combine,
             ),
-            Lasso => self.e.select_lasso(&g.path, g.combine),
-            Wand => self
-                .e
-                .magic_wand(x, y, self.tolerance, self.merged, true, g.combine),
+            Lasso => self.finish_lasso(g, fg),
+            Wand => self.e.magic_wand_from(
+                x, y, self.tolerance, g.sampling, self.prefs.sample_gap,
+                self.prefs.sample_expand, self.prefs.wand_contiguous, g.combine,
+            ),
             Line if g.perspective.is_some() && g.path.len()>2 => {
                 let brush=Brush{tip:Tip::Ink,..self.brush};
                 if !self.e.begin_symmetric(brush,Dynamics{stabilizer:0.,..Default::default()},Sample::new(a[0],a[1],1.),None,self.view.symmetry){return false;}
@@ -939,10 +1077,13 @@ impl Studio {
         if let Some(s) = self.e.selection() {
             return s.bounds();
         }
+        if let Some(bounds) = self.e.mask_bounds() {
+            return bounds;
+        }
         let p = self.doc();
         let mut b = [p.w, p.h, 0, 0];
-        let group = &p.layers[p.start(p.active)..=p.active];
-        for (&k, t) in group.iter().flat_map(|l| l.tint_input().iter()) {
+        let rows = self.e.transform_rows();
+        for (&k, t) in rows.iter().flat_map(|&i| p.layers[i].tint_input().iter()) {
             let x = k as usize % p.cols() * SIDE;
             let y = k as usize / p.cols() * SIDE;
             for (i, c) in t.as_chunks::<4>().0.iter().enumerate() {

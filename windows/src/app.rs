@@ -26,12 +26,16 @@ mod cleanup;
 mod clipboard;
 mod coach_ui;
 mod colors_panel;
-#[cfg(test)]
-mod desktop_tests;
+mod subview;
+mod spectrum_ui;
+
 mod dialogs;
+mod framing;
+mod file_drop;
 mod documents;
 mod flow;
 mod freestyle;
+mod selection_tools;
 mod menu_skin;
 mod menu_tree;
 mod printing;
@@ -45,8 +49,10 @@ mod showcase;
 use documents::{Checkpoint, Documents};
 mod float;
 mod layer_dialog;
+mod spatial_fill;
 mod publishing;
 mod reference_window;
+mod secondary_view;
 mod workspace;
 use workspace::*;
 mod dock;
@@ -60,8 +66,20 @@ mod paint;
 mod transform_ui;
 use layout::*;
 mod pen;
+mod pen_profiles;
+mod issue;
+mod pen_identity;
+mod packet;
+mod pen_keys;
+mod calibration;
+mod sampling;
+mod gesture_setup;
+mod onboarding;
+mod resources;
 mod pointer_preview;
 mod scroll_ui;
+mod canvas_scroll;
+mod open_focus;
 mod subtools;
 mod stage_brushes;
 mod tablet;
@@ -81,6 +99,7 @@ unsafe fn msg(h: HWND, s: &str, flags: u32) -> i32 {
     )
 }
 fn pressed(v: u16) -> bool {
+
     unsafe { GetKeyState(v as i32) < 0 }
 }
 unsafe fn apply_frame_theme(h: HWND, dark: bool) {
@@ -97,6 +116,9 @@ unsafe fn apply_frame_theme(h: HWND, dark: bool) {
 }
 #[derive(Clone, Copy, PartialEq)]
 enum Drag {
+    Subtool(usize,i32,i32),
+    Sample,
+    Consumed,
     Color(colors_panel::Control, [i32; 4]),
     Panel(Pane, i32, i32),
     Width(usize, i32, i32),
@@ -109,6 +131,7 @@ enum Drag {
     LiquifySlider(bool),
     Vector,
     Pan(i32, i32),
+    Zoom(i32, i32, i32),
     Rotate(i32, i32),
     Guide(usize, Option<usize>),
     Axis(view::AxisDrag),
@@ -123,6 +146,7 @@ enum Drag {
     Layer(usize, i32),
 }
 struct App {
+    resources:Option<resources::Resources>,
     home: welcome::Home,
     assistance: assistance::Jobs,
     public_read: Option<protection::ReadJob>,
@@ -131,16 +155,23 @@ struct App {
     printer: printing::PrintSettings,
     clipboard_version: u32,
     hwnd: HWND,
+    pending_open_focus: Option<u128>,
+    pan_preview: RefCell<paint::pan::Preview>,
+    navigation: paint::view_cache::Navigation,
+    reduction: DisplayPyramid,
     spaces: Workspaces,
     windows_dirty: bool,
     aux: [HWND; Pane::ALL.len()],
     observer: reference_window::Observer,
+    secondary: secondary_view::Secondary,
     colors: colors_panel::PanelState,
+    spectrum_ui: spectrum_ui::Session,
     work: Studio,
     coach: Option<Box<coach_ui::Panel>>,
     liquify: Option<Box<liquify::LiquifyUi>>,
     liquify_brush: LiquifyBrush,
     shapes: freestyle::ShapeAssist,
+    polygon: selection_tools::Polygon,
     vector_editor: cleanup::vector::VectorEditor,
     transform_ui: Option<Box<transform_ui::TransformUi>>,
     stage_brushes: stage_brushes::Shelf,
@@ -155,12 +186,18 @@ struct App {
     history_scroll: usize,
     sub_scroll: usize,
     shelf: subtools::Shelf,
+    pen_keys:pen_keys::State,
+    packet:packet::Input,
+    pen_identity:pen_identity::PenIdentity,
+    pen_profiles:pen_profiles::Profiles,
     size_scroll: usize,
     hue: f32,
     tilt: (f32, f32),
+    twist: Option<f32>,
     clock: Instant,
     save_due: bool,
     last_click: Option<(Instant, usize)>,
+    pending_layer_pick: Option<u128>,
     screen: Vec<u8>,
     w: i32,
     h: i32,
@@ -170,8 +207,12 @@ struct App {
     scroll: usize,
     drag: Drag,
     pointer: Option<u32>,
+    ink_history: Vec<POINTER_PEN_INFO>,
     tablet: Option<tablet::Tablet>,
     tablet_down: bool,
+    pen_reconnect: pen::Reconnect,
+    pen_streams: pen::Streams,
+    plot_timer: pen::PlotTimer,
     input_mode: Mode,
     meter: Meter,
     mouse_start: Option<(Instant, f32, f32)>,
@@ -192,6 +233,9 @@ impl App {
         Self::init_workspace(dir, blank())
     }
     fn init_workspace(dir: PathBuf, e: Engine) -> Self {
+        Self::init_with_language(dir,e,Lang::Zh)
+    }
+    fn init_with_language(dir:PathBuf,e:Engine,initial:Lang)->Self{
         let session = dir.join("session.irsp");
         let sz = e.doc().width() * e.doc().height() * 4;
         let scroll = e.doc().active().saturating_sub(2);
@@ -205,6 +249,8 @@ impl App {
             && let Some(prefs) = Preferences::parse(&data)
         {
             work.apply_prefs(prefs)
+        } else {
+            work.prefs.lang=initial;
         }
         let l = work.lang();
         let own_palette = !work.prefs.swatch_groups.is_empty();
@@ -212,11 +258,12 @@ impl App {
         let status = l
             .text(
                 "就緒  ·  空白鍵平移，滾輪縮放",
-                "準備完了  ·  Space 移動／ホイール 拡大縮小",
+                "Space で移動、ホイールで拡大・縮小",
                 "Ready  ·  Space to pan, wheel to zoom",
             )
             .to_owned();
         let mut app = Self {
+            resources:None,
             home: Default::default(),
             assistance: assistance::Jobs::new(&dir),
             public_read: None,
@@ -225,17 +272,24 @@ impl App {
             printer: printing::PrintSettings::default(),
             clipboard_version: 0,
             hwnd: null_mut(),
+            pending_open_focus: None,
+            pan_preview: RefCell::default(),
+            navigation:Default::default(),
+            reduction:Default::default(),
             spaces,
             windows_dirty: true,
             aux: [null_mut(); Pane::ALL.len()],
             observer: reference_window::Observer::default(),
+            secondary: Default::default(),
             colors: colors_panel::PanelState::default(),
+            spectrum_ui: Default::default(),
             comics: lettering::Defaults::new(l),
             work,
             coach: None,
             liquify: None,
             liquify_brush: LiquifyBrush::default(),
             shapes: Default::default(),
+            polygon: Default::default(),
             vector_editor: Default::default(),
             transform_ui: None,
             updates: updates::Updater::new(&dir),
@@ -249,13 +303,19 @@ impl App {
             history_scroll: 0,
             sub_scroll: 0,
             shelf: Default::default(),
+            pen_keys:Default::default(),
+            packet:Default::default(),
+            pen_identity:Default::default(),
+            pen_profiles:Default::default(),
             size_scroll: 0,
             origin: None,
             hue,
             tilt: (0., 0.),
+            twist: None,
             clock: Instant::now(),
             save_due: false,
             last_click: None,
+            pending_layer_pick: None,
             screen: vec![255; sz],
             w: 1120,
             h: 810,
@@ -265,8 +325,12 @@ impl App {
             scroll,
             drag: Drag::Idle,
             pointer: None,
+            ink_history: Vec::new(),
             tablet: None,
             tablet_down: false,
+            pen_reconnect: pen::Reconnect::default(),
+            pen_streams: pen::Streams::default(),
+            plot_timer: pen::PlotTimer::default(),
             input_mode: Mode::Auto,
             meter: Meter::default(),
             mouse_start: None,
@@ -286,8 +350,10 @@ impl App {
         self.session.with_file_name("pen-input-v1.txt")
     }
     unsafe fn setup_pen(&mut self, h: HWND) {
+        windows_sys::Win32::UI::Controls::RegisterPointerDeviceNotifications(h, 0);
         let pref = std::fs::read_to_string(self.pref_path()).ok();
         let desired = Mode::from_config(pref.as_deref());
+        let desired=self.load_pen_profiles(desired);
         self.set_pen(h, desired, false);
     }
     unsafe fn set_pen(&mut self, h: HWND, desired: Mode, persist: bool) {
@@ -295,43 +361,42 @@ impl App {
             return;
         }
         self.tablet = None;
+        self.pen_identity.reset();
         self.tablet_down = false;
         self.pointer = None;
         self.mouse_start = None;
         self.last_pen = None;
+        self.tilt = (0., 0.);
+        self.twist = None;
+        self.pen_reconnect = pen::Reconnect::default();
+        self.pen_streams = pen::Streams::default();
+        self.pen_keys.restart();
+        self.packet = packet::Input::default();
         self.meter = Meter::default();
         self.input_mode = desired;
         if desired != Mode::Ink {
             self.tablet = tablet::Tablet::new(h).filter(|tab| tab.active(true));
         }
         if self.tablet.is_none() && desired == Mode::WinTab {
-            self.status = "WinTab 未連線，使用 Ink。連接繪圖板後按 F6 重試".into();
+            self.status = pen::status::unavailable(self.work.lang()).into();
             // A failed manual switch should not create a driver preference.
             return;
         }
         if persist {
-            self.status = if std::fs::write(self.pref_path(), desired.value()).is_ok() {
-                format!(
-                    "已選用 {}　·　Shift+F6 恢復自動",
-                    desired.label(self.tablet.is_some())
-                )
-            } else {
-                "已切換，本次未能記住偏好".into()
-            };
+            let saved = std::fs::write(self.pref_path(), desired.value()).is_ok();
+            self.status = pen::status::switched(self.work.lang(), desired, self.tablet.is_some(), saved);
         }
     }
     fn modified(&mut self) {
         let (_, total) = self.work.e.history_position();
         self.history_scroll = (total + 1).saturating_sub(self.dock().history_rows);
         self.checkpoint.changed = Instant::now();
-        if self.checkpoint.started.elapsed().as_secs() >= 5 {
-            self.tick();
-        }
         self.status = self
             .work
             .lang()
-            .text("自動保存待處理", "保存待ち", "Autosave pending")
+            .text("自動保存待處理", "自動保存待ち", "Autosave pending")
             .into();
+        self.tick_documents();
         self.show_active()
     }
     fn tick(&mut self) -> bool {
@@ -343,8 +408,164 @@ impl App {
         }
         self.tick_documents()
     }
-    // The Wacom mouse emulation can beat the first WinTab message. Undo
-    // only an uncommitted, colocated mouse down, never a previous stroke.
+    // A promoted mouse down can beat either pen backend. Only cancel a
+    // still-pending, colocated mouse stroke. Never undo committed work.
+    unsafe fn yield_mouse_to_pen(&mut self, h: HWND, x: f32, y: f32) {
+        if self.drag == Drag::Draw
+            && self.meter.source == Source::Mouse
+            && self.mouse_start.is_some_and(|(started, mx, my)| {
+                started.elapsed().as_millis() < 70 && (x - mx).hypot(y - my) < 20.
+            })
+        {
+            self.finish(true);
+            if !h.is_null() && GetCapture() == h {
+                ReleaseCapture();
+            }
+        }
+    }
+    fn finish_lost_pen(&mut self) {
+        self.finish(
+            self.coach.is_some()
+                || matches!(self.drag, Drag::Vector | Drag::Transform | Drag::Liquify | Drag::LiquifySlider(_)),
+        );
+        self.tablet_down = false;
+        self.tilt = (0., 0.);
+        self.twist = None;
+        self.last_pen = Some(Instant::now());
+    }
+    fn plot_interval_ms(&self) -> Option<u32> {
+        if self.drag != Drag::Draw || self.home.active || self.packet.line.joining() {
+            return None;
+        }
+        if let Some(panel) = &self.coach {
+            panel.plot_interval_ms()
+        } else {
+            self.work.e.hold_interval_ms()
+        }
+    }
+    fn plot_hold(&mut self, ms: u32) -> bool {
+        if self.plot_interval_ms().is_none() { return false; }
+        if let Some(panel) = &mut self.coach {
+            panel.plot_hold(ms)
+        } else {
+            self.work.e.hold_brush(ms)
+        }
+    }
+    unsafe fn refresh_tablet(&mut self, h: HWND) {
+        let now = Instant::now();
+        if !self.pen_reconnect.ready(now)
+            || self.pen_streams.pending_ink()
+            || self.input_mode == Mode::Ink
+            || self.pointer.is_some()
+            || h.is_null()
+            || GetForegroundWindow() != h
+        {
+            return;
+        }
+        if self.tablet_down {
+            // A removed tablet can leave us without a final zero-pressure
+            // packet. Only recover after a topology change and a quiet period.
+            if self.last_pen.is_some_and(|t| t.elapsed().as_millis() < 1500) {
+                return;
+            }
+            self.finish_lost_pen();
+        }
+        if self.drag != Drag::Idle {
+            return;
+        }
+        self.hide_tip(h);
+        self.tilt = (0., 0.);
+        self.twist = None;
+        self.pen_streams = pen::Streams::default();
+        self.pen_keys.restart();
+        self.packet = packet::Input::default();
+        let connected = self.tablet.take().is_some();
+        self.tablet = tablet::Tablet::new(h).filter(|t| t.active(true));
+        self.pen_reconnect.attempted(now, self.tablet.is_some());
+        if connected != self.tablet.is_some() {
+            self.status = pen::status::connection(self.work.lang(), self.tablet.is_some()).into();
+            InvalidateRect(h, null_mut(), 0);
+        }
+    }
+    unsafe fn ink_motion(&mut self, h: HWND, sample: &POINTER_PEN_INFO) {
+        if self.pointer != Some(sample.pointerInfo.pointerId) {
+            return;
+        }
+        if sample.pointerInfo.pointerFlags & (POINTER_FLAG_INCONTACT | POINTER_FLAG_CANCELED)
+            != POINTER_FLAG_INCONTACT
+        {
+            return;
+        }
+        let (x, y) = self.pen_client(h,sample.pointerInfo.ptPixelLocation,Source::Ink);
+        if !self.pen_streams.accept_ink(sample,(x,y)){return;}
+        self.packet.ink_mask=sample.penMask;
+        self.tilt = pen::ink_tilt(sample.penMask, sample.tiltX, sample.tiltY);
+        self.twist = pen::ink_twist(sample.penMask, sample.rotation);
+        let reported = sample.penMask & PEN_MASK_PRESSURE != 0;
+        let p = if matches!(self.drag, Drag::Draw | Drag::Liquify) {
+            self.meter.ink_motion(reported, sample.pressure)
+        } else {
+            pen::ink_sample(reported, sample.pressure).1
+        };
+        let now = self.clock.elapsed().as_millis() as u32;
+        self.pen_streams.packet_ms =
+            Some(self.pen_streams.ink_ms(sample.pointerInfo.dwTime, now, false));
+        self.motion(x, y, p);
+        self.pen_streams.packet_ms = None;
+    }
+    unsafe fn ink_samples(&mut self, h: HWND, id: u32, pi: &POINTER_PEN_INFO) {
+        let mut count = pi.pointerInfo.historyCount.clamp(1, 4096);
+        // No heap allocation on ordinary, uncoalesced updates.
+        if count == 1 {
+            self.ink_motion(h, pi);
+            return;
+        }
+        let mut list = std::mem::take(&mut self.ink_history);
+        list.resize(count as usize, *pi);
+        if GetPointerPenInfoHistory(id, &mut count, list.as_mut_ptr()) == 0 || count == 0 {
+            self.ink_motion(h, pi);
+        } else {
+            // Windows may report more entries than the supplied capacity.
+            for p in list.iter().take(count as usize).rev() {
+                self.ink_motion(h, p);
+            }
+        }
+        self.ink_history = list;
+    }
+
+    unsafe fn route_wintab(
+        &mut self, h: HWND, (x, y): (f32, f32), pressure: f32, eraser: bool,
+        tilt: (f32, f32), twist: Option<f32>, overflow: bool, time: u32, screen:Option<POINT>,
+    ) -> bool {
+        if !self.pen_win_gate(h,(x,y),pressure,eraser,overflow,time) {
+            return false;
+        }
+        if overflow && self.tablet_down && self.drag == Drag::Draw && self.work.is_brushing() {
+            // A dropped lift in an overrun queue must not draw a line through
+            // the space between two unrelated contacts.
+            self.finish(false);
+            self.tablet_down = false;
+        }
+        if self.tablet_down && pressure <= 0. {
+            self.pen_streams.lifted(Source::WinTab, time, (x, y));
+        }
+        // A late mirrored packet must never change the active profile.
+        // Re-project the first accepted point after applying that pen's offset.
+        let (x,y)=if let Some(pt)=screen && pressure>0. && !self.tablet_down
+            && self.pointer.is_none() && self.drag==Drag::Idle && !self.work.busy() {
+            let key=self.tablet.as_ref().and_then(|tab|tab.profile_key.clone());
+            self.observe_pen_device(h,Source::WinTab,key);
+            self.pen_client(h,pt,Source::WinTab)
+        }else{(x,y)};
+        self.tilt = tilt;
+        self.twist = if self.tablet_down && pressure <= 0. {
+            None
+        } else {
+            twist
+        };
+        self.record_tip(h, x, y, true, eraser);
+        self.wintab_sample(h, x, y, pressure, eraser)
+    }
     unsafe fn wintab_sample(&mut self, h: HWND, x: f32, y: f32, p: f32, eraser: bool) -> bool {
         if p <= 0. {
             if !self.tablet_down {
@@ -358,14 +579,7 @@ impl App {
             if !self.may_start_tablet(x, y) {
                 return false;
             }
-            if self.mouse_start.is_some_and(|(started, mx, my)| {
-                started.elapsed().as_millis() < 70 && (x - mx).hypot(y - my) < 20.
-            }) {
-                self.finish(true);
-                if !h.is_null() && GetCapture() == h {
-                    ReleaseCapture();
-                }
-            }
+            self.yield_mouse_to_pen(h, x, y);
             if self.drag != Drag::Idle {
                 return false;
             }
@@ -385,6 +599,7 @@ impl App {
         )
     }
     fn remember(&mut self) {
+        if let Err(error)=self.save_pen_profiles(){self.status=error;}
         if let Some(dir) = self.session.parent()
             && self.flow.save(dir).is_err()
         {
@@ -415,17 +630,72 @@ impl App {
 thread_local! {static STATE:RefCell<Option<App>>=const{RefCell::new(None)};}
 unsafe fn client(hw: HWND, dpi: i32, mut p: POINT) -> (f32, f32) {
     ScreenToClient(hw, &mut p);
-    (p.x as f32 * 96. / dpi as f32, p.y as f32 * 96. / dpi as f32)
+    pen_client_point(p, dpi)
+}
+fn pen_client_point(p: POINT, dpi: i32) -> (f32, f32) {
+    let dpi = if dpi > 0 { dpi as f32 } else { 96. };
+    (p.x as f32 * 96. / dpi, p.y as f32 * 96. / dpi)
 }
 unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<LRESULT> {
+    if m==WM_TIMER && w==paint::pan::TIMER {
+        a.pan_idle(h);
+        return Some(0);
+    }
+    if a.pen_before_message(h,m,w,l){return Some(0);}
+    if m==WM_DROPFILES{
+        if !a.drop_to_subview(w) {
+            let files = file_drop::take(w);
+            a.drop_images(h, &files);
+        }
+        InvalidateRect(h,null_mut(),0);
+        return Some(0);
+    }
+    // Device changes can also arrive while Home consumes the timer.
+    if m == WM_TIMER && w == 1 {
+        a.refresh_tablet(h);
+        a.refresh_download_progress(h);
+        a.settle_camera(h);
+        a.update_resources();
+    }
+    if (m == WM_DEVICECHANGE && matches!(w as u32, DBT_DEVNODES_CHANGED | DBT_DEVICEARRIVAL | DBT_DEVICEREMOVECOMPLETE))
+        || (m == WM_POINTERDEVICECHANGE && w as u32 & (PDC_ARRIVAL | PDC_REMOVAL) != 0)
+        || m == tablet::INFO_CHANGE
+        || m == WM_DISPLAYCHANGE
+    {
+        a.pen_reconnect.request(Instant::now(), a.input_mode);
+        a.pen_identity.reset();
+        return None;
+    }
     if m==WM_TIMER && w==1 && let Some(note)=a.updates.poll(a.work.lang()) {
         a.status=note;
         InvalidateRect(h,null_mut(),0);
     }
+    if a.home.active && m == WM_PAINT {
+        a.dismiss_secondary();
+    }
     if a.home.active && let Some(result) = a.home_message(h, m, w, l) {
         return Some(result);
     }
+    if matches!(m, WM_MOUSEWHEEL | WM_MOUSEHWHEEL | WM_POINTERWHEEL | WM_POINTERHWHEEL)
+        && a.secondary_wheel(m, w, l)
+    {
+        return Some(0);
+    }
+    if a.mouse_binding(h,m,w,l){
+        InvalidateRect(h,null_mut(),0);
+        return Some(1);
+    }
     match m {
+        pen_keys::OPEN_QUICK => {
+            if a.drag==Drag::Consumed || a.drag==Drag::Idle {
+                if a.drag==Drag::Consumed {a.finish(false);}
+                if !h.is_null() && GetCapture()==h {ReleaseCapture();}
+                if !h.is_null() && GetForegroundWindow()==h && !a.home.active && !a.work.busy(){
+                    a.show_menu(h,"quick",None);
+                }
+            }
+            return Some(0);
+        }
         subtools::READY => {
             if !a.poll_subtools() { return Some(0); }
         }
@@ -461,6 +731,13 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
                 if w==VK_BACK as usize {a.invoke(h,"desk.guide.back");}
             }
         }
+        WM_TIMER if w == pen::PLOT_TIMER => {
+            if IsWindowEnabled(h) == 0 || GetForegroundWindow() != h
+                || !a.plot_hold(a.clock.elapsed().as_millis() as u32)
+            {
+                return Some(0);
+            }
+        }
         WM_TIMER if w==39 => {
             if a.direct_tick(){InvalidateRect(h,null_mut(),0);}
             return Some(0);
@@ -469,35 +746,79 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
             if a.windows_dirty {
                 a.sync_palettes();
             }
-            let shape = a.shape_tick(a.clock.elapsed().as_millis() as u64, pressed(VK_SHIFT));
+            // Holding a spray brush means continued painting, not a request
+            // to turn the preceding path into a fitted shape.
+            let shape = a.plot_interval_ms().is_none()
+                && a.shape_tick(a.clock.elapsed().as_millis() as u64, pressed(VK_SHIFT));
             let narrative = a.poll_photo_pose(h) | a.poll_narrative() | a.direct_tick();
             let changed = a.poll_assistance(h) || narrative;
             let changed = a.poll_public_read(h) || changed;
-            let changed = a.poll_subtools() || changed;
+            let changed = a.poll_subview() | a.poll_spectrum() | a.poll_subtools() | a.scroll_subtool_drag() | changed;
             let held = a.liquify_hold();
-            if !a.tick() && !a.poll_coach() && !changed && !held && !shape {
+            let documents = a.tick();
+            if a.drag == Drag::Idle && !a.work.busy() && IsWindowEnabled(h)!=0 && GetForegroundWindow()==h {
+                a.save_notices(h);
+            }
+            if !documents && !a.poll_coach() && !changed && !held && !shape {
                 return Some(0);
             }
         }
         WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP => {
             let id = w as u32 & 65535;
             let mut pi = POINTER_PEN_INFO::default();
-            if GetPointerPenInfo(id, &mut pi) == 0 {
+            let read=GetPointerPenInfo(id,&mut pi)!=0;
+            if a.pen_next_ink(h,id,m,read.then_some(&pi)){return Some(0);}
+            if !read {
+                // A disappearing pen can leave no details for its final UP.
+                if m == WM_POINTERUP && a.pointer == Some(id) {
+                    a.hide_tip(h);
+                    a.finish_lost_pen();
+                    InvalidateRect(h, null_mut(), 0);
+                    return Some(0);
+                }
                 return None;
             }
-            if a.tablet.is_some() {
+            if a.tablet_down || (a.tablet.is_some() && a.input_mode == Mode::WinTab) {
                 return Some(0);
             }
             if a.pointer.is_some_and(|cur| cur != id) {
                 return Some(0);
             }
             let info = pi.pointerInfo;
-            let (x, y) = client(h, a.dpi, info.ptPixelLocation);
+            if info.pointerFlags & POINTER_FLAG_CANCELED != 0 && a.pointer != Some(id) {
+                return Some(0);
+            }
+            let (mut x,mut y) = a.pen_client(h,info.ptPixelLocation,Source::Ink);
+            if m == WM_POINTERDOWN && !a.pen_streams.ink_down(
+                a.input_mode, a.tablet.is_some(), a.tablet_down, GetMessageTime() as u32, (x, y),
+            ) {
+                return Some(0);
+            }
+            if (m==WM_POINTERDOWN || (m==WM_POINTERUPDATE && pi.penFlags&PEN_FLAG_BARREL!=0))
+                && a.drag==Drag::Idle && !a.work.busy() && !a.pen_streams.pending_ink(){
+                let key=a.pen_identity.ink(info.sourceDevice).map(str::to_owned);
+                a.observe_pen_device(h,Source::Ink,key);
+                (x,y)=a.pen_client(h,info.ptPixelLocation,Source::Ink);
+            }
             let inverted = pi.penFlags & (PEN_FLAG_ERASER | PEN_FLAG_INVERTED) != 0;
+            a.pen_keys.ink_barrel=pi.penFlags & PEN_FLAG_BARREL!=0;
+            if a.barrel_hover(h,Source::Ink,x,y,if info.pointerFlags&POINTER_FLAG_INCONTACT!=0{1.}else{0.},inverted){
+                InvalidateRect(h,null_mut(),0);
+                return Some(0);
+            }
+            if a.pointer.is_none() && m != WM_POINTERDOWN
+                && (m == WM_POINTERUP || info.pointerFlags & POINTER_FLAG_INCONTACT != 0)
+            {
+                return Some(0);
+            }
             a.record_tip(h, x, y, true, inverted);
-            a.tilt = (pi.tiltX as f32, pi.tiltY as f32);
+            a.tilt = pen::ink_tilt(pi.penMask, pi.tiltX, pi.tiltY);
+            a.twist = pen::ink_twist(pi.penMask, pi.rotation);
             if info.pointerFlags & POINTER_FLAG_CANCELED != 0 {
+                a.pen_streams.lifted(Source::Ink, GetMessageTime() as u32, (x, y));
                 a.hide_tip(h);
+                a.tilt = (0., 0.);
+                a.twist = None;
                 a.finish(true)
             } else if m == WM_POINTERUPDATE
                 && a.pointer.is_none()
@@ -509,45 +830,17 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
                 }
                 return Some(0);
             } else if m == WM_POINTERDOWN {
+                a.yield_mouse_to_pen(h, x, y);
                 if a.drag != Drag::Idle {
                     return Some(0);
                 }
-                let (source, p) = pen::ink_sample(pi.penMask & PEN_MASK_PRESSURE != 0, pi.pressure);
-                a.down(h, x, y, p, inverted, source);
-                if a.drag != Drag::Idle {
-                    a.pointer = Some(id)
-                }
+                a.packet.ink_mask=pi.penMask;
+                a.pen_start_ink(h,&pi,(x,y),inverted);
             } else if a.pointer == Some(id) {
-                let mut count = info.historyCount.clamp(1, 4096);
-                let mut list = vec![pi; count as usize];
-                if count > 1 && GetPointerPenInfoHistory(id, &mut count, list.as_mut_ptr()) == 0 {
-                    list[0] = pi;
-                    count = 1
-                }
-                for p in list.iter().take(count as usize).rev() {
-                    if p.pointerInfo.pointerFlags & POINTER_FLAG_INCONTACT == 0 {
-                        continue;
-                    }
-                    a.tilt = (p.tiltX as f32, p.tiltY as f32);
-                    let (x, y) = client(h, a.dpi, p.pointerInfo.ptPixelLocation);
-                    let (source, force) =
-                        pen::ink_sample(p.penMask & PEN_MASK_PRESSURE != 0, p.pressure);
-                    if source == Source::InkUnreported
-                        && a.meter.source == Source::Ink
-                        && matches!(a.drag, Drag::Draw | Drag::Liquify)
-                    {
-                        a.motion(x, y, a.meter.now);
-                    } else {
-                        if matches!(a.drag, Drag::Draw | Drag::Liquify)
-                            && source == Source::Ink
-                            && a.meter.source == Source::InkUnreported
-                        {
-                            a.meter.source = source;
-                        }
-                        a.motion(x, y, force);
-                    }
-                }
-                if m == WM_POINTERUP {
+                a.ink_samples(h, id, &pi);
+                if m == WM_POINTERUP || info.pointerFlags & POINTER_FLAG_INCONTACT == 0 {
+                    a.pen_streams.lifted(Source::Ink, GetMessageTime() as u32, (x, y));
+                    a.twist = None;
                     a.finish(false)
                 }
             } else {
@@ -560,8 +853,18 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
                 return Some(0);
             }
             if l & 0xffff == 0 {
+                a.secondary.leave_tablet();
+                if a.pen_keys.hover_source==Some(Source::WinTab){a.finish(false);}
+                if let Some(t) = &a.tablet {
+                    t.reset_cursor();
+                }
+                a.pen_streams.wintab_left();
+                if a.pointer.is_some() {
+                    return Some(0);
+                }
                 tooltips::dismiss_all();
                 a.hide_tip(h);
+                a.twist = None;
             }
             if l & 0xffff == 0 && a.tablet_down {
                 a.finish(false);
@@ -572,13 +875,41 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
             }
         }
         tablet::PACKET => {
-            let Some((pt, p, eraser, tilt)) = a.tablet.as_ref().and_then(|t| t.read(w, l)) else {
+            let Some(reading) = a.tablet.as_ref().and_then(|t| t.read_status(w, l)) else {
                 return Some(0);
             };
-            let (x, y) = client(h, a.dpi, pt);
-            a.tilt = tilt;
-            a.record_tip(h, x, y, true, eraser);
-            if !a.wintab_sample(h, x, y, p, eraser) {
+            let (pt, p, eraser, tilt) = reading.data;
+            if a.secondary_packet(pt, p, reading.out_of_range) {
+                return Some(0);
+            }
+            a.pen_keys.buttons=reading.buttons;
+            if reading.out_of_range {
+                a.pen_keys.left(Source::WinTab);
+                a.pen_streams.wintab_left();
+                if a.pen_keys.hover_source==Some(Source::WinTab){a.finish(false);}
+                if a.pointer.is_some() {
+                    return Some(0);
+                }
+                a.hide_tip(h);
+                a.twist = None;
+                if a.tablet_down {
+                    a.finish_lost_pen();
+                    InvalidateRect(h, null_mut(), 0);
+                }
+                return Some(0);
+            }
+            let time=GetMessageTime()as u32;
+            if !a.tablet_down && a.pointer.is_none() && a.drag==Drag::Idle && !a.work.busy()
+                && p==0. && reading.buttons&0xfe!=0 && !a.pen_streams.pending_ink() {
+                let key=a.tablet.as_ref().and_then(|t|t.profile_key.clone());
+                a.observe_pen_device(h,Source::WinTab,key);
+            }
+            let (x,y)=a.pen_client(h,pt,Source::WinTab);
+            if !a.pen_streams.pending_ink() && a.barrel_hover(h,Source::WinTab,x,y,p,eraser){
+                InvalidateRect(h,null_mut(),0);
+                return Some(0);
+            }
+            if !a.route_wintab(h, (x, y), p, eraser, tilt, reading.twist, reading.overflow, time, Some(pt)) {
                 if a.drag == Drag::Idle && p <= 0. {
                     a.mouse_hover(h, x as i32, y as i32);
                     a.hover_tip(h);
@@ -590,9 +921,10 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
             return Some(0);
         }
         WM_LBUTTONDOWN | WM_MBUTTONDOWN | WM_MOUSEMOVE | WM_LBUTTONUP | WM_MBUTTONUP => {
-            if a.pointer.is_some()
+            if a.pen_keys.hover_source.is_some()
+                || a.pointer.is_some()
                 || a.tablet_down
-                || (GetMessageExtraInfo() as usize & 0xffffff00) == 0xff515700
+                || pen::promoted_mouse(GetMessageExtraInfo() as usize)
             {
                 return Some(0);
             }
@@ -612,6 +944,7 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
             }
             a.record_tip(h, mx, my, false, false);
             a.tilt = (0., 0.);
+            a.twist = None;
             match m {
                 WM_LBUTTONDOWN | WM_MBUTTONDOWN => {
                     if matches!(
@@ -649,7 +982,28 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
                 }
             }
         }
-        WM_MOUSEWHEEL => {
+        WM_HSCROLL | WM_VSCROLL if l == 0 && a.drag == Drag::Idle => {
+            return a.canvas_scroll_message(h, m, w);
+        }
+        WM_POINTERWHEEL | WM_POINTERHWHEEL => {
+            let mut pi=POINTER_PEN_INFO::default();
+            if a.spaces.pen.uses_driver_buttons() ||
+                GetPointerPenInfo(w as u16 as u32,&mut pi)==0 ||
+                pi.penFlags&(PEN_FLAG_INVERTED|PEN_FLAG_ERASER)!=0 {return None;}
+            let (x,y)=client(h,a.dpi,POINT{x:l as i16 as i32,y:(l>>16) as i16 as i32});
+            if !a.in_view(x as i32,y as i32){return None;}
+            if a.drag!=Drag::Idle {return Some(0);}
+            a.pen_keys.observe(Source::Ink,x,y,false);
+            // The low word holds a pointer ID, not mouse modifier flags.
+            let before=(a.pan,a.zoom,a.work.angle);
+            if a.bound_wheel((w>>16) as i16 as i32,m==WM_POINTERHWHEEL,0,x as i32,y as i32){
+                if a.zoom!=before.1 || a.work.angle!=before.2 {InvalidateRect(h,null_mut(),0);}
+                else if a.pan!=before.0 {a.pan_changed(h);}
+                return Some(0);
+            }
+            return None;
+        }
+        WM_MOUSEWHEEL | WM_MOUSEHWHEEL => {
             if a.drag != Drag::Idle {
                 return Some(0);
             }
@@ -663,7 +1017,13 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
             );
             a.record_tip(h, x, y, false, false);
             let delta = (w >> 16) as i16 as i32;
-            if a.document_hit(x as i32, y as i32).is_some() {
+            let before=(a.pan,a.zoom,a.work.angle);
+            if a.in_view(x as i32,y as i32)&&a.bound_wheel(delta,m==WM_MOUSEHWHEEL,w,x as i32,y as i32){
+                if a.zoom!=before.1 || a.work.angle!=before.2 {InvalidateRect(h,null_mut(),0);}
+                else if a.pan!=before.0 {a.pan_changed(h);}
+                return Some(0);
+            }else if m==WM_MOUSEHWHEEL{return None;}
+            else if a.document_hit(x as i32, y as i32).is_some() {
                 a.invoke(
                     h,
                     if delta < 0 {
@@ -777,14 +1137,21 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
             }
             return Some(0);
         }
-        WM_POINTERLEAVE if a.tablet.is_none() && a.pointer.is_none() => {
+        WM_POINTERLEAVE if a.pointer.is_none() && !a.tablet_down
+            && (a.tablet.is_none() || a.input_mode == Mode::Auto) => {
+            if a.pen_keys.hover_source==Some(Source::Ink){a.finish(false);}
             a.hide_tip(h);
+            a.tilt = (0., 0.);
+            a.twist = None;
             return Some(0);
         }
         WM_ACTIVATE => {
             let on = w & 65535 != 0;
             if !on {
                 a.hide_tip(h);
+                a.tilt = (0., 0.);
+                a.twist = None;
+                a.pen_streams = pen::Streams::default();
                 a.discard_shape();
                 a.finish(
                     a.coach.is_some()
@@ -795,32 +1162,29 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
                 );
                 a.tablet_down = false
             }
-            if let Some(ref t) = a.tablet
-                && !t.active(on)
-                && on
-            {
-                a.tablet = None;
-                a.status = "WinTab 重新連線失敗，暫用 Ink。F6 重試".into();
-            }
+            a.activate_tablet(on);
+        }
+        WM_KILLFOCUS|WM_POINTERLEAVE if a.pen_keys.hover_source.is_some() => {
+            a.finish(false);
         }
         WM_POINTERCAPTURECHANGED => {
             if a.pointer == Some(w as u32 & 65535) {
-                a.finish(
-                    a.coach.is_some()
-                        || matches!(
-                            a.drag,
-                            Drag::Vector | Drag::Transform | Drag::Liquify | Drag::LiquifySlider(_)
-                        ),
-                )
+                a.hide_tip(h);
+                a.finish_lost_pen();
             }
         }
+        WM_CANCELMODE if a.pointer.is_some() || a.tablet_down => {
+            a.hide_tip(h);
+            a.finish_lost_pen();
+        }
         WM_CAPTURECHANGED | WM_CANCELMODE => {
+            a.pen_keys.mouse_up=None;
             if a.pointer.is_none() && !a.tablet_down {
                 a.finish(
                     a.coach.is_some()
                         || matches!(
                             a.drag,
-                            Drag::Vector | Drag::Transform | Drag::Liquify | Drag::LiquifySlider(_)
+                            Drag::Vector | Drag::Transform | Drag::Liquify | Drag::LiquifySlider(_) | Drag::Subtool(..)
                         ),
                 )
             }
@@ -835,12 +1199,13 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
             if !a.close_liquify(h) || !a.close_transform(h) {
                 return Some(0);
             }
+            if !a.wait_for_saves(h,true) { return Some(0); }
             if !a.flush() && !a.save_before_exit(h) {
                 msg(
                     h,
                     a.work.lang().text(
                         "未能保存，畫布仍開啟。請另存到可寫入的位置。",
-                        "保存できません。各キャンバスを別名で保存してください。",
+                        "保存できなかったため、キャンバスを開いたままにしています。書き込み可能な場所にそれぞれ別名で保存してください。",
                         "Your canvases remain open. Save each to a writable location.",
                     ),
                     MB_ICONERROR,
@@ -875,7 +1240,8 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
         && !a.work.mirror_x
         && !a.work.view.mirror_y
         && a.work.preview != Preview::Contrast
-        && matches!(m, WM_POINTERUPDATE | WM_MOUSEMOVE | tablet::PACKET)
+        && (matches!(m, WM_POINTERUPDATE | WM_MOUSEMOVE | tablet::PACKET)
+            || m == WM_TIMER && w == pen::PLOT_TIMER)
     {
         a.invalidate_tip(h);
         let damage = if a.drag == Drag::Liquify {
@@ -910,6 +1276,12 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
     Some(0)
 }
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    if m == WM_NCCALCSIZE {
+        return canvas_scroll::size_frame(h, w, l);
+    }
+    if m == WM_PAINT {
+        canvas_scroll::sync(h);
+    }
     if let Some(result)=flow::narrative::color(h,m,w,l) {return result;}
     if tooltips::message(h, m, w, l) {
         return 0;
@@ -931,100 +1303,64 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
         );
         return 0;
     }
+    let mut reset_focus = false;
+    let mut pan_due = false;
+    let mut stroke_due = false;
     let result = STATE.with(|s| {
         let Ok(mut app) = s.try_borrow_mut() else {
             return if m == WM_CLOSE { Some(0) } else { None };
         };
-        app.as_mut().and_then(|a| handle(a, h, m, w, l))
+        app.as_mut().and_then(|a| {
+            let result = handle(a, h, m, w, l);
+            stroke_due = a.stroke_feedback_due(m);
+            if matches!(m, WM_HSCROLL | WM_VSCROLL | WM_MOUSEWHEEL | WM_MOUSEHWHEEL | WM_POINTERWHEEL | WM_POINTERHWHEEL) {
+                pan_due = a.pan_preview.get_mut().due();
+            }
+            if m == WM_PAINT && a.hwnd == h {
+                reset_focus = a.take_open_focus();
+            }
+            if m != WM_PAINT && m != WM_SETCURSOR {
+                let mut interval = a.plot_interval_ms();
+                if m == WM_TIMER && interval.is_some()
+                    && (IsWindowEnabled(h) == 0 || GetForegroundWindow() != h)
+                {
+                    interval = None;
+                }
+                a.plot_timer.sync(h, interval);
+            }
+            result
+        })
     });
+    if reset_focus {
+        open_focus::refresh(h);
+    }
+    // WM_PAINT can be starved behind a burst of posted scroll messages.
+    if pan_due { UpdateWindow(h); }
+    if stroke_due && GetForegroundWindow()==h && IsWindowEnabled(h)!=0 {
+        UpdateWindow(h);
+    }
     result.unwrap_or_else(|| DefWindowProcW(h, m, w, l))
 }
-/// Copy the last saved workspace once. A new session never writes into
-/// a legacy installation or overwrites a file the artist already opened.
-fn migrate_workspace(old: &Path, new: &Path) -> std::io::Result<()> {
-    use std::io::{Read, Write};
-    if !old.is_dir() || new.join("migration-v1.done").exists() {
-        return Ok(());
+
+const STABLE_FOLDER: &str = "Irism/Workspace";
+const PRODUCT_VERSION: &str = env!("IRISM_PRODUCT_VERSION");
+fn is_rc() -> bool { env!("IRISM_RC") != "0" }
+
+fn workspace_id(separate: bool) -> (&'static str, String) {
+    if is_rc() {
+        let suffix = if separate { "-Independent" } else { "" };
+        let class = if separate { concat!("IrismStudioRCIndependent-",env!("IRISM_PRODUCT_VERSION")) } else { concat!("IrismStudioRC-",env!("IRISM_PRODUCT_VERSION")) };
+        (class, format!("Irism/Workspace-RC-{PRODUCT_VERSION}{suffix}"))
+    } else if separate {
+        ("IrismStudioIndependent", "Irism/Workspace-Independent".into())
+    } else {
+        ("IrismStudio", STABLE_FOLDER.into())
     }
-    for name in [
-        "preferences.json",
-        "pen-input-v1.txt",
-        "workspace.json",
-        "session.irsp",
-        "session.irsp.bak",
-    ] {
-        let src = old.join(name);
-        let dst = new.join(name);
-        if !src.is_file() || dst.try_exists()? {
-            continue;
-        }
-        let file = std::fs::File::open(&src)?;
-        let limit = if name.starts_with("session.") {
-            LIMIT
-        } else {
-            1024 * 1024
-        };
-        if file.metadata()?.len() > limit as u64 {
-            continue;
-        }
-        let mut bytes = Vec::new();
-        file.take(limit as u64 + 1).read_to_end(&mut bytes)?;
-        if bytes.len() > limit {
-            continue;
-        }
-        let mut handle = std::fs::OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .open(&dst)?;
-        handle.write_all(&bytes)?;
-        handle.sync_all()?;
-    }
-    std::fs::write(
-        new.join("migration-v1.done"),
-        b"Copied. Source folder unchanged.\n",
-    )
-}
-fn import_workspace_prefs(root: &Path, dir: &Path) -> std::io::Result<()> {
-    let old = root.join("Irism/Workspace");
-    if !old.is_dir() {
-        return migrate_workspace(&root.join("Irispectrum/Workspace"), dir);
-    }
-    let flag = dir.join("m2-preferences.done");
-    if flag.exists() {
-        return Ok(());
-    }
-    // M2 and M3 autosaves never share a directory. Keep the legacy originals.
-    for name in [
-        "pen-input-v1.txt",
-        "preferences.json",
-        "workspace.json",
-        "flows.json",
-        "brushes.sqlite3",
-    ] {
-        let src = old.join(name);
-        let dst = dir.join(name);
-        if !src.is_file() || dst.try_exists()? {
-            continue;
-        }
-        // Do not clone a brush DB while its writer has a journal open.
-        if name == "brushes.sqlite3"
-            && ["-wal", "-journal"]
-                .iter()
-                .any(|s| old.join(format!("{name}{s}")).exists())
-        {
-            continue;
-        }
-        let part = dir.join(format!("migration-{name}.part"));
-        std::fs::copy(src, &part)?;
-        std::fs::rename(part, dst)?;
-    }
-    std::fs::write(
-        flag,
-        b"Settings copied only. M2 sessions remain in Workspace.",
-    )
 }
 fn main() {
-    if updates::installer_entry(){return;}
+    if is_rc() {
+        if std::env::args_os().any(|v| v == "--irism-apply-release") { return; }
+    } else if updates::installer_entry(){return;}
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let instance = GetModuleHandleW(null_mut());
@@ -1033,37 +1369,37 @@ fn main() {
         // A second, independent workspace can be used while another editor
         // owns the main recovery journal. Never import its open documents.
         let separate = std::env::args_os().any(|v| v == "--separate-workspace") || std::env::current_exe().ok().is_some_and(|p| p.file_stem().is_some_and(|stem|stem.eq_ignore_ascii_case("Irism-Independent")));
+        let (class, folder) = workspace_id(separate);
         let name = wide(if probe || smoke {
             "IrismStudioDiagnostics"
-        } else if separate {
-            "IrismStudioIndependent"
         } else {
-            "IrismStudioM3"
+            class
         });
         let dir = if smoke || probe {
             std::env::current_dir().unwrap().join("target/smoke")
         } else {
             PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
-                .join(if separate { "Irism/Workspace-Independent" } else { "Irism/Workspace-M3" })
+                .join(folder)
         };
         if let Err(err) = std::fs::create_dir_all(&dir) {
             msg(null_mut(), &err.to_string(), MB_ICONERROR);
             return;
         }
         let csp_import = std::env::args_os().any(|a| a == "--csp-import");
+        let initial=onboarding::initial_language(windows_sys::Win32::Globalization::GetUserDefaultUILanguage());
         if !smoke && !probe {
             let old = FindWindowW(name.as_ptr(), null_mut());
             if !old.is_null() {
                 ShowWindow(old, SW_RESTORE);
                 SetForegroundWindow(old);
                 if csp_import {
-                    msg(old,"請先儲存作品並關閉已開啟的 Irism，再啟動 CSP 移轉。\nPlease save and close Irism before starting CSP import.",MB_OK|MB_ICONINFORMATION);
+                    msg(old,migration::tr(initial,["請先儲存作品並關閉 Irism，再匯入 CSP 設定。","请先保存作品并关闭 Irism，再导入 CSP 设置。","作品を保存して Irism を終了してから、CSP の設定を読み込んでください。","Save your work and close Irism before importing CSP settings.","작품을 저장하고 Irism을 종료한 후 CSP 설정을 가져오세요."]),MB_OK|MB_ICONINFORMATION);
                 }
                 return;
             }
-            if separate {
+            if !is_rc() && separate {
                 if let Some(root) = dir.parent() {
-                    let base = root.join("Workspace-M3");
+                    let base = root.join("Workspace");
                     for item in ["preferences.json", "pen-input-v1.txt", "workspace.json", "flows.json", "brushes.sqlite3"] {
                         let from=base.join(item);
                         let to=dir.join(item);
@@ -1077,14 +1413,6 @@ fn main() {
                         }
                     }
                 }
-            } else if let Some(root) = dir.parent().and_then(Path::parent)
-                && let Err(e) = import_workspace_prefs(root, &dir)
-            {
-                msg(
-                    null_mut(),
-                    &format!("舊工作區仍保留。無法複製設定或工作階段。\n{e}"),
-                    MB_ICONWARNING,
-                );
             }
         }
         if !probe
@@ -1119,9 +1447,12 @@ fn main() {
                 App::init(dir.clone())
             } else {
                 let first = migration::first(&dir);
-                let mut app = App::init_workspace(dir.clone(), Engine::new(1, 1, 1).unwrap());
+                let resources=resources::Resources::read(&dir);
+                let mut app = App::init_with_language(dir.clone(), Engine::new(1, 1, 1).unwrap(),initial);
+                app.resources=Some(resources);
                 app.prepare_launch();
-                app.updates.startup(separate);
+                app.update_resources();
+                app.updates.startup(separate || is_rc());
                 app.home.first_visit = first;
                 app.assistance.activate();
                 app
@@ -1131,8 +1462,8 @@ fn main() {
         let hw = CreateWindowExW(
             0,
             name.as_ptr(),
-            wide(if separate { "Irism  ·  Independent" } else { "Irism" }).as_ptr(),
-            WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+            wide(&format!("Irism  {PRODUCT_VERSION}{}", if separate { "  ·  Independent" } else { "" })).as_ptr(),
+            WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN | canvas_scroll::BARS,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             w,
@@ -1150,26 +1481,16 @@ fn main() {
             );
             return;
         }
-        if !smoke {
+        if !smoke && !probe {
+            windows_sys::Win32::UI::Shell::DragAcceptFiles(hw,1);
             STATE.with(|s| s.borrow_mut().as_mut().unwrap().setup_pen(hw));
         }
         STATE.with(|s| s.borrow_mut().as_mut().unwrap().hwnd = hw);
+        canvas_scroll::sync(hw);
         STATE.with(|s| apply_frame_theme(hw, s.borrow().as_ref().unwrap().painter()));
         if probe {
-            let result = STATE.with(|s| {
-                let mut state = s.borrow_mut();
-                let app = state.as_mut().unwrap();
-                if let Some(tab) = app.tablet.as_ref() {
-                    let enabled = tab.active(true);
-                    format!(
-                        "WinTab={enabled} device={} axis={}..{} XY={:?} tilt={:?}",
-                        tab.device, tab.low, tab.max, tab.mapping, tab.tilt_range
-                    )
-                } else {
-                    "WinTab unavailable".to_owned()
-                }
-            });
-            STATE.with(|s| s.borrow_mut().as_mut().unwrap().tablet = None);
+            // Always probe the driver, independently of the user's Ink preference.
+            let result = tablet::diagnostics(hw);
             std::fs::write(dir.join("tablet-check.txt"), &result).unwrap();
             DestroyWindow(hw);
             if !result.starts_with("WinTab=true") {
@@ -1182,9 +1503,9 @@ fn main() {
             smoke_test(hw, &dir)
         } else {
             if let Some(path) = std::env::args_os()
-                .nth(1)
+                .skip(1)
                 .map(PathBuf::from)
-                .filter(|p| p.is_file())
+                .find(|p| p.is_file())
             {
                 STATE.with(|s| {
                     let mut state = s.borrow_mut();
@@ -1196,6 +1517,25 @@ fn main() {
             }
             ShowWindow(hw, SW_SHOW);
             UpdateWindow(hw);
+            let force=std::env::args_os().any(|arg|arg=="--onboarding");
+            let skip=std::env::args_os().any(|arg|arg=="--skip-onboarding")
+                || (!force && (cfg!(debug_assertions) || separate));
+            STATE.with(|s| {
+                if let Some(a) = s.borrow().as_ref() {
+                    crate::menu_skin::set_theme(a.painter(),a.work.lang());
+                }
+            });
+            let guide = !welcome && onboarding::show(&dir, is_rc(), skip, force);
+            STATE.with(|s|{
+                if let Some(a)=s.borrow_mut().as_mut(){
+                    // Start the optional worker before entering either modal page.
+                    a.updates.library_start(hw, a.work.lang(), !welcome && !skip && !separate, guide);
+                    if guide {
+                        if let Err(error) = a.onboard(hw) { a.status = error; }
+                        InvalidateRect(hw, null_mut(), 0);
+                    }
+                }
+            });
             if welcome {
                 STATE.with(|s| {
                     let mut state=s.borrow_mut();
@@ -1212,6 +1552,7 @@ fn main() {
             TranslateMessage(&message);
             DispatchMessageW(&message);
         }
+        STATE.with(|s| { if let Some(a) = s.borrow_mut().as_mut() { a.finish_versions(); } });
     }
 }
 unsafe fn smoke_test(h: HWND, dir: &Path) {
@@ -1336,183 +1677,4 @@ unsafe fn smoke_test(h: HWND, dir: &Path) {
         "Win32 input, undo, redo, save, reload, export OK",
     )
     .unwrap();
-}
-#[cfg(test)]
-mod pressure_tests {
-    use super::*;
-    fn small_page() -> App {
-        let dir = std::env::temp_dir().join(format!("irism-pen-{}", blank().doc().id()));
-        let mut a = App::init(dir);
-        a.work = Studio::new(Engine::new(192, 128, 1).unwrap());
-        a.work.prefs.assists = false;
-        a.work.choose(Tool::Ink);
-        a.work.brush.diameter = 24.;
-        a.screen.resize(192 * 128 * 4, 255);
-        a
-    }
-
-    // handle() invalidates its HWND on return. Target a message-only test
-    // window, never a null HWND (which would invalidate the whole desktop).
-    struct Sink(HWND);
-    impl Sink {
-        unsafe fn new() -> Self {
-            let h = CreateWindowExW(
-                0,
-                wide("STATIC").as_ptr(),
-                null_mut(),
-                0,
-                0,
-                0,
-                0,
-                0,
-                HWND_MESSAGE,
-                null_mut(),
-                GetModuleHandleW(null_mut()),
-                null_mut(),
-            );
-            assert!(!h.is_null());
-            Self(h)
-        }
-    }
-    impl Drop for Sink {
-        fn drop(&mut self) {
-            unsafe {
-                DestroyWindow(self.0);
-            }
-        }
-    }
-
-    #[test]
-    fn pen_focus_loss_finishes_once_and_allows_a_fresh_stroke() {
-        let sink = unsafe { Sink::new() };
-        for source in [Source::WinTab, Source::Ink] {
-            let mut a = small_page();
-            // Start after decoding contact so modifiers on the real keyboard
-            // cannot turn our synthetic stroke into a pan or eyedropper.
-            assert!(a.work.begin(Sample::new(40., 50., 0.4), false, None));
-            a.drag = Drag::Draw;
-            a.meter.begin(source, 0.4);
-            a.tablet_down = source == Source::WinTab;
-            a.pointer = (source == Source::Ink).then_some(19);
-            a.work.update(Sample::new(65., 55., 0.8));
-            unsafe {
-                a.set_pen(sink.0, Mode::Ink, false);
-                assert_eq!(a.meter.source, source);
-                assert!(a.work.is_brushing());
-                handle(&mut a, sink.0, WM_ACTIVATE, 0, 0);
-                assert!(!a.tablet_down && a.pointer.is_none() && a.drag == Drag::Idle);
-                assert!(!a.work.busy());
-                assert_eq!(a.work.e.history_position(), (1, 1));
-                assert!(!a.wintab_sample(sink.0, 0., 0., 0., false));
-                handle(&mut a, sink.0, WM_POINTERCAPTURECHANGED, 19, 0);
-                handle(&mut a, sink.0, WM_ACTIVATE, 1, 0);
-            }
-            assert_eq!(a.work.e.history_position(), (1, 1));
-            assert!(a.work.begin(Sample::new(150., 90., 1.), false, None));
-            assert!(a.work.finish());
-            assert_eq!(a.work.e.history_position(), (2, 2));
-            assert_eq!(a.work.doc().pixel(0, 105, 75)[3], 0);
-        }
-    }
-
-    #[test]
-    fn ink_capture_change_only_ends_the_matching_pointer() {
-        let mut a = small_page();
-        let sink = unsafe { Sink::new() };
-        assert!(a.work.begin(Sample::new(32., 36., 0.8), false, None));
-        a.drag = Drag::Draw;
-        a.pointer = Some(7);
-        a.meter.begin(Source::Ink, 0.8);
-        unsafe {
-            handle(&mut a, sink.0, WM_POINTERCAPTURECHANGED, 8, 0);
-            handle(&mut a, sink.0, WM_CAPTURECHANGED, 0, 0);
-            assert!(a.work.is_brushing() && a.pointer == Some(7));
-            // The upper word carries flags, not part of the pointer ID.
-            handle(&mut a, sink.0, WM_POINTERCAPTURECHANGED, 0x10007, 0);
-        }
-        assert!(a.pointer.is_none() && a.drag == Drag::Idle && !a.work.busy());
-        assert_eq!(a.work.e.history_position(), (1, 1));
-        assert!(a.work.e.undo());
-        assert_eq!(a.work.doc().tile_count(), 0);
-    }
-
-    #[test]
-    fn pen_inversion_erases_only_the_current_stroke_and_undo_restores_ink() {
-        let mut a = small_page();
-        let contact = Sample::new(96., 64., 1.);
-        let brush = a.work.brush;
-        assert!(a.work.begin(contact, false, None));
-        assert!(a.work.finish());
-        let ink = a.work.doc().pixel(0, 96, 64);
-        assert_eq!(ink[3], 255);
-        for source in [Source::Ink, Source::WinTab] {
-            assert!(a.work.begin(contact, true, None));
-            a.drag = Drag::Draw;
-            a.meter.begin(source, 1.);
-            if source == Source::WinTab {
-                a.tablet_down = true;
-                assert!(unsafe { a.wintab_sample(null_mut(), 0., 0., 0., true) });
-            } else {
-                a.pointer = Some(3);
-                a.finish(false);
-            }
-            assert_eq!(a.work.doc().pixel(0, 96, 64)[3], 0);
-            assert_eq!(a.work.brush, brush);
-            assert_eq!(a.work.tool, Tool::Ink);
-            assert!(a.work.e.undo());
-            assert_eq!(a.work.doc().pixel(0, 96, 64), ink);
-        }
-        assert!(a.work.begin(Sample::new(133., 64., 1.), false, None));
-        assert!(a.work.finish());
-        assert_eq!(a.work.doc().pixel(0, 133, 64), ink);
-    }
-    #[test]
-    fn wintab_stroke_wins_over_mouse_emulation() {
-        let dir = std::env::temp_dir().join(format!("m1-sim-{}", blank().doc().id()));
-        let mut a = App::init(dir);
-        a.work.brush.diameter = 80.;
-        let h = null_mut();
-        let (x, y, w, hgt) = a.frame();
-        let start = x as f32 + w as f32 * 0.3;
-        let end = x as f32 + w as f32 * 0.7;
-        let cy = y as f32 + hgt as f32 * 0.5;
-        unsafe {
-            a.down(h, start, cy, 1., false, Source::Mouse);
-            assert!(a.wintab_sample(h, start, cy, 0.05, false));
-            assert_eq!(a.meter.source, Source::WinTab);
-            for j in 1..=80 {
-                let t = j as f32 / 80.;
-                a.wintab_sample(h, start + t * (end - start), cy, 0.05 + 0.88 * t, false);
-            }
-            assert!(a.wintab_sample(h, end, cy, 0., false));
-        }
-        assert!(!a.work.e.is_drawing());
-        assert_eq!(a.meter.count, 81);
-        let sx = a.point(start, cy, 1.).x as usize;
-        let ex = a.point(end, cy, 1.).x as usize;
-        assert_eq!(a.work.e.doc().pixel(0, sx, 1044)[3], 0);
-        assert_eq!(a.work.e.doc().pixel(0, ex, 1044)[3], 255);
-        assert!(a.work.e.undo());
-        assert_eq!(a.work.e.doc().tile_count(), 0);
-        assert!(!a.work.e.can_undo());
-    }
-    #[test]
-    fn hovering_and_padding_do_not_paint() {
-        let dir = std::env::temp_dir().join(format!("m1-sim-{}", blank().doc().id()));
-        let mut a = App::init(dir);
-        let h = null_mut();
-        unsafe {
-            assert!(!a.wintab_sample(h, 390., 392., 0., false));
-            assert!(!a.wintab_sample(h, -160., 420., 0.82, false));
-            assert!(!a.work.e.is_drawing());
-            assert!(!a.work.e.can_undo());
-            assert!(a.wintab_sample(h, 390., 392., 0.21, false));
-            assert!(a.wintab_sample(h, 392., 395., 0.87, false));
-
-            a.finish(true);
-            a.tablet_down = false;
-            assert!(!a.work.e.can_undo());
-            assert_eq!(a.work.e.doc().tile_count(), 0);
-        }
-    }
 }

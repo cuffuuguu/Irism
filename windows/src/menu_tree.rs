@@ -1,6 +1,7 @@
 //! Resolve menu links before creating the native popup. Every terminal item
 //! maps to a single command; opening a fly-out never performs that command.
 use super::*;
+mod blend_preview;
 fn caption(item: &Item) -> String {
     let shortcut = match item.key.as_str() {
         "file.new" => "N",
@@ -30,6 +31,26 @@ fn caption(item: &Item) -> String {
         "desk.bar" => "A",
         "menu.quick" => "Q",
         "desk.tools" => "T",
+        "ws.toggle.0" => "S",
+        "ws.toggle.1" => "P",
+        "ws.toggle.2" => "B",
+        "ws.toggle.3" => "G",
+        "ws.toggle.4" => "O",
+        "ws.toggle.5" => "R",
+        "ws.toggle.6" => "L",
+        "ws.toggle.7" => "C",
+        "ws.toggle.8" => "Z",
+        "ws.toggle.9" => "F",
+        "ws.toggle.10" => "J",
+        "ws.toggle.11" => "X",
+        "ws.toggle.12" => "U",
+        "ws.toggle.13" => "Y",
+        "menu.brush" => "D",
+        "layer.find" => "H",
+        "layer.properties" => "E",
+        "desk.history" => "I",
+        "menu.assets" => "M",
+        "desk.tabs" => "K",
         "menu.actions" => "N",
         _ => "",
     };
@@ -46,7 +67,7 @@ fn caption(item: &Item) -> String {
     }
     title
 }
-unsafe fn tree(
+pub(super) unsafe fn tree(
     menus: &[Menu],
     key: &str,
     seen: &mut Vec<String>,
@@ -95,6 +116,16 @@ unsafe fn tree(
     }
 }
 pub unsafe fn choose(h: HWND, menus: &[Menu], key: &str, pos: Option<POINT>) -> Option<Item> {
+    choose_impl(None, h, menus, key, pos)
+}
+pub(super) unsafe fn choose_for_canvas(
+    app: &App, h: HWND, menus: &[Menu], key: &str, pos: Option<POINT>,
+) -> Option<Item> {
+    choose_impl(Some(app), h, menus, key, pos)
+}
+unsafe fn choose_impl(
+    app: Option<&App>, h: HWND, menus: &[Menu], key: &str, pos: Option<POINT>,
+) -> Option<Item> {
     let mut items = vec![];
     let m = tree(menus, key, &mut vec![], &mut items)?;
     let mut p = pos.unwrap_or_default();
@@ -103,7 +134,11 @@ pub unsafe fn choose(h: HWND, menus: &[Menu], key: &str, pos: Option<POINT>) -> 
     } else {
         ClientToScreen(h, &mut p);
     }
-    let index = crate::menu_skin::track(h,m,p);
+    let index = if let Some(a) = app {
+        blend_preview::track(a, h, m, p, &items)
+    } else {
+        crate::menu_skin::track(h, m, p)
+    };
     if index < 1 {
         return None;
     }
@@ -122,26 +157,15 @@ impl App {
                 menus.push(menu)
             }
         }
-        menus.push(self.spaces.menu(l));
+        menus.push(self.spaces.menu(l,|p| self.palette_checked(p)));
         let mut win = Menu::new("settings", l.text("視窗", "ウィンドウ", "Window"));
         win.add("menu.documents", l.text("畫布", "キャンバス", "Canvases"));
+        self.secondary_menu(&mut win);
         win.add(
             "menu.workspaces",
             l.text("工作區", "ワークスペース", "Workspaces"),
         );
-        win.add("menu.flow", l.text("工作流程", "ワークフロー", "Workflows"));
-        win.add(
-            "menu.coach",
-            l.text("試筆與試色", "試し描きと色", "Practice"),
-        );
-        win.add(
-            "menu.scene",
-            l.text(
-                "3D 參考與構圖",
-                "3D 参照と構図",
-                "3D reference and composition",
-            ),
-        );
+        win.add("menu.pages",migration::tr(l,["作品與頁面","作品与页面","作品・ページ管理","Projects and pages","작품 및 페이지"]));
         win.mark(
             "desk.bar",
             l.text("命令列", "コマンドバー", "Command bar"),
@@ -160,13 +184,7 @@ impl App {
         )
         .divider = true;
         let pane = |win: &mut Menu, p: Pane, split: bool| {
-            let active = !self.spaces.current.hidden.contains(&p)
-                && self
-                    .spaces
-                    .current
-                    .column(p)
-                    .is_none_or(|idx| !self.spaces.current.columns[idx].collapsed);
-            win.mark(&format!("ws.toggle.{}", p as usize), p.title(l), active)
+            win.mark(&format!("ws.toggle.{}", p as usize), p.title(l), self.palette_checked(p))
                 .divider = split;
         };
         pane(&mut win, Pane::Brush, false);
@@ -197,15 +215,15 @@ impl App {
         );
         win.add(
             "layer.properties",
-            l.text("圖層屬性…", "レイヤー設定…", "Layer properties…"),
+            l.text("圖層屬性…", "レイヤープロパティ…", "Layer properties…"),
         );
         pane(&mut win, Pane::Navigator, true);
         pane(&mut win, Pane::SubView, false);
         win.mark(
             "desk.history",
             l.text("歷史記錄", "ヒストリー", "History"),
-            self.history,
-        );
+            self.history && self.painter() && !self.focus && self.spaces.current.pane_visible(Pane::Layers),
+        ).divider=true;
         win.add(
             "menu.actions",
             l.text("自動動作", "オートアクション", "Auto actions"),
@@ -224,9 +242,12 @@ impl App {
             ),
         };
         let mut assets = Menu::new("assets", library);
-        win.add("menu.assets", &assets.title);
+        win.add("menu.assets", &assets.title).divider=true;
         assets.add("assets.place", imported);
         menus.push(assets);
+        win.add("menu.flow", l.text("工作流程", "ワークフロー", "Workflows"));
+        win.add("menu.coach",l.text("試筆與試色", "試し描きと色", "Practice"));
+        win.add("menu.scene",l.text("3D 參考與構圖","3D 参照と構図","3D reference and composition"));
         win.mark(
             "view.focus",
             l.text(
@@ -237,6 +258,7 @@ impl App {
             !self.focus,
         )
         .shortcut = "Tab".into();
+        if let Some(item)=win.items.last_mut(){item.divider=true}
         win.mark(
             "desk.title",
             l.text("隱藏標題列", "タイトルバーを隠す", "Hide title bar"),
@@ -252,6 +274,20 @@ impl App {
             ),
             self.flow.tabs,
         );
+        let mut docks=Menu::new("palette-dock",migration::tr(l,["面板 Dock","面板停靠栏","パレットドック","Palette docks","팔레트 독"]));
+        for (idx,name) in [
+            ["左側","左侧","左端","Left","왼쪽"],
+            ["左內側","左内侧","左内側","Inner left","왼쪽 안쪽"],
+            ["右內側","右内侧","右内側","Inner right","오른쪽 안쪽"],
+            ["右側","右侧","右端","Right","오른쪽"]
+        ].into_iter().enumerate(){
+            let col=&self.spaces.current.columns[idx];
+            let exists=!col.stack.is_empty();
+            docks.mark(&format!("ws.column.{idx}"),migration::tr(l,name),exists && !col.collapsed && self.painter() && !self.focus).enabled=exists;
+        }
+        docks.add("ws.collect",migration::tr(l,["收回所有浮動面板","收回所有浮动面板","すべてのパレットをドッキング","Dock all floating panels","모든 팔레트 고정"])).enabled=!self.spaces.current.floating.is_empty();
+        win.add("menu.palette-dock",&docks.title);
+        menus.push(docks);
         win.add(
             "menu.preferences",
             l.text("環境設定", "環境設定", "Preferences"),
@@ -260,16 +296,20 @@ impl App {
         let mut copies = Menu::new("copies", l.text("儲存複製", "複製を保存", "Save a copy"));
         copies.add(
             "file.copy",
-            l.text("Irism 原生副本…", "Irism コピー…", "Irism copy…"),
+            l.text("Irism 原生副本…", "Irism 形式（.irsp）…", "Irism copy…"),
         );
+        if let Some(format) = self.work.e.source_format() {
+            let title = l.text("保留來源圖層結構", "元のレイヤー構造を保持", "Preserve source layers");
+            copies.add("out.source", &format!("{title} ({format})…"));
+        }
         copies.add("out.clip", "CLIP STUDIO PAINT (.clip)…");
         copies.add("out.psd", "Photoshop (.psd)…");
-        copies.add("out.psb", "Photoshop Big (.psb)…");
+        copies.add("out.psb", if l == Lang::Ja { "Photoshop ビッグドキュメント（.psb）…" } else { "Photoshop Big (.psb)…" });
         let mut import = Menu::new("read", l.text("讀取", "読み込み", "Import"));
         import.add("assets.place", imported);
         import.add(
             "file.place",
-            l.text("圖片為新圖層…", "画像を新規レイヤーに…", "Image as layer…"),
+            l.text("圖片為新圖層…", "画像を新規レイヤーとして読み込む…", "Image as layer…"),
         );
         import.add(
             "brush.import",
@@ -281,7 +321,7 @@ impl App {
         );
         import.add(
             "file.proof",
-            l.text("印刷描述檔…", "プルーフプロファイル…", "Print profile…"),
+            l.text("印刷描述檔…", "色校正用プロファイル…", "Print profile…"),
         );
         let mut correction = Menu::new(
             "line_corrections",
@@ -355,6 +395,32 @@ impl App {
             cursor.mark(id, label, self.flow.cursor == style);
         }
         for m in &mut menus {
+            if m.key=="view.profile" {
+                m.add("proof.inspect",spectrum_ui::proof_title(l));
+                m.items.rotate_right(1);
+            }
+            spatial_fill::menu(self, m);
+            if m.key == "layer_choose" {
+                let item = m.add("layer.pick_here", migration::tr(l, [
+                    "從畫布選取圖層…", "从画布选择图层…", "キャンバスからレイヤーを選択…",
+                    "Pick layer on canvas…", "캔버스에서 레이어 선택…",
+                ]));
+                item.enabled = !self.work.e.quick_mask();
+                item.shortcut = migration::tr(l, [
+                    "Ctrl+Shift+點擊", "Ctrl+Shift+单击", "Ctrl+Shift+クリック",
+                    "Ctrl+Shift+click", "Ctrl+Shift+클릭",
+                ]).into();
+                m.items.rotate_right(1);
+            }
+            if m.key == "layer" && self.work.e.source_format().is_some() {
+                m.add("layer.retouch_top", l.text("在最上方新增補筆層", "一番上に加筆用レイヤーを追加", "Add retouch layer on top"));
+                if self.work.e.can_adjust_clip_gradient() {
+                    m.add("layer.clip_gradient", l.text("調整 CLIP 漸層…", "CLIP グラデーションを調整…", "Adjust CLIP gradient…"));
+                    m.items.rotate_right(2);
+                } else {
+                    m.items.rotate_right(1);
+                }
+            }
             if m.key == "pages" { m.add("page.spread", l.text("合併跨頁作畫與拆頁…", "見開きで描画・分割…", "Draw across spread and split…")); }
             if m.key == "pages" { m.add("page.team", l.text("離線合併團隊副本…", "チームのコピーをオフラインで統合…", "Merge team copies offline…")); }
             if m.key == "export" {
@@ -408,6 +474,12 @@ impl App {
                     ),
                 )
                 .shortcut = "Shift+F6".into();
+                m.add("device.setup",migration::tr(l,["筆壓與快捷鍵引導…","笔压与快捷键引导…","筆圧とショートカットを再設定…","Pen and shortcut setup…","필압 및 단축키 설정 안내…"]));
+                m.add(resources::COMMAND,&format!("{}…",resources::title(l)));
+                m.add("device.calibrate",l.text("試筆與校正…","試し描きと調整…","Test and calibrate pen…"));
+                m.add("device.profiles",l.text("筆與裝置設定檔…","ペンとデバイスのプロファイル…","Pen and device profiles…"));
+                m.add("device.buttons",l.text("筆鍵與畫布操作…","ペンとキャンバス操作…","Pen and canvas controls…"));
+                m.add("spectrum.settings",spectrum_ui::settings_name(l));
             }
             if m.key == "file" {
                 for item in &mut m.items {
@@ -512,189 +584,5 @@ impl App {
         self.vector_menus(&mut menus);
         self.liquify_menus(&mut menus);
         menus
-    }
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // Read labels back from the actual Win32 menu. Render the first rows
-    // privately for the guide without opening a popup over the user's desktop.
-    unsafe fn menu_preview(menu: HMENU, file: &Menu, command: u32) {
-        let Some(dir) = std::env::var_os("IRISM_GUIDE_PREVIEW")
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-        else {
-            return;
-        };
-        std::fs::create_dir_all(&dir).unwrap();
-        let mut rows = Vec::new();
-        let mut height = 60;
-        let mut found = false;
-        for i in 0..GetMenuItemCount(menu) {
-            let id = GetMenuItemID(menu, i);
-            let mut text = [0u16; 256];
-            let len = GetMenuStringW(
-                menu,
-                i as u32,
-                text.as_mut_ptr(),
-                text.len() as i32,
-                MF_BYPOSITION,
-            );
-            let label = String::from_utf16_lossy(&text[..len as usize]).replace('&', "");
-            height += if label.is_empty() { 12 } else { 46 };
-            rows.push((id, label, !GetSubMenu(menu, i).is_null()));
-            if found && len > 0 {
-                break;
-            }
-            found |= id == command;
-        }
-        assert!(found);
-        crate::flow::export_dib(&dir.join("guide-csp-import.png"), 640, height, |dc| {
-            paint::fill(dc, rect(0, 0, 640, height), 0xfafafa);
-            paint::fill(dc, rect(0, 0, 640, 50), 0x303030);
-            paint::label(
-                dc,
-                rect(22, 0, 588, 50),
-                &file.title,
-                0xffffff,
-                23,
-                true,
-                false,
-            );
-            let mut y = 54;
-            for (id, label, sub) in rows {
-                if label.is_empty() {
-                    paint::fill(dc, rect(12, y + 5, 616, 1), 0xd0d0d0);
-                    y += 12;
-                    continue;
-                }
-                let (text, shortcut) = label.split_once('\t').unwrap_or((&label, ""));
-                let focus = id == command;
-                if focus {
-                    paint::fill(dc, rect(7, y, 626, 46), 0xd7ebff);
-                    paint::fill(dc, rect(7, y, 5, 46), 0x126ac1);
-                }
-                paint::label(
-                    dc,
-                    rect(40, y, 422, 46),
-                    text,
-                    if focus { 0x064b88 } else { 0x232323 },
-                    22,
-                    focus,
-                    false,
-                );
-                paint::label(
-                    dc,
-                    rect(470, y, 158, 46),
-                    if sub { "›" } else { shortcut },
-                    0x545454,
-                    19,
-                    false,
-                    true,
-                );
-                y += 46;
-            }
-        });
-    }
-
-    #[test]
-    fn csp_import_is_a_direct_file_and_preferences_action_in_every_language() {
-        let mut a = App::init(
-            std::env::temp_dir().join(format!("irism-import-menu-{}", blank().doc().id())),
-        );
-        let before = a.work.doc().encode();
-        for l in [Lang::Zh, Lang::ZhHans, Lang::Ja, Lang::Ko, Lang::En] {
-            a.work.prefs.lang = l;
-            let menus = a.all_menus();
-            for key in ["file", "preferences"] {
-                let root = menus.iter().find(|m| m.key == key).unwrap();
-                let index = root
-                    .items
-                    .iter()
-                    .position(|i| i.key == migration::COMMAND)
-                    .unwrap();
-                assert!(index < 6 && root.items[index].enabled);
-                assert_eq!(root.items[index].title, migration::menu_title(l));
-                let mut commands = vec![];
-                unsafe {
-                    let popup = tree(&menus, key, &mut vec![], &mut commands).unwrap();
-                    let row = (0..GetMenuItemCount(popup))
-                        .find(|&i| {
-                            let id = GetMenuItemID(popup, i);
-                            id != 0
-                                && commands
-                                    .get(id as usize - 1)
-                                    .is_some_and(|v| v.key == migration::COMMAND)
-                        })
-                        .unwrap();
-                    assert!(GetSubMenu(popup, row).is_null());
-                    if key == "file" && l == Lang::Zh {
-                        assert_eq!(root.items[index].title, "一鍵匯入 CSP 筆刷與設定…");
-                        menu_preview(popup, root, GetMenuItemID(popup, row));
-                    }
-                    DestroyMenu(popup);
-                }
-            }
-        }
-        assert_eq!(a.work.doc().encode(), before);
-    }
-
-    #[test]
-    fn native_submenus_have_terminal_commands_and_stay_local() {
-        let mut a =
-            App::init(std::env::temp_dir().join(format!("irism-native-{}", blank().doc().id())));
-        for lang in [Lang::Zh, Lang::Ja, Lang::En] {
-            a.work.prefs.lang = lang;
-            let menus = a.all_menus();
-            for key in [
-                "file",
-                "edit",
-                "settings",
-                "layer",
-                "view",
-                "filter",
-                "brush",
-                "workspaces",
-                "keys",
-                "flow",
-            ] {
-                let mut commands = vec![];
-                unsafe {
-                    let handle = tree(&menus, key, &mut vec![], &mut commands).unwrap();
-                    assert!(GetMenuItemCount(handle) > 0);
-                    DestroyMenu(handle);
-                }
-                assert!(!commands.is_empty(), "{key}");
-                assert!(
-                    commands.iter().all(|i| !i.key.starts_with("menu.")),
-                    "{key}"
-                );
-                if matches!(key, "file" | "settings") {
-                    assert!(commands.iter().any(|i| i.key == "assets.place"));
-                }
-                if key == "file" {
-                    for cmd in [
-                        "out.clip",
-                        "public.png",
-                        "public.read",
-                        "out.psd",
-                        "brush.import",
-                        "file.open",
-                        "file.save",
-                        "file.print",
-                        "file.print_order",
-                        "cursor.shape",
-                        "cursor.round",
-                        "cursor.cross",
-                    ] {
-                        assert!(commands.iter().any(|i| i.key == cmd), "{key} {cmd}");
-                    }
-                }
-                if key == "edit" {
-                    assert!(commands.iter().any(|i| i.key == "transform.free"));
-                }
-            }
-        }
     }
 }

@@ -29,7 +29,6 @@ pub(crate) unsafe fn style_children(dialog: HWND) {
     }
 }
 
-
 pub(super) unsafe fn smooth(dc: HDC, r: RECT, draw: impl Fn(HDC, RECT)) {
     let (w, h) = (r.right - r.left, r.bottom - r.top);
     if w <= 0 || h <= 0 {

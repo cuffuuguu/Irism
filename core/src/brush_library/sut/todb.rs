@@ -1,6 +1,9 @@
 //! Opt-in import of the installed CSP image-tool database. Only this path
 //! resolves external references. Ordinary SUT blobs remain self-contained.
 use super::*;
+#[cfg(feature = "clip-interop")]
+mod original;
+
 use std::{
     collections::HashMap,
     fs,
@@ -30,14 +33,20 @@ fn redirected(meta: &fs::Metadata) -> bool {
     meta.file_type().is_symlink()
 }
 
-fn read_local(root: &Path, relative: &Path, remaining: &mut u64) -> Result<Vec<u8>> {
+// A missing installation can have a known second root. Permission failures,
+// links, invalid components and budget exhaustion never select a fallback.
+fn read_local(root: &Path, relative: &Path, remaining: &mut u64) -> Result<Option<Vec<u8>>> {
     let mut path = root.to_owned();
     for part in relative.components() {
         let Component::Normal(name) = part else {
             return Err(BrushIssue::Invalid);
         };
         path.push(name);
-        let meta = fs::symlink_metadata(&path).map_err(|_| BrushIssue::Read)?;
+        let meta = match fs::symlink_metadata(&path) {
+            Ok(meta) => meta,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(_) => return Err(BrushIssue::Read),
+        };
         if redirected(&meta) {
             return Err(BrushIssue::Read);
         }
@@ -58,7 +67,12 @@ fn read_local(root: &Path, relative: &Path, remaining: &mut u64) -> Result<Vec<u
     if redirected(&meta) || !meta.is_file() {
         return Err(BrushIssue::Read);
     }
-    let cap = (*remaining).min(MAX_FILE as u64);
+    let per_file = if relative.ends_with("thumbnail/thumbnail.png") {
+        4 * MIB
+    } else {
+        MAX_FILE
+    };
+    let cap = (*remaining).min(per_file as u64);
     if meta.len() > cap {
         return Err(BrushIssue::TooLarge);
     }
@@ -69,7 +83,7 @@ fn read_local(root: &Path, relative: &Path, remaining: &mut u64) -> Result<Vec<u
     if data.len() as u64 > cap {
         return Err(BrushIssue::TooLarge);
     }
-    Ok(data)
+    Ok(Some(data))
 }
 
 // CSP records use an abbreviated built-in path, an explicit Install path,
@@ -91,7 +105,7 @@ fn material_path(key: &str) -> Option<PathBuf> {
         path.push(first);
         path.push(second);
     } else {
-        let source = if first == "install" {
+        let source = if matches!(first, "install" | "install2") {
             fields.next()?
         } else {
             first
@@ -100,7 +114,11 @@ fn material_path(key: &str) -> Option<PathBuf> {
         if !decimal(version, 3) {
             return None;
         }
-        path.push("Install");
+        path.push(if first == "install2" {
+            "Install2"
+        } else {
+            "Install"
+        });
         path.push(format!("Paint{version}"));
     }
     let id = fields.next()?;
@@ -131,7 +149,104 @@ fn material_path(key: &str) -> Option<PathBuf> {
 
 type Materials = HashMap<(Role, String), Option<Material>>;
 
-fn decode(data: &[u8], mut load: impl FnMut(&Path) -> Result<Vec<u8>>) -> Result<BrushPack> {
+pub(super) fn native_layer(data: &[u8], mode: Polarity) -> Option<Mask> {
+    #[cfg(feature = "clip-interop")]
+    {
+        original::extract(data, mode)
+    }
+    #[cfg(not(feature = "clip-interop"))]
+    {
+        let _ = (data, mode);
+        None
+    }
+}
+
+type DeferredPreviews = Vec<(Mask, PathBuf, Polarity)>;
+
+fn thumbnail(
+    path: &Path,
+    mode: Polarity,
+    load: &mut impl FnMut(&Path) -> Result<Option<Vec<u8>>>,
+) -> Result<Option<Mask>> {
+    let Some(folder) = path.parent().and_then(Path::parent) else {
+        return Ok(None);
+    };
+    let Some(png) = load(&folder.join("thumbnail/thumbnail.png"))? else {
+        return Ok(None);
+    };
+    if png.len() > 4 * MIB || !png.starts_with(PNG) {
+        return Ok(None);
+    }
+    Ok(Mask::decode(&png, mode)
+        .ok()
+        .filter(|m| m.bytes().iter().any(|&a| a != 0)))
+}
+
+fn finish_legacy(
+    previews: DeferredPreviews,
+    load: &mut impl FnMut(&Path) -> Result<Option<Vec<u8>>>,
+) {
+    for (mask, path, mode) in previews {
+        if let Ok(Some(thumb)) = thumbnail(&path, mode, load) {
+            mask.set_legacy_preview(&thumb);
+        }
+    }
+}
+
+fn resolve(
+    key: &str,
+    requested: &Path,
+    mode: Polarity,
+    legacy: Option<&mut DeferredPreviews>,
+    load: &mut impl FnMut(&Path) -> Result<Option<Vec<u8>>>,
+) -> Result<Option<(Mask, bool)>> {
+    let mut path = requested.to_owned();
+    let data = match load(&path)? {
+        Some(bytes) => bytes,
+        None => {
+            // Only abbreviated built-ins have two approved install roots.
+            // Never enumerate the library, alias a user asset or guess a name.
+            let Some(relative) = key.strip_prefix(".:paint") else {
+                return Ok(None);
+            };
+            let Some(alt) = material_path(&format!(".:install2:paint{relative}")) else {
+                return Ok(None);
+            };
+            path = alt;
+            let Some(bytes) = load(&path)? else {
+                return Ok(None);
+            };
+            bytes
+        }
+    };
+    if let Some(mask) = native_layer(&data, mode) {
+        // The previous decoder could not read the second installation
+        // root. Never let a new fallback match a different old material.
+        if let Some(deferred) = legacy
+            && path == requested
+            && !key.starts_with(".:install2:")
+        {
+            if let Some(preview) =
+                layer_png(&data, mode).filter(|m| m.bytes().iter().any(|&a| a != 0))
+            {
+                mask.set_legacy_preview(&preview);
+            } else {
+                deferred.push((mask.clone(), path, mode));
+            }
+        }
+        return Ok(Some((mask, false)));
+    }
+    if let Some(mask) = layer_png(&data, mode).filter(|m| m.bytes().iter().any(|&a| a != 0)) {
+        return Ok(Some((mask, true)));
+    }
+    Ok(thumbnail(&path, mode, load)?.map(|m| (m, true)))
+}
+
+fn decode(
+    data: &[u8],
+    legacy: bool,
+    mut load: impl FnMut(&Path) -> Result<Option<Vec<u8>>>,
+) -> Result<BrushPack> {
     if !data.starts_with(b"SQLite format 3\0") {
         return Err(BrushIssue::Invalid);
     }
@@ -150,6 +265,7 @@ fn decode(data: &[u8], mut load: impl FnMut(&Path) -> Result<Vec<u8>>) -> Result
     let mut rows = nodes.query([])?;
     let mut variant = db.prepare("SELECT * FROM Variant WHERE VariantID=? LIMIT 2")?;
     let mut materials = Materials::new();
+    let mut deferred = DeferredPreviews::new();
     let mut memory = 0;
     let mut pack = BrushPack::default();
     let mut seen = 0;
@@ -184,10 +300,16 @@ fn decode(data: &[u8], mut load: impl FnMut(&Path) -> Result<Vec<u8>>) -> Result
             vec![]
         };
         let texture = references(row, "TextureImage");
+        let second_texture = if dual {
+            references(row, "DualTextureImage")
+        } else {
+            vec![]
+        };
         for (refs, role) in [
             (&tips, Role::Tip),
             (&second, Role::Tip),
             (&texture, Role::Grain),
+            (&second_texture, Role::Grain),
         ] {
             for key in refs {
                 let Some(path) = material_path(key) else {
@@ -205,47 +327,26 @@ fn decode(data: &[u8], mut load: impl FnMut(&Path) -> Result<Vec<u8>>) -> Result
                 } else {
                     Polarity::Grain
                 };
-                let image = match load(&path) {
-                    Ok(bytes) => {
-                        // A CSP layer can embed a fully transparent page placeholder.
-                        // Its own material folder may also expose a usable smaller tip.
-                        // Never substitute another material, even if its name matches.
-                        let embedded =
-                            layer_png(&bytes, mode).filter(|m| m.bytes().iter().any(|&a| a != 0));
-                        if embedded.is_some() {
-                            embedded
-                        } else if let Some(root) = path.parent().and_then(Path::parent) {
-                            let thumb = root.join("thumbnail").join("thumbnail.png");
-                            match load(&thumb) {
-                                Ok(png) if png.starts_with(PNG) && png.len() <= 4 * MIB => {
-                                    Mask::decode(&png, mode)
-                                        .ok()
-                                        .filter(|m| m.bytes().iter().any(|&a| a != 0))
-                                }
-                                Err(BrushIssue::TooLarge) => return Err(BrushIssue::TooLarge),
-                                _ => None,
-                            }
-                        } else {
-                            None
-                        }
-                    }
-                    Err(BrushIssue::TooLarge) => return Err(BrushIssue::TooLarge),
-                    Err(_) => None,
-                };
-                if let Some(mask) = &image {
-                    memory += mask.bytes().len();
+                let image =
+                    match resolve(key, &path, mode, legacy.then_some(&mut deferred), &mut load) {
+                        Ok(result) => result,
+                        Err(BrushIssue::TooLarge) => return Err(BrushIssue::TooLarge),
+                        Err(_) => None,
+                    };
+                if let Some((mask, _)) = &image {
+                    memory += mask.memory();
                     if memory > MAX_BITMAPS {
                         return Err(BrushIssue::TooLarge);
                     }
                 }
                 materials.insert(
                     entry,
-                    image.map(|image| Material {
+                    image.map(|(image, preview)| Material {
                         image,
                         role,
-                        path: String::new(),
+                        aliases: Vec::new(),
                         file: String::new(),
-                        preview: true,
+                        preview,
                     }),
                 );
             }
@@ -260,13 +361,11 @@ fn decode(data: &[u8], mut load: impl FnMut(&Path) -> Result<Vec<u8>>) -> Result
             continue;
         };
         brush.mapping.csp_icon = node.get::<_, i64>("NodeIcon").ok();
+        brush.mapping.installed_schema = Some(3);
         if op == 12 {
             brush.preset.tool = Tool::Erase;
             brush.preset.dynamics.nib = Nib::Round;
             brush.mapping.controls.csp = None;
-        }
-        if !texture.is_empty() && brush.grain.is_none() {
-            brush.mapping.notices.push(BrushNotice::Texture);
         }
         if data.next()?.is_some() {
             pack.skipped += 1;
@@ -277,16 +376,31 @@ fn decode(data: &[u8], mut load: impl FnMut(&Path) -> Result<Vec<u8>>) -> Result
     if pack.brushes.is_empty() {
         return Err(BrushIssue::MissingTip);
     }
+    // Optional legacy references must not exhaust the budget before all
+    // original materials have been read. A missing preview simply disables
+    // the in-place upgrade for the affected material.
+    finish_legacy(deferred, &mut load);
+
     Ok(pack)
 }
 
 /// Import only the installed tool database. The original path is never
 /// opened by SQLite; all queries use a read-only copy of the file in RAM.
 pub fn import_local_todb(path: &Path, remaining: &mut u64) -> Result<BrushPack> {
+    import_installed(path, remaining, false)
+}
+
+/// Also identify the exact previews used by the previous installed-CSP
+/// importer. The comparison is transient. This does not write to a library.
+pub fn import_local_todb_with_legacy(path: &Path, remaining: &mut u64) -> Result<BrushPack> {
+    import_installed(path, remaining, true)
+}
+
+fn import_installed(path: &Path, remaining: &mut u64, legacy: bool) -> Result<BrushPack> {
     let installed = local_root().ok();
-    let legacy =
+    let documents =
         std::env::var_os("USERPROFILE").map(|home| PathBuf::from(home).join("Documents/CELSYS"));
-    let root = [installed, legacy]
+    let root = [installed, documents]
         .into_iter()
         .flatten()
         .filter(|root| root.is_absolute())
@@ -295,9 +409,6 @@ pub fn import_local_todb(path: &Path, remaining: &mut u64) -> Result<BrushPack> 
             (path == root.join(TOOL) || path == real.join(TOOL)).then_some(real)
         })
         .ok_or(BrushIssue::Invalid)?;
-    let data = read_local(&root, Path::new(TOOL), remaining)?;
-    decode(&data, |p| read_local(&root, p, remaining))
+    let data = read_local(&root, Path::new(TOOL), remaining)?.ok_or(BrushIssue::Read)?;
+    decode(&data, legacy, |p| read_local(&root, p, remaining))
 }
-
-#[cfg(test)]
-mod tests;

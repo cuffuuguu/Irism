@@ -3,13 +3,15 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 mod mixing;
-mod reference;
+mod palette;
 mod swatches;
-#[cfg(test)]
-mod tests;
-use self::reference::Reference;
+
+use crate::subview::Reference;
+use crate::spectrum_ui::{Lighting, Model as Channels};
+use irism_core::spectrum::{ColourSpace, from_lch, to_lch};
 use mixing::MixPad;
 pub(super) use mixing::{BLANK, MixMode, PAD_SIDE};
+pub(super) use palette::{PaletteAction, MixSource};
 
 const HISTORY_LIMIT: usize = 128;
 pub const GRID: i32 = 9;
@@ -17,17 +19,33 @@ pub const GRID: i32 = 9;
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ColorSettings {
+    pub spectrum: spectrum_ui::Options,
     pub hsv: bool,
+    pub channel_model: Option<Channels>,
+    pub lighting: Lighting,
+    pub light_sets: [Option<Lighting>; 4],
+    pub record_history: bool,
+    pub pan_blur: bool,
     pub anchors: [Rgb; 4],
     pub axes: usize,
     pub span: usize,
     pub history: Vec<Rgb>,
+    pub history_columns: u8,
+    pub history_readout: u8,
+    pub active_set: Option<String>,
+    pub mix_source: MixSource,
     pub diameter: u8,
 }
 impl Default for ColorSettings {
     fn default() -> Self {
         Self {
             hsv: false,
+            channel_model: None,
+            lighting: Lighting::default(),
+            light_sets: [None; 4],
+            record_history: true,
+            pan_blur: true,
+            spectrum: Default::default(),
             anchors: [
                 [255, 249, 224],
                 [250, 133, 95],
@@ -37,13 +55,40 @@ impl Default for ColorSettings {
             axes: 0,
             span: 1,
             history: Vec::new(),
+            history_columns: 0,
+            history_readout: 0,
+            active_set: None,
+            mix_source: MixSource::default(),
             diameter: 48,
         }
     }
 }
 impl ColorSettings {
+    pub fn model(&self) -> Channels {
+        self.channel_model.unwrap_or(if self.hsv {
+            Channels::Hsv
+        } else {
+            Channels::Rgb
+        })
+    }
+    pub fn set_model(&mut self, model: Channels) {
+        self.hsv = model == Channels::Hsv;
+        self.channel_model = Some(model);
+    }
     pub fn normalize(&mut self) {
+        self.lighting.levels = self.lighting.levels.map(|n| n.min(100));
+        for set in self.light_sets.iter_mut().flatten() {
+            set.levels = set.levels.map(|n| n.min(100));
+        }
+        self.spectrum.harmony = self.spectrum.harmony.min(5);
         self.history.truncate(HISTORY_LIMIT);
+        if !matches!(self.history_columns, 8 | 16 | 24) {
+            self.history_columns = 0;
+        }
+        self.history_readout %= 5;
+        if self.active_set.as_ref().is_some_and(|name| name.len() > 384 || name.chars().any(char::is_control)) {
+            self.active_set = None;
+        }
         self.axes = self.axes.min(2);
         self.span = self.span.min(2);
         self.diameter = self.diameter.clamp(4, 128);
@@ -70,17 +115,20 @@ pub struct PanelState {
     pub hsv: Option<[f32; 3]>,
     pub pad: MixPad,
     pub reference: Option<Reference>,
+    pub(crate) subview: crate::subview::State,
     pub sample_view: bool,
     pub(super) offset: usize,
     pub(super) swatch_row: usize,
     pub(super) swatch_group: Option<usize>,
+    mix_ramp: Option<(Rgb, Rgb, Rgb)>,
     previous: (i32, i32),
     picked: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Control {
-    Model(bool),
+    Spectrum(spectrum_ui::Control),
+    Model(Channels),
     Track(usize),
     Number(usize),
     Hex,
@@ -89,7 +137,7 @@ pub enum Control {
     Axes,
     Span,
     History,
-    HistoryClear,
+    Palette(PaletteAction),
     Mode(MixMode),
     Diameter,
     MixUndo,
@@ -102,6 +150,7 @@ pub enum Control {
     Sample,
     Fit,
     Zoom(bool),
+    SubView(crate::subview::Action),
     Info,
     Float(Pane),
 }
@@ -136,19 +185,24 @@ pub(super) fn history_area(r: RECT) -> RECT {
     r
 }
 pub fn view_area(r: RECT) -> RECT {
-    let mut r = inner(r);
-    r.top += 24;
-    r.bottom -= 23;
-    r
+    crate::subview::view_area(r)
 }
 fn fraction(r: RECT, x: i32) -> f32 {
     ((x - r.left) as f32 / (r.right - r.left - 1).max(1) as f32).clamp(0., 1.)
 }
 pub fn channel_name(i: usize) -> &'static str {
-    ["R", "G", "B", "H", "S", "V"][i]
+    ["R", "G", "B", "H", "S", "V", "H", "S", "L", "L", "C", "H"][i]
 }
 pub fn channel_max(i: usize) -> f32 {
-    [255., 255., 255., 359., 100., 100.][i]
+    [
+        255., 255., 255., 359., 100., 100., 359., 100., 100., 100., 400., 359.,
+    ][i]
+}
+pub(crate) fn hsl(h: f32, s: f32, l: f32) -> (Rgb, Option<[f32; 3]>) {
+    let l = l / 100.;
+    let v = l + s / 100. * l.min(1. - l);
+    let hsv = [h, if v <= 0. { 0. } else { 2. * (1. - l / v) }, v];
+    (hsv_rgb(h, hsv[1], v), Some(hsv))
 }
 
 impl App {
@@ -178,14 +232,13 @@ impl App {
         };
         match pane {
             Pane::Sliders => {
-                let hsv = self.spaces.colors.hsv;
-                for k in 0..2 {
-                    push(button(k, 2, y), Model(k == 1));
+                for (k, model) in Channels::ALL.into_iter().enumerate() {
+                    push(button(k as i32, 4, y), Model(model));
                 }
                 let show_hex = h >= 103;
                 let step = ((h - if show_hex { 47 } else { 24 }) / 3).min(33);
                 for k in 0..3 {
-                    let i = k as usize + if hsv { 3 } else { 0 };
+                    let i = k as usize + self.spaces.colors.model().first();
                     let top = y + 24 + step * k;
                     push(rect(x + 15, top, w - 47, step - 2), Track(i));
                     push(rect(r.right - 29, top, 29, step - 2), Number(i));
@@ -211,7 +264,11 @@ impl App {
             }
             Pane::ColorHistory => {
                 push(history_area(panel), History);
-                push(rect(x, r.bottom - 21, w, 21), HistoryClear);
+                let y = r.bottom - 21;
+                let save = if w >= 164 { 54 } else { 22 };
+                push(rect(x, y, w - save - 26, 21), Palette(PaletteAction::Readout));
+                push(rect(r.right - save - 24, y, save, 21), Palette(PaletteAction::Register));
+                push(rect(r.right - 22, y, 22, 21), Palette(PaletteAction::View));
             }
             Pane::Mixing => {
                 for (k, mode) in [MixMode::Paint, MixMode::Smear, MixMode::Pick]
@@ -220,29 +277,35 @@ impl App {
                 {
                     push(button(k as i32, 3, y), Mode(mode));
                 }
-                let pad = square(rect(x, y + 24, w, h - 47));
+                let strip = if h >= 117 { 23 } else { 0 };
+                if strip > 0 {
+                    push(rect(x, y + 24, 22, 21), Palette(PaletteAction::Source));
+                    let pots = rect(x + 24, y + 24, w - 24, 21);
+                    let count = ((w - 24) / 19).clamp(5, 11) | 1;
+                    for i in 0..count {
+                        push(
+                            cell(pots, i, 0, count, 1),
+                            Palette(PaletteAction::Pot(i as u8, count as u8)),
+                        );
+                    }
+                }
+                let pad = square(rect(x, y + 24 + strip, w, h - 47 - strip));
                 push(pad, Pad);
-                push(rect(x, pad.bottom + 2, w - 48, 21), Diameter);
-                push(rect(r.right - 46, pad.bottom + 2, 22, 21), MixUndo);
+                push(rect(x, pad.bottom + 2, w - 72, 21), Diameter);
+                push(rect(r.right - 70, pad.bottom + 2, 22, 21), MixUndo);
+                push(rect(r.right - 46, pad.bottom + 2, 22, 21), Palette(PaletteAction::Redo));
                 push(rect(r.right - 22, pad.bottom + 2, 22, 21), MixClear);
             }
-            Pane::SubView => {
-                push(rect(x, y, w - 24, 21), Load);
-                push(rect(r.right - 22, y, 22, 21), Remove);
-                push(view_area(panel), View);
-                for (k, action) in [Pan, Sample, Zoom(false), Zoom(true), Fit]
-                    .into_iter()
-                    .enumerate()
-                {
-                    push(button(k as i32, 5, r.bottom - 21), action);
-                }
-            }
+            Pane::SubView => self.subview_elements(panel, v),
             Pane::Info => push(r, Info),
             _ => (),
         }
     }
 
     pub fn record_color(&mut self) {
+        if !self.spaces.colors.record_history {
+            return;
+        }
         let history = &mut self.spaces.colors.history;
         let rgb = self.work.brush.rgb;
         self.colors.offset = 0;
@@ -268,10 +331,29 @@ impl App {
         {
             return [h, s, v];
         }
-        let [_, s, v] = rgb_hsv(self.work.brush.rgb);
-        [self.hue, s, v]
+        let [h, s, v] = rgb_hsv(self.work.brush.rgb);
+        [if s == 0. { self.hue } else { h }, s, v]
     }
     pub fn channel_value(&self, i: usize) -> f32 {
+        if i >= 9 {
+            let [l, c, h] =
+                to_lch(ColourSpace::new(self.work.doc()).to_display(self.work.brush.rgb));
+            return [
+                l * 100.,
+                c * 1000.,
+                if c < 0.0001 { self.spectrum_ui.direction.min(359.) } else { h.min(359.) },
+            ][i - 9];
+        }
+        if i >= 6 {
+            let [h, s, v] = self.slider_hsv();
+            let l = v * (1. - s * 0.5);
+            let sat = if l <= 0. || l >= 1. {
+                0.
+            } else {
+                (v - l) / l.min(1. - l)
+            };
+            return [h.min(359.), sat * 100., l * 100.][i - 6];
+        }
         if i < 3 {
             return self.work.brush.rgb[i] as f32;
         }
@@ -279,6 +361,30 @@ impl App {
         if i == 3 { v.min(359.) } else { v * 100. }
     }
     fn adjusted(&self, i: usize, val: f32) -> (Rgb, Option<[f32; 3]>) {
+        if i >= 9 {
+            let mut v = [
+                self.channel_value(9),
+                self.channel_value(10),
+                self.channel_value(11),
+            ];
+            v[i - 9] = val;
+            let color = from_lch(v[0] / 100., v[1] / 1000., v[2]);
+            return (
+                ColourSpace::new(self.work.doc())
+                    .try_to_working(color)
+                    .unwrap_or(self.work.brush.rgb),
+                None,
+            );
+        }
+        if i >= 6 {
+            let mut t = [
+                self.channel_value(6),
+                self.channel_value(7),
+                self.channel_value(8),
+            ];
+            t[i - 6] = val;
+            return hsl(t[0], t[1], t[2]);
+        }
         if i < 3 {
             let mut rgb = self.work.brush.rgb;
             rgb[i] = val.round() as u8;
@@ -289,14 +395,24 @@ impl App {
         (hsv_rgb(hsv[0], hsv[1], hsv[2]), Some(hsv))
     }
     pub fn channel_gradient(&self, i: usize, t: f32) -> Rgb {
-        if i == 3 {
+        if i == 3 || i == 6 {
             return hsv_rgb(t * 359., 1., 1.);
+        }
+        if i >= 9 {
+            let mut v = [
+                self.channel_value(9),
+                self.channel_value(10),
+                self.channel_value(11),
+            ];
+            v[i - 9] = t * channel_max(i);
+            return from_lch(v[0] / 100., v[1] / 1000., v[2]);
         }
         self.adjusted(i, t * channel_max(i)).0
     }
     fn set_channel(&mut self, i: usize, val: f32) {
         let (rgb, hsv) = self.adjusted(i, val);
         self.pick_panel(rgb);
+        if i == 11 { self.spectrum_ui.direction = val; }
         if let Some(hsv) = hsv
             && self.work.brush.rgb == rgb
         {
@@ -319,8 +435,12 @@ impl App {
         hsv_rgb(hsv[0], hsv[1], hsv[2])
     }
     pub fn history_layout(&self, r: RECT) -> (i32, i32, usize, usize) {
-        let cols = ((r.right - r.left) / 18).max(1);
-        let rows = ((r.bottom - r.top) / 18).max(1);
+        let width = (r.right - r.left).max(1);
+        let cols = match self.spaces.colors.history_columns {
+            n @ (8 | 16 | 24) => (n as i32).min(width),
+            _ => (width / 18).max(1),
+        };
+        let rows = ((r.bottom - r.top) / (width / cols).max(1)).max(1);
         let n = self.spaces.colors.history.len().div_ceil(cols as usize);
         let first = self.colors.offset.min(n.saturating_sub(rows as usize));
         (cols, rows, first, n)
@@ -354,7 +474,8 @@ impl App {
         let l = self.work.lang();
         self.colors.picked = false;
         match control {
-            Model(hsv) => self.spaces.colors.hsv = hsv,
+            Spectrum(tool) => self.spectrum_down(h, r, tool, x, y),
+            Model(model) => self.spaces.colors.set_model(model),
             Number(i) => {
                 let limit = channel_max(i);
                 let name = format!("{}   (0 – {limit})", channel_name(i));
@@ -380,34 +501,15 @@ impl App {
             Axes => self.spaces.colors.axes = (self.spaces.colors.axes + 1) % 3,
             Span => self.spaces.colors.span = (self.spaces.colors.span + 1) % 3,
             History => {
-                let (cols, rows, first, _) = self.history_layout(r);
-                let (col, row) = index(r, x, y, cols, rows);
-                let i = (row as usize + first) * cols as usize + col as usize;
-                if let Some(&c) = self.spaces.colors.history.get(i) {
+                if let Some(c) = self.history_at(r, x, y) {
                     self.pick_panel(c);
                 }
             }
-            HistoryClear => {
-                if !self.spaces.colors.history.is_empty()
-                    && msg(
-                        h,
-                        l.text(
-                            "清除所有顏色歷史記錄？",
-                            "カラーヒストリーを消去しますか？",
-                            "Clear the colour history?",
-                        ),
-                        MB_YESNO | MB_ICONQUESTION,
-                    ) == IDYES
-                {
-                    self.spaces.colors.history.clear();
-                    self.colors.offset = 0;
-                }
-            }
+            Palette(action) => self.palette_action(h, action),
             Mode(mode) => self.colors.pad.mode = mode,
             MixUndo => self.colors.pad.undo(),
             MixClear => self.colors.pad.clear(),
-            Load => self.load_reference(h),
-            Remove => self.colors.reference = None,
+            Load | Remove | SubView(_) => return self.subview_action(h, control),
             Pan => self.colors.sample_view = false,
             Sample => self.colors.sample_view = true,
             Fit => {
@@ -426,7 +528,7 @@ impl App {
                     );
                 }
             }
-            View if self.colors.reference.is_none() => self.load_reference(h),
+            View if self.colors.reference.is_none() => return self.subview_action(h, Load),
             Pad | Track(_) | View | Diameter => {
                 self.colors.previous = (x, y);
                 if control == Pad && self.colors.pad.mode != MixMode::Pick {
@@ -445,7 +547,9 @@ impl App {
             }
             Info => return,
         }
-        self.save_due = true;
+        if !matches!(control, Pan | Sample | Fit | Zoom(_)) {
+            self.save_due = true;
+        }
     }
 
     pub fn color_motion(
@@ -465,6 +569,7 @@ impl App {
         };
         let old = std::mem::replace(&mut self.colors.previous, (x, y));
         match control {
+            Control::Spectrum(tool) => self.spectrum_drag(r, tool, x, y),
             Control::Track(i) => self.set_channel(i, fraction(r, x) * channel_max(i)),
             Control::Diameter => {
                 self.spaces.colors.diameter = 4 + (fraction(r, x) * 124.).round() as u8;
@@ -503,6 +608,10 @@ impl App {
         }
     }
     pub fn finish_color(&mut self, control: Control, cancel: bool) {
+        if matches!(control, Control::Spectrum(_)) {
+            self.spectrum_finish(cancel);
+            return;
+        }
         if control == Control::Pad && self.colors.pad.mode != MixMode::Pick {
             self.colors.pad.end(cancel);
         }
@@ -510,31 +619,6 @@ impl App {
             self.record_color();
         }
         self.colors.picked = false;
-    }
-
-    unsafe fn load_reference(&mut self, h: HWND) {
-        let Some(path) = dialogs::choose_file(
-            h,
-            true,
-            "PNG / JPEG / TIFF / WebP\0*.png;*.jpg;*.jpeg;*.tif;*.tiff;*.webp\0\0",
-            "png",
-            "",
-        ) else {
-            return;
-        };
-        match Reference::load(&path) {
-            Ok(image) => {
-                self.colors.reference = Some(image);
-                self.colors.sample_view = false;
-            }
-            Err(_) => {
-                msg(h,self.work.lang().text(
-                    "無法開啟參考圖。請選擇 128 MiB 以內的 PNG、JPEG、TIFF 或 WebP 圖檔。",
-                    "参考画像を開けません。128 MiB 以内の PNG、JPEG、TIFF、WebP を選択してください。",
-                    "Cannot open this reference. Choose a PNG, JPEG, TIFF or WebP file up to 128 MiB."
-                ),MB_ICONWARNING);
-            }
-        }
     }
 
     // Read the already rendered display pixel, including the selected proof

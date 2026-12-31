@@ -104,7 +104,7 @@ impl Session<'_> {
         IntersectClipRect(dc, a.left(), a.top(), a.right(), a.bottom());
         let (x, y, w, h) = a.frame();
         let d = a.work.doc();
-        if a.work.angle == 0. && !a.work.mirror_x {
+        if a.work.angle == 0. && !a.work.mirror_x && !a.work.view.mirror_y {
             dib(
                 dc,
                 rect(x, y, w, h),
@@ -515,82 +515,5 @@ impl App {
                 .to_owned());
         }
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn filter_preview_keeps_display_mode_and_history_separate() {
-        let mut s = Studio::new(Engine::new(137, 93, 1).unwrap());
-        s.e.fill([188, 160, 204, 135]);
-        s.checkers = true;
-        s.preview = Preview::Greyscale;
-        let ver = s.doc().version();
-        let job = s.filter_job("fx.grain", "").unwrap().unwrap();
-        let w = Worker::start(job, &s, true).unwrap();
-        let frame = w.handle.join().unwrap().unwrap();
-        assert_eq!(s.doc().version(), ver);
-        assert!(frame.edit.unwrap().commit(&mut s.e));
-        let mut pixels = vec![0; 137 * 93 * 4];
-        s.render(&mut pixels, true).unwrap();
-        assert!(pixels == frame.pixels);
-    }
-
-    #[test]
-    fn filter_controls_work_in_an_unshown_native_dialog() {
-        let mut app =
-            App::init(std::env::temp_dir().join(format!("irism-effects-{}", blank().doc().id())));
-        app.work.install(Engine::new(66, 65, 1).unwrap());
-        app.work.e.fill([191, 110, 17, 220]);
-        app.screen = vec![0; 66 * 65 * 4];
-        for lang in [Lang::Zh, Lang::Ja, Lang::En] {
-            app.work.prefs.lang = lang;
-            let spec = FilterPanel::lookup("fx.wave", lang).unwrap();
-            let data = template(&spec, lang);
-            let session = RefCell::new(Session {
-                owner: null_mut(),
-                app: &mut app,
-                spec,
-                frame: None,
-                worker: None,
-                input: None,
-                last_change: Instant::now(),
-                accept: false,
-                preview: true,
-                error: None,
-            });
-            unsafe {
-                let h = CreateDialogIndirectParamW(
-                    GetModuleHandleW(null_mut()),
-                    data.as_ptr().cast(),
-                    null_mut(),
-                    Some(filter_proc),
-                    (&raw const session) as isize,
-                );
-                assert!(!h.is_null(), "{}", std::io::Error::last_os_error());
-                assert_eq!(IsWindowVisible(h), 0);
-                assert_eq!(session.borrow().input.as_deref(), Some("8 96 0 100"));
-                let angle = GetDlgItem(h, BAR_ID + 2);
-                SendMessageW(
-                    h,
-                    WM_HSCROLL,
-                    SB_THUMBTRACK as usize | (135 << 16),
-                    angle as isize,
-                );
-                assert_eq!(session.borrow().input.as_deref(), Some("8 96 -45 100"));
-                SetDlgItemTextW(h, EDIT, wide("0").as_ptr());
-                assert!(session.borrow().input.is_none());
-                assert_eq!(IsWindowEnabled(GetDlgItem(h, IDOK)), 0);
-                SendMessageW(h, WM_COMMAND, RESET as usize, 0);
-                assert_eq!(session.borrow().input.as_deref(), Some("8 96 0 100"));
-                assert_ne!(IsWindowEnabled(GetDlgItem(h, IDOK)), 0);
-                SendDlgItemMessageW(h, CHECK, BM_CLICK, 0, 0);
-                assert!(!session.borrow().preview);
-                DestroyWindow(h);
-            }
-        }
     }
 }

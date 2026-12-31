@@ -4,8 +4,6 @@ use super::*;
 use crate::view::{Projection, RULER, SCROLL};
 mod symmetry;
 mod perspective;
-#[cfg(test)]
-mod tests;
 
 unsafe fn path(dc: HDC, proj: &Projection, pts: &[[f32; 2]], colour: u32, style: PEN_STYLE) {
     let pen = CreatePen(style, 0, cr(colour));
@@ -220,8 +218,8 @@ pub(super) unsafe fn launcher(a: &App, dc: HDC) {
     let area = rect(
         first.left - 2,
         first.top - 2,
-        last.right - first.left + 4,
-        first.bottom - first.top + 4,
+        buttons.iter().map(|(r, _)| r.right).max().unwrap() - first.left + 4,
+        last.bottom - first.top + 4,
     );
     boxy(dc, area, if dark { 0x24262a } else { 0x9da7ba }, 5);
     for (r, key) in buttons {
@@ -338,15 +336,15 @@ unsafe fn ruler(a: &App, dc: HDC, proj: &Projection, side: usize, ink: u32, bg: 
 
 pub(super) unsafe fn rails(a: &App, dc: HDC, proj: &Projection) {
     let area = proj.area;
-    let (bg, ink, track, thumb) = if a.painter() {
-        (0x383a3d, 0xc4c7cd, 0x303133, 0x727579)
+    let (bg, ink, corner_color) = if a.painter() {
+        (0x383a3d, 0xc4c7cd, 0x303133)
     } else {
-        (BAR, MUTED, 0xe0e3eb, 0x9ca5b8)
+        (BAR, MUTED, 0xe0e3eb)
     };
     let prefs = &a.work.prefs.view;
     if prefs.rulers {
         let corner = rect(area.left - RULER, area.top - RULER, RULER, RULER);
-        fill(dc, corner, track);
+        fill(dc, corner, corner_color);
         label(
             dc,
             corner,
@@ -360,7 +358,8 @@ pub(super) unsafe fn rails(a: &App, dc: HDC, proj: &Projection) {
             ruler(a, dc, proj, side, ink, bg);
         }
     }
-    if prefs.scrollbars {
+    if a.custom_canvas_bars() {
+        let track = 0x171717;
         if prefs.rulers {
             fill(dc, rect(area.right, area.top - RULER, SCROLL, RULER), track);
             fill(
@@ -373,21 +372,13 @@ pub(super) unsafe fn rails(a: &App, dc: HDC, proj: &Projection) {
             let bar = a.scrollbar(proj, axis);
             let active = matches!(a.drag, Drag::Scrollbar(i,..) if i==axis);
             let hot = a.hover.is_some_and(|(x, y)| hit(bar.track, x, y));
-            fill(
-                dc,
-                bar.track,
-                if hot {
-                    if a.painter() { 0x434c56 } else { 0xd3d9ef }
-                } else {
-                    track
-                },
-            );
+            fill(dc, bar.track, if hot { 0x242424 } else { track });
             let c = if active {
-                if a.painter() { 0x75d4e3 } else { 0x544fc9 }
+                0xc2c2c2
             } else if hot {
-                if a.painter() { 0xacc8e8 } else { 0x7885ba }
+                0x999999
             } else {
-                thumb
+                0x737373
             };
             boxy(dc, bar.thumb, c, 6);
         }

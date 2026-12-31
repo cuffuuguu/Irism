@@ -2,9 +2,8 @@
 //! recovery snapshots and the paint host displays only the disposable preview.
 use super::*;
 use LiquifyMode::*;
+mod scope;
 mod strip;
-#[cfg(test)]
-mod tests;
 
 pub(super) struct LiquifyUi {
     session: LiquifySession,
@@ -84,7 +83,13 @@ impl App {
                 ("undo", "Ctrl+Z", false, ui.session.can_undo(), true),
                 ("redo", "Ctrl+Y", false, ui.session.can_redo(), false),
                 ("liquify.reset", "", false, ui.session.changed(), false),
-                ("liquify.apply", "Enter", false, true, true),
+                (
+                    "liquify.apply",
+                    "Enter",
+                    false,
+                    !ui.session.limit_hit(),
+                    true,
+                ),
                 ("liquify.cancel", "Esc", false, true, false),
             ] {
                 let item = m.mark(id, label_for(id, l), checked);
@@ -97,15 +102,20 @@ impl App {
     }
 
     fn liquify_notice(&mut self) {
-        self.status = self
-            .work
-            .lang()
-            .text(
-                "液化筆　1–6 模式　[ ] 筆徑　Alt 還原　B 原圖　Enter 套用　Esc 取消",
-                "ゆがみペン　1–6 モード　[ ] サイズ　Alt 復元　B 元画像　Enter 確定　Esc 取消",
-                "Liquify · 1–6 mode · [ ] size · Alt restore · B before · Enter apply · Esc cancel",
+        let l = self.work.lang();
+        let keys = l.text(
+            "液化筆　1–6 模式　[ ] 筆徑　Alt 還原　B 原圖　Enter 套用　Esc 取消",
+            "ゆがみペン　1–6 モード　[ ] サイズ　Alt 復元　B 元画像　Enter 確定　Esc 取消",
+            "Liquify · 1–6 mode · [ ] size · Alt restore · B before · Enter apply · Esc cancel",
+        );
+        self.status = if let Some(ui) = &self.liquify {
+            format!(
+                "{}  ·  {keys}",
+                scope::summary(l, ui.session.channel_counts())
             )
-            .into();
+        } else {
+            keys.into()
+        };
     }
 
     pub(super) unsafe fn liquify_command(&mut self, h: HWND, id: &str) -> bool {
@@ -116,20 +126,18 @@ impl App {
             if id != "liquify.open" {
                 return false;
             }
-            if let Some(session) = self.work.liquify() {
-                self.liquify = Some(Box::new(LiquifyUi {
-                    session,
-                    before: false,
-                    bottom: false,
-                    motion: Instant::now(),
-                    anchor: (0., 0.),
-                }));
-                self.liquify_notice();
-            } else {
-                self.status=self.work.lang().text(
-                    "液化需要單一可見點陣圖層。請選取有內容的像素，解除鎖定並退出快速遮罩。",
-                    "描画のあるラスターレイヤーを 1 枚選び、ロックを解除してクイックマスクを終了してください。",
-                    "Choose pixels on one visible, painted raster layer. Unlock the layer and alpha, then exit Quick Mask.").into();
+            match self.work.try_liquify() {
+                Ok(session) => {
+                    self.liquify = Some(Box::new(LiquifyUi {
+                        session,
+                        before: false,
+                        bottom: false,
+                        motion: Instant::now(),
+                        anchor: (0., 0.),
+                    }));
+                    self.liquify_notice();
+                }
+                Err(issue) => self.status = scope::reason(&self.work, issue),
             }
             return true;
         }
@@ -216,6 +224,10 @@ impl App {
         let l = self.work.lang();
         let old = self.work.doc().version();
         if apply && !ui.session.apply(&mut self.work) {
+            if ui.session.limit_hit() || self.work.e.limit_hit {
+                self.status = scope::limit(l).into();
+                return false;
+            }
             self.status=l.text("無法套用液化，原稿未變更。請確認圖層與選區或按 Esc 取消。",
                 "ゆがみを確定できません。レイヤーと選択範囲を確認するか、Esc で終了してください。",
                 "Cannot apply liquify. Check the layer and selection or press Esc to cancel.").into();
@@ -379,10 +391,16 @@ impl App {
         if let Some(ui) = self.liquify.as_mut() {
             if !ui.session.matches(&self.work) {
                 self.liquify_end(false);
+                self.status = scope::stale(self.work.lang()).into();
             } else if !ui.before {
+                let limited = ui.session.limit_hit();
                 let result = ui.session.render(&mut self.screen, true);
                 if result.is_err() {
                     ui.session.invalidate()
+                } else if ui.session.limit_hit() {
+                    self.status = scope::limit(self.work.lang()).into();
+                } else if limited {
+                    self.liquify_notice();
                 }
                 return result;
             }

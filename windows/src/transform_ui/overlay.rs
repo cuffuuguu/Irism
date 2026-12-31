@@ -1,5 +1,5 @@
 //! The same screen coordinates drive drawing, cursor choice and pen hit tests.
-use super::geometry::{edge, hit_handle, length, rotate_knob};
+use super::geometry::{edge, length, rotate_knob};
 use super::*;
 use paint::{boxy, label, line, ring};
 
@@ -22,14 +22,30 @@ impl TransformUi {
             return if self.invalid {
                 l.text(
                     "網格不可交叉，請縮小幅度",
-                    "交差しないように調整してください",
+                    "格子が折れないように移動量を減らしてください",
                     "Grid would fold. Reduce the movement.",
                 )
+            } else if self.mesh.as_ref().is_some_and(|m| m.box_mode) {
+                migration::tr(
+                    l,
+                    [
+                        "拖曳框選　Ctrl 加選　Alt 減選",
+                        "拖动框选　Ctrl 加选　Alt 减选",
+                        "ドラッグで範囲選択　Ctrl 追加　Alt 解除",
+                        "Drag a box · Ctrl add · Alt remove",
+                        "드래그로 선택　Ctrl 추가　Alt 해제",
+                    ],
+                )
             } else {
-                l.text(
-                    "拖點或線　Ctrl 多選　Shift 45°　Alt 旋轉縮放",
-                    "点・線をドラッグ　Ctrl 複数選択　Shift 45°　Alt 回転拡縮",
-                    "Drag points or lines · Ctrl multi · Shift 45° · Alt rotate/scale",
+                migration::tr(
+                    l,
+                    [
+                        "Ctrl 多選　Shift 45°　Alt 旋轉縮放",
+                        "Ctrl 多选　Shift 45°　Alt 旋转缩放",
+                        "Ctrl 複数選択　Shift 45°　Alt 回転・拡縮",
+                        "Ctrl multi · Shift 45° · Alt rotate/scale",
+                        "Ctrl 다중 선택　Shift 45°　Alt 회전·확대",
+                    ],
                 )
             }
             .into();
@@ -38,42 +54,48 @@ impl TransformUi {
             return l
                 .text(
                     "角點不可交叉或重疊",
-                    "角を交差・重複させないでください",
+                    "辺の交差や角の重なりは無効です",
                     "Keep corners separate and uncrossed",
                 )
                 .into();
         }
-        if let Some(g) = self.grip {
-            if g.handle == Handle::Move {
-                let [x, y] = sub(self.quad[0], g.start[0]);
-                return format!(
-                    "X {x:+.0}   Y {y:+.0} px    ·    Shift {}",
-                    l.text("固定方向", "方向固定", "lock axis")
-                );
-            }
-            let u = sub(self.quad[1], self.quad[0]);
-            let v = sub(self.quad[3], self.quad[0]);
+        if self.grip.is_some_and(|g| g.handle == Handle::Pivot)
+            && let Some([x, y]) = self.pivot
+        {
+            return format!("X {x:.2}   Y {y:.2} px");
+        }
+        if let Some(g) = self.grip
+            && g.handle == Handle::Move
+        {
+            let [x, y] = sub(self.quad[0], g.start[0]);
             return format!(
-                "{:.1} × {:.1} px    ·    {:.1}°",
-                length(u),
-                length(v),
-                u[1].atan2(u[0]).to_degrees()
+                "X {x:+.0}   Y {y:+.0} px    ·    Shift {}",
+                l.text("固定方向", "方向固定", "lock axis")
             );
+        }
+        if self.grip.is_some() || self.changed() {
+            let [w, h, angle] = geometry::measures(self.quad);
+            return format!("{w:.2} × {h:.2} px    ·    {angle:.2}°");
         }
         match self.mode {
             TransformMode::ScaleRotate | TransformMode::Scale => l.text(
                 "Shift 等比　Alt 中心縮放　Ctrl 自由變形",
-                "Shift 縦横比　Alt 中心　Ctrl 自由変形",
+                "Shift 比率固定 Alt 中心 Ctrl 自由変形",
                 "Shift ratio   ·   Alt centre   ·   Ctrl free",
             ),
-            TransformMode::Rotate => l.text(
-                "拖曳框外旋轉　Shift 每次 15°",
-                "枠外で回転　Shift で 15° 刻み",
-                "Drag outside to rotate   ·   Shift 15°",
+            TransformMode::Rotate => migration::tr(
+                l,
+                [
+                    "拖曳中心點　Shift 15°",
+                    "拖动中心点　Shift 15°",
+                    "中心点をドラッグ　Shift 15°",
+                    "Drag pivot · Shift 15°",
+                    "중심점 드래그　Shift 15°",
+                ],
             ),
             TransformMode::Free => l.text(
                 "拖曳角點或邊　Shift 固定方向",
-                "角・辺をドラッグ　Shift 方向固定",
+                "角や辺をドラッグ　Shift で方向固定",
                 "Drag corners or edges   ·   Shift locks axis",
             ),
             TransformMode::Skew => l.text(
@@ -99,6 +121,8 @@ impl TransformUi {
 pub(super) struct Strip {
     pub(super) card: RECT,
     buttons: [(RECT, &'static str); 4],
+    values: Option<RECT>,
+    filter: Option<RECT>,
 }
 impl App {
     pub(super) fn transform_screen(&self) -> Quad {
@@ -141,6 +165,16 @@ impl App {
         let button = |i| rect(x + mode + 6 + i * side, y + 4, side - 2, 27);
         Strip {
             card: rect(x, y, width, h),
+            filter: self
+                .transform_ui
+                .as_ref()
+                .filter(|s| !s.moving && s.grip.is_none() && width >= 235)
+                .map(|_| rect(x + 6, y + 33, 104, 20)),
+            values: self.transform_ui.as_ref().and_then(|s| {
+                let w = (width / 3).min(73);
+                (s.mesh.is_none() && s.grip.is_none() && !s.moving)
+                    .then(|| rect(x + width - w - 8, y + 33, w, 20))
+            }),
             buttons: [
                 (rect(x + 4, y + 4, mode, 27), "menu.transform"),
                 (button(0), "transform.reset"),
@@ -161,6 +195,16 @@ impl App {
         let strip = self.strip(self.transform_screen());
         if !hit(strip.card, x, y) {
             return None;
+        }
+        if let Some(r) = strip.filter
+            && hit(r, x, y)
+        {
+            return Some((r, "transform.filters"));
+        }
+        if let Some(r) = strip.values
+            && hit(r, x, y)
+        {
+            return Some((r, "transform.values"));
         }
         Some(
             strip
@@ -189,8 +233,9 @@ impl App {
             return Some(IDC_CROSS);
         }
         let q = self.transform_screen();
-        let part = hit_handle(q, [x as f64, y as f64], s.mode);
+        let part = self.transform_hit(s, q, [x as f64, y as f64]);
         let axis = match part {
+            Some(Handle::Pivot) => return Some(IDC_CROSS),
             Some(Handle::Move) => return Some(IDC_SIZEALL),
             Some(Handle::Rotate) => return Some(IDC_HAND),
             Some(Handle::Corner(i)) => sub(q[i], q[(i + 2) % 4]),
@@ -272,11 +317,20 @@ impl App {
                     handle(edge(q, i));
                 }
             }
-            let c = center(q);
+            let c = self.pivot_screen(s);
+            if s.mode.rotates() {
+                ring(dc, point(c, 7), 0x202532, 3);
+                ring(dc, point(c, 7), 0xffce71, 1);
+            }
             stroke(sub(c, [5., 0.]), add(c, [6., 0.]));
             stroke(sub(c, [0., 5.]), add(c, [0., 6.]));
         }
-        let Strip { card, buttons } = self.strip(q);
+        let Strip {
+            card,
+            buttons,
+            values,
+            filter,
+        } = self.strip(q);
         boxy(
             dc,
             rect(
@@ -294,7 +348,7 @@ impl App {
                 "menu.transform" if s.mesh.is_some() => mesh::title(l),
                 "menu.transform" => s.mode.title(l),
                 "transform.reset" => l.text("重設", "リセット", "Reset"),
-                "transform.cancel" => l.text("取消", "取消", "Cancel"),
+                "transform.cancel" => l.text("取消", "キャンセル", "Cancel"),
                 _ => l.text("確定", "確定", "Apply"),
             };
             let apply = id == "transform.apply";
@@ -316,7 +370,30 @@ impl App {
             }
             label(dc, area, text, color, 12, apply, true);
         }
-        let hint = rect(card.left + 4, card.top + 31, card.right - card.left - 8, 23);
+        let mut hint = rect(card.left + 4, card.top + 31, card.right - card.left - 8, 23);
+        if let Some(r) = filter {
+            hint.left = r.right + 3;
+            boxy(dc, r, field, 4);
+            let mut text = r;
+            text.right -= 12;
+            label(
+                dc,
+                text,
+                controls::filter_title(l, s.filter),
+                ink,
+                12,
+                false,
+                true,
+            );
+            let (x, y) = (r.right - 10, (r.top + r.bottom) / 2);
+            line(dc, x - 3, y - 1, x, y + 2, ink, 1);
+            line(dc, x, y + 2, x + 3, y - 1, ink, 1);
+        }
+        if let Some(r) = values {
+            hint.right = r.left - 3;
+            boxy(dc, r, field, 4);
+            label(dc, r, precision::button(l), ink, 12, false, true);
+        }
         label(
             dc,
             hint,

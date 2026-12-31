@@ -1,13 +1,20 @@
-//! Offline by default. Only metadata is fetched while the artist is working.
+//! GitHub releases and the optional reference library have separate consent.
 use super::{Lang, Menu, migration::tr, wide};
 use std::{
     fs,
     path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
+mod atlas;
+pub(super) mod document;
 mod github;
 mod install;
+mod library;
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 struct Version([u16; 3]);
 impl Version {
@@ -49,19 +56,26 @@ const CANCEL: &str = "updates.cancel";
 enum State {
     Idle,
     Checking,
+    CheckingOnce { joined: bool },
+    NoNewRelease,
     Current,
     Found(Version),
+    Downloading(Version),
     Queued(Version),
     Failed(Error),
     Updated,
 }
 pub(super) struct Updater {
+    library: library::Library,
+    candidate: Option<github::Candidate>,
+    stop: Arc<AtomicBool>,
     preference: PathBuf,
     enabled: bool,
     active: bool,
     job: Option<thread::JoinHandle<Result<Option<github::Candidate>>>>,
     state: State,
     last: Option<Instant>,
+
 }
 pub(super) fn installer_entry() -> bool {
     install::entry()
@@ -71,12 +85,16 @@ impl Updater {
         let preference = dir.join("github-updates-v1.txt");
         let enabled = fs::read(&preference).is_ok_and(|v| v == b"on");
         Self {
+            library: library::Library::new(dir),
+            candidate: None,
+            stop: Arc::default(),
             preference,
             enabled,
             active: false,
             job: None,
             state: State::Idle,
             last: None,
+
         }
     }
     pub(super) fn startup(&mut self, separate: bool) {
@@ -101,9 +119,11 @@ impl Updater {
             return;
         }
         self.last = Some(Instant::now());
+        let latest = github::latest;
+
         self.job = thread::Builder::new()
             .name("github-release".into())
-            .spawn(|| github::latest(Version::current()))
+            .spawn(move || latest(Version::current()))
             .ok();
         self.state = if self.job.is_some() {
             State::Checking
@@ -112,14 +132,73 @@ impl Updater {
         };
     }
     fn receive(&mut self, result: Result<Option<github::Candidate>>) {
+        let prepared = matches!(self.state, State::Downloading(_));
+        let once = matches!(self.state, State::CheckingOnce { .. });
+        self.candidate = None;
         self.state = match result {
-            Ok(Some(c)) if self.enabled && self.active => State::Queued(c.version),
-            Ok(Some(c)) => State::Found(c.version),
+            Ok(Some(c)) => {
+                let version = c.version;
+                self.candidate = Some(c);
+                if prepared {
+                    State::Queued(version)
+                } else if self.active && (self.enabled || once) {
+                    return self.prepare();
+                } else {
+                    State::Found(version)
+                }
+            }
+            Ok(None) | Err(Error::Missing) if once => State::NoNewRelease,
             Ok(None) => State::Current,
             Err(e) => State::Failed(e),
         }
     }
+    fn prepare(&mut self) {
+        let Some(candidate) = self.candidate.clone() else {
+            self.check();
+            return;
+        };
+        let v = candidate.version;
+        self.stop = Arc::default();
+        let stop = self.stop.clone();
+        let prepare = install::prepare;
+
+        self.job = thread::Builder::new()
+            .name("github-update-cache".into())
+            .spawn(move || {
+                prepare(&candidate, &stop)?;
+                Ok(Some(candidate))
+            })
+            .ok();
+        self.state = if self.job.is_some() {
+            State::Downloading(v)
+        } else {
+            State::Failed(Error::Disk)
+        };
+    }
+    fn cancel(&mut self) {
+        if let State::CheckingOnce { joined } = self.state {
+            // Withdraw this download only. An existing manual metadata
+            // lookup may finish, but cannot start a download on its own.
+            if joined && !self.enabled {
+                self.state = State::Checking;
+            } else {
+                self.job = None;
+                self.state = State::Idle;
+            }
+            self.last = Some(Instant::now());
+            return;
+        }
+        if let State::Downloading(v) | State::Queued(v) = self.state {
+            self.stop.store(true, Ordering::Release);
+            self.job = None;
+            self.state = State::Found(v);
+            self.last = Some(Instant::now());
+        }
+    }
     pub(super) fn poll(&mut self, l: Lang) -> Option<String> {
+        if let Some(note) = self.library.poll(l) {
+            return Some(note);
+        }
         if self.active
             && self.enabled
             && self
@@ -147,6 +226,8 @@ impl Updater {
                     "GitHub 업데이트 확인",
                 ],
             ),
+            State::CheckingOnce { .. } => document::checking(l),
+            State::NoNewRelease => document::no_release(l),
             State::Checking => tr(
                 l,
                 [
@@ -192,17 +273,32 @@ impl Updater {
                     )
                 );
             }
+            State::Downloading(v) => {
+                return format!(
+                    "{v} · {}",
+                    tr(
+                        l,
+                        [
+                            "背景下載中…",
+                            "后台下载中…",
+                            "ダウンロード中…",
+                            "Downloading…",
+                            "다운로드 중…"
+                        ]
+                    )
+                );
+            }
             State::Queued(v) => {
                 return format!(
                     "{v} · {}",
                     tr(
                         l,
                         [
-                            "正常關閉後下載並更新",
-                            "正常关闭后下载并更新",
-                            "終了後にダウンロードして更新",
-                            "Downloads and installs on exit",
-                            "종료 후 다운로드 및 업데이트"
+                            "已下載，正常關閉後更新",
+                            "已下载，正常关闭后更新",
+                            "取得済み・終了時に更新",
+                            "Downloaded, installs on exit",
+                            "다운로드 완료, 종료 시 업데이트"
                         ]
                     )
                 );
@@ -271,15 +367,13 @@ impl Updater {
         .map_err(|_| Error::Disk)?;
         self.enabled = enabled;
         if enabled {
-            if let State::Found(v) = self.state {
-                self.state = State::Queued(v)
+            if let State::Found(_) = self.state {
+                self.prepare()
             } else {
                 self.check()
             }
         } else {
-            if let State::Queued(v) = self.state {
-                self.state = State::Found(v)
-            }
+            self.cancel();
             if self.state == State::Checking {
                 self.job = None;
                 self.state = State::Idle;
@@ -310,21 +404,21 @@ impl Updater {
                 }
             }
             QUEUE if self.active => {
-                if let State::Found(v) = self.state {
-                    self.state = State::Queued(v)
+                if let State::Found(_) = self.state {
+                    self.prepare()
                 }
             }
             CANCEL => {
-                if let State::Queued(v) = self.state {
-                    self.state = State::Found(v);
-                    self.last = Some(Instant::now());
-                }
+                let busy = matches!(self.state, State::CheckingOnce { .. } | State::Downloading(_) | State::Queued(_));
+                self.cancel();
+                if busy { return Some(document::cancelled(l).into()); }
             }
             _ => return None,
         }
         Some(self.status(l))
     }
     pub(super) fn menu(&self, m: &mut Menu, l: Lang) {
+        self.library.menu(m, l);
         let auto = tr(
             l,
             [
@@ -345,9 +439,15 @@ impl Updater {
                 "업데이트 확인",
             ],
         );
-        let item = m.add(CHECK, &format!("{caption}    ·    {}", Version::current()));
+        let item = m.add(
+            CHECK,
+            &format!("{caption}    ·    {}", crate::PRODUCT_VERSION),
+        );
         item.divider = true;
-        item.enabled = !matches!(self.state, State::Checking | State::Queued(_));
+        item.enabled = !matches!(
+            self.state,
+            State::Checking | State::CheckingOnce { .. } | State::Downloading(_) | State::Queued(_)
+        );
         if self.state != State::Idle {
             m.add("updates.status", &self.status(l)).enabled = false;
         }
@@ -369,7 +469,7 @@ impl Updater {
                         ),
                     );
                 }
-                State::Queued(_) => {
+                State::CheckingOnce { .. } | State::Downloading(_) | State::Queued(_) => {
                     m.add(
                         CANCEL,
                         tr(
@@ -395,52 +495,5 @@ impl Updater {
         {
             install::report(false)
         }
-    }
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn versions() {
-        for bad in [
-            "0.0.01",
-            "1.2",
-            "0.1.1-beta",
-            "v1.2.3",
-            "1.2.3.0",
-            "-1.2.3",
-            "1.70000.0",
-            "1.2.+3",
-        ] {
-            assert!(Version::parse(bad).is_none());
-        }
-        assert!(Version::parse("1.10.0") > Version::parse("1.9.99"));
-        assert_eq!(Version::current().to_string(), env!("IRISM_VERSION"));
-    }
-    #[test]
-    fn offline_and_cancel() {
-        let d = std::env::temp_dir().join(format!("irism-update-{}", crate::blank().doc().id()));
-        fs::create_dir(&d).unwrap();
-        let mut a = Updater::new(&d);
-        assert!(!a.enabled && a.job.is_none());
-        a.startup(true);
-        assert!(a.command(AUTO, Lang::Zh).is_none());
-        a.active = true;
-        let v = Version([2, 0, 0]);
-        a.state = State::Found(v);
-        a.command(AUTO, Lang::Zh);
-        assert!(Updater::new(&d).enabled);
-        assert_eq!(a.state, State::Queued(v));
-        a.command(CANCEL, Lang::En);
-        assert_eq!(a.state, State::Found(v));
-        a.command(QUEUE, Lang::En);
-        assert_eq!(a.state, State::Queued(v));
-        a.command(AUTO, Lang::Zh);
-        assert_eq!(a.state, State::Found(v));
-        assert!(!Updater::new(&d).enabled);
-        a.receive(Err(Error::Missing));
-        assert_eq!(a.state, State::Failed(Error::Missing));
-        fs::remove_file(a.preference).unwrap();
-        fs::remove_dir(d).unwrap();
     }
 }

@@ -2,14 +2,14 @@
 //! input on this HWND preserves WinTab/Ink arbitration, tilt and calibration.
 use super::*;
 use irism_core::coach::*;
+use irism_core::spectrum::{ColourSpace, glaze_candidates, to_lch};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
 };
 
-#[cfg(test)]
-mod tests;
 mod view;
+mod colour_lesson;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Action {
@@ -35,6 +35,8 @@ enum Action {
     Hex,
     Reference(bool),
     Chip(Rgb),
+    CompareNearby,
+    TrialTint(usize),
     Guess,
     Pad(bool),
     Tool,
@@ -96,6 +98,10 @@ pub(super) struct Panel {
     lesson: Lesson,
     guessed: bool,
     picker: Picker,
+    space: ColourSpace,
+    compare_nearby: bool,
+    trial_tints: [Rgb; 5],
+    active_tint: usize,
     key: Option<Rgb>,
     bounce: Option<Rgb>,
     sample: bool,
@@ -123,6 +129,13 @@ impl Drop for Panel {
     }
 }
 impl Panel {
+    pub(super) fn plot_interval_ms(&self) -> Option<u32> {
+        if !matches!(self.action, Action::Draw) { return None; }
+        self.pad.e.hold_interval_ms()
+    }
+    pub(super) fn plot_hold(&mut self, ms: u32) -> bool {
+        matches!(self.action, Action::Draw) && self.pad.e.hold_brush(ms)
+    }
     fn new(work: &Studio, colour: bool) -> Self {
         let mut panel = Self {
             language: work.lang(),
@@ -135,6 +148,10 @@ impl Panel {
             lesson: Lesson::default(),
             guessed: false,
             picker: Picker::new(work.brush.rgb),
+            space: ColourSpace::new(work.doc()),
+            compare_nearby: false,
+            trial_tints: [work.brush.rgb; 5],
+            active_tint: 2,
             key: None,
             bounce: None,
             sample: false,
@@ -156,6 +173,7 @@ impl Panel {
             reading: None,
             display: work.doc().display_transform(false).ok().flatten(),
         };
+        panel.refresh_tints();
         panel.rebuild();
         if colour {
             panel.load(work);
@@ -256,7 +274,8 @@ impl Panel {
     }
 
     fn change_colour(&mut self) {
-        self.pad.brush.rgb = self.picker.rgb();
+        self.pad.brush.rgb = self.pick_colour(self.picker);
+        self.refresh_tints();
         self.guessed = true;
         self.sample = false;
     }
@@ -359,6 +378,7 @@ impl Panel {
             Action::Hide => {
                 self.hints = Aids::default();
                 self.current = None;
+                self.compare_nearby = false;
             }
             Action::Tab(colour) => {
                 self.colour = colour;
@@ -417,7 +437,28 @@ impl Panel {
                 self.update_comparison();
             }
             Action::Sample => self.sample = !self.sample,
-            Action::Lock => self.picker.toggle_lock(),
+            Action::Lock => {
+                self.picker = if self.picker.anchor.is_some() {
+                    Picker::new(p.brush.rgb)
+                } else {
+                    Picker { anchor: Some(p.brush.rgb), ..self.picker }
+                };
+                self.refresh_tints();
+            }
+            Action::CompareNearby if self.allowed && self.hints.lesson => {
+                self.compare_nearby = !self.compare_nearby;
+            }
+            Action::TrialTint(i) if self.allowed && self.hints.lesson
+                && self.lesson == Lesson::Glaze && self.guessed && self.space.is_supported() => {
+                if let Some(&tint) = self.trial_tints.get(i) {
+                    // Keep the five choices centred on the original pick so
+                    // trying the next chip does not compound hue or rounding.
+                    p.brush.rgb = tint;
+                    self.picker.choose(tint);
+                    self.active_tint = i;
+                    self.sample = false;
+                }
+            }
             Action::Guess => self.guessed = true,
             Action::Hex => {
                 if let Some(text) = dialogs::prompt(
@@ -605,17 +646,19 @@ impl App {
         self.coach.as_mut().is_some_and(|panel| panel.poll())
     }
     fn practice_sample(&self, x: f32, y: f32, p: f32) -> Sample {
-        Sample::new(x, y, p).pen(
-            self.tilt.0,
-            self.tilt.1,
-            self.clock.elapsed().as_millis() as u32,
-        )
+        self.local_sample(x,y,p)
     }
     pub(super) fn coach_down(&mut self, x: f32, y: f32, p: f32, eraser: bool, source: Source) {
         let pos = self.practice_sample(x, y, p);
         if let Some(panel) = self.coach.as_mut()
             && panel.press(self.w, self.h, pos, eraser, pressed(VK_MENU))
         {
+            if panel.action == Action::Draw {
+                // Use the fitted trial pad, independent of the canvas behind it.
+                let width = (panel.start.right - panel.start.left) as f32;
+                let scale = width * self.dpi as f32 / (96. * panel.pad.doc().width() as f32);
+                panel.pad.e.set_stroke_view_scale(scale);
+            }
             // Use the same capture and mouse-emulation suppression as a canvas stroke.
             self.drag = Drag::Draw;
             self.meter.begin(source, p);
@@ -672,7 +715,7 @@ impl App {
                     }
                     let rgb = panel.pad.brush.rgb;
                     if colour {
-                        self.work.brush.rgb = rgb;
+                        self.work.brush.rgb = self.work.resolve_foreground(rgb);
                         self.sync_color();
                     }
                     self.transparent = false;

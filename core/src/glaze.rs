@@ -326,6 +326,8 @@ fn source_diff(p: &Page, src: usize, old: &Page, before: usize, keys: &mut BTree
         if a.id != b.id
             || a.kind != b.kind
             || a.adjustment != b.adjustment
+            || a.extra.clip_curve_points != b.extra.clip_curve_points
+            || a.extra.rgb_curves != b.extra.rgb_curves
             || a.parent != b.parent
             || a.role != b.role
             || a.opacity != b.opacity

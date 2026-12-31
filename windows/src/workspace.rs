@@ -51,7 +51,7 @@ impl Pane {
             Self::Approximate => l.text("近似色", "近似色", "Approximate colour"),
             Self::ColorHistory => l.text("顏色歷史記錄", "カラーヒストリー", "Colour history"),
             Self::Mixing => l.text("色彩混合", "色混ぜ", "Colour mixing"),
-            Self::SubView => l.text("輔助預覽", "サブビュー", "Sub view"),
+            Self::SubView => crate::migration::tr(l, ["參考圖", "参考图", "サブビュー", "Sub view", "서브 뷰"]),
             Self::Info => l.text("資訊", "情報", "Information"),
         }
     }
@@ -62,7 +62,7 @@ impl Pane {
             Self::Sizes => 60,
             Self::Navigator => 138,
             Self::Swatches => 140,
-            Self::Wheel => 144,
+            Self::Wheel => 248,
             Self::Layers => 182,
             Self::Sliders => 128,
             Self::Intermediate | Self::Approximate => 150,
@@ -132,7 +132,7 @@ impl Default for Arrangement {
             columns: [
                 Column::new(174, &[(Brush, 53), (Properties, 33), (Sizes, 14)]),
                 Column::new(178, &[]),
-                Column::new(191, &[(Navigator, 32), (Swatches, 28), (Wheel, 40)]),
+                Column::new(215, &[(Navigator, 27), (Swatches, 23), (Wheel, 50)]),
                 Column::new(210, &[(Layers, 100)]),
             ],
             floating: vec![],
@@ -141,6 +141,18 @@ impl Default for Arrangement {
     }
 }
 impl Arrangement {
+    pub(super) fn pane_visible(&self,p:Pane)->bool {
+        !self.hidden.contains(&p)
+            && (self.column(p).is_some_and(|idx|!self.columns[idx].collapsed)
+                || self.floating.iter().any(|f|f.pane==p))
+    }
+    pub(super) fn reveal(&mut self,p:Pane){
+        if self.hidden.contains(&p) {
+            self.dock(p,p.home(),None);
+        } else if let Some(idx)=self.column(p){
+            self.columns[idx].collapsed=false;
+        }
+    }
     fn migrate(&mut self) {
         // New optional panes start hidden in every saved layout. Older
         // layouts must still account for the original seven panes.
@@ -243,6 +255,12 @@ impl Arrangement {
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct Workspaces {
     #[serde(default)]
+    pub(super) calibration:calibration::Profile,
+    #[serde(default)]
+    pub(super) pen:pen_keys::Bindings,
+    #[serde(default)]
+    pub(super) rows:std::collections::BTreeMap<String, Vec<i64>>,
+    #[serde(default)]
     pub colors: colors_panel::ColorSettings,
     pub current: Arrangement,
     pub named: Vec<(String, Arrangement)>,
@@ -280,7 +298,7 @@ impl Workspaces {
         self.named.push((name.into(), self.current.clone()));
         true
     }
-    pub fn menu(&self, l: Lang) -> Menu {
+    pub fn menu(&self, l: Lang, visible:impl Fn(Pane)->bool) -> Menu {
         let mut m = Menu::new(
             "workspaces",
             l.text("工作區", "ワークスペース", "Workspace"),
@@ -318,7 +336,7 @@ impl Workspaces {
             m.mark(
                 &format!("ws.toggle.{i}"),
                 p.title(l),
-                !self.current.hidden.contains(&p),
+                visible(p),
             )
             .divider = i == 0
         }
@@ -455,6 +473,10 @@ impl App {
         self.windows_dirty = true;
         self.save_due = true;
         self.show_active();
+    }
+    pub(super) fn palette_checked(&self,p:Pane)->bool{
+        self.painter() && !self.focus && self.spaces.current.pane_visible(p)
+            && !(p==Pane::Layers && self.history)
     }
     pub fn pane_menu(&self, p: Pane) -> Menu {
         let l = self.work.lang();

@@ -7,13 +7,62 @@ use rust_motion_psd::{
     descriptor::{Id, UnicodeString, Value},
 };
 
+fn type_transform(item: &Lettering) -> Option<[f64; 6]> {
+    // A single TySh would erase the other blocks on the next native edit.
+    item.partial_text_frame().is_none().then_some(())?;
+    let ComicObject::Text(t) = item.object() else {
+        return None;
+    };
+    let m = item.transform();
+    // TySh holds an affine basis followed by the transformed text baseline.
+    if t.stroke != 0 || m.x_axis.z != 0. || m.y_axis.z != 0. || m.z_axis.z != 1. {
+        return None;
+    }
+    let [dx, dy] = anchor(t, item.text_bounds()?);
+    let origin = m * glam::DVec3::new(
+        f64::from(t.at[0]) + f64::from(dx),
+        f64::from(t.at[1]) + f64::from(dy),
+        1.,
+    );
+    let values = [
+        m.x_axis.x, m.x_axis.y, m.y_axis.x, m.y_axis.y, origin.x, origin.y,
+    ];
+    valid_transform(values).then_some(values)
+}
+
+fn valid_transform([a, b, c, d, x, y]: [f64; 6]) -> bool {
+    [a, b, c, d].into_iter().all(|v| v.abs() <= 1024.)
+        && (a * d - b * c).abs() > 1e-8
+        && x.abs() <= 1e6
+        && y.abs() <= 1e6
+}
+
 pub(super) fn supported(item: &Lettering, kind: Photoshop) -> bool {
-    matches!(kind, Photoshop::Psd | Photoshop::Psb)
-        && matches!(item.object(), ComicObject::Text(t) if t.stroke == 0)
-        && item.transform().x_axis == glam::DVec3::X
-        && item.transform().y_axis == glam::DVec3::Y
-        && item.transform().z_axis.z == 1.
-        && item.transform().z_axis.abs().max_element() < 1e6
+    matches!(kind, Photoshop::Psd | Photoshop::Psb) && type_transform(item).is_some()
+}
+
+// Only update settings that can be reconstructed in full. In particular,
+// imported third-party styles, warp data and descriptor extensions survive
+// in the untouched source-copy path, never replaced by our basic template.
+pub(super) fn replace_original(
+    block: &TaggedBlock,
+    prior: &Lettering,
+    edited: &Lettering,
+) -> Option<TaggedBlock> {
+    if &block.key != b"TySh"
+        || !supported(prior, Photoshop::Psd)
+        || !supported(edited, Photoshop::Psd)
+    {
+        return None;
+    }
+    let (desc, _) = VersionedDescriptor::parse_prefix(block.data.get(52..)?).ok()?;
+    let Value::Integer(index) = desc.descriptor.get("TextIndex")? else {
+        return None;
+    };
+    if *index < 0 || encode(prior, *index).data != block.data {
+        return None;
+    }
+    Some(encode(edited, *index))
 }
 
 fn enum_value(key: &str, value: &str) -> Value {
@@ -42,15 +91,53 @@ fn string(out: &mut Vec<u8>, s: &str) {
     out.push(b')');
 }
 
+// Windows family name, PostScript name, localized family name.
+const FONT_NAMES: &[(&str, &str, &str)] = &[
+    ("Arial", "ArialMT", "Arial"),
+    ("Times New Roman", "TimesNewRomanPSMT", "Times New Roman"),
+    (
+        "Microsoft JhengHei",
+        "MicrosoftJhengHeiRegular",
+        "微軟正黑體",
+    ),
+    ("Microsoft YaHei", "MicrosoftYaHei", "微软雅黑"),
+    ("Segoe UI", "SegoeUI", "Segoe UI"),
+    ("MS Mincho", "MS-Mincho", "ＭＳ 明朝"),
+    ("MS PMincho", "MS-PMincho", "ＭＳ Ｐ明朝"),
+    ("MS Gothic", "MS-Gothic", "ＭＳ ゴシック"),
+    ("MS PGothic", "MS-PGothic", "ＭＳ Ｐゴシック"),
+    ("MS UI Gothic", "MS-UIGothic", "MS UI Gothic"),
+    ("Meiryo", "Meiryo", "メイリオ"),
+    ("Meiryo UI", "MeiryoUI", "Meiryo UI"),
+    ("Yu Gothic", "YuGothic-Regular", "游ゴシック"),
+    ("Yu Gothic Medium", "YuGothic-Medium", "游ゴシック Medium"),
+    ("Yu Gothic UI", "YuGothicUI-Regular", "Yu Gothic UI"),
+    ("Yu Mincho", "YuMincho-Regular", "游明朝"),
+    ("BIZ UDGothic", "BIZ-UDGothic", "BIZ UDゴシック"),
+    ("BIZ UDPGothic", "BIZ-UDPGothic", "BIZ UDPゴシック"),
+    (
+        "BIZ UDMincho Medium",
+        "BIZ-UDMincho-Medium",
+        "BIZ UD明朝 Medium",
+    ),
+    (
+        "BIZ UDPMincho Medium",
+        "BIZ-UDPMincho-Medium",
+        "BIZ UDP明朝 Medium",
+    ),
+];
+
 fn postscript(family: &str) -> &str {
-    match family {
-        "Arial" => "ArialMT",
-        "Times New Roman" => "TimesNewRomanPSMT",
-        "Microsoft JhengHei" | "微軟正黑體" => "MicrosoftJhengHeiRegular",
-        "Microsoft YaHei" | "微软雅黑" => "MicrosoftYaHei",
-        "Segoe UI" => "SegoeUI",
-        _ => family,
-    }
+    FONT_NAMES
+        .iter()
+        .find(|&&(en, _, local)| family == en || family == local)
+        .map_or(family, |x| x.1)
+}
+fn windows_family(ps: &str) -> &str {
+    FONT_NAMES
+        .iter()
+        .find(|&&(_, name, _)| ps == name)
+        .map_or(ps, |x| x.0)
 }
 
 fn engine(t: &TextBlock, content: &str, bounds: [f32; 4]) -> Vec<u8> {
@@ -156,16 +243,7 @@ pub(super) fn encode(item: &Lettering, index: i32) -> TaggedBlock {
         unreachable!()
     };
     let bounds = item.text_bounds().unwrap();
-    let [dx, dy] = anchor(t, bounds);
-    let offset = item.transform().z_axis;
-    let transform = [
-        1.,
-        0.,
-        0.,
-        1.,
-        f64::from(t.at[0]) + f64::from(dx) + offset.x,
-        f64::from(t.at[1]) + f64::from(dy) + offset.y,
-    ];
+    let transform = type_transform(item).expect("preflight checked affine text");
     let content = t.content.replace("\r\n", "\r").replace('\n', "\r");
     let text = descriptor("TxLr")
         .with("Txt ", Value::Text(UnicodeString::new_nul(&content)))
@@ -194,128 +272,292 @@ pub(super) fn encode(item: &Lettering, index: i32) -> TaggedBlock {
     TaggedBlock::new(*b"TySh", data)
 }
 
-// Read only the scalar fields supported by the one-style text editor.
-// Work on byte slices: EngineData is not UTF-8, and quoted strings may
-// contain arbitrary bytes, including slashes and escaped parentheses.
-fn after<'a>(bytes: &'a [u8], key: &[u8]) -> Option<&'a [u8]> {
-    let pos = bytes.windows(key.len()).position(|w| w == key)?;
-    Some(bytes[pos + key.len()..].trim_ascii_start())
+// EngineData is a nested, byte-oriented dictionary. Look up exact keys inside
+// their parent object: "/Font" is not "/FontSize", and strings may contain
+// bytes that look like keys, brackets or closing dictionaries.
+#[derive(PartialEq)]
+enum Field<'a> {
+    Dict(std::collections::BTreeMap<&'a str, Field<'a>>),
+    List(Vec<Field<'a>>),
+    Word(&'a str),
+    String(&'a [u8]),
 }
-fn words<'a>(data: &'a [u8], key: &[u8]) -> Option<impl Iterator<Item = &'a str>> {
-    let tail = after(data, key)?;
-    let tail = tail.strip_prefix(b"[").unwrap_or(tail);
-    let end = tail.iter().position(|&b| matches!(b, b'/' | b'>' | b']'))?;
-    Some(
-        std::str::from_utf8(&tail[..end])
-            .ok()?
-            .split_ascii_whitespace(),
-    )
+
+fn word<'a>(s: &mut &'a [u8]) -> Option<&'a str> {
+    let n = s
+        .iter()
+        .position(|b| b.is_ascii_whitespace() || b"/()<>[]".contains(b))
+        .unwrap_or(s.len());
+    if n == 0 {
+        return None;
+    }
+    let (value, tail) = s.split_at(n);
+    *s = tail;
+    std::str::from_utf8(value).ok()
 }
-fn number(data: &[u8], key: &[u8]) -> Option<f32> {
-    let v = words(data, key)?.next()?.parse::<f32>().ok()?;
-    v.is_finite().then_some(v)
-}
-fn quoted(bytes: &[u8]) -> Option<(String, &[u8])> {
-    let data = bytes.strip_prefix(b"(\xfe\xff")?;
-    let mut units = Vec::new();
-    let mut escaped = false;
-    for (i, &b) in data.iter().enumerate() {
-        if !escaped && b == b')' {
-            let (chunks, rem) = units.as_chunks::<2>();
-            if !rem.is_empty() {
+
+impl<'a> Field<'a> {
+    fn parse(s: &mut &'a [u8], depth: usize, budget: &mut usize) -> Option<Self> {
+        if depth > 32 || *budget == 0 {
+            return None;
+        }
+        *budget -= 1;
+        *s = s.trim_ascii_start();
+        if let Some(tail) = s.strip_prefix(b"<<") {
+            *s = tail;
+            let mut fields = std::collections::BTreeMap::new();
+            loop {
+                *s = s.trim_ascii_start();
+                if let Some(tail) = s.strip_prefix(b">>") {
+                    *s = tail;
+                    return Some(Self::Dict(fields));
+                }
+                *s = s.strip_prefix(b"/")?;
+                let key = word(s)?;
+                if fields
+                    .insert(key, Self::parse(s, depth + 1, budget)?)
+                    .is_some()
+                {
+                    return None;
+                }
+            }
+        }
+        if let Some(tail) = s.strip_prefix(b"[") {
+            *s = tail;
+            let mut fields = vec![];
+            loop {
+                *s = s.trim_ascii_start();
+                if let Some(tail) = s.strip_prefix(b"]") {
+                    *s = tail;
+                    return Some(Self::List(fields));
+                }
+                fields.push(Self::parse(s, depth + 1, budget)?);
+            }
+        }
+        if let Some(tail) = s.strip_prefix(b"(") {
+            let mut escape = false;
+            for (n, &b) in tail.iter().enumerate() {
+                if !escape && b == b')' {
+                    *s = &tail[n + 1..];
+                    return Some(Self::String(&tail[..n]));
+                }
+                escape = !escape && b == b'\\';
+            }
+            return None;
+        }
+        Some(Self::Word(word(s)?))
+    }
+    fn get(&self, key: &str) -> Option<&Self> {
+        let Self::Dict(dict) = self else { return None };
+        dict.get(key)
+    }
+    fn list(&self) -> Option<&[Self]> {
+        let Self::List(items) = self else { return None };
+        Some(items)
+    }
+    fn number(&self) -> Option<f32> {
+        let Self::Word(s) = self else { return None };
+        let n = s.parse::<f32>().ok()?;
+        n.is_finite().then_some(n)
+    }
+    fn number_or(&self, key: &str, default: f32) -> Option<f32> {
+        self.get(key).map_or(Some(default), Self::number)
+    }
+    fn index(&self) -> Option<usize> {
+        let Self::Word(s) = self else { return None };
+        s.parse().ok()
+    }
+    fn flag(&self, key: &str, default: bool) -> Option<bool> {
+        match self.get(key) {
+            Some(Self::Word("true")) => Some(true),
+            Some(Self::Word("false")) => Some(false),
+            None => Some(default),
+            _ => None,
+        }
+    }
+    fn text(&self) -> Option<String> {
+        let Self::String(data) = self else {
+            return None;
+        };
+        let mut bytes = Vec::new();
+        let mut src = data.strip_prefix(b"\xfe\xff")?.iter().copied();
+        while let Some(c) = src.next() {
+            bytes.push(if c == b'\\' { src.next()? } else { c });
+            if bytes.len() > 2 * (TEXT_UNITS + 2) {
                 return None;
             }
-            let chars = chunks
+        }
+        let (pairs, tail) = bytes.as_chunks::<2>();
+        if !tail.is_empty() {
+            return None;
+        }
+        String::from_utf16(
+            &pairs
                 .iter()
                 .copied()
                 .map(u16::from_be_bytes)
-                .collect::<Vec<_>>();
-            return Some((String::from_utf16(&chars).ok()?, &data[i + 1..]));
-        }
-        if !escaped && b == b'\\' {
-            escaped = true;
-            continue;
-        }
-        escaped = false;
-        units.push(b);
-        if units.len() > 2 * (TEXT_UNITS + 1) {
+                .collect::<Vec<_>>(),
+        )
+        .ok()
+    }
+    fn runs(&self, key: &str, n: usize) -> Option<&[Self]> {
+        let source = self.get(key)?;
+        let runs = source.get("RunArray")?.list()?;
+        let lengths = source.get("RunLengthArray")?.list()?;
+        if runs.is_empty() || runs.len() != lengths.len() {
             return None;
         }
-    }
-    None
-}
-
-fn style(t: &mut TextBlock, data: &[u8]) -> Option<()> {
-    let (typed, body) = quoted(after(after(data, b"/Editor")?, b"/Text")?)?;
-    if typed
-        .strip_suffix('\r')
-        .unwrap_or(&typed)
-        .replace('\r', "\n")
-        != t.content
-    {
-        return None;
-    }
-    let runs = after(after(body, b"/StyleRun")?, b"/RunArray")?;
-    // The following resource dictionary holds default styles, not
-    // overrides for the visible run. Never pick up values from there.
-    let run = &runs[..runs.windows(15).position(|s| s == b"/RunLengthArray")?];
-    let size = number(run, b"/FontSize")?;
-    t.size = size.round() as u16;
-    let index = number(run, b"/Font ").unwrap_or(0.) as usize;
-    if index > 255 {
-        return None;
-    }
-    let mut fonts = after(body, b"/FontSet")?;
-    for _ in 0..=index {
-        let (name, tail) = quoted(after(fonts, b"/Name")?)?;
-        fonts = tail;
-        t.family = match name.as_str() {
-            "ArialMT" => "Arial".into(),
-            "TimesNewRomanPSMT" => "Times New Roman".into(),
-            "MicrosoftJhengHeiRegular" => "Microsoft JhengHei".into(),
-            "MicrosoftYaHei" => "Microsoft YaHei".into(),
-            "SegoeUI" => "Segoe UI".into(),
-            _ => name,
-        };
-    }
-    let flag = |key: &[u8]| after(run, key).is_some_and(|v| v.starts_with(b"true"));
-    t.bold = flag(b"/FauxBold");
-    t.italic = flag(b"/FauxItalic");
-    if flag(b"/StrokeFlag") {
-        return None;
-    }
-    if !flag(b"/AutoLeading")
-        && let Some(lead) = number(run, b"/Leading")
-        && lead > 0.
-    {
-        t.leading = (100. * lead / size).round() as u16;
-    }
-    if let Some(fill) = after(run, b"/FillColor")
-        && number(fill, b"/Type") == Some(1.)
-    {
-        let mut values = words(fill, b"/Values")?.skip(1);
-        for c in &mut t.color {
-            let v = values.next()?.parse::<f32>().ok()?;
-            if !(0. ..=1.).contains(&v) {
+        let mut remaining = n;
+        for v in lengths {
+            let length = v.index()?;
+            if length == 0 {
                 return None;
             }
-            *c = (255. * v).round() as u8;
+            remaining = remaining.checked_sub(length)?;
         }
+        (remaining == 0).then_some(runs)
     }
-    t.align = match number(body, b"/Justification").unwrap_or(0.) as i32 {
-        1 => TextAlign::End,
-        2 => TextAlign::Center,
-        _ => TextAlign::Start,
-    };
-    if let Some(mut vals) = words(body, b"/BoxBounds") {
-        let mut next = || vals.next()?.parse::<f32>().ok();
-        let [l, top, r, b] = [next()?, next()?, next()?, next()?];
-        t.wrap = if t.vertical { b - top } else { r - l }.round() as u16;
-        if t.wrap == 0 {
+}
+
+fn style(t: &mut TextBlock, mut data: &[u8]) -> Option<[f32; 2]> {
+    let mut budget = 300_000;
+    let root = Field::parse(&mut data, 0, &mut budget)?;
+    if !data.iter().all(|&c| c == 0 || c.is_ascii_whitespace()) {
+        return None;
+    }
+    let e = root.get("EngineDict")?;
+    let typed = e.get("Editor")?.get("Text")?.text()?;
+    let n = typed.encode_utf16().count();
+    let normalized = typed.replace("\r\n", "\r").replace('\r', "\n");
+    if normalized.strip_suffix('\n').unwrap_or(&normalized) != t.content {
+        return None;
+    }
+    let styles = e.runs("StyleRun", n)?;
+    // The editor supports one style. Do not apply the first style over an
+    // entire mixed-font layer on the next edit. Identical split runs are safe.
+    if !styles.iter().all(|v| v == &styles[0]) {
+        return None;
+    }
+    let run = styles[0].get("StyleSheet")?.get("StyleSheetData")?;
+    let size = run.get("FontSize")?.number()?;
+    if !(4.0..=1024.0).contains(&size) {
+        return None;
+    }
+    t.size = size.round() as u16;
+    let index = run.get("Font").map_or(Some(0), Field::index)?;
+    let fonts = root
+        .get("ResourceDict")
+        .or_else(|| root.get("DocumentResources"))?
+        .get("FontSet")?
+        .list()?;
+    let family = fonts.get(index)?.get("Name")?.text()?;
+    if family == "AdobeInvisFont" {
+        return None;
+    }
+    t.family = windows_family(&family).to_owned();
+    t.bold = run.flag("FauxBold", false)?;
+    t.italic = run.flag("FauxItalic", false)?;
+    if !run.flag("FillFlag", true)?
+        || run.flag("StrokeFlag", false)?
+        || run.flag("Underline", false)?
+        || run.flag("Strikethrough", false)?
+    {
+        return None;
+    }
+    for key in [
+        "Tracking",
+        "Kerning",
+        "BaselineShift",
+        "FontCaps",
+        "FontBaseline",
+        "Tsume",
+    ] {
+        if run.number_or(key, 0.)? != 0. {
             return None;
         }
     }
-    Some(())
+    for key in ["HorizontalScale", "VerticalScale"] {
+        if run.number_or(key, 1.)? != 1. {
+            return None;
+        }
+    }
+    let paragraphs = e.runs("ParagraphRun", n)?;
+    let props = paragraphs[0].get("ParagraphSheet")?.get("Properties")?;
+    for para in &paragraphs[1..] {
+        if para.get("ParagraphSheet")?.get("Properties")? != props {
+            return None;
+        }
+    }
+    for key in [
+        "FirstLineIndent",
+        "StartIndent",
+        "EndIndent",
+        "SpaceBefore",
+        "SpaceAfter",
+    ] {
+        if props.number_or(key, 0.)? != 0. {
+            return None;
+        }
+    }
+    t.align = match props.number_or("Justification", 0.)? {
+        0. => TextAlign::Start,
+        1. => TextAlign::End,
+        2. => TextAlign::Center,
+        _ => return None,
+    };
+    if run.flag("AutoLeading", false)? {
+        t.leading = (props.number_or("AutoLeading", 1.2)? * 100.).round() as u16;
+    } else if let Some(lead) = run.get("Leading") {
+        t.leading = (100. * lead.number()? / size).round() as u16;
+    }
+    if let Some(fill) = run.get("FillColor") {
+        let channel = |field: &Field<'_>| {
+            let v = field.number()?;
+            (0.0..=1.).contains(&v).then(|| (255. * v).round() as u8)
+        };
+        let values = fill.get("Values")?.list()?;
+        if values.first()?.number()? != 1. {
+            return None;
+        }
+        t.color = match (fill.get("Type")?.index()?, values) {
+            (1, [_, r, g, b]) => [channel(r)?, channel(g)?, channel(b)?],
+            (0, [_, gray]) => [channel(gray)?; 3],
+            _ => return None,
+        };
+    }
+    let Some(shapes) = e.get("Rendered").and_then(|r| r.get("Shapes")) else {
+        return Some([0., 0.]);
+    };
+    if let Some(dir) = shapes.get("WritingDirection") {
+        if dir.index()? != if t.vertical { 2 } else { 0 } {
+            return None;
+        }
+    }
+    let [shape] = shapes.get("Children")?.list()? else {
+        return None;
+    };
+    let style = shape.get("Cookie")?.get("Photoshop")?;
+    match style.get("ShapeType")?.index()? {
+        0 => {
+            let Some(base) = style.get("PointBase") else {
+                return Some([0., 0.]);
+            };
+            let [x, y] = base.list()? else { return None };
+            Some([x.number()?, y.number()?])
+        }
+        1 => {
+            let [l, top, r, b] = style.get("BoxBounds")?.list()? else {
+                return None;
+            };
+            let [l, top, r, b] = [l.number()?, top.number()?, r.number()?, b.number()?];
+            if l >= r || top >= b {
+                return None;
+            }
+            t.wrap = if t.vertical { b - top } else { r - l }.round() as u16;
+            (t.wrap != 0).then_some([l, top])
+        }
+        _ => None,
+    }
 }
 
 pub(super) fn decode(block: &TaggedBlock, dims: [usize; 2], rect: Rect) -> Option<Lettering> {
@@ -331,7 +573,7 @@ pub(super) fn decode(block: &TaggedBlock, dims: [usize; 2], rect: Rect) -> Optio
     for (dst, chunk) in transform.iter_mut().zip(data[2..50].as_chunks::<8>().0) {
         *dst = f64::from_be_bytes(*chunk);
     }
-    if transform[..4] != [1., 0., 0., 1.] {
+    if !valid_transform(transform) {
         return None;
     }
     let (text, n) = VersionedDescriptor::parse_prefix(&data[52..]).ok()?;
@@ -369,17 +611,57 @@ pub(super) fn decode(block: &TaggedBlock, dims: [usize; 2], rect: Rect) -> Optio
     let Value::RawData(bytes) = text.get("EngineData")? else {
         return None;
     };
-    style(&mut t, bytes)?;
+
+    let [offset_x, offset_y] = style(&mut t, bytes)?;
+    let [a, b, c, d, x, y] = transform;
+    let linear = glam::DMat2::from_cols_array(&[a, b, c, d]);
+    let anchor_page =
+        glam::DVec2::new(x, y) + linear * glam::DVec2::new(offset_x.into(), offset_y.into());
+    // The editor needs an untransformed canvas for later glyph replacement.
+    // Invert the cached pixel rectangle relative to the text baseline. Offset
+    // the working frame if the inverse rectangle would be outside the page.
+    let mut lo = glam::DVec2::splat(f64::INFINITY);
+    let mut hi = glam::DVec2::splat(f64::NEG_INFINITY);
+    let inverse = linear.inverse();
+    for x in [rect.left, rect.right] {
+        for y in [rect.top, rect.bottom] {
+            let point = inverse * (glam::DVec2::new(x.into(), y.into()) - anchor_page);
+            lo = lo.min(point);
+            hi = hi.max(point);
+        }
+    }
+    let mut pivot = anchor_page;
+    let mut source = dims;
+    if linear != glam::DMat2::IDENTITY {
+        let extent = (hi - lo).ceil();
+        source = [
+            dims[0].max(extent.x as usize),
+            dims[1].max(extent.y as usize),
+        ];
+        if !shape_ok(source[0], source[1]) {
+            return None;
+        }
+        pivot = pivot
+            .max(-lo)
+            .min(glam::DVec2::new(source[0] as f64, source[1] as f64) - hi);
+    }
     let bounds = [
-        rect.left as f32,
-        rect.top as f32,
-        rect.right as f32,
-        rect.bottom as f32,
+        (lo.x + pivot.x) as f32,
+        (lo.y + pivot.y) as f32,
+        (hi.x + pivot.x) as f32,
+        (hi.y + pivot.y) as f32,
     ];
     let [dx, dy] = anchor(&t, bounds);
     t.at = [
-        (transform[4] - f64::from(dx)) as f32,
-        (transform[5] - f64::from(dy)) as f32,
+        (pivot.x - f64::from(dx)) as f32,
+        (pivot.y - f64::from(dy)) as f32,
     ];
-    Lettering::from_psd_text(t, dims, bounds)
+    let mut item = Lettering::from_psd_text(t, source, bounds)?;
+    let translate = anchor_page - linear * pivot;
+    item.apply_transform(glam::DMat3::from_cols(
+        linear.x_axis.extend(0.),
+        linear.y_axis.extend(0.),
+        translate.extend(1.),
+    ));
+    item.valid().then_some(item)
 }

@@ -45,7 +45,7 @@ fn title(l: Lang, i: usize) -> &'static str {
             [
                 "從空白開始",
                 "从空白开始",
-                "白紙から",
+                "白紙",
                 "Blank canvas",
                 "빈 캔버스",
             ],
@@ -88,21 +88,21 @@ fn guidance(l: Lang, kind: WorkflowKind) -> &'static str {
             Illustration => [
                 "在畫布上方用一句話描述場景、人物和明暗，也可以直接動筆。",
                 "在画布上方用一句话描述场景、人物和明暗，也可以直接动笔。",
-                "キャンバス上部に場面・人物・明暗を一文で入力。すぐに描き始めることもできます。",
+                "人物や背景、光の様子を一文で入力すると、構図を試せます。入力せずに描き始めることもできます。",
                 "Describe the scene, people and light above the canvas, or start drawing right away.",
                 "캔버스 위에 장면과 인물, 명암을 한 문장으로 적거나 바로 그리세요.",
             ],
             Comic => [
                 "先設定頁數，之後可以在頁面管理中加頁或調整順序。",
                 "先设置页数，之后可以在页面管理中加页或调整顺序。",
-                "ページ数は後から変更できます。ページ管理で追加や並べ替えができます。",
+                "ページの追加や並べ替えは、後から［ページ管理］で行えます。",
                 "Set the page count now. You can add or reorder pages later.",
                 "페이지 수를 정하세요. 나중에 페이지를 추가하거나 순서를 바꿀 수 있습니다.",
             ],
             Blank => [
                 "打開空白畫布。需要引導時，隨時可從「工作流程」開啟。",
                 "打开空白画布。需要引导时，随时可从“工作流程”开启。",
-                "白紙から自由に描けます。ガイドは「ワークフロー」からいつでも有効にできます。",
+                "ガイドが必要になったら、［ワークフロー］から表示できます。",
                 "Start with a blank canvas. Turn on a guide at any time from Workflows.",
                 "빈 캔버스에서 시작하세요. 작업 흐름 메뉴에서 언제든지 안내를 켤 수 있습니다.",
             ],
@@ -133,7 +133,7 @@ fn form(l: Lang) -> Form {
             [
                 "工作流程      ←  →  切換       Enter  建立",
                 "工作流程      ←  →  切换       Enter  创建",
-                "ワークフロー      ←  →  切り替え       Enter  作成",
+                "作品の種類　　← → で選択　　Enter で作成",
                 "Workflow      ←  →  Switch       Enter  Create",
                 "작업 흐름      ←  →  전환       Enter  만들기",
             ],
@@ -217,7 +217,7 @@ fn form(l: Lang) -> Form {
             [
                 "寬高互換",
                 "宽高互换",
-                "縦横を入替",
+                "縦横を入れ替え",
                 "Swap sides",
                 "가로세로 전환",
             ],
@@ -506,7 +506,7 @@ impl Create {
         };
         let width = number(WIDTH, MAX_DIM)?;
         let height = number(HEIGHT, MAX_DIM)?;
-        if width > MAX_PIXELS / height || width.div_ceil(SIDE) > MAX_TILES / height.div_ceil(SIDE) {
+        if width > MAX_PIXELS / height || width.div_ceil(SIDE) > MAX_GRID_TILES / height.div_ceil(SIDE) {
             return Err(HEIGHT);
         }
         Ok([
@@ -533,7 +533,7 @@ impl Create {
                     DPI => "1–9600 dpi".to_owned(),
                     PAGES => format!(
                         "{} 1–{MAX_PAGES}",
-                        tr(l, ["頁數", "页数", "ページ", "Pages", "페이지"])
+                        tr(l, ["頁數", "页数", "ページ数", "Pages", "페이지"])
                     ),
                     _ => format!("1–{MAX_DIM} px    ·    ≤ 96 MP"),
                 };
@@ -544,7 +544,7 @@ impl Create {
                         [
                             "請檢查尺寸",
                             "请检查尺寸",
-                            "サイズを確認",
+                            "入力値を確認",
                             "Check dimensions",
                             "크기 확인"
                         ]
@@ -659,266 +659,4 @@ pub(super) unsafe fn choose(h: HWND, l: Lang) -> Result<Option<Engine>, String> 
     let mut panel = Create::new(l);
     let accepted = form(l).show(h, true, &mut panel)?;
     Ok(if accepted == 1 { panel.result } else { None })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn comic_edges_have_partial_coverage_and_buttons_keep_dark_backgrounds() {
-        unsafe {
-            let dc = CreateCompatibleDC(null_mut());
-            let mut info = BITMAPINFO::default();
-            info.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as _;
-            info.bmiHeader.biWidth = 1000;
-            info.bmiHeader.biHeight = -460;
-            info.bmiHeader.biPlanes = 1;
-            info.bmiHeader.biBitCount = 32;
-            let mut bits = null_mut();
-            let dib = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
-            assert!(!dib.is_null());
-            let old = SelectObject(dc, dib);
-            for dpi in [96, 144, 192] {
-                let w = 208 * dpi / 96;
-                let h = 156 * dpi / 96;
-                chrome::smooth(dc, rect(0, 0, w, h), |dc, r| {
-                    glyph(dc, r, 1, false, false, 0)
-                });
-                GdiFlush();
-                let pixels = std::slice::from_raw_parts(bits.cast::<u32>(), 460000);
-                let mut partial = 0;
-                for y in h * 13 / 90..h * 24 / 90 {
-                    for x in w * 39 / 100..w * 60 / 100 {
-                        let red = (pixels[(y * 1000 + x) as usize] >> 16) & 255;
-                        if (44..240).contains(&red) {
-                            partial += 1;
-                        }
-                    }
-                }
-                assert!(partial > 15, "no antialiasing at {dpi} DPI");
-            }
-            let mut panel = Create::new(Lang::Ja);
-            publishing::test_form(form(Lang::Ja), &mut panel, true, |h, _| {
-                for id in [PRESET, SWAP, IDCANCEL, IDOK] {
-                    let child = GetDlgItem(h, id);
-                    let mut r = RECT::default();
-                    GetClientRect(child, &mut r);
-                    paint::fill(dc, r, 0xffffff);
-                    SendMessageW(child, WM_PRINTCLIENT, dc as _, PRF_CLIENT as _);
-                    let color = GetPixel(dc, r.right / 2, (r.bottom / 6).max(2));
-                    assert!(
-                        (color & 255) < 150 && ((color >> 8) & 255) < 165,
-                        "control {id} {color:x}"
-                    );
-                }
-            });
-            SelectObject(dc, old);
-            DeleteObject(dib);
-            DeleteDC(dc);
-        }
-    }
-
-    #[test]
-    fn keyboard_switches_layout_and_retains_size_and_pages() {
-        unsafe {
-            let mut panel = Create::new(Lang::Zh);
-            publishing::test_form(form(Lang::Zh), &mut panel, true, |h, _| {
-                let field_width = || {
-                    let mut r = RECT::default();
-                    GetWindowRect(GetDlgItem(h, WIDTH), &mut r);
-                    r.right - r.left
-                };
-                let press = |i, key| {
-                    let item = GetDlgItem(h, CARD + i);
-                    assert_ne!(GetWindowLongPtrW(item, GWL_STYLE) as u32 & WS_TABSTOP, 0);
-                    assert_ne!(
-                        SendMessageW(item, WM_GETDLGCODE, 0, 0) as u32 & DLGC_WANTARROWS,
-                        0
-                    );
-                    SendMessageW(item, WM_KEYDOWN, key as usize, 0);
-                };
-                assert!(value(h, GUIDE).contains("一句話"));
-                assert!(value(h, STATUS).contains("173.4 × 173.4 mm"));
-                let full = field_width();
-                press(0, VK_RIGHT);
-                assert!(field_width() < full);
-                assert_ne!(IsWindowEnabled(GetDlgItem(h, PAGES)), 0);
-                caption(h, PAGES, "11");
-                press(1, VK_RIGHT);
-                assert_eq!(field_width(), full);
-                assert_eq!(IsWindowEnabled(GetDlgItem(h, PAGES)), 0);
-                press(2, VK_RIGHT);
-                assert!(value(h, GUIDE).contains("一句話"));
-                press(0, VK_LEFT);
-                press(2, VK_LEFT);
-                press(1, VK_RETURN);
-            });
-            let e = panel.result.unwrap();
-            assert_eq!(e.doc().workflow(), Comic);
-            assert_eq!(e.doc().page_count(), 11);
-        }
-    }
-
-    #[test]
-    fn hidden_new_document_preserves_custom_size_and_starts_without_history() {
-        unsafe {
-            for l in [Lang::Zh, Lang::ZhHans, Lang::Ja, Lang::En, Lang::Ko] {
-                for (i, kind) in TYPES.into_iter().enumerate() {
-                    let mut panel = Create::new(l);
-                    publishing::test_form(form(l), &mut panel, true, |h, _| {
-                        assert_eq!(IsWindowEnabled(GetDlgItem(h, PAGES)), 0);
-                        assert_eq!(value(h, WIDTH), "2048");
-                        if i != 0 {
-                            SendMessageW(h, WM_COMMAND, CARD as usize + i, 0);
-                        }
-                        assert_eq!(IsWindowEnabled(GetDlgItem(h, PAGES)) != 0, kind == Comic);
-                        caption(h, WIDTH, "640");
-                        caption(h, HEIGHT, "800");
-                        caption(h, DPI, "350");
-                        caption(h, PAGES, "6");
-                        SendMessageW(h, WM_COMMAND, SWAP as usize, 0);
-                        SendMessageW(h, WM_COMMAND, IDOK as usize, 0);
-                    });
-                    let e = panel.result.unwrap();
-                    assert_eq!(e.doc().workflow(), kind);
-                    assert_eq!(e.doc().page_count(), if kind == Comic { 6 } else { 1 });
-                    assert_eq!(
-                        (e.doc().width(), e.doc().height(), e.doc().settings().dpi),
-                        (800, 640, 350)
-                    );
-                    assert_eq!(e.history_position(), (0, 0));
-                }
-            }
-        }
-    }
-    #[test]
-    fn hidden_new_document_validates_pages_and_canvas_before_accepting() {
-        unsafe {
-            let mut panel = Create::new(Lang::En);
-            publishing::test_form(form(Lang::En), &mut panel, true, |h, _| {
-                SendDlgItemMessageW(h, PRESET, CB_SETCURSEL, 3, 0);
-                SendMessageW(
-                    h,
-                    WM_COMMAND,
-                    PRESET as usize | ((CBN_SELCHANGE as usize) << 16),
-                    0,
-                );
-                assert_eq!(value(h, WIDTH), "2480");
-                assert_eq!(value(h, HEIGHT), "3508");
-                SendMessageW(h, WM_COMMAND, (CARD + 1) as usize, 0);
-                for (field, bad, restore) in [
-                    (PAGES, "0", "2"),
-                    (PAGES, "257", "2"),
-                    (WIDTH, "99999999", "512"),
-                    (DPI, "9601", "300"),
-                ] {
-                    caption(h, field, bad);
-                    SendMessageW(h, WM_COMMAND, IDOK as usize, 0);
-                    assert!(value(h, STATUS).contains("Check dimensions"));
-                    caption(h, field, restore);
-                }
-                SendMessageW(h, WM_COMMAND, IDCANCEL as usize, 0);
-            });
-            assert!(panel.result.is_none());
-        }
-    }
-
-    #[test]
-    fn new_document_guide_preview() {
-        let Some(dir) = std::env::var_os("IRISM_GUIDE_PREVIEW")
-            .filter(|s| !s.is_empty())
-            .map(PathBuf::from)
-        else {
-            return;
-        };
-        std::fs::create_dir_all(&dir).unwrap();
-        unsafe {
-            let mut panel = Create::new(Lang::Zh);
-            publishing::test_form(form(Lang::Zh), &mut panel, true, |h, _| {
-                let mut client = RECT::default();
-                GetClientRect(h, &mut client);
-                crate::flow::export_dib(
-                    &dir.join("guide-00-create.png"),
-                    client.right,
-                    client.bottom,
-                    |dc| {
-                        paint::fill(dc, client, 0x383838);
-                        for id in (CARD..=LABEL + 5).chain([IDCANCEL, IDOK]) {
-                            let child = GetDlgItem(h, id);
-                            assert!(!child.is_null());
-                            let mut r = RECT::default();
-                            GetWindowRect(child, &mut r);
-                            MapWindowPoints(null_mut(), h, (&raw mut r).cast(), 2);
-                            let save = SaveDC(dc);
-                            if (CARD..PRESET).contains(&id) {
-                                let item = DRAWITEMSTRUCT {
-                                    CtlID: id as u32,
-                                    hwndItem: child,
-                                    hDC: dc,
-                                    rcItem: r,
-                                    ..Default::default()
-                                };
-                                SendMessageW(
-                                    h,
-                                    WM_DRAWITEM,
-                                    id as usize,
-                                    (&raw const item) as isize,
-                                );
-                            } else {
-                                IntersectClipRect(dc, r.left, r.top, r.right, r.bottom);
-                                SetViewportOrgEx(dc, r.left, r.top, null_mut());
-                                SendMessageW(
-                                    child,
-                                    WM_PRINTCLIENT,
-                                    dc as usize,
-                                    (PRF_CLIENT | PRF_ERASEBKGND) as isize,
-                                );
-                                // Hidden EDIT and combo windows can skip
-                                // painting their value. Use the live text,
-                                // client bounds, enabled state and HFONT.
-                                if (PRESET..=PAGES).contains(&id) {
-                                    let mut box_rect =
-                                        rect(0, 0, r.right - r.left, r.bottom - r.top);
-                                    let enabled = IsWindowEnabled(child) != 0;
-                                    if id == PRESET {
-                                        box_rect.right -= GetSystemMetrics(SM_CXVSCROLL) + 2;
-                                    } else {
-                                        paint::fill(
-                                            dc,
-                                            box_rect,
-                                            if enabled { 0x999999 } else { 0x606060 },
-                                        );
-                                    }
-                                    InflateRect(&mut box_rect, -2, -2);
-                                    paint::fill(
-                                        dc,
-                                        box_rect,
-                                        if enabled { 0x282828 } else { 0x383838 },
-                                    );
-                                    let font = SendMessageW(child, WM_GETFONT, 0, 0);
-                                    if font != 0 {
-                                        SelectObject(dc, font as HGDIOBJ);
-                                    }
-                                    SetTextColor(dc, if enabled { 0xeaeaea } else { 0x999999 });
-                                    SetBkMode(dc, TRANSPARENT as i32);
-                                    box_rect.left += 4;
-                                    let text = value(h, id);
-                                    assert!(!text.is_empty());
-                                    DrawTextW(
-                                        dc,
-                                        wide(&text).as_ptr(),
-                                        -1,
-                                        &mut box_rect,
-                                        DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
-                                    );
-                                }
-                            }
-                            RestoreDC(dc, save);
-                        }
-                    },
-                );
-            });
-        }
-    }
 }

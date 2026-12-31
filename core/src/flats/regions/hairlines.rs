@@ -16,11 +16,17 @@ fn line_axis(map: &[u8], w: usize, h: usize, x: usize, y: usize) -> Option<[usiz
     let exists = |x: isize, y: isize| (x as usize) < w && (y as usize) < h;
     let ink = |x: isize, y: isize| exists(x, y) && map[y as usize * w + x as usize] != OPEN;
     for (dx, dy) in [(1isize, 0isize), (0, 1), (1, 1), (-1, 1)] {
-        if !exists(x - dy * 3, y + dx * 3)
-            || !exists(x + dy * 3, y - dx * 3)
-            || ink(x - dy * 3, y + dx * 3)
-            || ink(x + dy * 3, y - dx * 3)
-        {
+        // Look for paper *before* reaching the next strand. Testing only
+        // distance three loses two parallel strands three pixels apart,
+        // and rejects a line with one clear pixel before the canvas edge.
+        // Off-canvas space is never evidence of paper.
+        let paper = |sign: isize| {
+            (1..=3).any(|d| {
+                let (u, v) = (x + sign * dy * d, y - sign * dx * d);
+                exists(u, v) && !ink(u, v)
+            })
+        };
+        if !paper(-1) || !paper(1) {
             continue;
         }
         let run = |step: isize| {

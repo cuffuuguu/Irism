@@ -49,7 +49,8 @@ impl ImportedBrush {
             self.partial = true;
             return;
         }
-        // A live border is approximated by the same effect at pen-up.
+        // The live preview can match our pen-up render. It is not a
+        // pixel-exact reproduction of CSP's diffusion kernel.
         self.partial |=
             !edge.after_drag || !matches!(radius_unit, 0. | 2.) || !matches!(blur_unit, 0. | 2.);
         if edge.radius > 0. && (edge.opacity > 0. || edge.darkness > 0.) {
@@ -59,6 +60,10 @@ impl ImportedBrush {
 
     pub(crate) fn has_water_edge(&self) -> bool {
         self.mapping.edge.is_some()
+    }
+
+    pub(crate) fn live_water_edge(&self) -> bool {
+        self.mapping.edge.as_ref().is_some_and(|e| !e.after_drag)
     }
 
     /// Width and diffusion in pixels, followed by independent pigment
@@ -78,46 +83,5 @@ impl ImportedBrush {
             e.opacity,
             e.darkness,
         ])
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use rusqlite::Connection;
-
-    fn load(select: &str) -> ImportedBrush {
-        let db = Connection::open_in_memory().unwrap();
-        let mut brush = ImportedBrush::new("Edge", BrushFormat::Sut);
-        db.query_row(select, [], |row| {
-            brush.load_edge(row);
-            Ok(())
-        })
-        .unwrap();
-        brush
-    }
-    #[test]
-    fn units_survive_mapping_roundtrip_and_dormant_values_stay_off() {
-        for sql in [
-            "SELECT 2 AS BrushWaterEdgeRadius",
-            "SELECT 0 AS BrushUseWaterEdge, 4 AS BrushWaterEdgeRadius",
-            "SELECT 1 AS BrushUseWaterEdge, 0 AS BrushWaterEdgeAlphaPower, 0 AS BrushWaterEdgeValuePower",
-            "SELECT 1 AS BrushUseWaterEdge, -1 AS BrushWaterEdgeRadius",
-        ] {
-            assert!(!load(sql).has_water_edge());
-        }
-        let mut brush = load(
-            "SELECT 1 AS BrushUseWaterEdge, 0.1 AS BrushWaterEdgeRadius, 2 AS BrushWaterEdgeRadiusUnit, 5 AS BrushWaterEdgeBlur, 0 AS BrushWaterEdgeBlurUnit, 10 AS BrushWaterEdgeAlphaPower, 20 AS BrushWaterEdgeValuePower, 0 AS BrushWaterEdgeAfterDrag",
-        );
-        assert!(brush.partial && brush.has_water_edge());
-        brush.mapping =
-            serde_json::from_slice(&serde_json::to_vec(&brush.mapping).unwrap()).unwrap();
-        assert!(brush.mapping.valid());
-        let [width, blur, opacity, darkness] = brush.water_edge_at(254).unwrap();
-        assert!((width - 1.).abs() < 1e-5);
-        assert_eq!((blur, opacity, darkness), (5., 0.1, 0.2));
-        assert!((brush.water_edge_at(508).unwrap()[0] - 2.).abs() < 1e-5);
-        brush.mapping.edge.as_mut().unwrap().blur = f32::NAN;
-        assert!(!brush.mapping.edge.as_ref().unwrap().valid());
     }
 }

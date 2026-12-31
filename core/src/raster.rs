@@ -5,7 +5,7 @@ use image::{ImageDecoder, ImageEncoder};
 use std::{
     borrow::Cow,
     io::{self, Cursor},
-    path::Path,
+    path::{Path, PathBuf},
     sync::Arc,
 };
 use tiff::{
@@ -33,6 +33,45 @@ impl Raster {
     }
     pub fn print(self) -> bool {
         matches!(self, Self::CmykTiff | Self::CmykJpeg)
+    }
+    pub fn max_edge(self) -> usize {
+        match self {
+            Self::Jpeg | Self::CmykJpeg => 65535,
+            Self::WebP => 16383,
+            _ => MAX_DIM,
+        }
+    }
+}
+
+/// Settings for one flattened delivery copy. No document or preview state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RasterCopyOptions {
+    pub long_edge: Option<usize>,
+    pub jpeg_quality: u8,
+    pub to_srgb: bool,
+}
+impl Default for RasterCopyOptions {
+    fn default() -> Self {
+        Self {
+            long_edge: None,
+            jpeg_quality: 96,
+            to_srgb: false,
+        }
+    }
+}
+impl RasterCopyOptions {
+    pub fn dimensions(self, kind: Raster, w: usize, h: usize) -> Option<(usize, usize)> {
+        let edge = w.max(h);
+        let size = self.long_edge.unwrap_or(edge);
+        if !shape_ok(w, h)
+            || !(1..=edge.min(kind.max_edge())).contains(&size)
+            || !(1..=100).contains(&self.jpeg_quality)
+            || (kind.print() && self.to_srgb)
+        {
+            return None;
+        }
+        let scale = |v| ((v as f64 * size as f64 / edge as f64).round() as usize).max(1);
+        Some((scale(w), scale(h)))
     }
 }
 pub(crate) fn invalid_art() -> io::Error {
@@ -112,25 +151,70 @@ impl Snapshot {
     pub fn raster_page(&self, i: usize, kind: Raster, white: bool) -> io::Result<Vec<u8>> {
         let page = self.sheet(i).ok_or_else(invalid_art)?;
         let (w, h) = (page.w, page.h);
-        if matches!(kind, Raster::Jpeg | Raster::CmykJpeg) && (w > 65535 || h > 65535)
-            || kind == Raster::WebP && (w > 16383 || h > 16383)
-        {
+        if w.max(h) > kind.max_edge() {
             return Err(too_large());
         }
         let pixels = page.rgba(white || kind.print() || kind == Raster::Jpeg);
         self.raster_pixels(w, h, pixels, kind)
     }
+    pub fn raster_copy_bytes(
+        &self,
+        kind: Raster,
+        white: bool,
+        options: RasterCopyOptions,
+    ) -> io::Result<Vec<u8>> {
+        let (w, h) = (self.width(), self.height());
+        let (dw, dh) = options
+            .dimensions(kind, w, h)
+            .ok_or(io::ErrorKind::InvalidInput)?;
+        let mut pixels = self.rgba(white || kind.print() || kind == Raster::Jpeg);
+        if (dw, dh) != (w, h) {
+            pixels = crate::showcase::reduce(&pixels, w, h, dw, dh);
+        }
+        self.encode_raster(dw, dh, pixels, kind, options)
+    }
+    pub fn save_raster_copy(
+        &self,
+        path: &Path,
+        kind: Raster,
+        white: bool,
+        options: RasterCopyOptions,
+    ) -> io::Result<PathBuf> {
+        if !path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case(kind.ext()))
+        {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        let bytes = self.raster_copy_bytes(kind, white, options)?;
+        crate::storage::write_new_raster(path, &bytes)
+    }
     pub(crate) fn raster_pixels(
+        &self,
+        w: usize,
+        h: usize,
+        pixels: Vec<u8>,
+        kind: Raster,
+    ) -> io::Result<Vec<u8>> {
+        self.encode_raster(w, h, pixels, kind, RasterCopyOptions::default())
+    }
+    fn encode_raster(
         &self,
         w: usize,
         h: usize,
         mut pixels: Vec<u8>,
         kind: Raster,
+        options: RasterCopyOptions,
     ) -> io::Result<Vec<u8>> {
         debug_assert_eq!(pixels.len(), w * h * 4);
         let profile = if kind.print() {
             pixels = self.to_cmyk(&pixels)?;
             Cow::Borrowed(self.proof_bytes())
+        } else if options.to_srgb {
+            if let Some(transform) = self.display_transform(false)? {
+                transform.paint(&mut pixels)?;
+            }
+            Cow::Owned(RgbSpace::Srgb.icc()?)
         } else {
             Cow::Owned(self.profile_bytes()?)
         };
@@ -139,7 +223,7 @@ impl Snapshot {
         match kind {
             Raster::Png => return png_bytes(w, h, &pixels, &profile, dpi),
             Raster::Jpeg | Raster::CmykJpeg => {
-                let mut enc = jpeg_encoder::Encoder::new(&mut out, 96);
+                let mut enc = jpeg_encoder::Encoder::new(&mut out, options.jpeg_quality);
                 enc.set_density(jpeg_encoder::PixelDensity::dpi(dpi));
                 enc.set_sampling_factor(jpeg_encoder::SamplingFactor::F_1_1);
                 enc.add_icc_profile(&profile).map_err(io::Error::other)?;

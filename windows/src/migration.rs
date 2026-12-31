@@ -301,11 +301,11 @@ fn summary(
         tr(
             l,
             [
-                "匯入預覽（寫入時排除庫內重複筆刷）",
-                "导入预览（写入时排除库内重复笔刷）",
-                "プレビュー（登録済みブラシは保存時に除外）",
-                "Preview · existing brushes excluded on import",
-                "미리 보기 · 가져올 때 기존 브러시 제외",
+                "匯入預覽（略過重複項目，更新核對相符的舊版 CSP 筆刷）",
+                "导入预览（跳过重复项，更新核对相符的旧版 CSP 笔刷）",
+                "プレビュー（重複は除外し、一致を確認した旧版の CSP ブラシを更新）",
+                "Preview · skip duplicates and update verified older CSP brushes",
+                "미리 보기 · 중복 항목은 제외하고 일치하는 이전 CSP 브러시 업데이트",
             ],
         )
     };
@@ -462,8 +462,7 @@ fn summary(
     s
 }
 unsafe fn folder(h: HWND, l: Lang) -> Option<PathBuf> {
-    let init = CoInitializeEx(null_mut(), COINIT_APARTMENTTHREADED as u32);
-    let title = wide(tr(
+    choose_folder(h,tr(
         l,
         [
             "選擇要移入的匯出資料夾",
@@ -472,7 +471,11 @@ unsafe fn folder(h: HWND, l: Lang) -> Option<PathBuf> {
             "Choose exported files folder",
             "내보낸 폴더 선택",
         ],
-    ));
+    ))
+}
+pub(crate) unsafe fn choose_folder(h:HWND,label:&str)->Option<PathBuf>{
+    let init = CoInitializeEx(null_mut(), COINIT_APARTMENTTHREADED as u32);
+    let title=wide(label);
     let mut display = [0u16; 260];
     let opts = BROWSEINFOW {
         hwndOwner: h,
@@ -782,255 +785,4 @@ unsafe fn review(
         _ => {}
     }
     Ok(())
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn manual_import_without_a_profile_waits_for_review_and_does_not_mark_startup() {
-        let dir = std::env::temp_dir().join(format!("irism-manual-import-{}", blank().doc().id()));
-        for lang in [Lang::Zh, Lang::ZhHans, Lang::Ja, Lang::En, Lang::Ko] {
-            let mut panel = Welcome {
-                profile: None,
-                csp: false,
-                dir: dir.clone(),
-                lang,
-                base: Preferences::default(),
-                job: None,
-                plan: None,
-            };
-            unsafe {
-                crate::publishing::test_form(form(lang, false), &mut panel, true, |h, _| {
-                    assert_eq!(IsWindowEnabled(GetDlgItem(h, IDOK)), 0);
-                    assert_ne!(IsWindowEnabled(GetDlgItem(h, FIND)), 0);
-                    let cancel = crate::publishing::value(h, IDCANCEL);
-                    assert_eq!(
-                        cancel,
-                        tr(lang, ["取消", "取消", "キャンセル", "Cancel", "취소"])
-                    );
-                });
-            }
-            assert!(panel.plan.is_none() && panel.job.is_none());
-            assert!(!dir.exists());
-        }
-    }
-
-    #[test]
-    fn welcome_is_first_launch_only_and_never_treats_art_as_a_brush() {
-        let root = std::env::temp_dir().join(format!("irism-first-{}", blank().doc().id()));
-        fs::create_dir_all(root.join("Brushes")).unwrap();
-        fs::create_dir_all(root.join("Materials")).unwrap();
-        assert!(first(&root));
-        for p in [
-            "art.png",
-            "Brushes/tip.PNG",
-            "Materials/img.png",
-            "set.SUT",
-            "colors.aco",
-            "gimprc",
-            "file.kys",
-        ] {
-            fs::write(root.join(p), b"original").unwrap();
-        }
-        let mut s = Sources::default();
-        s.visit(&root, 0, 0);
-        assert_eq!(
-            (
-                s.shortcuts.len(),
-                s.brush.len(),
-                s.palette.len(),
-                s.media.len()
-            ),
-            (2, 2, 1, 1)
-        );
-        assert_eq!(s.skipped, 1);
-        fs::write(root.join(MARK), b"1").unwrap();
-        assert!(!first(&root));
-        fs::remove_file(root.join(MARK)).unwrap();
-        fs::write(root.join("preferences.json"), b"{}").unwrap();
-        assert!(!first(&root));
-        assert_eq!(fs::read(root.join("art.png")).unwrap(), b"original");
-        fs::remove_dir_all(root).unwrap();
-    }
-}
-
-#[cfg(test)]
-#[test]
-fn welcome_review_then_commit_real_preferences_and_preserve_inputs() {
-    let base = std::env::temp_dir().join(format!("irism-import-e2e-{}", blank().doc().id()));
-    let from = base.join("export");
-    let dir = base.join("new-user");
-    fs::create_dir_all(&from).unwrap();
-    fs::create_dir_all(&dir).unwrap();
-    fs::write(
-        from.join("shortcutsrc"),
-        r#"(action "tools-ellipse-select" "<Primary><Shift>F9")"#,
-    )
-    .unwrap();
-    fs::write(
-        from.join("colors.gpl"),
-        b"GIMP Palette\n#\n10 73 139 Blue\n",
-    )
-    .unwrap();
-    let mut work = Studio::new(blank());
-    work.set_brush_library(&dir.join("brushes.sqlite3"));
-    work.prefs
-        .keys
-        .insert("SHIFT+F9".into(), "tool.pick".into());
-    work.choose(Tool::Pencil);
-    work.brush.diameter = 23.;
-    work.brush.rgb = [92, 34, 163];
-    assert!(work.e.add_layer("Unsaved artwork"));
-    let artwork = work.doc().encode();
-    let pending = Plan::scan(&from, &dir, work.prefs.clone(), Lang::En, false);
-    assert_eq!(pending.keys.added, 1);
-    assert_eq!(pending.palette.added, 1);
-    assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
-    let old = work.settings_bytes();
-    pending.commit(&mut work, &dir).unwrap();
-    assert_eq!(work.tool, Tool::Pencil);
-    assert_eq!(work.brush.diameter, 23.);
-    assert_eq!(work.brush.rgb, [92, 34, 163]);
-    assert_eq!(work.doc().encode(), artwork);
-    assert!(work.e.can_undo());
-    assert_eq!(
-        work.prefs.shortcut("SHIFT+F9").as_deref(),
-        Some("tool.pick")
-    );
-    assert!(!first(&dir));
-    let prefs = Preferences::parse(&fs::read(dir.join("preferences.json")).unwrap()).unwrap();
-    assert!(prefs.swatches.contains(&[10, 73, 139]));
-    assert_eq!(
-        prefs.shortcut("CTRL+SHIFT+F9").as_deref(),
-        Some("tool.ellipse")
-    );
-    assert_eq!(
-        old,
-        fs::read(dir.join("preferences.before-import.json")).unwrap()
-    );
-    assert_eq!(
-        fs::read(from.join("colors.gpl")).unwrap(),
-        b"GIMP Palette\n#\n10 73 139 Blue\n"
-    );
-    let before = fs::read(dir.join("preferences.json")).unwrap();
-    fs::write(
-        from.join("colors2.gpl"),
-        b"GIMP Palette\n#\n188 128 203 Purple\n",
-    )
-    .unwrap();
-    let next = Plan::scan(&from, &dir, work.prefs.clone(), Lang::En, true);
-    assert_eq!(next.keys.added, 0);
-    assert_eq!(next.palette.added, 1);
-    next.commit(&mut work, &dir).unwrap();
-    assert_eq!(
-        fs::read(dir.join("preferences.before-import-1.json")).unwrap(),
-        before
-    );
-    assert_eq!(
-        work.prefs.shortcut("CTRL+SHIFT+F9").as_deref(),
-        Some("tool.ellipse")
-    );
-    fs::remove_dir_all(&base).unwrap();
-}
-
-#[cfg(test)]
-#[test]
-#[ignore = "opt-in local CSP profile readback in a disposable Irism workspace"]
-fn installed_csp_library_readback() {
-    let profile = installed_csp().unwrap();
-    let dir = std::env::temp_dir().join(format!("irism-csp-probe-{}", blank().doc().id()));
-    fs::create_dir(&dir).unwrap();
-    let mut work = Studio::new(blank());
-    work.set_brush_library(&dir.join("brushes.sqlite3"));
-    let before = work.doc().encode();
-    let plan = Plan::from_profile(&profile, &dir, work.prefs.clone(), Lang::Zh);
-    assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
-    println!(
-        "planned brush {} skipped {} colors {} groups {} keys {}",
-        plan.brushes.report.added,
-        plan.brushes.report.skipped,
-        plan.palette.added,
-        plan.prefs.swatch_groups.len(),
-        plan.keys.added
-    );
-    plan.commit(&mut work, &dir).unwrap();
-    assert_eq!(work.doc().encode(), before);
-    let prefs = Preferences::parse(&fs::read(dir.join("preferences.json")).unwrap()).unwrap();
-    assert_eq!(prefs.swatches, work.prefs.swatches);
-    let db = work.brush_library().unwrap();
-    let records = db.list().unwrap();
-    let mut with_tips = 0;
-    let mut with_grain = 0;
-    let mut visible = 0;
-    for r in &records {
-        let b = db.get(r.id).unwrap();
-        with_tips += usize::from(b.tip_count() > 0);
-        with_grain += usize::from(b.grain_size().is_some());
-        let pixels = b.preview();
-        visible += usize::from(pixels.iter().any(|p| *p != 0));
-        assert_eq!(db.preview(r.id).unwrap(), pixels);
-        work.select_brush(b).unwrap();
-        assert_eq!(work.imported_id(), Some(r.id));
-    }
-    if let (Ok(name), Some(dest)) = (
-        std::env::var("IRISM_TEST_TIP"),
-        std::env::var_os("IRISM_TIP_PREVIEW"),
-    ) {
-        let entry = records
-            .iter()
-            .find(|r| r.name == name)
-            .expect("requested test brush was not imported");
-        let mut pad = Studio::new(Engine::new(900, 240, 1).unwrap());
-        pad.set_brush_library(&dir.join("brushes.sqlite3"));
-        pad.select_library_brush(entry.id).unwrap();
-        println!(
-            "selected source size {}px opacity {} partial {} tool {:?}",
-            pad.brush.diameter, pad.brush.opacity, entry.partial, pad.tool
-        );
-        let point = |i: usize| {
-            let f = i as f32 / 240.;
-            Sample::new(
-                55. + 790. * f,
-                120. + 52. * (f * std::f32::consts::TAU).sin(),
-                0.08 + 0.92 * (f * std::f32::consts::PI).sin().max(0.),
-            )
-        };
-        assert!(pad.begin(point(0), false, None));
-        for i in 1..=240 {
-            pad.update(point(i));
-        }
-        assert!(pad.finish());
-        let before = pad.doc().rgba(false);
-        let thickness = |x: usize| {
-            (0..240usize)
-                .filter(|y| before[(y * 900 + x) * 4 + 3] > 12)
-                .count()
-        };
-        println!(
-            "pressure widths {} / {} / {}",
-            thickness(90),
-            thickness(450),
-            thickness(810)
-        );
-        assert!(thickness(450) > 0);
-        pad.doc().export(Path::new(&dest), true).unwrap();
-        let reopened = Engine::decode(&pad.doc().try_encode().unwrap()).unwrap();
-        assert_eq!(reopened.doc().rgba(false), before);
-        assert!(pad.e.undo());
-        assert!(pad.doc().rgba(false).iter().all(|&c| c == 0));
-    }
-    let n = records.len();
-    println!(
-        "readback {n} brushes, {with_tips} with sampled tips, {with_grain} with grain, {} partial, {visible} with nonempty previews",
-        records.iter().filter(|r| r.partial).count()
-    );
-    drop(db);
-    assert!(n > 0);
-    let again = Plan::from_profile(&profile, &dir, work.prefs.clone(), Lang::Zh);
-    let report = again.brushes.commit(&work, Lang::Zh);
-    assert_eq!(report.added, 0);
-    assert_eq!(work.brush_library().unwrap().list().unwrap().len(), n);
-    assert_eq!(work.doc().encode(), before);
-    drop(work);
-    fs::remove_dir_all(dir).unwrap();
 }

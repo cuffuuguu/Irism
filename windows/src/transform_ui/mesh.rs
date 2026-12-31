@@ -10,7 +10,22 @@ struct DragGrid {
     pointer: P,
     anchor: P,
 }
+struct BoxPick {
+    start: [i32; 2],
+    end: [i32; 2],
+    points: Vec<[i32; 2]>,
+    previous: Indices,
+    add: bool,
+}
+impl BoxPick {
+    fn edges(&self) -> [i32; 4] {
+        let ([x, y], [u, v]) = (self.start, self.end);
+        [x.min(u), y.min(v), x.max(u), y.max(v)]
+    }
+}
 pub(super) struct Lattice {
+    marquee: Option<BoxPick>,
+    pub(super) box_mode: bool,
     pub(super) map: MeshWarp,
     pub(super) dirty: bool,
     pub(super) selected: Indices,
@@ -38,6 +53,8 @@ impl Lattice {
         Some(Self {
             map: MeshGrid::new(bounds, 4, 4)?.prepare()?,
             selected: Vec::new(),
+            marquee: None,
+            box_mode: false,
             grip: None,
             undo: Vec::new(),
             redo: Vec::new(),
@@ -110,6 +127,10 @@ impl Lattice {
             "transform.reset" => {
                 self.selected.clear();
                 g.reset();
+            }
+            "transform.mesh.marquee" => {
+                self.box_mode = !self.box_mode;
+                return true;
             }
             "transform.mesh.smooth" => g.smooth = !g.smooth,
             "transform.mesh.all" => {
@@ -226,7 +247,35 @@ impl Lattice {
         }
         self.propose(g)
     }
+    fn select_box(&mut self, to: [i32; 2], subtract: bool) {
+        let Some(selection) = self.marquee.as_mut() else {
+            return;
+        };
+        selection.end = to;
+        let [l, t, r, b] = selection.edges();
+        self.selected = if subtract || selection.add {
+            selection.previous.clone()
+        } else {
+            Vec::new()
+        };
+        for (i, &[x, y]) in selection.points.iter().enumerate() {
+            if x >= l && x <= r && y >= t && y <= b {
+                if subtract {
+                    self.selected.retain(|&j| j != i);
+                } else if !self.selected.contains(&i) {
+                    self.selected.push(i);
+                }
+            }
+        }
+    }
     pub(super) fn release(&mut self, cancel: bool) {
+        if let Some(pick) = self.marquee.take() {
+            if cancel {
+                self.selected = pick.previous;
+            }
+            self.box_mode = false;
+            return;
+        }
         if let Some(d) = self.grip.take() {
             if cancel {
                 self.map = d.initial.prepare().unwrap();
@@ -293,20 +342,57 @@ impl App {
     pub(super) fn mesh_down(&mut self, x: f32, y: f32, source: Source, ctrl: bool) {
         let at = self.document_point(x, y);
         let scale = self.scale() as f64;
-        let s = self.transform_ui.as_mut().unwrap();
-        let mesh = s.mesh.as_mut().unwrap();
+        let mesh = self.transform_ui.as_ref().unwrap().mesh.as_ref().unwrap();
         let pick = handles(mesh.map.grid(), at, scale);
-        if pick.is_empty() && !ctrl && mesh.map.inverse(at).is_none() {
-            mesh.selected.clear();
-            return;
+        let start_box =
+            mesh.box_mode || pick.is_empty() && (ctrl || mesh.map.inverse(at).is_none());
+        let points = start_box.then(|| {
+            mesh.map
+                .grid()
+                .knots()
+                .iter()
+                .map(|&p| {
+                    let (x, y) = self.project(p.map(|v| v as f32));
+                    [x, y]
+                })
+                .collect()
+        });
+        let mesh = self.transform_ui.as_mut().unwrap().mesh.as_mut().unwrap();
+        if let Some(points) = points {
+            let start = [x as i32, y as i32];
+            mesh.marquee = Some(BoxPick {
+                start,
+                end: start,
+                points,
+                previous: mesh.selected.clone(),
+                add: ctrl,
+            });
+            mesh.select_box(start, false);
+        } else {
+            mesh.begin(at, pick, ctrl, scale);
         }
-        mesh.begin(at, pick, ctrl, scale);
-        if mesh.grip.is_some() {
+        if mesh.grip.is_some() || mesh.marquee.is_some() {
             self.drag = Drag::Transform;
             self.mouse_start = (source == Source::Mouse).then(|| (Instant::now(), x, y));
         }
     }
     pub(super) fn mesh_motion(&mut self, mut q: P, shift: bool, alt: bool) {
+        if self
+            .transform_ui
+            .as_ref()
+            .and_then(|s| s.mesh.as_ref())
+            .is_some_and(|m| m.marquee.is_some())
+        {
+            let (x, y) = self.project(q.map(|v| v as f32));
+            self.transform_ui
+                .as_mut()
+                .unwrap()
+                .mesh
+                .as_mut()
+                .unwrap()
+                .select_box([x, y], alt);
+            return;
+        }
         if let Some(grip) = self
             .transform_ui
             .as_ref()
@@ -351,12 +437,18 @@ impl App {
                 }
                 .to_string(),
                 54,
-                75,
+                70,
+            ),
+            (
+                "transform.mesh.marquee",
+                controls::marquee(l).to_string(),
+                70,
+                85,
             ),
             (
                 "transform.mesh.none",
                 l.text("取消選點", "選択解除", "Deselect").to_string(),
-                75,
+                85,
                 100,
             ),
         ] {
@@ -392,9 +484,27 @@ impl App {
             line(dc, x - 5, y, x + 5, y, 0xfed78a, 2);
             line(dc, x, y - 5, x, y + 5, 0xfed78a, 2);
         }
-        for (r, _, caption) in self.mesh_buttons() {
+        if let Some(selection) = &m.marquee {
+            let [x, y, u, v] = selection.edges();
+            for (a, b, c, d) in [(x, y, u, y), (u, y, u, v), (u, v, x, v), (x, v, x, y)] {
+                line(dc, a, b, c, d, 0x182433, 3);
+                line(dc, a, b, c, d, 0xffce71, 1);
+            }
+        }
+        for (r, id, caption) in self.mesh_buttons() {
             let hover = self.hover.is_some_and(|(x, y)| hit(r, x, y));
-            boxy(dc, r, if hover { 0x52677c } else { 0x30343a }, 4);
+            boxy(
+                dc,
+                r,
+                if m.box_mode && id == "transform.mesh.marquee" {
+                    0x236069
+                } else if hover {
+                    0x52677c
+                } else {
+                    0x30343a
+                },
+                4,
+            );
             label(
                 dc,
                 r,

@@ -12,8 +12,11 @@ use std::{
 pub const SIDE: usize = 64;
 pub const AREA: usize = SIDE * SIDE;
 pub const BYTES: usize = AREA * 4;
-pub const MAX_TILES: usize = 65536;
-pub const MAX_LAYERS: usize = 512;
+/// Limits a single tile grid (including extremely narrow canvases).
+pub const MAX_GRID_TILES: usize = 65_536;
+/// Structural limit, independent of the lower, configurable working budget.
+pub const MAX_TILES: usize = 1_048_576;
+pub const MAX_LAYERS: usize = 2048;
 pub const MAX_PAGES: usize = 256;
 pub const MAX_PIXELS: usize = 96_000_000;
 pub const MAX_DIM: usize = 300_000;
@@ -25,7 +28,7 @@ pub(crate) fn shape_ok(w: usize, h: usize) -> bool {
     (1..=MAX_DIM).contains(&w)
         && (1..=MAX_DIM).contains(&h)
         && w * h <= MAX_PIXELS
-        && w.div_ceil(SIDE) * h.div_ceil(SIDE) <= MAX_TILES
+        && w.div_ceil(SIDE) * h.div_ceil(SIDE) <= MAX_GRID_TILES
 }
 static NEXT: AtomicU64 = AtomicU64::new(0);
 pub(crate) fn fresh_id() -> u128 {
@@ -37,8 +40,16 @@ pub(crate) fn fresh_id() -> u128 {
         | ((std::process::id() as u128) << 24)
         | (NEXT.fetch_add(1, Ordering::Relaxed) as u128 & 0xffffff)
 }
-#[derive(Clone, Default, Debug)]
+#[derive(Clone, Default, Debug, PartialEq, Eq)]
 pub(crate) struct Plane<const N: usize>(Arc<BTreeMap<u32, Tile>>);
+#[cfg(feature = "clip-interop")]
+pub(crate) struct WeakPlane<const N: usize>(std::sync::Weak<BTreeMap<u32, Tile>>);
+#[cfg(feature = "clip-interop")]
+impl<const N: usize> WeakPlane<N> {
+    pub(crate) fn upgrade(&self) -> Option<Plane<N>> {
+        self.0.upgrade().map(Plane)
+    }
+}
 pub(crate) type Ink = Plane<4>;
 impl Plane<4> {
     pub(crate) fn solid(w: usize, h: usize, rgba: Rgba) -> Self {
@@ -83,6 +94,10 @@ pub(crate) fn at(cols: usize, x: usize, y: usize) -> (u32, usize) {
     )
 }
 impl<const N: usize> Plane<N> {
+    #[cfg(feature = "clip-interop")]
+    pub(crate) fn downgrade(&self) -> WeakPlane<N> {
+        WeakPlane(Arc::downgrade(&self.0))
+    }
     pub(crate) fn read(&self, cols: usize, x: usize, y: usize, default: u8) -> [u8; N] {
         let (k, j) = at(cols, x, y);
         self.get(&k)
@@ -194,10 +209,12 @@ pub enum Blend {
     LighterColor,
     DarkerColor,
     Divide,
+    GlowDodge,
+    AddGlow,
 }
 impl Blend {
     // Command IDs and user key bindings rely on the original indices.
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 28] = [
         Self::Normal,
         Self::Multiply,
         Self::Screen,
@@ -224,6 +241,8 @@ impl Blend {
         Self::LighterColor,
         Self::DarkerColor,
         Self::Divide,
+        Self::GlowDodge,
+        Self::AddGlow,
     ];
 }
 #[derive(Clone, Copy, Default, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -263,6 +282,12 @@ pub struct LayerInfo {
     #[serde(default)]
     pub pass_through: bool,
     pub locked: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub position_locked: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mask_unlinked: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub palette_color: Option<Rgb>,
     pub alpha_lock: bool,
     pub mask: bool,
     pub mask_enabled: bool,
@@ -286,6 +311,9 @@ impl LayerInfo {
             clip: false,
             pass_through: false,
             locked: false,
+            position_locked: false,
+            mask_unlinked: false,
+            palette_color: None,
             alpha_lock: false,
             mask: false,
             mask_enabled: true,
@@ -313,6 +341,8 @@ pub struct Extra {
     pub scene: Option<reference::Scene>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub selection_layer: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sample_reference: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lettering: Option<Lettering>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -322,9 +352,41 @@ pub struct Extra {
     pub has_pigment: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub glaze_tuning: Option<GlazeTuning>,
+    /// Immutable RGB sub-channel lookups. The editable master curve lives
+    /// on the adjustment. No external file is required when reopening IRSP.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip_curve_channels: Option<Arc<Vec<[f32; 3]>>>,
+    /// Additional knots of a CSP master curve, interleaved with the controls.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip_curve_points: Option<Arc<Vec<[u16; 2]>>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rgb_curves: Option<Arc<RgbCurves>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip_gradient_map: Option<Arc<ClipMap>>,
+    /// CSP gradient geometry in layer coordinates, with the original stop
+    /// definitions kept solely in the source document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip_gradient: Option<(i64, [f64; 7])>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spatial_fill: Option<SpatialFill>,
+    #[serde(default, skip_serializing_if = "SpatialStops::is_empty")]
+    pub spatial_stops: SpatialStops,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layer_style: Option<LayerStyle>,
+}
+#[derive(Clone, Default, Debug, PartialEq, Eq)]
+pub(crate) struct Outside {
+    pub tiles: Ink,
+    pub mask: Matte,
+    pub guard: Matte,
+    pub divider: Matte,
+    pub pigment: Ink,
 }
 #[derive(Clone, Debug)]
 pub(crate) struct Layer {
+    pub outside: Arc<Outside>,
+    /// Derived at edit and load boundaries for constant-time layer panel badges.
+    pub vector_outside: bool,
     pub info: LayerInfo,
     pub tiles: Ink,
     pub mask: Matte,
@@ -336,6 +398,8 @@ pub(crate) struct Layer {
 impl Layer {
     pub(crate) fn new(id: u32, name: impl Into<String>) -> Self {
         Self {
+            outside: Arc::default(),
+            vector_outside: false,
             info: LayerInfo::new(id, name.into()),
             tiles: Ink::default(),
             mask: Matte::default(),
@@ -347,6 +411,7 @@ impl Layer {
     }
     pub(crate) fn count(&self) -> usize {
         self.tiles.len()
+            + self.outside.count()
             + self.mask.len()
             + self.guard.len()
             + self.divider.len()
@@ -555,6 +620,29 @@ impl Page {
                 || matches!(l.kind, Kind::Group | Kind::Adjustment) && !l.tiles.is_empty()
                 || (l.kind == Kind::Adjustment) != l.adjustment.is_some()
                 || l.adjustment.is_some_and(|op| !op.valid())
+                || l.extra.layer_style.is_some_and(|style| {
+                    !style.valid() || !matches!(l.kind, Kind::Paint | Kind::Vector | Kind::Lettering | Kind::Flats)
+                })
+                || !l.extra.spatial_stops.valid()
+                || !l.extra.spatial_stops.is_empty() && l.extra.spatial_fill.is_none()
+                || l.extra.spatial_fill.is_some_and(|fill| {
+                    l.kind != Kind::Paint || l.extra.clip_gradient.is_some() || !fill.valid()
+                })
+                || l.extra.clip_gradient.is_some_and(|(_,v)| {
+                    l.kind != Kind::Paint || v.iter().any(|n| !n.is_finite() || n.abs() > 1.0e9)
+                })
+                || l.extra.rgb_curves.is_some() != matches!(l.adjustment, Some(ToneAdjustment::RgbCurves))
+                || l.extra.rgb_curves.as_ref().is_some_and(|c| !c.valid())
+                || l.extra.clip_gradient_map.is_some() != matches!(l.adjustment, Some(ToneAdjustment::ClipGradientMap))
+                || l.extra.clip_gradient_map.as_ref().is_some_and(|m| !m.valid())
+                || l.extra.clip_curve_points.as_ref().is_some_and(|points| {
+                    !l.adjustment.is_some_and(|op| op.valid_clip_points(Some(points.as_slice())))
+                })
+                || l.extra.clip_curve_channels.as_ref().is_some_and(|table| {
+                    !matches!(l.adjustment, Some(ToneAdjustment::ClipLevels(_) | ToneAdjustment::ClipCurves(..)))
+                        || table.len() != 256
+                        || table.iter().flatten().any(|v| !(0.0..=255.0).contains(v))
+                })
                 || (l.kind == Kind::Lettering) != l.extra.lettering.is_some()
                 || l.extra.lettering.as_ref().is_some_and(|o| !o.valid())
                 || (l.kind == Kind::Vector) != l.extra.vector.is_some()
@@ -572,7 +660,9 @@ impl Page {
             if l.kind == Kind::Group {
                 parents.push(l.id)
             }
-            if !l.info.mask && !l.mask.is_empty() {
+            if !l.info.mask && (!l.mask.is_empty() || !l.outside.mask.is_empty())
+                || !l.extra.has_pigment && !l.outside.pigment.is_empty()
+                || matches!(l.kind,Kind::Group | Kind::Adjustment | Kind::Vector) && !l.outside.tiles.is_empty() {
                 return false;
             }
             if (l.kind == Kind::Scene) != l.extra.scene.is_some()

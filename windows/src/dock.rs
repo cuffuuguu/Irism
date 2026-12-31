@@ -64,7 +64,25 @@ pub const DK_TOP: [&str; 11] = [
     "file", "edit", "canvas", "layer", "select", "view", "filter", "pages", "aids", "settings",
     "help",
 ];
+// Natural label widths in menu order. Contract the gaps on smaller tablets
+// before shortening the longer captions, especially in Japanese.
+fn menu_widths(lang: Lang, w: i32) -> [i32; DK_TOP.len()] {
+    let mut widths = match lang {
+        Lang::Zh | Lang::ZhHans => [28, 28, 28, 28, 54, 28, 28, 28, 28, 28, 28],
+        Lang::Ko => [28, 28, 41, 41, 57, 28, 28, 41, 28, 16, 41],
+        Lang::Ja => [54, 28, 67, 54, 54, 28, 67, 41, 54, 67, 41],
+        Lang::En => [21, 24, 42, 31, 34, 29, 30, 34, 35, 50, 29],
+    };
+    let padding = ((w - 140 - widths.iter().sum::<i32>()) / DK_TOP.len() as i32).clamp(0, 26);
+    for width in &mut widths {
+        *width += padding;
+    }
+    widths
+}
+const RAIL_BREAKS: [Tool; 4] = [Tool::Move, Tool::Pick, Tool::Smudge, Tool::Oval];
+const COMMAND_BREAKS: [usize; 4] = [3, 5, 8, 13];
 pub struct Dock {
+    lighting:bool,
     pub w: i32,
     pub bottom: i32,
     pub left: i32,
@@ -131,10 +149,14 @@ impl App {
                     .clamp(0, 7usize.saturating_sub(d.size_rows) as i32)
                     as usize
             }
+            Some(Pane::Brush) if self.work.tool == Tool::Bucket => {}
             Some(Pane::Brush) => {
                 self.sub_scroll = (self.sub_scroll as i32 - 2 * up)
                     .clamp(0, self.subtool_count().saturating_sub(d.brush_rows) as i32)
                     as usize
+            }
+            Some(Pane::Properties) if sampling::active(self) => {
+                sampling::scroll(self, d.area(Pane::Properties), x, y, up);
             }
             Some(Pane::Properties) if !self.work.tool.comic() => {
                 self.work.brush.diameter = (self.work.brush.diameter * 1.15f32.powf(up as f32))
@@ -165,13 +187,20 @@ impl Dock {
         } else {
             (h / 36).clamp(22, 33)
         };
-        let brush_rows = ((height(Pane::Brush) - 99) / sub_row).max(0) as usize;
+        // A minimum-height dock still has room for a single compact brush.
+        let sub_row = sub_row.min((height(Pane::Brush) - 99).max(20));
+        let brush_rows = if a.work.tool == Tool::Bucket {
+            BucketMode::ALL.len()
+        } else {
+            ((height(Pane::Brush) - 99) / sub_row).max(0) as usize
+        };
         let size_rows = ((height(Pane::Sizes) - 26) / 31).clamp(1, 7) as usize;
         let size_row = ((height(Pane::Sizes) - 26) / size_rows as i32).clamp(18, 57);
         let prop_row = ((height(Pane::Properties) - 65) / PROP.len() as i32).clamp(16, 44);
         let history_rows = ((height(Pane::Layers) - 28) / 25).max(1) as usize;
         Self {
             w: a.w,
+            lighting:a.spaces.colors.lighting.show,
             bottom: h,
             left: regions.left,
             right: regions.right,
@@ -187,10 +216,27 @@ impl Dock {
     pub fn area(&self, p: Pane) -> RECT {
         self.regions.area(p).unwrap_or_default()
     }
+    pub fn brush_preview(&self) -> RECT {
+        let r = self.area(Pane::Properties);
+        rect(r.left + 8, r.top + 26, r.right - r.left - 16, 30)
+    }
+    pub fn brush_strip(&self, l: Lang) -> [RECT; 2] {
+        let r = self.brush_preview();
+        let w = r.right - r.left;
+        let label = match l {
+            Lang::Zh | Lang::ZhHans => 70,
+            Lang::En => 120,
+            Lang::Ja | Lang::Ko => 105,
+        };
+        let split = r.right - if w >= label + 52 { label } else { 30 };
+        [RECT { right: split - 5, ..r }, RECT { left: split, ..r }]
+    }
+    pub fn rail_colors(&self) -> [RECT; 2] {
+        [rect(3, self.bottom - 60, 24, 25), rect(15, self.bottom - 47, 22, 24)]
+    }
     pub fn wheel(&self) -> RECT {
         let r = self.area(Pane::Wheel);
-        let n = (r.right - r.left - 11).min(r.bottom - r.top - 51).max(1);
-        rect((r.left + r.right - n) / 2, (r.top + r.bottom - n) / 2, n, n)
+        spectrum_ui::geometry(r,self.lighting).0
     }
     pub fn sv(&self) -> RECT {
         let w = self.wheel();
@@ -283,13 +329,10 @@ impl Dock {
         let mut v = Vec::with_capacity(260);
         let w = self.w;
         let h = self.bottom;
-        let mwidth = if a.work.lang() == Lang::Zh { 62 } else { 74 };
-        let mwidth = mwidth.min((w - 130) / DK_TOP.len() as i32);
-        for (i, id) in DK_TOP.into_iter().enumerate() {
-            v.push((
-                rect(5 + i as i32 * mwidth, 0, mwidth - 1, 26),
-                Click::Menu(id),
-            ))
+        let mut x = 5;
+        for (id, width) in DK_TOP.into_iter().zip(menu_widths(a.work.lang(), w)) {
+            v.push((rect(x, 0, width, 26), Click::Menu(id)));
+            x += width;
         }
         v.push((rect(w - 126, 1, 118, 24), Click::Menu("flow")));
         v.push((rect(0, 27, DK_RAIL, 15), Click::Cmd("view.focus")));
@@ -309,29 +352,39 @@ impl Dock {
                 ))
             }
         }
-        let mut x = self.left + 4;
+        let mut x = self.left + 5;
+        let gaps = a.flow.bar.iter().filter(|i| COMMAND_BREAKS.contains(i)).count() as i32;
+        let available = self.right - x - 33 - gaps * 7;
+        let step = (available / a.flow.bar.len().max(1) as i32).clamp(25, 31);
         for &i in a.flow.bar.iter().filter(|_| a.flow.commands) {
             let key = CMD_ROW[i];
-            if x + 25 > self.right - 33 {
+            if x + step > self.right - 33 {
                 break;
             }
-            v.push((rect(x, 27, 24, 24), Click::Cmd(key)));
-            x += 25;
-            if [3, 5, 8, 13].contains(&i) {
-                x += 6
+            v.push((rect(x, 27, step - 1, 25), Click::Cmd(key)));
+            x += step;
+            if COMMAND_BREAKS.contains(&i) {
+                x += 7
             }
         }
-        v.push((rect(self.right - 30, 27, 27, 24), Click::Menu("quick")));
-        let tool_h = ((h - 129) / RAIL_TOOLS.len() as i32).clamp(20, 34);
+        v.push((rect(self.right - 31, 27, 28, 25), Click::Menu("quick")));
+        let room = h - 131;
+        let count = RAIL_TOOLS.len() as i32;
+        let baseline = (room / count).min(21);
+        let gap = ((room - count * baseline) / RAIL_BREAKS.len() as i32).clamp(0, 6);
+        let tool_h = ((room - gap * RAIL_BREAKS.len() as i32) / count).clamp(16, 34);
         v.push((rect(3, 43, 34, 24), Click::Menu("tools")));
-        for (i, t) in RAIL_TOOLS.into_iter().filter(|_| a.flow.tools).enumerate() {
-            v.push((
-                rect(3, 69 + i as i32 * tool_h, 34, tool_h - 1),
-                Click::Tool(t),
-            ))
+        let mut y = 69;
+        for t in RAIL_TOOLS.into_iter().filter(|_| a.flow.tools) {
+            v.push((rect(3, y, 34, tool_h - 1), Click::Tool(t)));
+            y += tool_h;
+            if RAIL_BREAKS.contains(&t) {
+                y += gap;
+            }
         }
-        v.push((rect(3, h - 60, 24, 25), Click::Cmd("color.fg")));
-        v.push((rect(15, h - 47, 22, 24), Click::Cmd("color.bg")));
+        let [fg, bg] = self.rail_colors();
+        v.push((fg, Click::Cmd("color.fg")));
+        v.push((bg, Click::Cmd("color.bg")));
         v.push((rect(3, h - 18, 34, 14), Click::Cmd("transparent")));
 
         for &zone in &self.regions.panels {
@@ -364,6 +417,12 @@ impl Dock {
             v.push((bar.rail, Click::PanelScroll(p)))
         }
         match p {
+            Pane::Brush if a.work.tool == Tool::Bucket => {
+                // Fixed modes replace the scrollable brush catalogue. Short
+                // floating palettes use the same strip as the compact layout.
+                let body = rect(x + 4, y + 25, w - 8, h - 30);
+                subtools::bucket::buttons(body, v);
+            }
             Pane::Brush => {
                 let category = a.brush_group();
                 let grouped = category.paints();
@@ -375,12 +434,16 @@ impl Dock {
                         rect(x + 3, y + 23, w - 6, 24),
                         Click::Menu(if a.work.tool.comic() {
                             "comic"
+                        } else if a.work.tool == Tool::Lasso {
+                            "select"
                         } else {
                             "brush"
                         }),
                     ));
                 }
-                if h >= 99 {
+                if a.work.tool == Tool::Lasso && h >= 78 {
+                    selection_tools::buttons(rect(x + 4, y + 49, w - 8, 24), v);
+                } else if h >= 99 {
                     v.push((rect(x + 3, y + 49, w - 6, 24), Click::Cmd("brush.library")));
                 }
                 let ts = if grouped {
@@ -394,8 +457,12 @@ impl Dock {
                     ts.len()
                 };
                 let offset = a.sub_scroll.min(count.saturating_sub(self.brush_rows));
+                let order=a.row_order();
                 for i in 0..self.brush_rows.min(count.saturating_sub(offset)) {
-                    let item = if grouped {
+                    let item = if let Some(id)=order.as_ref().and_then(|v|v.get(offset+i)).copied(){
+                        if id>0{ Click::LibraryBrush(id) }else if id==0{Click::SubTool(category)}
+                        else{Click::SubTool(ts[(-id-1)as usize])}
+                    }else if grouped {
                         a.shelf.row(category, offset + i).unwrap()
                     } else {
                         Click::SubTool(ts[offset + i])
@@ -410,7 +477,7 @@ impl Dock {
                         item,
                     ))
                 }
-                if h > 75 {
+                if h > 75 && (a.work.tool != Tool::Lasso || h >= 99) {
                     v.push((
                         rect(x + 4, r.bottom - 24, w - 32, 20),
                         Click::Menu("favorites"),
@@ -431,7 +498,14 @@ impl Dock {
                     ));
                 }
             }
+            Pane::Properties if sampling::active(a) => {
+                sampling::source_buttons(a, self.brush_preview(), v);
+                sampling::details(a, r, v);
+            }
             Pane::Properties => {
+                if a.work.tool.paints() {
+                    v.push((self.brush_strip(a.work.lang())[1], Click::Cmd("brush.overflow")));
+                }
                 for s in PROP {
                     v.push((self.slider(s), Click::Slider(s)))
                 }
@@ -506,14 +580,11 @@ impl Dock {
                 }
             }
             Pane::Wheel => {
-                if h > 76 {
+                let lab = a.spectrum_elements(r, v);
+                if !lab && h > 76 {
                     v.push((self.sv(), Click::Sv));
                     v.push((self.wheel(), Click::Wheel))
                 }
-                v.push((
-                    rect(x + 3, r.bottom - 25, w - 6, 21),
-                    Click::Cmd("color.fg"),
-                ));
             }
             Pane::Layers => {
                 // The history tab shares the layer pane, including after undocking.
@@ -532,7 +603,7 @@ impl Dock {
                         "mask.edit",
                         "layer.down",
                         "layer.up",
-                        "layer.visible",
+                        "layer.sampling",
                         "layer.add",
                         "layer.duplicate",
                         "layer.group",

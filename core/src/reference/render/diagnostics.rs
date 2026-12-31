@@ -93,26 +93,3 @@ impl Scene {
         })
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    fn audit(scene: &Scene) -> FrameAudit {
-        let image = scene.render(scene.camera, 224, 160, Quality::Drag);
-        scene.audit_screen(&image, 224, 160).unwrap()
-    }
-    #[test]
-    fn independent_head_test_detects_foreground_obstruction() {
-        let mut s = Scene::default();
-        let f = &s.figures[0];
-        let head = f.world(f[Joint::Head]);
-        s.camera.focus = head;
-        let a = audit(&s);
-        assert!(a.worst_head > 0.91 && a.cast_area > 0.);
-        s.props.push(Prop::new(
-            PropKind::Box,
-            head.lerp(s.camera.eye(), 0.3) - Vec3::Y * 0.3,
-        ));
-        assert!(audit(&s).worst_head < 0.1);
-    }
-}

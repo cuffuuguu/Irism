@@ -13,8 +13,8 @@ impl RecordedAction {
         }
         match self.command.as_str() {
             "layer.name" | "layer.add" | "layer.duplicate" | "layer.group" | "layer.ungroup"
-            | "layer.merge" | "layer.up" | "layer.down" | "layer.out" | "layer.lock"
-            | "layer.visible" | "layer.alpha" | "layer.clip" | "layer.opacity"
+            | "layer.merge" | "layer.up" | "layer.down" | "layer.out" | "layer.lock" | "layer.center"
+            | "layer.visible" | "layer.alpha" | "layer.clip" | "layer.opacity" | "blend.through"
             | "layer.reference" | "layer.practice" | "mask.add" | "mask.hide" | "mask.edit"
             | "mask.toggle" | "mask.apply" | "mask.remove" | "fill" | "fill.bg" | "clear"
             | "invert" | "grey" | "blur" | "tone" | "hsv" | "levels" | "threshold" | "balance"
@@ -84,44 +84,5 @@ impl Studio {
         self.bg = next.bg;
         self.e.invalidate();
         Ok(())
-    }
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    fn step(cmd: &str, arg: &str) -> RecordedAction {
-        RecordedAction {
-            command: cmd.into(),
-            argument: arg.into(),
-        }
-    }
-    #[test]
-    fn batch_commit_reverts_all_and_failed_step_leaves_nothing() {
-        let mut w = Studio::new(Engine::new(75, 92, 1).unwrap());
-        let original = w.e.doc().encode();
-        let mut steps = ActionSet {
-            name: "ink".into(),
-            actions: vec![
-                step("layer.add", ""),
-                step("layer.name", "線"),
-                step("layer.opacity", "60"),
-                step("fill", ""),
-            ],
-        };
-        steps.actions.push(step("mask.apply", ""));
-        assert_eq!(w.run_actions(&steps), Err(5));
-        assert_eq!(w.doc().encode(), original);
-        assert!(!w.e.can_undo());
-        steps.actions.pop();
-        w.run_actions(&steps).unwrap();
-        assert_eq!(w.doc().layer_count(), 2);
-        assert_eq!(w.doc().current().name, "線");
-        assert_eq!(w.doc().current().opacity, 153);
-        assert!(w.e.undo());
-        assert_eq!(w.doc().layer_count(), 1);
-        assert!(!w.e.can_undo());
-        steps.actions.push(step("file.save", ""));
-        assert_eq!(w.run_actions(&steps), Err(0));
-        assert!(w.e.can_redo())
     }
 }

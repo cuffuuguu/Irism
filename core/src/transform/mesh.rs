@@ -319,4 +319,12 @@ impl MeshWarp {
             (self.hi.y.ceil() as usize).min(h),
         ]
     }
+    pub(super) fn signed_bounds(&self) -> [i64; 4] {
+        [
+            self.lo.x.floor() as i64,
+            self.lo.y.floor() as i64,
+            self.hi.x.ceil() as i64,
+            self.hi.y.ceil() as i64,
+        ]
+    }
 }

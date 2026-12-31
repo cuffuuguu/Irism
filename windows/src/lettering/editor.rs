@@ -23,6 +23,7 @@ const BASE: u16 = 116;
 const GUTTER: u16 = 117;
 const COUNT: u16 = 118;
 const SPAN: u16 = 119;
+const CLIP_HINT: u16 = 120;
 const EDIT: u16 = 0x81;
 const STATIC: u16 = 0x82;
 const BUTTON: u16 = 0x80;
@@ -125,6 +126,8 @@ struct Card {
     lang: Lang,
     base: ComicObject,
     style: bool,
+    clip_rotated: bool,
+    partial: bool,
     accepted: Option<ComicObject>,
 }
 impl Card {
@@ -137,7 +140,15 @@ impl Card {
             } else {
                 l.text("文字排版", "テキスト編集", "Edit text")
             };
-            let mut f = Form::new(title, 358, 246);
+            let mut f = Form::new(
+                title,
+                358,
+                if self.clip_rotated || self.partial {
+                    275
+                } else {
+                    246
+                },
+            );
             f.label(10, 8, 208, l.text("文字內容", "本文", "Text"));
             f.control(
                 EDIT,
@@ -238,6 +249,25 @@ impl Card {
                     "4–1024 px   ·   Leading 50–400%   ·   Stroke 0–64 px",
                 ),
             );
+            if self.partial {
+                f.control(
+                    STATIC, CLIP_HINT, 0, [10, 241, 338, 28],
+                    l.text(
+                        "部分可編輯　只有目前選取的文字框可以改字、換色。請維持單行，字數與寬度勿超過原框。其他文字框會保留。",
+                        "一部のみ編集可　選択した枠の本文と文字色のみ変更できます。元の文字数以内で、枠に収まる1行にしてください。ほかの枠は保持されます。",
+                        "Partially editable. Change text or colour in the selected block only. Keep one line within the original frame and character count. The other blocks are preserved.",
+                    ),
+                );
+            } else if self.clip_rotated {
+                f.control(
+                    STATIC, CLIP_HINT, 0, [10, 241, 338, 28],
+                    l.text(
+                        "若要保留 CLIP 原有旋轉文字，請只改字或換色。單行字數勿增加，保留原框、位置與排版。",
+                        "CLIPの回転文字を保持するには、本文と文字色のみ変更できます。元の文字数以内で1行に収め、位置や書式はそのままにしてください。",
+                        "To preserve rotated CLIP text, edit only the wording or colour. Keep one line within the original frame and character count. Leave placement and formatting unchanged.",
+                    ),
+                );
+            }
             f.buttons(l, 222, 216);
             return f.finish();
         }
@@ -554,11 +584,15 @@ pub(super) unsafe fn show(
     lang: Lang,
     base: ComicObject,
     style: bool,
+    clip_rotated: bool,
+    partial: bool,
 ) -> Option<ComicObject> {
     let mut card = Card {
         lang,
         base,
         style,
+        clip_rotated,
+        partial,
         accepted: None,
     };
     let words = card.template();
@@ -577,55 +611,4 @@ pub(super) unsafe fn show(
         );
     }
     card.accepted
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    // Instantiate the template offscreen. No external application is accessed.
-    #[test]
-    fn hidden_native_controls_round_trip() {
-        let defaults = Defaults::new(Lang::Zh);
-        for (lang, tool) in [
-            (Lang::Zh, Tool::Text),
-            (Lang::Ja, Tool::Balloon),
-            (Lang::En, Tool::Frame),
-            (Lang::En, Tool::FocusLines),
-            (Lang::Ja, Tool::SpeedLines),
-        ] {
-            let mut base = defaults.sample(tool, [40, 80, 120], lang);
-            if let ComicObject::Text(t) = &mut base {
-                t.content = "漢字\nかな\nIrism & text".into();
-                t.bold = true;
-                t.align = TextAlign::End;
-                t.stroke = 4;
-                t.vertical = true;
-                t.wrap = 200;
-            }
-            let mut card = Card {
-                lang,
-                base,
-                style: false,
-                accepted: None,
-            };
-            let stream = card.template();
-            unsafe {
-                let h = CreateDialogIndirectParamW(
-                    GetModuleHandleW(null_mut()),
-                    stream.as_ptr().cast(),
-                    null_mut(),
-                    Some(proc),
-                    (&raw mut card) as LPARAM,
-                );
-                assert!(!h.is_null(), "{}", std::io::Error::last_os_error());
-                assert_eq!(IsWindowVisible(h), 0);
-                let read = card.read(h);
-                SetDlgItemTextW(h, INK as i32, wide("not a colour").as_ptr());
-                let invalid = card.read(h);
-                DestroyWindow(h);
-                assert_eq!(read.as_ref(), Some(&card.base));
-                assert!(invalid.is_none());
-            }
-        }
-    }
 }

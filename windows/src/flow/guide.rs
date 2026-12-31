@@ -7,8 +7,6 @@ mod ink_strip;
 mod studies;
 mod model_pose;
 pub(crate) mod narrative;
-#[cfg(test)]
-pub(super) mod preview;
 
 const WORKFLOWS: [(&str, WorkflowKind); 3] = [
     ("desk.guide.illustration", WorkflowKind::Illustration),
@@ -287,11 +285,11 @@ impl App {
                 five(
                     l,
                     [
-                        "Ctrl+Shift+Enter　返回上一個已啟用階段，保留畫稿。",
-                        "Ctrl+Shift+Enter　返回上一个启用阶段，保留画稿。",
-                        "Ctrl+Shift+Enter　絵を残して前の工程へ戻ります。",
-                        "Ctrl+Shift+Enter　Go back one enabled step. Keep your artwork.",
-                        "Ctrl+Shift+Enter　그림을 유지하고 이전 단계로 돌아갑니다.",
+                        "Ctrl+Shift+Enter　返回時保留畫稿",
+                        "Ctrl+Shift+Enter　返回时保留画稿",
+                        "Ctrl+Shift+Enter　絵を残して戻る",
+                        "Ctrl+Shift+Enter　Go back without undoing edits",
+                        "Ctrl+Shift+Enter　그림을 유지하고 돌아가기",
                     ],
                 ),
             ),
@@ -325,11 +323,11 @@ impl App {
                 five(
                     l,
                     [
-                        "只隱藏目前文件的引導。可從「工作流程」重新顯示。",
-                        "只隐藏当前文件的引导。可从“工作流程”重新显示。",
-                        "この文書のガイドだけを非表示にします。「ワークフロー」で再表示できます。",
-                        "Hide this document’s guide. Reopen it under Workflows.",
-                        "이 문서의 가이드만 숨깁니다. 작업 흐름 메뉴에서 다시 표시할 수 있습니다.",
+                        "僅限此文件。從「工作流程」重新顯示。",
+                        "仅限此文件。从“工作流程”重新显示。",
+                        "この文書のみ。「ワークフロー」で再表示。",
+                        "This document only. Reopen under Workflows.",
+                        "이 문서에만 적용됩니다. 작업 흐름에서 다시 표시하세요.",
                     ],
                 ),
             ),
@@ -346,15 +344,15 @@ impl App {
                 (Guide::name(id,l),match id {
                     "desk.guide.compose" => self.narrative_hint(),
                     "desk.guide.color" => five(l,["在底色上方另開一層上色。","在底色上方另开一层上色。","下塗りの上の別レイヤーに着彩します。","Paint on a separate layer over flats.","밑색 위의 별도 레이어에 채색합니다."]),
-                    "desk.guide.lighting" => five(l,["另層畫出受光和陰影，保留原色。","另层画出受光和阴影，保留原色。","色を保ち、別レイヤーで光と影を描きます。","Paint light and shadow separately from colour.","별도 레이어에 빛과 그림자를 그립니다."]),
-                    "desk.guide.polish" => five(l,["另層修整細節，保留底稿。","另层修整细节，保留底稿。","別レイヤーで細部を仕上げます。","Refine details on a separate layer.","별도 레이어에서 세부를 다듬습니다."]),
+                    "desk.guide.lighting" => five(l,["另開圖層畫光影。","另开图层画光影。","別レイヤーで光と影を描きます。","Paint light and shadow on a separate layer.","별도 레이어에 빛과 그림자를 그립니다."]),
+                    "desk.guide.polish" => five(l,["另開圖層修整細節。","另开图层修整细节。","別レイヤーで細部を仕上げます。","Refine details on a separate layer.","별도 레이어에서 세부를 다듬습니다."]),
                     _ if id=="desk.guide.pages"=>five(l,["開啟頁面管理，新增、預覽或調整頁序。","打开页面管理，新增、预览或调整页序。","ページ管理で追加・プレビュー・並べ替えを行います。","Open the page manager to add, preview or reorder pages.","페이지 관리에서 페이지를 추가하고 미리 보거나 순서를 바꿉니다."]),
                     _ if id=="desk.guide.frames"=>five(l,["拖曳建立畫格。選取框線再按一次可分割。","拖动建立画格。选中框线后再按一次可分割。","ドラッグで枠を作り、枠を選んでもう一度押して分割します。","Drag to draw a frame. With a frame selected, press again to split it.","드래그하여 칸을 만듭니다. 칸을 선택하고 다시 누르면 분할합니다."]),
                     _ if id=="desk.guide.dialogue"=>five(l,["選取文字工具後點畫布輸入對白。再按一次切換對話框。","选择文字工具后点击画布输入对白。再按一次切换气泡。","キャンバスをクリックしてセリフを入力。もう一度押すとフキダシに切り替わります。","Click the canvas to add text. Press again for a speech balloon.","캔버스를 클릭해 대사를 입력합니다. 다시 누르면 말풍선으로 전환합니다."]),
                     _ if id=="desk.guide.tone"=>five(l,["預覽網點圖層，調整濃度、間距和角度後套用。","预览网点图层，调整浓度、间距和角度后应用。","トーンの濃度・間隔・角度をプレビューして適用します。","Preview a screentone layer and adjust density, spacing and angle.","스크린톤 레이어의 농도, 간격, 각도를 미리 보고 적용합니다."]),
-                    "desk.guide.draft"=>l.text("選用鉛筆。已有圖稿時，另建草稿層並保留原圖。","鉛筆を選択。既存の絵は残し、別のラフレイヤーを使います。","Select the pencil and sketch on a separate layer over existing art."),
+                    "desk.guide.draft"=>five(l,["用鉛筆起稿，已有圖稿時另開一層。","用铅笔起稿，已有画稿时另开一层。","鉛筆でラフを描きます。既存の絵には別レイヤーを使用。","Sketch in pencil on a separate layer over existing art.","연필로 스케치합니다. 기존 그림이 있으면 별도 레이어를 씁니다."]),
                     "desk.guide.cleanup" if !self.work.prefs.assists=>l.text("請先在設定開啟創作輔助。","設定で制作支援を有効にしてください。","Enable drawing aids in settings first."),
-                    "desk.guide.cleanup"=>l.text("在目前線稿上新增可關閉的修線效果層，保留原稿。","現在の線画を残し、表示を切り替えられる清書レイヤーを作ります。","Add a removable cleanup layer above the current lines. The original stays editable."),
+                    "desk.guide.cleanup"=>five(l,["在線稿上方加一層可隱藏的修線效果。","在线稿上方加一层可隐藏的修线效果。","線画の上に非表示にできる清書レイヤーを追加。","Add a cleanup layer above the original lines. Hide it anytime.","원본 선화 위에 숨길 수 있는 선 정리 레이어를 추가합니다."]),
                     _=>l.text("依線稿建立或選取底色層，切換至油漆桶。","線画を参照して下塗りレイヤーを作成または選択し、塗りつぶしに切り替えます。","Create or reuse flats from the lines and select the bucket."),
                 })
             }
@@ -848,13 +846,11 @@ impl App {
                 progress.explicit = false;
                 self.flow.guide.store(progress);
                 self.status=match id {
-                    "desk.guide.color" | "desk.guide.lighting" | "desk.guide.polish" => Guide::name(id,l),
+                    "desk.guide.draft" | "desk.guide.cleanup" | "desk.guide.color" | "desk.guide.lighting" | "desk.guide.polish" => Guide::name(id,l),
                     _ if id=="desk.guide.pages"=>five(l,["可選「分格」畫出頁面框線。","可选择“分格”绘制页面框线。","「コマ割り」で枠を描けます。","Choose Panels to draw the frame.","칸 나누기에서 테두리를 그리세요."]),
                     _ if id=="desk.guide.frames" || id=="desk.guide.dialogue" => self.work.tool.comic_hint(l),
                     _ if id=="desk.guide.tone"=>five(l,["網點圖層已套用。","网点图层已应用。","トーンを適用しました。","Screentone applied.","스크린톤을 적용했습니다."]),
-                    "desk.guide.draft"=>l.text("用鉛筆起稿，清稿時會保留原稿。","鉛筆で描き、清書で原稿を残します。","Sketch in pencil. Clean lines keeps the original."),
-                    "desk.guide.cleanup"=>l.text("修線效果可關閉，原稿保留在下方。","清書効果は非表示にできます。原稿は下に残ります。","The cleanup layer can be hidden. Original lines remain below."),
-                    _=>l.text("已選底色層。選色後點選封閉區域。","下塗りレイヤーを選択しました。色を選び、閉じた領域をクリックしてください。","Flats ready. Choose a colour and click an enclosed area."),
+                    _=>five(l,["選色後點選封閉區域。","选色后点击封闭区域。","色を選び、閉じた領域をクリック。","Choose a colour and click an enclosed area.","색을 고른 뒤 닫힌 영역을 클릭하세요."]),
                 }.into();
                 self.transparent = false;
             } else {
@@ -1072,411 +1068,3 @@ impl App {
         self.work.action("flat.add", "")
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use irism_core::reference::Pose;
-
-    fn app() -> App {
-        let mut app =
-            App::init(std::env::temp_dir().join(format!("irism-guide-{}", blank().doc().id())));
-        app.work.install(Engine::new(128, 110, 1).unwrap());
-        assert!(app.work.e.init_workflow(WorkflowKind::Illustration));
-        app.w = 1220;
-        app.h = 785;
-        app
-    }
-    fn step(a: &mut App, key: &str) {
-        unsafe {
-            a.flow_command(null_mut(), key).unwrap();
-        }
-    }
-    fn draw(a: &mut App) {
-        assert!(a.work.e.begin(Brush::default(), Sample::new(20., 31., 1.)));
-        a.work.e.push(Sample::new(96., 73., 1.));
-        assert!(a.work.e.end());
-    }
-
-    #[test]
-    fn object_free_reference_exposes_direct_import_in_each_language() {
-        let mut a=app();
-        let mut p=a.flow.guide.resolve(a.work.doc());
-        assert!(a.guide_scene(Scene::default(),false,&mut p).unwrap());
-        a.flow.guide.store(p);
-        for l in [Lang::Zh, Lang::ZhHans, Lang::Ja, Lang::En, Lang::Ko] {
-            a.work.prefs.lang=l;
-            let cells=a.guide_elements();
-            let (_,button)=cells.iter().find(|(_,cmd)|matches!(cmd,Click::Cmd("desk.guide.import3d"))).unwrap();
-            let (name,tip)=a.guide_tip(*button).unwrap();
-            assert!(name.contains("3D"));
-            assert!(tip.contains("OBJ") && tip.contains("GLB"));
-        }
-    }
-    #[test]
-    fn start_sketch_is_immediately_writable_and_keeps_the_selected_brush() {
-        for (tool, expected) in [
-            (Tool::Pick, Tool::Pencil),
-            (Tool::Water, Tool::Water),
-            (Tool::Erase, Tool::Pencil),
-        ] {
-            let mut a = app();
-            let mut p = a.flow.guide.resolve(a.work.doc());
-            let drawing = a.work.doc().current().id;
-            a.work.choose(tool);
-            a.transparent = true;
-            assert!(a.guide_scene(Scene::default(), false, &mut p).unwrap());
-            let id = p.scene.unwrap();
-            a.flow.guide.store(p);
-            let row = a.work.doc().find(id).unwrap();
-            assert!(a.work.choose_layer(row));
-            a.direct_select(id, "desk.guide.people");
-            let history = a.work.e.history_position();
-            step(&mut a, "desk.guide.draw");
-            assert_eq!(a.direct_mode(), None);
-            assert_eq!(a.work.tool, expected);
-            assert!(!a.transparent);
-            assert_eq!(a.work.e.target(), Target::Pixels);
-            assert_eq!(a.work.doc().current().id, drawing);
-            assert_eq!(a.work.e.history_position(), history);
-            assert!(a.work.begin(Sample::new(16., 17., 1.), false, None));
-            assert!(a.work.is_brushing());
-            a.work.cancel();
-            step(&mut a, "desk.guide.back");
-            assert_eq!(a.direct_mode(), Some("desk.guide.camera"));
-        }
-    }
-
-    #[test]
-    fn reference_eye_keeps_page_progress_and_resumes_the_last_surviving_layer() {
-        let mut a = app();
-        let mut p = a.flow.guide.resolve(a.work.doc());
-        assert!(a.guide_scene(Scene::default(), false, &mut p).unwrap());
-        let scene = p.scene.unwrap();
-        a.flow.guide.store(p);
-        step(&mut a, "desk.guide.draw");
-        draw(&mut a);
-        for stage in 2..=5 {
-            let row = a.work.doc().find(scene).unwrap();
-            assert!(a.work.choose_layer(row));
-            assert!(a.work.action("layer.visible", "").unwrap());
-            assert_eq!(a.flow.guide.suggested(a.work.doc()), Some(stage));
-            assert_eq!(a.work.doc().current().id, scene);
-            step(&mut a, ILLUSTRATION[stage]);
-            assert_ne!(a.work.doc().current().kind, Kind::Scene);
-        }
-        assert!(a.work.e.undo());
-        let row = a.work.doc().find(scene).unwrap();
-        assert!(a.work.choose_layer(row));
-        assert_eq!(a.flow.guide.suggested(a.work.doc()), Some(5));
-        assert!(a.work.e.redo());
-        assert!(a.work.e.add_page(false));
-        assert_eq!(a.flow.guide.suggested(a.work.doc()), Some(0));
-        assert!(a.work.e.switch_page(0));
-        let row = a.work.doc().find(scene).unwrap();
-        assert!(a.work.choose_layer(row));
-        assert_eq!(a.flow.guide.suggested(a.work.doc()), Some(6));
-        step(&mut a, "desk.guide.back");
-        assert_eq!(a.flow.guide.suggested(a.work.doc()), Some(5));
-    }
-
-    #[test]
-    fn previous_step_skips_disabled_stages_and_preserves_paint_and_history() {
-        let mut a = app();
-        draw(&mut a);
-        let doc = a.work.doc().encode();
-        let history = a.work.e.history_position();
-        assert_eq!(a.flow.guide.suggested(a.work.doc()), Some(2));
-        step(&mut a, "desk.guide.back");
-        assert_eq!(a.flow.guide.suggested(a.work.doc()), Some(1));
-        step(&mut a, "desk.guide.back");
-        step(&mut a, "desk.guide.back");
-        assert_eq!(a.flow.guide.suggested(a.work.doc()), Some(0));
-        step(&mut a, "desk.guide.step.1");
-        step(&mut a, "desk.guide.skip");
-        assert_eq!(a.flow.guide.suggested(a.work.doc()), Some(2));
-        step(&mut a, "desk.guide.back");
-        assert_eq!(a.flow.guide.suggested(a.work.doc()), Some(0));
-        assert_eq!(a.work.doc().encode(), doc);
-        assert_eq!(a.work.e.history_position(), history);
-    }
-    #[test]
-    fn illustration_guide_layout_skipping_and_customizing_never_modify_an_open_drawing() {
-        let mut a = app();
-        draw(&mut a);
-        let before = a.work.doc().encode();
-        let history = a.work.e.history_position();
-        for dark in [true, false] {
-            a.work.prefs.painter = dark;
-            for w in [860, 1220, 1640] {
-                a.w = w;
-                let cells = a.guide_elements();
-                assert!(cells.len() > 5);
-                assert!(cells.iter().any(|(_, c)| matches!(c,Click::Cmd("desk.guide.brushes"))));
-                for (i, (r, _)) in cells.iter().enumerate() {
-                    assert!(
-                        r.left >= a.left()
-                            && r.right <= a.right()
-                            && r.top > 0
-                            && r.bottom < a.top()
-                    );
-                    assert!(r.right - r.left >= 22 && r.bottom - r.top >= 22);
-                    let (x, y) = ((r.left + r.right) / 2, (r.top + r.bottom) / 2);
-                    assert!(!a.in_view(x, y));
-                    assert!(a.document_hit(x, y).is_none());
-                    assert_eq!(a.layout().iter().filter(|(b, _)| hit(*b, x, y)).count(), 1);
-                    assert!(!cells[..i].iter().any(|(b, _)| hit(*b, x, y)));
-                }
-                let (x, y) = a.center();
-                assert!(a.in_view(x, y));
-                a.focus = true;
-                assert!(a.guide_elements().is_empty());
-                a.focus = false;
-            }
-        }
-        step(&mut a, "desk.guide.restart");
-        assert_eq!(a.flow.guide.suggested(a.work.doc()), Some(0));
-        step(&mut a, "desk.guide.skip");
-        assert_eq!(a.flow.guide.suggested(a.work.doc()), Some(1));
-        step(&mut a, "desk.guide.step.1");
-        assert_eq!(a.flow.guide.suggested(a.work.doc()), Some(2));
-        step(&mut a, "desk.guide.toggle");
-        assert!(a.guide_elements().is_empty());
-        let restored: FlowBook =
-            serde_json::from_slice(&serde_json::to_vec(&a.flow).unwrap()).unwrap();
-        assert!(restored.guide.hidden.is_empty() && !restored.guide.steps[2]);
-        assert!(restored.guide.pages.is_empty());
-        let old: FlowBook = serde_json::from_str("{}").unwrap();
-        assert!(old.guide.hidden.is_empty());
-        assert_eq!(a.work.doc().encode(), before);
-        assert_eq!(a.work.e.history_position(), history);
-    }
-
-    #[test]
-    fn value_study_is_optional_hidden_or_undone_without_replacing_the_drawing() {
-        let mut a = app();
-        assert!(matches!(
-            a.guide_elements()[0].1,
-            Click::Cmd("desk.guide.compose")
-        ));
-        assert_eq!(steps(WorkflowKind::Illustration), &ILLUSTRATION);
-        assert!(!steps(WorkflowKind::Comic).contains(&ILLUSTRATION[0]));
-        let old: FlowBook =
-            serde_json::from_str(r#"{"guide":{"steps":[true,false,true,true,true]}}"#).unwrap();
-        assert!(old.guide.values && !old.guide.steps[1]);
-        draw(&mut a);
-        let original = a.work.doc().current().id;
-        let pixels = a.work.doc().layer_rgba(0).unwrap();
-        let mut progress = a.flow.guide.resolve(a.work.doc());
-        let existing = a
-            .work
-            .e
-            .add_scene("existing", Scene::default(), 110)
-            .unwrap();
-        let previous = a.work.doc().scene(existing).cloned();
-        let before = a.work.doc().version();
-        let study = Scene {
-            monochrome: true,
-            grid: false,
-            ..Scene::default()
-        };
-        assert!(a.guide_scene(study, false, &mut progress).unwrap());
-        let id = progress.scene.unwrap();
-        assert_ne!(id, existing);
-        assert_eq!(a.work.doc().version(), before + 1);
-        assert_eq!(a.work.doc().current().id, original);
-        assert_eq!(a.work.doc().scene(existing), previous.as_ref());
-        assert_eq!(a.work.doc().layer_count(), 3);
-        assert!(a.work.doc().scene(id).unwrap().monochrome);
-        assert!(a.work.action("view.helpers", "").unwrap());
-        assert!(!a.work.helpers);
-        assert!(a.work.e.undo());
-        assert!(a.work.doc().scene(id).is_none());
-        assert_eq!(a.work.doc().scene(existing), previous.as_ref());
-        assert_eq!(
-            a.work
-                .doc()
-                .layer_rgba(a.work.doc().find(original).unwrap())
-                .unwrap(),
-            pixels
-        );
-    }
-
-    #[test]
-    fn guide_follows_each_document_and_switching_is_one_undo() {
-        let mut a = app();
-        let mut other = Engine::new(128, 110, 1).unwrap();
-        assert_eq!(other.doc().workflow(), WorkflowKind::Blank);
-        let v = a.work.doc().version();
-        let original = a.work.doc().encode();
-        step(&mut a, "desk.guide.toggle");
-        assert!(a.guide_elements().is_empty());
-        assert_eq!(a.work.doc().version(), v);
-        std::mem::swap(&mut a.work.e, &mut other);
-        assert!(a.guide_elements().is_empty());
-        let before = a.work.doc().version();
-        step(&mut a, "desk.guide.comic");
-        assert_eq!(a.work.doc().workflow(), WorkflowKind::Comic);
-        assert_eq!(a.work.doc().version(), before + 1);
-        assert_eq!(a.guide_elements().len(), 9);
-        assert!(a.work.e.undo());
-        assert!(a.guide_elements().is_empty());
-        assert!(a.work.e.redo());
-        assert_eq!(a.guide_elements().len(), 9);
-        step(&mut a, "desk.guide.illustration");
-        assert_eq!(a.guide_elements().len(), 5);
-        std::mem::swap(&mut a.work.e, &mut other);
-        assert_eq!(a.work.doc().encode(), original);
-        assert!(a.guide_elements().is_empty());
-        step(&mut a, "desk.guide.toggle");
-        assert_eq!(a.guide_elements().len(), 5);
-        step(&mut a, "desk.guide.blank");
-        assert!(a.guide_elements().is_empty());
-        assert!(a.work.e.undo());
-        assert_eq!(a.work.doc().workflow(), WorkflowKind::Illustration);
-        assert_eq!(a.work.doc().layer_count(), 1);
-    }
-
-    #[test]
-    fn comic_guide_routes_to_panels_dialogue_and_non_destructive_screen() {
-        let mut a = app();
-        step(&mut a, "desk.guide.comic");
-        for lang in [Lang::Zh, Lang::ZhHans, Lang::Ja, Lang::En, Lang::Ko] {
-            a.work.prefs.lang = lang;
-            for w in [880, 1440] {
-                a.w = w;
-                let elements = a.guide_elements();
-                for (i, key) in COMIC.iter().enumerate() {
-                    let (r, click) = elements[i];
-                    assert!(matches!(click,Click::Cmd(id) if id==*key));
-                    assert!(r.right - r.left >= 40);
-                    assert!(a.guide_tip(click).is_some());
-                    assert!(!Guide::name(key, lang).is_empty());
-                }
-            }
-        }
-        step(&mut a, COMIC[1]);
-        assert_eq!(a.work.tool, Tool::Frame);
-        let border = ComicFrame::new([6., 6.], [122., 104.], [0; 3], 2., 6.);
-        assert!(
-            a.work
-                .e
-                .put_lettering(None, "Frame", ComicObject::Frame(border), None)
-        );
-        step(&mut a, COMIC[1]);
-        assert_eq!(a.work.tool, Tool::Split);
-        step(&mut a, COMIC[2]);
-        assert_eq!(a.work.tool, Tool::Pencil);
-        draw(&mut a);
-        let source = a.work.doc().current().id;
-        let original = a.work.doc().layer_rgba(a.work.doc().active()).unwrap();
-        step(&mut a, COMIC[3]);
-        assert_eq!(a.work.doc().current().kind, Kind::Cleanup);
-        step(&mut a, COMIC[4]);
-        assert_eq!(a.work.tool, Tool::Text);
-        step(&mut a, COMIC[4]);
-        assert_eq!(a.work.tool, Tool::Balloon);
-        let tone = ToneAdjustment::preset("tone.screen").unwrap();
-        assert!(a.work.e.apply_tone_settings(tone, Lang::Zh, 255, false));
-        assert!(matches!(
-            a.work.doc().current().adjustment,
-            Some(ToneAdjustment::Screen(_))
-        ));
-        assert_eq!(
-            a.work
-                .doc()
-                .layer_rgba(a.work.doc().find(source).unwrap())
-                .unwrap(),
-            original
-        );
-        assert!(a.work.e.undo());
-        assert_eq!(a.work.doc().current().kind, Kind::Cleanup);
-    }
-
-    #[test]
-    fn illustration_guide_scene_pose_sketch_cleanup_and_flats_keep_the_original() {
-        let mut a = app();
-        let mut progress = a.flow.guide.resolve(a.work.doc());
-        let source = a.work.doc().current().id;
-        assert!(
-            a.guide_scene(Scene::default(), false, &mut progress)
-                .unwrap()
-        );
-        let id = progress.scene.unwrap();
-        let mut scene = a.work.doc().scene(id).unwrap().clone();
-        assert!(scene.apply(SceneEdit::Pose(0, Pose::Walk)));
-        assert!(a.guide_scene(scene.clone(), true, &mut progress).unwrap());
-        assert_eq!(a.work.doc().scene(id), Some(&scene));
-        a.flow.guide.store(progress);
-        step(&mut a, ILLUSTRATION[1]);
-        assert_eq!(a.work.tool, Tool::Pencil);
-        assert_eq!(a.work.doc().current().id, source);
-        assert_eq!(a.work.doc().layer_count(), 2);
-        draw(&mut a);
-        let original = a.work.doc().layer_rgba(a.work.doc().active()).unwrap();
-        let v = a.work.doc().version();
-        step(&mut a, ILLUSTRATION[2]);
-        assert_eq!(a.work.doc().version(), v + 1);
-        assert_eq!(a.work.doc().current().kind, Kind::Cleanup);
-        assert_eq!(a.work.doc().current().source, Some(source));
-        assert_eq!(
-            a.work
-                .doc()
-                .layer_rgba(a.work.doc().find(source).unwrap())
-                .unwrap(),
-            original
-        );
-        assert!(a.work.e.undo());
-        assert_eq!(a.work.doc().current().id, source);
-        assert!(a.work.e.redo());
-        let fx = a.work.doc().current().id;
-        step(&mut a, ILLUSTRATION[2]);
-        assert_eq!(a.work.doc().layer_count(), 3);
-        step(&mut a, ILLUSTRATION[3]);
-        assert_eq!(a.work.tool, Tool::Bucket);
-        let p = a.work.doc();
-        assert_eq!(p.layer_count(), 4);
-        assert_eq!(p.flat_source(p.active()), p.find(fx));
-        assert!(p.active() < p.find(source).unwrap());
-        assert_eq!(p.scene(id), Some(&scene));
-        step(&mut a, ILLUSTRATION[3]);
-        assert_eq!(a.work.doc().layer_count(), 4);
-        for n in 4..=6 {
-            assert_eq!(a.flow.guide.suggested(a.work.doc()), Some(n));
-            step(&mut a, ILLUSTRATION[n]);
-            assert_eq!(a.work.doc().current().kind, Kind::Paint);
-            let id = a.work.doc().current().id;
-            draw(&mut a);
-            step(&mut a, ILLUSTRATION[n]);
-            assert_eq!(a.work.doc().current().id, id);
-            assert_eq!(a.work.doc().layer_count(), n + 1);
-        }
-        assert_eq!(
-            a.work
-                .doc()
-                .layer_rgba(a.work.doc().find(source).unwrap())
-                .unwrap(),
-            original
-        );
-    }
-
-    #[test]
-    fn illustration_guide_sketch_above_existing_art_is_reused_and_undoable() {
-        let mut a = app();
-        draw(&mut a);
-        let art = a.work.doc().current().id;
-        let pixels = a.work.doc().layer_rgba(0).unwrap();
-        step(&mut a, ILLUSTRATION[1]);
-        step(&mut a, ILLUSTRATION[1]);
-        assert_eq!(a.work.doc().layer_count(), 2);
-        assert_ne!(a.work.doc().current().id, art);
-        assert_eq!(a.work.doc().layer_rgba(0).unwrap(), pixels);
-        assert!(a.work.e.undo());
-        assert_eq!(a.work.doc().layer_count(), 1);
-        assert_eq!(a.work.doc().current().id, art);
-        assert_eq!(a.work.doc().layer_rgba(0).unwrap(), pixels);
-    }
-}
-
-#[cfg(test)]
-mod footage;

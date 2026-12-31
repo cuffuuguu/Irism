@@ -383,14 +383,14 @@ fn conflict(path: &Path) -> io::Error {
     io::Error::new(io::ErrorKind::AlreadyExists, path.display().to_string())
 }
 
-struct Staged(PathBuf);
+pub(crate) struct Staged(PathBuf);
 impl Staged {
-    fn new(base: &Path) -> io::Result<(Self, BufWriter<File>)> {
+    pub(crate) fn new(base: &Path) -> io::Result<(Self, BufWriter<File>)> {
         let path = base.with_file_name(format!(".irism-{:032x}.part", fresh_id()));
         let file = File::create_new(&path)?;
         Ok((Self(path), BufWriter::new(file)))
     }
-    fn commit(&self, path: &Path) -> io::Result<()> {
+    pub(crate) fn commit(&self, path: &Path) -> io::Result<()> {
         // Hard links publish complete files without an overwrite race. Removable
         // volumes without hard links still get exclusive create semantics.
         match fs::hard_link(&self.0, path) {

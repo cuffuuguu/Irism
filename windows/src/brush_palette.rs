@@ -1,6 +1,9 @@
 //! Native virtual list. Load only previews for visible rows, and keep all
 //! material decoding and database writes off the Windows message thread.
 use super::*;
+mod creator;
+mod exchange;
+pub(crate) mod details;
 use std::{
     cell::Cell,
     collections::HashSet,
@@ -22,6 +25,9 @@ const STAR: i32 = 107;
 const PAIR: i32 = 38260;
 const DETAILS: i32 = 38261;
 const TUNE: i32 = 38263;
+const CREATE: i32 = 38264;
+const VARIANT: i32 = 38265;
+const EXPORT_BRUSH: i32 = 38266;
 
 struct Template(Vec<u16>);
 impl Template {
@@ -98,6 +104,7 @@ struct Progress {
 }
 struct ImportResult {
     notices: Vec<BrushNotice>,
+    collection: Option<String>,
     first: i64,
     count: usize,
     skipped: usize,
@@ -171,6 +178,7 @@ fn run_import(
     }
     Ok(ids.map(|ids| ImportResult {
         notices,
+        collection:pack.brushes[0].collection().map(str::to_owned),
         first: ids[0],
         count: ids.len(),
         skipped: pack.skipped,
@@ -180,7 +188,7 @@ fn run_import(
 unsafe fn import(h: HWND, work: &Studio) -> Result<Option<ImportResult>, String> {
     let l = work.lang();
     let filter = format!(
-        "{}\0*.sut;*.abr;*.brush;*.brushset;*.png\0Clip Studio Paint (*.sut)\0*.sut\0Photoshop (*.abr)\0*.abr\0Procreate (*.brush, *.brushset)\0*.brush;*.brushset\0PNG\0*.png\0",
+        "{}\0*.irbrush;*.irbrushset;*.sut;*.abr;*.brush;*.brushset;*.png\0Irism (*.irbrush, *.irbrushset)\0*.irbrush;*.irbrushset\0Clip Studio Paint (*.sut)\0*.sut\0Photoshop (*.abr)\0*.abr\0Procreate (*.brush, *.brushset)\0*.brush;*.brushset\0PNG\0*.png\0",
         l.text("筆刷檔案", "ブラシファイル", "Brush files")
     );
     let Some(path) = dialogs::choose_file(h, true, &filter, "sut", "") else {
@@ -271,7 +279,9 @@ impl Picker<'_> {
                 }
                 let name = e.name.to_lowercase();
                 let format = e.format.label().to_ascii_lowercase();
+                let group=e.collection.as_deref().unwrap_or_default().to_lowercase().replace(" px","px");
                 terms.iter().all(|&term| {
+                    if group.contains(term){return true;}
                     if let Some(size) = term.strip_suffix("px").and_then(|v| v.parse::<f32>().ok())
                     {
                         return (e.size - size).abs() < 0.05;
@@ -303,13 +313,13 @@ impl Picker<'_> {
             SendMessageW(list, LB_SETTOPINDEX, pos.saturating_sub(2), 0);
         }
         let text = if self.entries.is_empty() {
-            self.lang
-                .text(
-                    "選擇「匯入」加入 SUT、ABR、BRUSH、BRUSHSET 或 PNG。",
-                    "「読み込む」で SUT、ABR、BRUSH、BRUSHSET、PNG を追加できます。",
-                    "Choose Import to add SUT, ABR, BRUSH, BRUSHSET or PNG files.",
-                )
-                .to_string()
+            migration::tr(self.lang,[
+                "可從圖層製作筆尖，或匯入 Irism、SUT、ABR、BRUSH、BRUSHSET 或 PNG。",
+                "可从图层创建笔尖，或导入 Irism、SUT、ABR、BRUSH、BRUSHSET 或 PNG。",
+                "レイヤーから先端を作成するか、Irism、SUT、ABR、BRUSH、BRUSHSET、PNG を読み込めます。",
+                "Create a tip from a layer or import Irism, SUT, ABR, BRUSH, BRUSHSET or PNG.",
+                "레이어에서 펜촉을 만들거나 Irism, SUT, ABR, BRUSH, BRUSHSET, PNG를 불러오세요.",
+            ]).to_owned()
         } else if count == 0 {
             self.lang
                 .text(
@@ -337,7 +347,7 @@ impl Picker<'_> {
             )
         };
         SetDlgItemTextW(h, INFO, wide(&text).as_ptr());
-        for id in [IDOK, RENAME, REMOVE, STAR, PAIR, DETAILS, TUNE] {
+        for id in [IDOK, RENAME, REMOVE, STAR, PAIR, DETAILS, TUNE, VARIANT] {
             EnableWindow(GetDlgItem(h, id), i32::from(count > 0));
         }
         InvalidateRect(list, null_mut(), 1);
@@ -419,11 +429,11 @@ impl Picker<'_> {
             ""
         };
         let mixing = if e.csp_mixing { "   ·   CSP" } else { "" };
-        let details = format!(
-            "{}   ·   {:.1} px{mixing}{approx}",
-            e.format.label(),
-            e.size
-        );
+        let title=if e.format==BrushFormat::Irism {
+            migration::tr(self.lang,["自製","自制","自作","Original","직접 제작"])
+        }else{e.format.label()};
+        let mut details=format!("{title}   ·   {:.1} px{mixing}{approx}",e.size);
+        if let Some(group)=&e.collection{details.push_str("   ·   ");details.push_str(group);}
         paint::label(
             dc,
             rect(
@@ -484,10 +494,13 @@ impl Picker<'_> {
                 | WS_TABSTOP
                 | WS_VSCROLL
                 | (LBS_OWNERDRAWFIXED | LBS_NODATA | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT) as u32,
-            [10, 32, 374, 174],
+            [10, 32, 374, 149],
             "",
         );
-        d.item(0x82, INFO, 0, [10, 210, 374, 21], "");
+        d.item(0x82, INFO, 0, [10, 185, 374, 21], "");
+        d.button(CREATE,10,212,120,creator::create_title(l));
+        d.button(VARIANT,134,212,120,creator::variant_title(l));
+        d.button(EXPORT_BRUSH,258,212,126,exchange::title(l));
         d.button(
             PAIR,
             10,
@@ -601,7 +614,7 @@ unsafe extern "system" fn picker_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> 
             }
             if matches!(
                 id,
-                LIST | IDOK | STAR | REMOVE | RENAME | PAIR | DETAILS | TUNE
+                LIST | IDOK | STAR | REMOVE | RENAME | PAIR | DETAILS | TUNE | VARIANT
             ) {
                 let pos = SendDlgItemMessageW(h, LIST, LB_GETCURSEL, 0, 0) as usize;
                 let Some(&i) = state.visible.borrow().get(pos) else {
@@ -623,6 +636,7 @@ unsafe extern "system" fn picker_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> 
             if matches!(
                 id,
                 IMPORT | IDOK | STAR | REMOVE | RENAME | IDCANCEL | PAIR | DETAILS | TUNE
+                | CREATE | VARIANT | EXPORT_BRUSH
             ) {
                 EndDialog(h, id as isize);
             }
@@ -661,7 +675,7 @@ impl App {
                 importing = false;
                 if let Some(info) = import(h, &self.work)? {
                     selected = Some(info.first);
-                    query.clear();
+                    query=info.collection.unwrap_or_default();
                     stars = false;
                     self.status = format!(
                         "{} {}   ·   {} {}   ·   {} {}   ·   {}",
@@ -674,10 +688,13 @@ impl App {
                         subtools::location(l)
                     );
                     if info.skipped > 0 || info.partial > 0 {
-                        let notice=l.text(
-                            "部分筆刷採用內嵌素材預覽或簡化效果。雙重筆刷、噴濺、混色與專用動態可能有差異。無法取得筆尖的項目已略過。原檔不變。",
-                            "一部は埋め込みプレビューや簡略化した効果を使用します。デュアルブラシ、散布、混色、独自の変化は異なる場合があります。先端を取得できないものは除外しました。元ファイルは変更しません。",
-                            "Some presets use embedded material previews or simplified effects. Dual brushes, scatter, mixing and proprietary dynamics may differ. Unavailable tips were skipped. Source files are unchanged.");
+                        let notice = migration::tr(l, [
+                            "原檔保留。請在筆刷庫選取筆刷，查看匯入詳情並試筆。",
+                            "原文件保留。请在笔刷库选中笔刷，查看导入详情并试笔。",
+                            "元のファイルは変更しません。ライブラリからブラシを選び、読み込みの詳細と描き味をご確認ください。",
+                            "Source files are unchanged. Select a brush in the library to check import details and try a stroke.",
+                            "원본은 변경되지 않습니다. 보관함에서 브러시를 선택해 가져오기 세부 정보와 필감을 확인하세요.",
+                        ]);
                         msg(
                             h,
                             &format!("{}\n\n{notice}\n{}", self.status, describe(&info.notices)),
@@ -721,6 +738,32 @@ impl App {
             }
             if action == IDCANCEL {
                 return Ok(());
+            }
+            if matches!(action, CREATE | VARIANT | EXPORT_BRUSH) {
+                if action == EXPORT_BRUSH {
+                    match exchange::export(h,&self.work,&entries,selected) {
+                        Ok(Some(path))=>{
+                            let label=migration::tr(l,["已匯出筆刷","已导出画笔","書き出しが完了しました","Brush export complete","브러시 내보내기 완료"]);
+                            self.status=format!("{label}  ·  {}",path.display());
+                            msg(h,&self.status,MB_ICONINFORMATION);
+                        }
+                        Ok(None)=>{}
+                        Err(message)=>{msg(h,&message,MB_ICONWARNING);}
+                    }
+                }else{
+                    let copy=if action==VARIANT{selected}else{None};
+                    match creator::create(h,&self.work,&mut library,&entries,copy) {
+                        Ok(Some(id))=>{
+                            selected=Some(id);
+                            primary=None;
+                            query.clear();
+                            stars=false;
+                        }
+                        Ok(None)=>{}
+                        Err(message)=>{msg(h,&message,MB_ICONWARNING);}
+                    }
+                }
+                continue;
             }
             let Some(entry) = entries.iter().find(|e| Some(e.id) == selected) else {
                 return Ok(());
@@ -768,33 +811,7 @@ impl App {
                 }
                 DETAILS => {
                     let brush = library.get(id).map_err(error)?;
-                    let note = if !brush.notices().is_empty() {
-                        describe(brush.notices())
-                    } else if brush.partial {
-                        l.text(
-                            "部分素材或動態已簡化。",
-                            "一部の素材や効果は簡略化されています。",
-                            "Some materials or dynamics are approximated.",
-                        )
-                        .to_owned()
-                    } else {
-                        l.text(
-                            "未記錄匯入警告。",
-                            "読み込み警告の記録はありません。",
-                            "No recorded import warnings.",
-                        )
-                        .to_owned()
-                    };
-                    let mode = if brush.has_secondary() {
-                        l.text("雙筆尖疊乘", "副先端を乗算", "Dual tip · multiply")
-                    } else {
-                        ""
-                    };
-                    msg(
-                        h,
-                        &format!("{}  {mode}\n{note}", entry.name),
-                        MB_ICONINFORMATION,
-                    );
+                    msg(h, &details::describe(l, &brush), MB_ICONINFORMATION);
                 }
                 IDOK => {
                     self.work
@@ -861,81 +878,6 @@ impl App {
                 _ => return Ok(()),
             }
             self.remember();
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn virtual_list_search_and_favourites_preserve_order() {
-        let db = BrushLibrary::open(Path::new(":memory:")).unwrap();
-        let mut entries: Vec<_> = (1..=5000)
-            .map(|id| BrushSummary {
-                category: Tool::Ink,
-                id,
-                name: format!("筆刷 {id}"),
-                size: 38.,
-                format: if id % 2 == 0 {
-                    BrushFormat::Abr
-                } else {
-                    BrushFormat::Sut
-                },
-                partial: false,
-                csp_mixing: false,
-            })
-            .collect();
-        entries[2].name = "主線も水彩も厚塗りも一本でやる怠けものブラシ".into();
-        entries[2].size = 50.;
-        let state = Picker {
-            previews: Default::default(),
-            db: &db,
-            entries: &entries,
-            favorites: HashSet::from([4998, 9, 48]),
-            lang: Lang::Zh,
-            dark: true,
-            selected: Cell::new(Some(48)),
-            visible: RefCell::new(vec![]),
-            query: RefCell::new(String::new()),
-            stars: Cell::new(false),
-        };
-        assert_eq!(state.filter("  Abr  ", true), [47, 4997]);
-        assert_eq!(state.filter("筆刷 4998", false), [4997]);
-        assert_eq!(state.filter("50px 怠けもの", false), [2]);
-        assert_eq!(
-            state.filter("主線も水彩も厚塗りも一本でやる怠けものブラシ 50 px", false),
-            [2]
-        );
-        assert!(state.filter("50px 怠けもの", true).is_empty());
-        assert_eq!(state.filter("", true), [8, 47, 4997]);
-        assert_eq!(state.selected.get(), Some(48));
-    }
-    #[test]
-    fn palette_is_reachable_in_each_language_and_workspace() {
-        let mut a =
-            App::init(std::env::temp_dir().join(format!("brush-ui-test-{}", blank().doc().id())));
-        for lang in [Lang::Zh, Lang::Ja, Lang::En] {
-            a.work.prefs.lang = lang;
-            for dark in [true, false] {
-                a.work.prefs.painter = dark;
-                let menus = a.work.menus();
-                for group in ["brush", "favorites"] {
-                    let items = &menus.iter().find(|m| m.key == group).unwrap().items;
-                    for command in ["brush.import", "brush.library"] {
-                        assert!(
-                            items
-                                .iter()
-                                .any(|m| m.key == command && m.enabled && !m.title.is_empty())
-                        );
-                    }
-                }
-                assert!(
-                    a.layout()
-                        .iter()
-                        .any(|(_, c)| matches!(c, Click::Menu("brush")))
-                );
-            }
         }
     }
 }

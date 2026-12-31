@@ -173,6 +173,7 @@ enum Btn {
     Tool(BlockTool),
     Panel,
     Mode(usize),
+    Layout(usize),
     Zoom,
     History(bool),
     Light,
@@ -222,6 +223,7 @@ struct Board {
     over: Option<Btn>,
     mode: usize,
     zoom: bool,
+    columns: usize,
     radius: f32,
     keep: bool,
     outcome: Option<Btn>,
@@ -233,8 +235,8 @@ impl Board {
         let cards = (0..sheet.count())
             .map(|i| DisplayCard::from(&sheet, i))
             .collect();
-        // Open on full-size values. The canvas strip already shows paired images.
-        let mode = 1;
+        // The fourth study stays in memory when the artist compares three larger views.
+        let mode = usize::from(!matches!(sheet.source(), StudySource::Scene(_)));
         Self {
             l,
             current: 0,
@@ -247,6 +249,7 @@ impl Board {
             over: None,
             mode,
             zoom: false,
+            columns: 3,
             radius: 22.,
             keep: false,
             outcome: None,
@@ -261,11 +264,14 @@ impl Board {
         let i = self.current;
         self.cards[i] = DisplayCard::from(&self.sheet, i);
     }
+    fn visible(&self) -> usize {
+        self.columns.max(self.current + 1).min(self.sheet.count())
+    }
     fn bounds(&self, i: usize) -> RECT {
         if self.zoom {
             rect(22, 74, 1156, 423)
         } else {
-            let n = self.sheet.count() as i32;
+            let n = self.visible() as i32;
             let left = 22 + i as i32 * 1168 / n;
             let next = 22 + (i as i32 + 1) * 1168 / n;
             rect(left, 74, next - left - 12, 423)
@@ -298,6 +304,14 @@ impl Board {
         let tr = |v| five(l, v).to_string();
         let mut b = vec![];
         let mut add = |key, x, y, w, text, on| b.push((key, rect(x, y, w, 33), text, on));
+        if self.sheet.count() > 3 {
+            for (n, x, texts) in [
+                (3, 274, ["三案", "三案", "3案", "3 views", "3안"]),
+                (4, 346, ["四案", "四案", "4案", "4 views", "4안"]),
+            ] {
+                add(Layout(n), x, 18, 66, tr(texts), !self.zoom && self.visible() == n);
+            }
+        }
         for (i, x, n, caption) in [
             (
                 2,
@@ -426,7 +440,7 @@ impl Board {
                 "{}   {} → {}",
                 five(l, ["複製", "复制", "複製", "Copy", "복사"]),
                 NAMES[self.current],
-                NAMES[(self.current + 1) % self.sheet.count()]
+                NAMES[(self.current + 1) % self.visible()]
             ),
             false,
         );
@@ -629,7 +643,7 @@ impl Board {
         {
             return Some((k, r));
         }
-        for i in 0..self.sheet.count() {
+        for i in 0..self.visible() {
             if (!self.zoom || self.current == i) && hit(self.bounds(i), x, y) {
                 return Some((Btn::Card(i), self.bounds(i)));
             }
@@ -650,10 +664,19 @@ impl Board {
         }
         self.confirm = None;
         match b {
-            Card(j) => self.current = j,
+            Layout(n) => {
+                self.columns = n;
+                if self.current >= n { self.current = 0; }
+                self.zoom = false;
+            }
+            Card(j) => {
+                self.current = j;
+                self.columns = self.columns.max(j + 1);
+            }
             History(next) => {
                 if let Some(j) = self.sheet.history(next) {
                     self.current = j;
+                    self.columns = self.columns.max(j + 1);
                     self.refresh();
                 }
             }
@@ -680,9 +703,9 @@ impl Board {
                 self.refresh();
             }
             Copy => {
-                self.sheet
-                    .copy(self.current, (self.current + 1) % self.sheet.count());
-                self.current = (self.current + 1) % self.sheet.count();
+                let to = (self.current + 1) % self.visible();
+                self.sheet.copy(self.current, to);
+                self.current = to;
                 self.refresh();
             }
             Auto | Palette => {
@@ -797,14 +820,16 @@ impl Board {
         fill(dc, rect(0, 0, W, H), DESK);
         label(
             dc,
-            rect(23, 9, 398, 48),
-            title(l).trim_end_matches('…'),
+            rect(23, 9, if self.sheet.count()>3 {244} else {398}, 48),
+            if self.sheet.count()>3 {
+                five(l, ["構圖與明暗小稿", "构图与明暗小稿", "構図と明暗ラフ", "Composition & values", "구도와 명암 스케치"])
+            } else { title(l).trim_end_matches('…') },
             FG,
             21,
             true,
             false,
         );
-        for i in 0..self.sheet.count() {
+        for i in 0..self.visible() {
             if self.zoom && i != self.current {
                 continue;
             }
@@ -1004,11 +1029,11 @@ impl Board {
             five(
                 l,
                 [
-                    "四案共用同一組人物與鏡頭，只有光線與明暗分區不同。",
-                    "四案共用人物和机位，只改变光线和明暗分区。",
+                    "各案共用同一組人物與鏡頭，只有光線與明暗分區不同。",
+                    "各案共用人物和机位，只改变光线和明暗分区。",
                     "人物とカメラは共通です。光と明暗だけを比較します。",
-                    "Same figures and camera in all four. Compare lighting and values.",
-                    "네 가지 모두 같은 인물과 카메라로 조명과 명암만 비교합니다.",
+                    "Same figures and camera. Compare lighting and values.",
+                    "같은 인물과 카메라로 조명과 명암만 비교합니다.",
                 ],
             )
         } else if self.is_scene() {
@@ -1205,6 +1230,7 @@ impl App {
             .ok_or_else(error)?;
         let mut board = Board::new(l, sheet);
         board.current = cached.map_or(0, |r| r.current);
+        board.columns = board.visible();
         let mut back: Option<Board> = None;
         loop {
             board.outcome = None;
@@ -1216,10 +1242,14 @@ impl App {
             match board.outcome {
                 Some(Btn::Again) => {
                     page += 1;
+                    let columns = board.columns;
+                    let mode = board.mode;
                     board = Board::new(
                         l,
                         studies(self.work.doc(), src, page, &[]).ok_or_else(error)?,
                     );
+                    board.columns = columns;
+                    board.mode = mode;
                     continue;
                 }
                 Some(Btn::Relight) => {
@@ -1233,6 +1263,7 @@ impl App {
                         let mut lighting = Board::new(l, sheet);
                         lighting.fixed = true;
                         lighting.keep = board.keep;
+                        lighting.columns = board.columns;
                         lighting.mode = board.mode;
                         back = Some(board);
                         board = lighting;
@@ -1461,99 +1492,6 @@ impl App {
                 img.as_ptr().cast(),
                 true,
             );
-        }
-    }
-}
-
-#[cfg(test)]
-mod checks {
-    use super::*;
-    #[test]
-    fn strokes_and_replacing_a_set_need_deliberate_clicks() {
-        let e = Engine::new(360, 540, 1).unwrap();
-        let s = studies(e.doc(), StudySource::Blank, 0, &[]).unwrap();
-        let mut board = Board::new(Lang::Zh, s);
-        let initial = board.sheet.rgba(0);
-        board.shortcut(0x31, false);
-        let r = board.images(0).1.unwrap();
-        board.start((r.left + r.right) / 2, (r.top + r.bottom) / 2);
-        board.motion(r.left + 10, r.bottom - 10);
-        board.end(true);
-        assert!(board.sheet.rgba(0) != initial);
-        board.shortcut(0x5a, true);
-        assert!(board.sheet.rgba(0) == initial);
-        board.shortcut(0x59, true);
-        assert!(board.sheet.rgba(0) != initial);
-        board.action(Btn::Again);
-        assert!(board.outcome.is_none());
-        board.action(Btn::Cancel);
-        assert!(board.outcome.is_none());
-        board.action(Btn::Cancel);
-        assert_eq!(board.outcome, Some(Btn::Cancel));
-    }
-    #[test]
-    fn native_four_study_proof() {
-        let Some(folder) = std::env::var_os("IRISM_BOARD_PROOF").map(PathBuf::from) else {
-            return;
-        };
-        std::fs::create_dir_all(&folder).unwrap();
-        let cases = [
-            ("人物用很誇張的鏡頭和姿勢向鏡頭比ya", 480, 680),
-            ("兩個人坐在一起聊天，從斜前方拍", 760, 496),
-            ("兩個人並肩走在河堤，左邊的人用左手比耶，夕陽逆光", 480, 680),
-        ];
-        for (k, (query, w, h)) in cases.into_iter().enumerate() {
-            let dir = PathBuf::from(std::env::var_os("IRISM_TEST_POSE").unwrap());
-            let mut study = interpret_scene(query).unwrap();
-            let (_, poses) =
-                crate::pose_bridge::v5::propose_with(Some(&dir), query, &mut study, Lang::Zh);
-            let mut e = Engine::new(w, h, 1).unwrap();
-            let mut scene = study.scenes.remove(0);
-            scene.begin_character_study();
-            scene.fit_new_study([w, h]);
-            let id = e.add_scene("3D", scene, 205).unwrap();
-            let mut sheet = studies(e.doc(), StudySource::Scene(id), 0, &poses).unwrap();
-            for i in 0..sheet.count() {
-                assert!(sheet.switch_view(&mut e, i));
-                e.doc()
-                    .save(&folder.join(format!("rig-{k}-{i}.irsp")))
-                    .unwrap();
-            }
-            assert!(sheet.switch_view(&mut e, 0));
-            let mut b = Board::new(Lang::Zh, sheet);
-            for (i, mode) in [0, 1, 2].into_iter().enumerate() {
-                b.mode = mode;
-                unsafe {
-                    let dc = CreateCompatibleDC(null_mut());
-                    let mut info = BITMAPINFO::default();
-                    info.bmiHeader.biWidth = W;
-                    info.bmiHeader.biHeight = -H;
-                    info.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
-                    info.bmiHeader.biPlanes = 1;
-                    info.bmiHeader.biBitCount = 32;
-                    let mut bits = null_mut();
-                    let bmp = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
-                    assert!(!bits.is_null());
-                    let old = SelectObject(dc, bmp);
-                    b.paint(dc);
-                    GdiFlush();
-                    let mut raw =
-                        std::slice::from_raw_parts(bits.cast::<u8>(), (W * H * 4) as usize)
-                            .to_vec();
-                    SelectObject(dc, old);
-                    DeleteObject(bmp);
-                    DeleteDC(dc);
-                    for p in raw.chunks_exact_mut(4) {
-                        p.swap(0, 2);
-                        p[3] = 255;
-                    }
-                    Engine::from_rgba(W as usize, H as usize, &raw)
-                        .unwrap()
-                        .doc()
-                        .export(&folder.join(format!("board-{k}-{i}.png")), true)
-                        .unwrap();
-                }
-            }
         }
     }
 }

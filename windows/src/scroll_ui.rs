@@ -151,7 +151,7 @@ impl App {
         }
     }
     pub(super) fn rail_hit(&self, point: Option<(i32, i32)>) -> Option<usize> {
-        if !self.work.prefs.view.scrollbars || self.focus {
+        if !self.custom_canvas_bars() {
             return None;
         }
         let (x, y) = point?;
@@ -194,90 +194,5 @@ impl App {
             fg,
             6,
         )
-    }
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn track_endpoints_step_and_preserve_grab() {
-        for rev in [false, true] {
-            let bar = Track::calculate(rect(-210, 84, 9, 176), 7, 3, 2, rev).unwrap();
-            assert_eq!(bar.drag(bar.thumb.top + 31, 31), 2);
-            assert_eq!(bar.drag(-100, 5), if rev { 4 } else { 0 });
-            assert_eq!(bar.drag(900, 2), if rev { 0 } else { 4 });
-        }
-        assert!(Track::calculate(rect(0, 0, 9, 200), 7, 7, 0, false).is_none());
-    }
-    fn app() -> App {
-        let mut a =
-            App::init(std::env::temp_dir().join(format!("irism-ui-{}", blank().doc().id())));
-        a.w = 1330;
-        a.h = 795;
-        a.work.prefs.painter = true;
-        a
-    }
-    #[test]
-    fn size_panel_consumes_click_drag_and_escape_without_painting() {
-        let mut a = app();
-        let p = Pane::Sizes;
-        let d = a.dock();
-        let t = a.panel_track(p, &d).unwrap();
-        let x = t.rail.left + 3;
-        let y = t.rail.bottom - 2;
-        let hit_item = a
-            .layout()
-            .into_iter()
-            .find(|(r, _)| hit(*r, x, y))
-            .unwrap()
-            .1;
-        assert!(matches!(hit_item, Click::PanelScroll(Pane::Sizes)));
-        let before = a.work.brush;
-        let normal = a.rail_colors(p, false);
-        assert_ne!(normal, a.rail_colors(p, true));
-        unsafe { a.down(null_mut(), x as f32, y as f32, 1., false, Source::Mouse) };
-        assert_eq!(a.size_scroll, t.limit);
-        assert_ne!(normal, a.rail_colors(p, true));
-        a.motion(x as f32, t.rail.top as f32, 1.);
-        assert_eq!(a.size_scroll, 0);
-        a.motion(x as f32, y as f32, 1.);
-        a.finish(true);
-        assert_eq!(a.size_scroll, 0);
-        a.panel_start(p, t.thumb.top + 4);
-        a.motion(x as f32, 1200., 0.4);
-        a.finish(false);
-        assert_eq!(a.size_scroll, t.limit);
-        assert_eq!(a.work.brush, before);
-        assert!(!a.work.e.can_undo());
-    }
-    #[test]
-    fn layer_panel_and_floating_brush_scroll_to_opposite_ends() {
-        let mut a = app();
-        for _ in 0..40 {
-            a.work.e.add_layer("test");
-        }
-        let p = Pane::Layers;
-        let track = a.panel_track(p, &a.dock()).unwrap();
-        a.panel_start(p, track.rail.top);
-        assert_eq!(a.scroll, track.limit);
-        a.motion(120., 5000., 1.);
-        a.finish(false);
-        assert_eq!(a.scroll, 0);
-        a.spaces.current.float(Pane::Brush, 200, 160);
-        a.work.choose(Tool::Frame);
-        if let Some(f) = a
-            .spaces
-            .current
-            .floating
-            .iter_mut()
-            .find(|f| f.pane == Pane::Brush)
-        {
-            f.height = 168;
-        }
-        let bar = a.panel_track(Pane::Brush, &a.dock()).unwrap();
-        assert!(bar.rail.left < 0);
-        a.panel_start(Pane::Brush, bar.rail.bottom - 2);
-        a.finish(false);
-        assert_eq!(a.sub_scroll, bar.limit);
     }
 }

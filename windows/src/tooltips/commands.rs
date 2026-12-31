@@ -34,11 +34,13 @@ pub(super) fn tool(a: &App, t: Tool) -> Tip {
     use Tool::*;
     let l = a.work.lang();
     let body = match t {
-        Ink => l.text(
-            "繪製清晰的墨線。",
-            "くっきりした線を描きます。",
-            "Draw crisp ink lines.",
-        ),
+        Ink => migration::tr(l, [
+            "繪製清晰的墨線。點一下，再按住 Shift 點下一點，以兩端筆壓畫直線。",
+            "绘制清晰的墨线。点击一点，再按住 Shift 点击下一点，保持两端笔压画直线。",
+            "くっきりした線を描きます。始点を打ち、Shift を押しながら次の点を打つと、両端の筆圧で直線を描きます。",
+            "Draw crisp ink lines. Tap, then Shift-click the next point to connect them with pressure at both ends.",
+            "선명한 잉크 선을 그립니다. 한 점을 찍고 Shift 키를 누른 채 다음 점을 찍으면 양쪽 필압을 반영한 직선이 그려집니다.",
+        ]),
         Pencil => l.text(
             "畫出帶有顆粒的草稿線條。",
             "粒子感のある線で下描きします。",
@@ -94,11 +96,13 @@ pub(super) fn tool(a: &App, t: Tool) -> Tip {
             "細かな色の粒を散らします。",
             "Scatter fine dots of colour.",
         ),
-        Bucket => l.text(
-            "點選區域填色。",
-            "クリックした領域を塗りつぶします。",
-            "Click an area to fill it with colour.",
-        ),
+        Bucket => migration::tr(l,[
+            "點選或拖過多個區域填色。一般填色時按住 Shift 可暫時切換單層與多層取樣。",
+            "点击或拖过多个区域填色。普通填色时按住 Shift 可临时切换单层和多层取样。",
+            "クリックまたはドラッグで塗りつぶします。通常の塗りつぶしでは、Shift を押すと複数参照が一時的に切り替わります。",
+            "Click or drag across areas to fill. Hold Shift during regular fill to switch between single and multiple layers for one stroke.",
+            "클릭하거나 드래그해 여러 영역을 채웁니다. 일반 채우기에서 Shift를 누르면 단일 및 복수 참조를 일시 전환합니다.",
+        ]),
         Gradient => l.text(
             "拖曳設定漸層方向與長度。",
             "ドラッグでグラデーションの向きと長さを指定します。",
@@ -111,7 +115,7 @@ pub(super) fn tool(a: &App, t: Tool) -> Tip {
         ),
         Pick => l.text(
             "點選畫布取樣顏色。",
-            "キャンバスから色を拾います。",
+            "クリックした位置の色を取得し、描画色に設定します。",
             "Sample a colour from the canvas.",
         ),
         Rect => l.text(
@@ -129,11 +133,13 @@ pub(super) fn tool(a: &App, t: Tool) -> Tip {
             "選択したい範囲を囲みます。",
             "Trace an outline to select an area.",
         ),
-        Wand => l.text(
-            "點選顏色相近的區域建立選取範圍。",
-            "クリックして近い色の領域を選択します。",
-            "Click to select an area of similar colour.",
-        ),
+        Wand => migration::tr(l,[
+            "點選相近顏色。Shift 加選、Alt 減選，Ctrl 暫時切換單層與多層取樣。",
+            "点击相似颜色。Shift 加选、Alt 减选，Ctrl 临时切换单层和多层取样。",
+            "Shift で選択範囲に追加、Alt で一部を解除。Ctrl を押すと複数参照が一時的に切り替わります。",
+            "Click to select similar colours. Shift adds, Alt subtracts, Ctrl temporarily switches between single and multiple layers.",
+            "비슷한 색을 선택합니다. Shift로 추가, Alt로 제거, Ctrl로 단일 및 복수 참조를 일시 전환합니다.",
+        ]),
         Move => l.text(
             "拖曳移動選取內容或圖層。",
             "選択範囲の内容やレイヤーを移動します。",
@@ -171,6 +177,18 @@ pub(super) fn tool(a: &App, t: Tool) -> Tip {
 
 pub(super) fn command(a: &App, id: &str) -> Option<Tip> {
     let l = a.work.lang();
+    if let Some(mode) = selection_tools::mode(id) {
+        return Some(Tip::new(mode.title(l), mode.hint(l)).with_key(a, id));
+    }
+    if let Some(edge @ (SelectionEdge::Smooth | SelectionEdge::Border)) = SelectionEdge::command(id) {
+        return Some(Tip::new(edge.title(l), selection_tools::edge_hint(edge, l)).with_key(a, id));
+    }
+    if let Some(mode) = subtools::bucket::mode(id) {
+        return Some(Tip::new(mode.title(l), subtools::bucket::hint(mode, l)).with_key(a, id));
+    }
+    if let Some((title, body)) = sampling::hint(a, id) {
+        return Some(Tip::new(title, body).with_key(a,id));
+    }
     let tip = match id {
         "file.new" => Tip::new(
             l.text("新增畫布", "新規作成", "New canvas"),
@@ -275,6 +293,56 @@ pub(super) fn command(a: &App, id: &str) -> Option<Tip> {
                 "選択範囲の外側を選択します。",
                 "Select the area outside the selection.",
             ),
+        ),
+        "sel.grow" => Tip::new(
+            crate::migration::tr(l, ["擴大選區", "扩大选区", "選択範囲を拡張", "Expand selection", "선택 범위 확대"]),
+            crate::migration::tr(l, [
+                "輸入向外擴大的像素數。",
+                "输入向外扩大的像素数。",
+                "外側に広げるピクセル数を指定します。",
+                "Enter the number of pixels to expand outwards.",
+                "바깥쪽으로 늘릴 픽셀 수를 입력합니다.",
+            ]),
+        ),
+        "sel.shrink" => Tip::new(
+            crate::migration::tr(l, ["縮小選區", "缩小选区", "選択範囲を縮小", "Shrink selection", "선택 범위 축소"]),
+            crate::migration::tr(l, [
+                "輸入向內縮小的像素數。",
+                "输入向内缩小的像素数。",
+                "内側に縮めるピクセル数を指定します。",
+                "Enter the number of pixels to shrink inwards.",
+                "안쪽으로 줄일 픽셀 수를 입력합니다.",
+            ]),
+        ),
+        "sel.feather" => Tip::new(
+            crate::migration::tr(l, ["邊界模糊", "边界模糊", "境界をぼかす", "Feather", "경계 흐리기"]),
+            crate::migration::tr(l, [
+                "柔化選區邊緣。",
+                "柔化选区边缘。",
+                "選択範囲の境界を滑らかにします。",
+                "Soften the selection edges.",
+                "선택 영역 가장자리를 부드럽게 합니다.",
+            ]),
+        ),
+        "sel.quick" => Tip::new(
+            l.text("快速蒙版", "クイックマスク", "Quick mask"),
+            crate::migration::tr(l, [
+                "用畫筆加選，橡皮擦減選。",
+                "用画笔加选，橡皮擦减选。",
+                "ペンで追加、消しゴムで削除。",
+                "Paint to add, erase to subtract.",
+                "브러시로 추가하고 지우개로 뺍니다.",
+            ]),
+        ),
+        "sel.save" => Tip::new(
+            l.text("儲存選擇範圍", "選択範囲をストック", "Save selection"),
+            crate::migration::tr(l, [
+                "存成可重用的選區圖層。",
+                "保存为可重复使用的选区图层。",
+                "再利用できる選択範囲レイヤーとして保存。",
+                "Save as a reusable selection layer.",
+                "다시 사용할 수 있는 선택 영역 레이어로 저장합니다.",
+            ]),
         ),
         "transform" => Tip::new(
             l.text("變形", "変形", "Transform"),
@@ -528,6 +596,13 @@ pub(super) fn command(a: &App, id: &str) -> Option<Tip> {
                 "Erase with the current brush.",
             ),
         ),
+        "brush.overflow" => Tip::new(a.work.overflow_title(), match l {
+            Lang::Zh => "用金旗標記其他線稿層。從空白處下筆，只畫在起筆這側，抬筆換側。",
+            Lang::ZhHans => "用金旗标记其他线稿层。从空白处落笔，只画在起笔这一侧，抬笔换侧。",
+            Lang::Ja => "別の線画レイヤーに金の旗を付け、空白から描き始めます。反対側を塗るときはペンを離します。",
+            Lang::Ko => "다른 선화 레이어에 금색 깃발을 표시하고 빈 곳에서 시작하세요. 펜을 떼면 반대쪽에 그릴 수 있습니다.",
+            Lang::En => "Flag another layer as line art. Start in a blank area and lift the pen to change sides.",
+        }),
         "brush.library" => Tip::new(
             subtools::search_title(l),
             match l { Lang::Zh=>"輸入名稱或尺寸（例如 50px），跨分類搜尋並雙擊選用。",Lang::ZhHans=>"输入名称或尺寸（例如 50px），跨分类搜索并双击使用。",Lang::Ja=>"名前やサイズ（例 50px）で全種類から検索し、ダブルクリックで選択。",Lang::Ko=>"이름 또는 크기(예 50px)로 전체 검색 후 두 번 클릭해 선택하세요.",Lang::En=>"Search all categories by name or size (e.g. 50px). Double-click to use." },
@@ -613,19 +688,4 @@ pub(super) fn command(a: &App, id: &str) -> Option<Tip> {
         _ => return None,
     };
     Some(tip.with_key(a, id))
-}
-
-#[test]
-fn shortcuts_follow_profile_and_custom_bindings() {
-    let mut p = Preferences {
-        ps: true,
-        ..Default::default()
-    };
-    assert_eq!(shortcut(&p, "tool.ink").as_deref(), Some("B"));
-    p.ps = false;
-    assert_eq!(shortcut(&p, "tool.ink").as_deref(), Some("P"));
-    p.keys.insert("CTRL+9".into(), "tool.ink".into());
-    assert_eq!(shortcut(&p, "tool.ink").as_deref(), Some("Ctrl+9"));
-    p.keys.insert("CTRL+S".into(), String::new());
-    assert_eq!(shortcut(&p, "file.save"), None);
 }

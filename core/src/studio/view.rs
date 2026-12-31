@@ -7,7 +7,9 @@ pub use perspective::{PerspectiveRuler, PerspectiveMode, AxisTarget, Lens};
 pub(super) use perspective::PerspectiveStroke;
 mod symmetry;
 
-pub const QUICK_COMMANDS: [&str; 9] = [
+// Keep the original nine preferences in place for saved desks and shortcuts.
+const ORIGINAL_BUTTONS: usize = 9;
+pub const QUICK_COMMANDS: [&str; 16] = [
     "sel.none",
     "sel.invert",
     "cut",
@@ -17,6 +19,13 @@ pub const QUICK_COMMANDS: [&str; 9] = [
     "transform",
     "mask.add",
     "layer.add",
+    "sel.grow",
+    "sel.shrink",
+    "sel.feather",
+    "sel.quick",
+    "sel.save",
+    "sel.smooth",
+    "sel.border",
 ];
 pub const GUIDE_LIMIT: usize = 512;
 
@@ -27,7 +36,9 @@ pub struct ViewPreferences {
     pub rulers: bool,
     pub border: bool,
     pub launcher: bool,
-    pub buttons: [bool; QUICK_COMMANDS.len()],
+    pub buttons: [bool; ORIGINAL_BUTTONS],
+    pub extra_buttons: [bool; 5],
+    pub edge_buttons: [bool; 2],
     pub screen_dpi: f32,
     pub spacing: f32,
     pub divisions: u8,
@@ -42,6 +53,8 @@ impl Default for ViewPreferences {
             border: true,
             launcher: true,
             buttons: [true, true, true, true, true, true, true, false, false],
+            extra_buttons: [false; 5],
+            edge_buttons: [false; 2],
             screen_dpi: 96.,
             spacing: 100.,
             divisions: 4,
@@ -51,12 +64,16 @@ impl Default for ViewPreferences {
     }
 }
 impl ViewPreferences {
+    pub fn launcher_buttons(&self) -> impl Iterator<Item = bool> + '_ {
+        self.buttons.iter().chain(&self.extra_buttons).chain(&self.edge_buttons).copied()
+    }
+
     pub(super) fn valid(&self) -> bool {
         (36.0..=1200.).contains(&self.screen_dpi)
             && (1.0..=300000.).contains(&self.spacing)
             && (1..=64).contains(&self.divisions)
             && (1.0..=32.).contains(&self.snap_distance)
-            && self.buttons.contains(&true)
+            && self.launcher_buttons().any(|on| on)
     }
     /// Avoid drawing dense moiré bands. Hidden subdivisions are not snap targets.
     pub fn grid_step(&self, scale: f32) -> (f32, i32) {
@@ -242,14 +259,20 @@ impl Studio {
             "view.scrollbars" => p.scrollbars = !p.scrollbars,
             "view.border" => p.border = !p.border,
             "view.launcher" => p.launcher = !p.launcher,
-            "view.quick.reset" => p.buttons = ViewPreferences::default().buttons,
+            "view.quick.reset" => {
+                let defaults = ViewPreferences::default();
+                p.buttons = defaults.buttons;
+                p.extra_buttons = defaults.extra_buttons;
+                p.edge_buttons = defaults.edge_buttons;
+            }
             s if s.starts_with("view.quick.") => {
                 let n = s.strip_prefix("view.quick.")?.parse::<usize>().ok()?;
-                let on = *p.buttons.get(n)?;
-                if on && p.buttons.iter().filter(|&&v| v).count() == 1 {
+                let single = p.launcher_buttons().filter(|&on| on).count() == 1;
+                let on = p.buttons.iter_mut().chain(&mut p.extra_buttons).chain(&mut p.edge_buttons).nth(n)?;
+                if *on && single {
                     return None;
                 }
-                p.buttons[n] = !on
+                *on = !*on
             }
             "view.rulers" => p.rulers = !p.rulers,
             "view.grid" => a.grid = !a.grid,

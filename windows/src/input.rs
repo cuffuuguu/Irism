@@ -1,5 +1,27 @@
 use super::*;
+mod straight;
+mod layer_pick;
+pub(super) use straight::StrokeChain;
 impl App {
+    fn mask_row_shortcut(&mut self, row: usize, shift: bool, alt: bool) -> bool {
+        if shift == alt || !self.work.doc().info(row).is_some_and(|l| l.mask) {
+            return false;
+        }
+        self.last_click = None;
+        if self.work.busy() || self.work.e.quick_mask() {
+            return true;
+        }
+        if shift {
+            if self.work.e.toggle_mask_row(row) {
+                self.modified();
+            }
+        } else if self.work.doc().active() == row || self.work.choose_layer(row) {
+            if self.work.action("mask.overlay", "") == Ok(true) && self.work.mask_area_visible() {
+                self.work.e.set_target(Target::Mask);
+            }
+        }
+        true
+    }
     pub(super) unsafe fn mouse_hover(&mut self, h: HWND, x: i32, y: i32) {
         if !h.is_null() {
             tooltips::hover(h, x, y)
@@ -9,6 +31,9 @@ impl App {
         }
         let old = self.hover;
         self.hover = Some((x, y));
+        if self.polygon_active() && old != self.hover && !h.is_null() {
+            InvalidateRect(h, null_mut(), 0);
+        }
         if self.painter() && !self.focus && !self.spaces.current.hidden.contains(&Pane::Info) {
             self.refresh_info();
         }
@@ -127,8 +152,8 @@ impl App {
                     }
                     Click::Cmd("device") if pressed(VK_SHIFT) => self.invoke(h, "device.auto"),
                     Click::Cmd(id) => self.invoke(h, id),
-                    Click::LibraryBrush(id) => {self.select_tip(id);}
-                    Click::Tool(tool) | Click::SubTool(tool) => {
+                    Click::LibraryBrush(_) | Click::SubTool(_) => self.start_subtool(r,u,v,action),
+                    Click::Tool(tool) => {
                         self.choose_group(tool,matches!(action,Click::Tool(_)));
                         if tool.comic() {
                             self.status = tool.comic_hint(self.work.lang()).into();
@@ -143,6 +168,11 @@ impl App {
                     }
                     Click::Layer(i) => {
                         let (ctrl, shift) = (pressed(VK_CONTROL), pressed(VK_SHIFT));
+                        if !ctrl && u >= r.left + 32 && u > r.right - 40
+                            && self.mask_row_shortcut(i, shift, pressed(VK_MENU))
+                        {
+                            return;
+                        }
                         if (ctrl || shift) && u >= r.left + 32 {
                             self.last_click = None;
                             if !self.work.busy()
@@ -259,7 +289,11 @@ impl App {
                         self.save_due = true
                     }
                     Click::Size(size) => {
-                        self.work.brush.diameter = size;
+                        if self.work.painting_leftovers() {
+                            self.work.prefs.bucket_diameter = size.clamp(1.,2048.);
+                        } else {
+                            self.work.brush.diameter = size;
+                        }
                         self.save_due = true
                     }
                     Click::History(i) => {
@@ -278,36 +312,66 @@ impl App {
             }
             return;
         }
-        if self.direct_down(x,y) {
+        let binding=self.pen_binding(source,eraser);
+        if self.start_binding(h,binding,x,y){return;}
+        let eraser=eraser||binding==pen_keys::Binding::Erase;
+        let space = if !eraser && pressed(VK_SPACE) {
+            self.spaces.pen.space_drag(pen_keys::chord::Mods::current(0))
+        } else {
+            pen_keys::Binding::Native
+        };
+        if self.start_binding(h, space, x, y) { return; }
+        let eraser = eraser || space == pen_keys::Binding::Erase;
+        if !eraser && !pressed(VK_SPACE) && self.pending_layer_pick.take() == Some(self.work.doc().id()) {
+            self.pick_artwork_layer(h, self.point(x, y, p), true);
             return;
         }
-        if self.view_down(h, u, v) {
+        if !eraser && self.direct_down(x,y) {
             return;
         }
-        if pressed(VK_SPACE) || self.work.tool == Tool::Pan {
+        if !eraser && self.view_down(h, u, v) {
+            return;
+        }
+        if !eraser && (pressed(VK_SPACE) || self.work.tool == Tool::Pan) {
             self.drag = Drag::Pan(u, v);
             return;
         }
-        if self.work.tool == Tool::Rotate {
+        if !eraser && self.work.tool == Tool::Rotate {
             self.drag = Drag::Rotate(u, v);
             return;
         }
-        let sample = self.point(x, y, p);
+        let event=self.down_packet(source,eraser,x,y,p);
+        if !event.valid(){return;}
+        let mut sample=event.sample_with(p);
+        sample.pressure=self.spaces.calibration.pressure(sample.pressure);
         if sample.x < 0.
             || sample.y < 0.
             || sample.x >= self.work.doc().width() as f32
             || sample.y >= self.work.doc().height() as f32
         {
+            if !eraser && !pressed(VK_MENU) && self.vector_can_pick_outside() {
+                self.vector_down(sample, false, source, x, y);
+            }
             return;
         }
         let alt = pressed(VK_MENU);
         let shift = pressed(VK_SHIFT);
-        if alt && !self.work.tool.selection() {
+        if !eraser && shift && pressed(VK_CONTROL) && !self.work.tool.selection()
+            && self.work.tool != Tool::Bucket
+        {
+            self.pick_artwork_layer(h, sample, alt);
+            return;
+        }
+        if !eraser && alt && !self.work.tool.selection() {
             self.work.pick(sample.x as usize, sample.y as usize);
+            if self.work.status == self.work.sampling_warning() {
+                self.status = self.work.status.clone();
+                return;
+            }
             self.sync_color();
             return;
         }
-        if self.work.tool == Tool::Move {
+        if !eraser && self.work.tool == Tool::Move {
             self.begin_move(x, y, source);
             return;
         }
@@ -318,18 +382,37 @@ impl App {
             _ => None,
         };
         let sample = self.snap_sample(sample, true);
+        if !eraser && self.polygon_tap(sample, mode) {
+            return;
+        }
         if self.vector_down(sample, eraser, source, x, y) {
             return;
         }
-        if self.work.begin(
-            sample,
-            eraser || self.transparent && self.work.tool.paints(),
-            mode,
-        ) {
+        let ctrl = pressed(VK_CONTROL);
+        let toggle_sampling = sampling::invert_source(self.work.tool, ctrl, shift, alt);
+        let anchor = if shift && !alt && !ctrl {
+            self.packet.line.origin(&self.work, self.transparent, eraser)
+        } else { None };
+        if self.work.begin_with_input(anchor.unwrap_or(sample), eraser, self.transparent, mode, toggle_sampling) {
+            if self.status == self.work.overflow_warning() {
+                self.status.clear();
+            }
+            if self.work.is_brushing() {
+                self.packet.line.start(sample, eraser, anchor.is_some());
+                // Projection is in logical pixels, but 100% corresponds to
+                // one physical pixel per document pixel, including Fit.
+                let scale = self.scale() * self.dpi as f32 / 96.;
+                self.work.e.set_stroke_view_scale(scale);
+            }
             self.drag = Drag::Draw;
-            self.shape_start(x, y);
+            self.start_contact(event);
+            if anchor.is_none() { self.shape_start(x, y); }
             self.meter.begin(source, p);
             self.mouse_start = (source == Source::Mouse).then(|| (Instant::now(), x, y))
+        } else if (sampling::active(self) && self.work.status == self.work.sampling_warning())
+            || (self.work.prefs.brush_overflow && self.work.status == self.work.overflow_warning())
+        {
+            self.status = self.work.status.clone();
         } else {
             self.status = self
                 .work
@@ -346,6 +429,8 @@ impl App {
         let (u, v) = (x as i32, y as i32);
         self.hover = Some((u, v));
         match self.drag {
+            Drag::Sample=>self.sample_pen(x,y),
+            Drag::Consumed|Drag::Subtool(..)=>(),
             Drag::Scene => self.direct_move(x,y),
             Drag::PanelScroll(p, grab, _) => self.panel_motion(p, grab, v),
             Drag::Color(control, bounds) => self.color_motion(control, bounds, u, v, p),
@@ -390,7 +475,9 @@ impl App {
                     self.coach_motion(x, y, p);
                     return;
                 }
-                let sample = self.snap_sample(self.point(x, y, p), false);
+                let Some(sample)=self.move_contact(x,y,p) else{return;};
+                let sample = self.snap_sample(sample, false);
+                if self.packet.line.motion(sample) { return; }
                 self.work.update(sample);
                 self.shape_motion(x, y);
                 if self.work.tool == Tool::Pick {
@@ -401,6 +488,12 @@ impl App {
                 self.pan.0 += u - px;
                 self.pan.1 += v - py;
                 self.drag = Drag::Pan(u, v)
+            }
+            Drag::Zoom(ax, ay, previous) => {
+                if u != previous {
+                    self.zoom_to(ax, ay, drag_zoom(u - previous));
+                    self.drag = Drag::Zoom(ax, ay, u);
+                }
             }
             Drag::Rotate(px, py) => {
                 let (cx, cy) = self.center();
@@ -437,6 +530,7 @@ impl App {
             }
             Drag::Navigator => self.move_nav(x, y),
             Drag::Wheel => {
+                self.spectrum_ui.lit = None;
                 let r = self.dock().wheel();
                 let dx = x - (r.left + r.right) as f32 * 0.5;
                 let dy = y - (r.top + r.bottom) as f32 * 0.5;
@@ -447,6 +541,7 @@ impl App {
                 self.save_due = true
             }
             Drag::Hue | Drag::Sv => {
+                self.spectrum_ui.lit = None;
                 self.transparent = false;
                 let [_, mut sat, mut val] = rgb_hsv(self.work.brush.rgb);
                 if self.drag == Drag::Hue {
@@ -476,6 +571,8 @@ impl App {
         self.work.doc().current().opacity
     }
     pub(super) fn finish(&mut self, cancel: bool) {
+        self.packet.end(cancel);
+        let contact = self.packet.line.take();
         let ver = self.work.doc().version();
         if !cancel
             && self.coach.is_none()
@@ -489,6 +586,8 @@ impl App {
             self.record_color();
         }
         match self.drag {
+            Drag::Sample if !cancel=>self.record_color(),
+            Drag::Subtool(index,..) if !cancel=>self.finish_subtool(index),
             Drag::Scene => self.direct_finish(cancel),
             Drag::Color(control, _) => self.finish_color(control, cancel),
             Drag::Guide(_, index) if !cancel => self.finish_guide(index),
@@ -553,8 +652,12 @@ impl App {
                     self.end_comic()
                 } else {
                     let before = self.work.doc().version();
+                    let endpoint = contact.map(|c| c.resolve(&mut self.work));
                     self.finish_shape_or_stroke();
                     let committed = self.work.doc().version() != before;
+                    if committed {
+                        self.packet.line.finish(&self.work, self.transparent, endpoint);
+                    }
                     if let Some(hint) = self.work.repair_hint() {
                         self.status = if committed {
                             hint
@@ -568,15 +671,13 @@ impl App {
                         .into();
                     }
                     if self.work.e.limit_hit {
-                        self.status = self
-                            .work
-                            .lang()
-                            .text(
-                                "超過圖塊上限，本筆已取消。",
-                                "タイル上限のため、この線を取り消しました。",
-                                "Tile limit reached. Stroke cancelled.",
-                            )
-                            .into()
+                        self.status = migration::tr(self.work.lang(),[
+                            "這一筆超出記憶體預算，已取消。可在環境設定調整。",
+                            "这一笔超出内存预算，已取消。可在环境设置调整。",
+                            "メモリの上限に達したため、この線を取り消しました。環境設定で調整できます。",
+                            "Stroke cancelled at the memory limit. Adjust it in Preferences.",
+                            "메모리 한도에 도달해 선을 취소했습니다. 환경 설정에서 조정하세요."
+                        ]).into()
                     }
                 }
             }
@@ -605,6 +706,7 @@ impl App {
             _ => (),
         }
         self.drag = Drag::Idle;
+        self.pen_keys.end_binding();
         self.mouse_start = None;
         self.pointer = None;
         if ver != self.work.doc().version() {
@@ -622,8 +724,16 @@ impl App {
         if self.liquify_key(h, k) || self.transform_ui.is_some() && self.transform_key(k) {
             return;
         }
+        if self.polygon_key(k) {
+            return;
+        }
         if k == VK_ESCAPE {
+            if self.pending_layer_pick.take().is_some() {
+                self.status.clear();
+                return;
+            }
             if self.drag==Drag::Idle && (self.cancel_photo() || self.cancel_narrative()){return;}
+            if self.drag == Drag::Idle && self.clear_vector_selection() { return; }
             if self.drag == Drag::Idle {
                 if self.work.line_repair().is_some() {
                     self.work.cancel();
@@ -644,36 +754,48 @@ impl App {
             return;
         }
         if k==VK_RETURN && !pressed(VK_MENU) && self.narrative_key(h) {return;}
-        let mut chord = String::new();
-        if pressed(VK_CONTROL) {
-            chord.push_str("CTRL+")
-        }
-        if pressed(VK_SHIFT) {
-            chord.push_str("SHIFT+")
-        }
-        if pressed(VK_MENU) {
-            chord.push_str("ALT+")
-        }
-        match k {
-            VK_0..=VK_9 | VK_A..=VK_Z => chord.push(k as u8 as char),
-            VK_F1..=VK_F12 => chord.push_str(&format!("F{}", k - VK_F1 + 1)),
-            VK_OEM_4 => chord.push('['),
-            VK_OEM_6 => chord.push(']'),
-            VK_DELETE => chord.push_str("DELETE"),
-            VK_BACK => chord.push_str("BACKSPACE"),
-            VK_TAB => chord.push_str("TAB"),
-            VK_OEM_3 => chord.push('`'),
-            VK_NUMPAD0 => chord.push('0'),
-            VK_ADD if pressed(VK_CONTROL) => chord.push_str("NUM+"),
-            VK_SUBTRACT if pressed(VK_CONTROL) => chord.push_str("NUM-"),
-            VK_ADD | VK_OEM_PLUS => chord.push('+'),
-            VK_SUBTRACT | VK_OEM_MINUS => chord.push('-'),
-            _ => return,
-        }
+        let Some(chord) = key_name(k, pressed(VK_CONTROL), pressed(VK_SHIFT), pressed(VK_MENU)) else {
+            return;
+        };
         if let Some(cmd) = self.work.prefs.shortcut(&chord) {
             self.invoke(h, &cmd)
         } else if self.liquify.is_none() && chord == "C" {
             self.transparent = !self.transparent;
         }
     }
+}
+
+pub(super) fn drag_zoom(dx: i32) -> f32 {
+    (dx as f32 / 144.).clamp(-8., 8.).exp2()
+}
+
+// The setup pad and the editor must share the same canonical key names.
+pub(super) fn key_name(k: u16, ctrl: bool, shift: bool, alt: bool) -> Option<String> {
+    let mut chord = String::new();
+    if ctrl {
+        chord.push_str("CTRL+")
+    }
+    if shift {
+        chord.push_str("SHIFT+")
+    }
+    if alt {
+        chord.push_str("ALT+")
+    }
+    match k {
+        VK_0..=VK_9 | VK_A..=VK_Z => chord.push(k as u8 as char),
+        VK_F1..=VK_F12 => chord.push_str(&format!("F{}", k - VK_F1 + 1)),
+        VK_OEM_4 => chord.push('['),
+        VK_OEM_6 => chord.push(']'),
+        VK_DELETE => chord.push_str("DELETE"),
+        VK_BACK => chord.push_str("BACKSPACE"),
+        VK_TAB => chord.push_str("TAB"),
+        VK_OEM_3 => chord.push('`'),
+        VK_NUMPAD0 => chord.push('0'),
+        VK_ADD if ctrl => chord.push_str("NUM+"),
+        VK_SUBTRACT if ctrl => chord.push_str("NUM-"),
+        VK_ADD | VK_OEM_PLUS => chord.push('+'),
+        VK_SUBTRACT | VK_OEM_MINUS => chord.push('-'),
+        _ => return None,
+    }
+    Some(chord)
 }

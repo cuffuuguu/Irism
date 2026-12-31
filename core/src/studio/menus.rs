@@ -76,6 +76,16 @@ impl Blend {
             LighterColor => l.text("顏色變亮", "カラー比較（明）", "Lighter colour"),
             DarkerColor => l.text("顏色變暗", "カラー比較（暗）", "Darker colour"),
             Divide => l.text("除以", "除算", "Divide"),
+            GlowDodge => match l {
+                Lang::ZhHans => "颜色减淡（发光）",
+                Lang::Ko => "발광 닷지",
+                _ => l.text("加亮顏色（發光）", "覆い焼き（発光）", "Glow dodge"),
+            },
+            AddGlow => match l {
+                Lang::ZhHans => "添加（发光）",
+                Lang::Ko => "더하기(발광)",
+                _ => l.text("加法（發光）", "加算（発光）", "Add (glow)"),
+            },
         }
     }
 }
@@ -112,7 +122,7 @@ impl Studio {
             "file.new",
             tr!(
                 "新增畫布　寬、高、dpi",
-                "新規　幅、高さ、dpi",
+                "新規作成",
                 "New · width, height, dpi"
             ),
             "2048 2048 300",
@@ -143,19 +153,19 @@ impl Studio {
         m.add("file.saveas", tr!("另存專案…", "別名で保存…", "Save as…"));
         m.add(
             "out.psd",
-            tr!("另存為 PSD…", "PSD で別名保存…", "Save as PSD…"),
+            tr!("另存為 PSD…", "PSD 形式で複製を保存…", "Save as PSD…"),
         );
         m.add(
             "out.clip",
-            tr!("另存為 CLIP…", "CLIP で別名保存…", "Save as CLIP…"),
+            tr!("另存為 CLIP…", "CLIP 形式で複製を保存…", "Save as CLIP…"),
         );
         m.add(
             "file.revert",
-            tr!("還原至儲存版本…", "保存した状態に戻す…", "Revert to Saved…"),
+            tr!("還原至儲存版本…", "最後に保存した状態に戻す…", "Revert to Saved…"),
         );
         m.add(
             "menu.recovery",
-            tr!("開啟復原副本", "復元用のコピーを開く", "Open Recovery Copy"),
+            tr!("開啟復原副本", "復元用データを開く", "Open Recovery Copy"),
         );
         m.add("file.export", tr!("匯出交稿副本…", "書き出し…", "Export…"))
             .divider = true;
@@ -239,7 +249,7 @@ impl Studio {
             "transform.values",
             tr!(
                 "數值變形　X、Y、寬 %、高 %、角度",
-                "数値変形　X、Y、幅 %、高さ %、角度",
+                "数値で変形（X・Y・幅%・高さ%・角度）",
                 "Numeric transform · X, Y, W%, H%, angle"
             ),
             "0 0 100 100 0",
@@ -249,7 +259,7 @@ impl Studio {
             "warp",
             tr!(
                 "透視　左上起順時針四角 XY",
-                "自由変形　左上から時計回りに XY",
+                "四隅の座標で変形（左上から時計回り）",
                 "Distort · XY pairs clockwise from top left"
             ),
             "",
@@ -363,7 +373,7 @@ impl Studio {
         self.layer_menus(&mut menus);
         menus.extend(self.flat_menus());
         let m = group!("select", "選擇範圍", "選択範囲", "Select");
-        self.selection_menu(m);
+        let saved = self.selection_menu(m);
         for (i, (op, title)) in [
             (Combine::Replace, tr!("新選取", "新規選択", "Replace")),
             (Combine::Add, tr!("加入選區", "追加選択", "Add")),
@@ -386,15 +396,12 @@ impl Studio {
             self.tolerance,
         )
         .divider = true;
-        m.mark(
-            "merged",
-            tr!(
-                "參照可見作品圖層",
-                "全描画レイヤーを参照",
-                "Sample visible art"
-            ),
-            self.merged,
-        );
+        m.add("menu.sampling", self.sampling_label());
+        menus.extend(saved);
+        menus.push(self.sampling_menu());
+        menus.push(self.bucket_menu());
+        menus.push(self.advanced_sampling_menu());
+        menus.push(self.edge_sampling_menu());
         filter::filter_menus(l, &mut menus);
         self.view_menus(&mut menus);
         let m = group!("pages", "頁面", "ページ", "Pages");
@@ -534,6 +541,9 @@ impl Studio {
             tr!("筆刷工作室…", "ブラシスタジオ…", "Brush studio…"),
         )
         .enabled = self.tool.paints();
+        m.mark("brush.overflow", self.overflow_title(), self.prefs.brush_overflow);
+        m.field("brush.overflow_tolerance",sample_tools::tr(l,["防溢顏色誤差 0–254","防溢颜色误差 0–254","はみ出し防止の色の誤差 0～254","Overflow tolerance 0–254","넘침 방지 색 오차 0–254"]),self.prefs.brush_tolerance);
+        m.field("brush.overflow_expand",sample_tools::tr(l,["防溢擴縮 −16 至 16 px","防溢缩放 −16 至 16 px","はみ出し防止の領域拡縮 −16～16 px","Overflow margin −16 to 16 px","넘침 방지 영역 확대·축소 −16~16 px"]),self.prefs.brush_expand);
         m.add(
             "brush.library",
             tr!("筆刷庫…", "ブラシライブラリ…", "Brush library…"),
@@ -737,8 +747,17 @@ impl Studio {
             }
         }
         let m = group!("blend", "混色模式", "合成モード", "Blending");
+        if cur.kind == Kind::Group {
+            let issue = self.e.pass_through_issue();
+            let mut title = through_title(l).to_owned();
+            if let Some(reason) = issue {
+                title.push_str(" · ");
+                title.push_str(reason.title(l));
+            }
+            m.mark("blend.through", &title, cur.pass_through).enabled = issue.is_none();
+        }
         for (i, mode) in Blend::ALL.into_iter().enumerate() {
-            m.mark(&format!("blend.{i}"), mode.title(l), cur.blend == mode);
+            m.mark(&format!("blend.{i}"), mode.title(l), !cur.pass_through && cur.blend == mode);
         }
         let m = group!("color", "顏色", "カラー", "Colour");
         m.mark(
@@ -776,7 +795,7 @@ impl Studio {
         let m = group!("export", "匯出", "書き出し", "Export");
         m.add(
             "out.png",
-            tr!("PNG　透明背景", "PNG　透明", "PNG · transparency"),
+            tr!("PNG　透明背景", "PNG　背景透過", "PNG · transparency"),
         );
         m.add("out.white", tr!("PNG　白底", "PNG　白背景", "PNG · white"));
         m.add("out.jpg", "JPEG  ·  RGB");
@@ -784,18 +803,18 @@ impl Studio {
         m.add("out.tif", "TIFF  ·  RGBA");
         m.add(
             "out.clip",
-            tr!("CLIP　可編輯圖層", "CLIP　レイヤー保持", "CLIP · layers"),
+            tr!("CLIP　可編輯圖層", "CLIP　レイヤー付き", "CLIP · layers"),
         );
         m.add(
             "out.psd",
-            tr!("PSD　可編輯圖層", "PSD　レイヤー保持", "PSD · layers"),
+            tr!("PSD　可編輯圖層", "PSD　レイヤー付き", "PSD · layers"),
         )
         .divider = true;
         m.add(
             "out.psb",
             tr!(
                 "PSB　大型分層文件",
-                "PSB　大容量レイヤー",
+                "PSB　ビッグドキュメント",
                 "PSB · large document"
             ),
         );

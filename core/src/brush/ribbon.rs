@@ -11,22 +11,22 @@ pub(super) struct Ribbon {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Slice {
-    half_len: f32,
-    half_width: f32,
-    phase: f32,
-    inverse_period: f32,
-    along: f32,
-    across: f32,
-    turn: u8,
-    join: Option<(f32, f32)>,
+pub(crate) struct Slice {
+    pub(super) half_len: f32,
+    pub(super) half_width: f32,
+    pub(super) phase: f32,
+    pub(super) inverse_period: f32,
+    pub(super) along: f32,
+    pub(super) across: f32,
+    pub(super) turn: u8,
+    pub(super) join: Option<(f32, f32)>,
 }
 
 impl Slice {
     /// u follows the tangent, v the signed normal. Width feathering is
     /// transverse only: fading every U boundary would separate the repeats.
     #[inline]
-    pub(super) fn coverage(
+    pub(crate) fn coverage(
         self,
         u: f32,
         v: f32,
@@ -104,9 +104,16 @@ impl Engine {
             let (turn, along, across) = brush.ribbon_frame(serial, d.angle);
             let at = start.interp(end, (done / total) as f32);
             let q = at.pressure.clamp(0., 1.).powf(d.gamma);
-            let diameter =
-                (s.brush.diameter * (d.min_size + (1. - d.min_size) * brush.size_at(q))).max(1.);
-            let period = f64::from((diameter * along / across).max(1.));
+            let diameter = (s.brush.diameter
+                * (d.min_size + (1. - d.min_size) * brush.size_at(q))
+                * brush.size_motion(at.motion_input(s.speed))
+                * d.feel.size_factor(initial + done as f32, s.total_distance, s.speed))
+            .clamp(1., 2048.);
+            // Apply the thickness axis in tip space, before quarter-turns.
+            // An along-axis scale changes the period, not the image UVs.
+            let axes = brush.csp_axes(d.aspect, q, serial, at.motion_input(s.speed));
+            let period =
+                f64::from((diameter * axes[usize::from(turn % 2)] * along / across).max(1.));
             let available = (1. - s.ribbon.phase) * period;
             let len = (total - done)
                 .min(available)
@@ -115,7 +122,7 @@ impl Engine {
             let point = start.interp(end, (middle / total) as f32);
             s.distance = initial + middle as f32;
             let pressure = point.pressure.clamp(0., 1.).powf(d.gamma);
-            let mut geometry = dab_geometry(
+            let mut geometry = dab_geometry_motion(
                 s.brush,
                 d,
                 pressure,
@@ -123,16 +130,19 @@ impl Engine {
                 Some(&brush),
                 serial,
                 heading,
+                point.motion_input(s.speed),
             );
-            let taper = brush.csp_envelope(s.distance, s.total_distance)[0];
-            geometry.radius = (geometry.radius * taper).max(0.5);
+            let taper = brush.csp_envelope_scaled(s.distance, s.total_distance, s.taper_scales)[0];
+            geometry.radius = (geometry.radius * taper * s.size_factor()).clamp(0.5, 1024.);
             // Keep the material aligned with the path under every symmetry
             // transform. Brush rotation is applied in material space above.
             geometry.angle = heading;
+            if turn % 2 != 0 {
+                std::mem::swap(&mut geometry.width_scale, &mut geometry.aspect);
+            }
             let half_width = (geometry.radius * geometry.aspect).max(0.5);
             let half_len = (len * 0.5) as f32;
-            // The shared stamp bounds extend sqrt(2) * radius in each axis.
-            // A tapered slice still needs enough space for its full segment.
+            // Keep UV samples within the tip bitmap for a tapered slice.
             geometry.radius = geometry.radius.max(half_len);
             if point.pressure > 0. && taper > 0. && len > 0. {
                 s.serial = s.serial.wrapping_add(1);

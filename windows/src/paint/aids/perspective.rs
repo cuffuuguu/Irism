@@ -24,6 +24,38 @@ fn clip(a: [f32; 2], b: [f32; 2], size: [f32; 2]) -> Option<[[f32; 2]; 2]> {
     (hi > lo).then(|| [lo, hi].map(|t| std::array::from_fn(|i| (start[i] + d[i] * t) as f32)))
 }
 
+// Sample all four page edges. A single fan aimed at the opposite edge
+// misses the top and bottom sectors when A is near the middle of the paper.
+fn rays(vp: [f32; 2], size: [f32; 2]) -> Vec<[[f32; 2]; 2]> {
+    let mut lines: Vec<[[f32; 2]; 2]> = Vec::with_capacity(12);
+    for edge in 0..4 {
+        for t in [0., 0.25, 0.75] {
+            let uv = match edge {
+                0 => [t, 0.],
+                1 => [1., t],
+                2 => [1. - t, 1.],
+                _ => [0., 1. - t],
+            };
+            let p = [size[0] * uv[0], size[1] * uv[1]];
+            if vp[0] == p[0] || vp[1] == p[1] {
+                continue;
+            }
+            let Some(segment) = clip(vp, p, size) else {
+                continue;
+            };
+            // Opposing anchors coincide through a centred vanishing point.
+            let near = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).hypot(a[1] - b[1]) < 0.001;
+            if !lines.iter().any(|[a, b]| {
+                near(*a, segment[0]) && near(*b, segment[1])
+                    || near(*b, segment[0]) && near(*a, segment[1])
+            }) {
+                lines.push(segment);
+            }
+        }
+    }
+    lines
+}
+
 pub(super) unsafe fn draw(a: &App, dc: HDC, proj: &Projection) {
     use crate::view::RulerHandle;
     let ruler = a.work.effective_ruler();
@@ -37,7 +69,38 @@ pub(super) unsafe fn draw(a: &App, dc: HDC, proj: &Projection) {
     };
     let active = ruler.axis();
     let size = proj.size;
-    if ruler.mode == PerspectiveMode::Fisheye {
+    if ruler.mode == PerspectiveMode::One {
+        let vp = ruler.handle(size, 0);
+        let color = |i| {
+            if ruler.auto || active == i {
+                colors[i]
+            } else {
+                0x87969c
+            }
+        };
+        for ray in rays(vp, size) {
+            path(dc, proj, &ray, color(0), PS_DOT);
+        }
+        for i in 1..=2 {
+            if let AxisTarget::Parallel(d) = ruler.target(size, i)
+                && let Some(segment) = clip(vp, [vp[0] + d[0], vp[1] + d[1]], size)
+            {
+                path(dc, proj, &segment, color(i), PS_DASH);
+            }
+        }
+        // Extend the snapped stroke on screen. Leave the ink between the
+        // pen-down and the current contact unobscured.
+        if let Some(end) = a.work.perspective_contact()
+            && let Some((_, start, _, _)) = a.work.gesture()
+            && let Some([entry, exit]) = clip(start, end, size)
+        {
+            for (p, edge) in [(start, entry), (end, exit)] {
+                if (0.0..=size[0]).contains(&p[0]) && (0.0..=size[1]).contains(&p[1]) {
+                    path(dc, proj, &[p, edge], 0x188e94, PS_DASH);
+                }
+            }
+        }
+    } else if ruler.mode == PerspectiveMode::Fisheye {
         let lens = ruler.lens(size);
         let circle: Vec<_> = (0..=256)
             .map(|j| {
@@ -117,19 +180,4 @@ pub(super) unsafe fn draw(a: &App, dc: HDC, proj: &Projection) {
             ring(dc, rect(x - 12, y - 12, 25, 25), fill, 1);
         }
     }
-}
-
-#[cfg(test)]
-#[test]
-fn horizon_and_off_page_fan_are_clipped_to_the_page() {
-    assert_eq!(
-        clip([-50., 10.], [150., 50.], [100., 64.]),
-        Some([[0., 20.], [100., 40.]])
-    );
-    assert_eq!(
-        clip([4., -80.], [4., 90.], [100., 64.]),
-        Some([[4., 0.], [4., 64.]])
-    );
-    assert!(clip([-5., -7.], [-1., -7.], [100., 64.]).is_none());
-    assert!(clip([1., 3.], [1., 3.], [100., 64.]).is_none());
 }

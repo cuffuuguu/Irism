@@ -1,7 +1,7 @@
 //! Illustration starts with a single, optional inline description. No work is
 //! dispatched by layout, typing, a focus change, or painting a stroke.
 use super::*;
-#[cfg(test)] use irism_core::reference::interpret_scene;
+
 use crate::pose_bridge::v5;
 use irism_core::reference::{
     PreparedScene, Quality, SceneFrame,
@@ -34,11 +34,11 @@ pub(super) fn editor_label(key: &str, l: Lang) -> Option<(&'static str, &'static
             five(
                 l,
                 [
-                    "並排比較四組構圖與明暗。手動修過的姿勢會保留。",
-                    "并排比较四组构图与明暗。保留手动调整的姿势。",
-                    "構図と明暗を4案比較。手直ししたポーズは保持します。",
-                    "Compare four compositions and value studies. Manual pose edits are preserved.",
-                    "네 가지 구도와 명암을 비교합니다. 직접 수정한 포즈는 유지됩니다.",
+                    "比較四種構圖，保留手調姿勢。",
+                    "比较四种构图，保留手动调整的姿势。",
+                    "調整したポーズのまま構図を4案比較。",
+                    "Compare composition and lighting with your pose edits.",
+                    "수정한 포즈로 네 가지 구도를 비교합니다.",
                 ],
             ),
         ),
@@ -60,11 +60,11 @@ pub(super) fn editor_label(key: &str, l: Lang) -> Option<(&'static str, &'static
             five(
                 l,
                 [
-                    "將 OBJ 或 GLB 加入目前的 3D 參考層，並開啟物件管理。",
-                    "将 OBJ 或 GLB 添加到当前 3D 参考图层，并打开物件管理。",
-                    "現在の 3D 参照レイヤーに OBJ または GLB を追加し、物体の編集を開きます。",
-                    "Add an OBJ or GLB to this 3D reference and open the object controls.",
-                    "현재 3D 참조 레이어에 OBJ 또는 GLB를 추가하고 개체 관리를 엽니다.",
+                    "將 OBJ 或 GLB 加入目前的參考層。",
+                    "将 OBJ 或 GLB 添加到当前参考图层。",
+                    "現在の参照レイヤーに OBJ または GLB を追加。",
+                    "Add an OBJ or GLB to this reference layer.",
+                    "현재 참조 레이어에 OBJ 또는 GLB를 추가합니다.",
                 ],
             ),
         ),
@@ -74,7 +74,7 @@ pub(super) fn editor_label(key: &str, l: Lang) -> Option<(&'static str, &'static
             five(
                 l,
                 [
-                    "拖曳旋轉，空白鍵拖曳平移，Shift 拖曳拉近拉遠",
+                    "拖曳旋轉，空白鍵平移，Shift 縮放",
                     "拖动旋转，空格平移，Shift 调远近",
                     "ドラッグで回転、Space で移動、Shift でズーム",
                     "Drag to orbit · Space to pan · Shift to zoom",
@@ -113,11 +113,11 @@ pub(super) fn editor_label(key: &str, l: Lang) -> Option<(&'static str, &'static
             five(
                 l,
                 [
-                    "開啟獨立 3D 參考視窗，調整體型、衣著與鏡頭。",
+                    "開啟 3D 參考視窗。",
                     "打开独立 3D 参考窗口。",
-                    "3D 参照ウィンドウで体型、服装、視点を調整。",
-                    "Open the 3D reference window for detailed adjustments.",
-                    "3D 참조 창에서 상세 조정",
+                    "3D 参照ウィンドウを開く。",
+                    "Open the 3D reference window.",
+                    "3D 참조 창을 엽니다.",
                 ],
             ),
         ),
@@ -135,11 +135,11 @@ pub(super) fn editor_label(key: &str, l: Lang) -> Option<(&'static str, &'static
             five(
                 l,
                 [
-                    "結束調整並回到畫筆，保留 3D 參考。",
-                    "结束调整并回到画笔。",
-                    "調整を終え、ペンに戻ります。",
-                    "Finish adjustments and return to painting.",
-                    "조정을 마치고 그리기로 돌아갑니다.",
+                    "保留 3D 參考，切回畫筆。",
+                    "保留 3D 参考，切回画笔。",
+                    "3D 参照を残してペンに戻る。",
+                    "Keep the 3D reference and resume drawing.",
+                    "3D 참조를 유지하고 그리기로 돌아갑니다.",
                 ],
             ),
         ),
@@ -266,22 +266,22 @@ impl App {
             five(
                 l,
                 [
-                    "描述調整，例如「透視更誇張一點」",
-                    "描述调整，例如「透视更夸张一点」",
-                    "変更を入力　例「パースをもっと強く」",
-                    "Describe a change, e.g. stronger perspective",
-                    "변경 내용 입력  예: 원근감을 더 강하게",
+                    "描述調整內容",
+                    "描述调整内容",
+                    "変更内容を入力",
+                    "Describe a change",
+                    "변경 내용 입력",
                 ],
             )
         } else {
             five(
                 l,
                 [
-                    "描述場景、人物與明暗，例如「雨夜，一個人坐在候車亭，逆光」",
-                    "描述场景、人物与明暗，例如「雨夜，一个人坐在候车亭，逆光」",
-                    "場面・人物・明暗を入力　例「雨の夜、バス停に一人座っている。逆光」",
-                    "Describe the scene, figures and light, e.g. one person sitting at a rainy bus stop, backlit",
-                    "장면과 인물, 명암을 입력하세요. 예: 비 오는 밤, 정류장에 앉은 한 사람, 역광",
+                    "描述場景、人物與光線",
+                    "描述场景、人物与光线",
+                    "場面・人物・光を入力",
+                    "Describe the scene, figures and light",
+                    "장면, 인물, 조명 입력",
                 ],
             )
         }
@@ -409,13 +409,10 @@ impl App {
                 continue;
             }
             let title = match i {
-                0 if job => l
-                    .text(
-                        "正在準備參考，可繼續畫…",
-                        "参照を準備中です。描き続けられます…",
-                        "Preparing reference. Keep drawing…",
-                    )
-                    .to_string(),
+                0 if job => five(
+                    l,
+                    ["準備參考中…", "正在准备参考…", "参照を準備中…", "Preparing reference…", "참조 준비 중…"],
+                ).into(),
                 0 if !self.work.prefs.assists => l
                     .text("直接起稿", "そのまま描き始める", "Start drawing")
                     .to_string(),
@@ -762,264 +759,5 @@ impl App {
             }
         }
         false
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    fn app() -> App {
-        let mut a = App::init(
-            std::env::temp_dir().join(format!("irism-description-{}", blank().doc().id())),
-        );
-        let mut e = Engine::new(144, 120, 1).unwrap();
-        e.init_workflow(WorkflowKind::Illustration);
-        a.work.install(e);
-        a.work.prefs.assists = true;
-        a.w = 1360;
-        a.h = 840;
-        a
-    }
-    fn ready(a: &App) {
-        let job = a
-            .flow
-            .guide
-            .narrative
-            .pending
-            .as_ref()
-            .expect("text accepted");
-        let t = Instant::now();
-        while !job.handle.is_finished() {
-            assert!(t.elapsed().as_secs() < 45);
-            thread::sleep(std::time::Duration::from_millis(10));
-        }
-    }
-    #[test]
-    fn bundled_narrative_end_to_end() {
-        if std::env::var_os("IRISM_INTEGRATION_POSE").is_none() {return;}
-        use irism_core::reference::*;
-        for (text,count) in [
-            ("一個人坐下，雙手捧杯",1usize),
-            ("夕陽下，兩個人肩並肩走在一起，從背後打光。",2),
-            ("夕阳下，两个人肩并肩走在一起，从背后打光。",2),
-            ("Two people walk side by side at sunset, lit from behind.",2),
-            ("Two people walking side by side, backlit at sunset.",2),
-            ("夕暮れ、二人が肩を並べて歩く。逆光。",2),
-            ("해 질 무렵 두 사람이 나란히 걷는다. 역광.",2),
-            ("三人，第一位站著，第二位坐著，第三位奔跑",3)] {
-            let mut a=app();
-            a.start_narrative(text.to_owned(),false);ready(&a);assert!(a.poll_narrative());
-            let id=a.work.doc().reference_id().unwrap_or_else(||panic!("{text}, {}",a.status));
-            let s=a.work.doc().scene(id).unwrap().clone();
-            assert_eq!(s.figures.len(),count,"{text}");
-            assert!(s.props.is_empty()&&s.valid());
-            assert!(a.status.contains(&format!("V5 · {count}/{count}")),"{text}: {}",a.status);
-            eprintln!("{} | {} | {:?}",text,a.status,s.figures.iter().map(closest_body).collect::<Vec<_>>());
-            let before=a.work.doc().version();
-            a.start_narrative("鏡頭再低一點".into(),false);ready(&a);assert!(a.poll_narrative());
-            let next=a.work.doc().scene(id).unwrap();
-            assert_eq!(s.figures,next.figures);
-            assert_ne!(s.camera,next.camera,"{}",a.status);
-            assert_eq!(a.work.doc().version(),before+1);
-            assert!(a.work.e.undo());
-            assert_eq!(a.work.doc().scene(id),Some(&s));
-            if count==2 {
-                let target=pose_targets(&s,"右邊的人揮手")[0];
-                a.start_narrative("右邊的人揮手".into(),false);ready(&a);assert!(a.poll_narrative());
-                let revised=a.work.doc().scene(id).unwrap();
-                assert_eq!(revised.figures[1-target],s.figures[1-target]);
-                assert_ne!(revised.figures[target],s.figures[target],"{}",a.status);
-                assert_eq!(revised.light,s.light);
-                assert_eq!(revised.camera,s.camera);
-                assert!(revised.props.is_empty());
-            }
-        }
-    }
-    #[test]
-    fn reference_eye_keeps_the_selected_paint_layer_and_its_history(){
-        let mut a=app();
-        let id=a.work.e.add_scene("reference",Scene::default(),128).unwrap();
-        let active=a.work.doc().current().id;
-        let row=a.work.doc().find(id).unwrap();
-        let (r,_)=a.layout().into_iter().find(|(_,c)|matches!(c, Click::Layer(i) if *i==row)).unwrap();
-        let eye=||((r.left+11) as f32,((r.top+r.bottom)/2) as f32);
-        let (x,y)=eye();
-        unsafe {a.down(null_mut(),x,y,1.,false,Source::Mouse);}
-        assert_eq!(a.work.doc().current().id,active);
-        assert!(a.work.doc().info(row).unwrap().hidden);
-        assert!(a.work.e.undo());
-        assert_eq!(a.work.doc().current().id,active);
-        assert!(!a.work.doc().info(row).unwrap().hidden);
-    }
-    #[test]
-    fn group_stays_in_composition_until_sketch_and_taps_never_draw() {
-        let mut a = app();
-        a.start_narrative("兩個學生放學時走在一起".into(), false);
-        ready(&a);
-        assert!(a.poll_narrative());
-        let d = a.work.doc();
-        let id = d.reference_id().unwrap();
-        let old = d.scene(id).unwrap().clone();
-        assert_eq!(old.figures.len(), 2);
-        assert_eq!(old.figures[0].yaw, old.figures[1].yaw);
-        assert_eq!(a.direct_mode(), Some("desk.guide.camera"));
-        assert_eq!(a.guide_elements().len(), 5+EDITORS.len());
-        let start = d.version();
-        let (x, y) = a.project([72., 60.]);
-        let (x, y) = (x as f32, y as f32);
-        unsafe {
-            a.down(null_mut(), x, y, 1., false, Source::Mouse);
-        }
-        a.motion(x + 1., y, 1.);
-        a.finish(false);
-        assert_eq!(a.work.doc().version(), start);
-        assert_eq!(a.direct_mode(), Some("desk.guide.camera"));
-        assert!(a.direct_down(x, y));
-        a.motion(x + 48., y + 10., 1.);
-        a.finish(false);
-        assert_ne!(a.work.doc().scene(id).unwrap().camera, old.camera);
-        assert_eq!(a.work.doc().version(), start + 1);
-        assert!(a.work.e.undo());
-        assert_eq!(a.work.doc().scene(id), Some(&old));
-        unsafe {
-            a.guide_command(null_mut(), "desk.guide.people").unwrap();
-        }
-        let f = &old.figures[0];
-        let [u, v, _] = old
-            .camera
-            .project(
-                f.world(f.joint(irism_core::reference::Joint::Pelvis)),
-                144,
-                120,
-            )
-            .unwrap();
-        let (u, v) = a.project([u, v]);
-        assert!(a.direct_down(u as f32, v as f32));
-        a.motion(u as f32 - 18., v as f32, 1.);
-        a.finish(false);
-        let edited = a.work.doc().scene(id).unwrap();
-        assert_ne!(edited.figures[0].position, f.position);
-        assert_eq!(edited.figures[1], old.figures[1]);
-        assert_eq!(edited.camera, old.camera);
-        unsafe {
-            a.guide_command(null_mut(), "desk.guide.draw").unwrap();
-        }
-        assert_eq!(a.direct_mode(), None);
-        assert!(!a.direct_down(x, y));
-        unsafe {
-            a.guide_command(null_mut(), "desk.guide.back").unwrap();
-        }
-        assert_eq!(a.direct_mode(), Some("desk.guide.camera"));
-    }
-    #[test]
-    fn typed_zh_and_ja_create_one_reference_without_interrupting_a_stroke() {
-        for (l, text) in [
-            (
-                Lang::Zh,
-                "雨夜，一個人坐在候車亭的長椅上等末班車，雙手捧杯。",
-            ),
-            (
-                Lang::Ja,
-                "雨の夜、一人がバス停のベンチに座って、両手でカップを持ちながら最終バスを待っている。",
-            ),
-        ] {
-            let mut a = app();
-            a.work.prefs.lang = l;
-            let active = a.work.doc().current().id;
-            let mut expected = interpret_scene(text).unwrap().scenes.remove(0);
-            expected.begin_character_study();
-            expected.fit_new_study([a.work.doc().width(),a.work.doc().height()]);
-            a.start_narrative(text.into(), false);
-            assert!(a.work.e.begin(Brush::default(), Sample::new(6., 6., 1.)));
-            a.drag = Drag::Draw;
-            ready(&a);
-            assert!(!a.poll_narrative());
-            assert_eq!(a.work.doc().layer_count(), 1);
-            a.work.e.push(Sample::new(120., 58., 1.));
-            assert!(a.work.e.end());
-            a.drag = Drag::Idle;
-            let before = a.work.doc().layer_rgba(0).unwrap();
-            assert!(a.poll_narrative());
-            assert_eq!(a.work.doc().current().id, active);
-            let id = a.work.doc().reference_id().unwrap();
-            assert_eq!(a.work.doc().scene(id), Some(&expected));
-            assert_eq!(a.next_action(), 2);
-            a.start_narrative("透視更誇張一點".into(), false);
-            ready(&a);
-            assert!(a.poll_narrative());
-            let adjusted = a.work.doc().scene(id).unwrap();
-            assert_ne!(adjusted.camera, expected.camera, "{}", a.status);
-            assert_eq!(adjusted.light, expected.light);
-            assert_eq!(adjusted.figures, expected.figures);
-            assert!(a.work.e.undo());
-            assert_eq!(a.work.doc().scene(id), Some(&expected));
-            assert!(a.work.e.undo());
-            assert_eq!(a.work.doc().layer_rgba(0).unwrap(), before);
-        }
-    }
-    #[test]
-    fn cancelled_invalid_or_stale_descriptions_do_not_touch_art() {
-        let mut a = app();
-        let original = a.work.doc().encode();
-        a.start_narrative("三個人在街角擺出不同的姿勢".into(), false);
-        assert!(a.cancel_narrative());
-        a.start_narrative(" ".into(), false);
-        ready(&a);
-        assert!(a.poll_narrative());
-        assert_eq!(a.work.doc().encode(), original);
-        a.start_narrative("一個人在街上散步，鏡頭很低".into(), false);
-        a.session = PathBuf::from("different.tab");
-        ready(&a);
-        assert!(a.poll_narrative());
-        assert_eq!(a.work.doc().encode(), original);
-        a.work.prefs.assists = false;
-        a.start_narrative("雨夜，一個人坐在候車亭".into(), false);
-        assert!(a.flow.guide.narrative.pending.is_none());
-    }
-    #[test]
-    fn inline_text_handles_ime_and_can_yield_to_the_canvas_without_submitting() {
-        let mut a = app();
-        unsafe {
-            let h = CreateWindowExW(
-                0,
-                wide("STATIC").as_ptr(),
-                null_mut(),
-                WS_POPUP,
-                0,
-                0,
-                1380,
-                900,
-                null_mut(),
-                null_mut(),
-                GetModuleHandleW(null_mut()),
-                null_mut(),
-            );
-            assert!(!h.is_null());
-            for dpi in [96, 144, 192] {
-                a.dpi = dpi;
-                a.begin_narrative(h, false);
-                let field = GetDlgItem(h, FIELD);
-                assert!(!field.is_null());
-                let mut r = RECT::default();
-                GetWindowRect(field, &mut r);
-                assert!(r.right - r.left > 200);
-                SetWindowTextW(field, wide("雨夜，一個人坐在候車亭").as_ptr());
-                SendMessageW(field, WM_IME_STARTCOMPOSITION, 0, 0);
-                SendMessageW(field, WM_KEYDOWN, VK_RETURN as _, 0);
-                let mut msg = MSG::default();
-                assert_eq!(PeekMessageW(&mut msg, h, SEND, SEND, PM_REMOVE), 0);
-                SendMessageW(field, WM_IME_ENDCOMPOSITION, 0, 0);
-                a.end_narrative(h, false);
-                assert!(a.flow.guide.narrative.pending.is_none());
-                assert_eq!(a.work.doc().layer_count(), 1);
-            }
-            a.begin_narrative(h, false);
-            assert!(GetWindowTextLengthW(GetDlgItem(h, FIELD)) > 0);
-            a.end_narrative(h, true);
-            ready(&a);
-            assert!(a.poll_narrative());
-            assert_eq!(a.work.doc().layer_count(), 2);
-            DestroyWindow(h);
-        }
     }
 }

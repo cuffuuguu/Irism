@@ -39,7 +39,7 @@ impl Studio {
         self.glaze_actions(m);
         m.add(
             "menu.cleanup",
-            tr!("修線與清稿", "線の修正と清書", "Line repair and cleanup"),
+            tr!("修線與清稿", "線修正と清書", "Line repair and cleanup"),
         );
         m.add(
             "menu.scene",
@@ -67,7 +67,7 @@ impl Studio {
             "layer.group",
             tr!(
                 "建立資料夾並插入圖層",
-                "フォルダーに格納",
+                "フォルダーを作成してレイヤーを挿入",
                 "Group selected layers"
             ),
         )
@@ -88,6 +88,17 @@ impl Studio {
         )
         .enabled = can_add;
         m.add(
+            "layer.center",
+            match l {
+                Lang::Zh => "移回畫布中央",
+                Lang::ZhHans => "移回画布中央",
+                Lang::Ja => "キャンバス中央に戻す",
+                Lang::En => "Move to canvas center",
+                Lang::Ko => "캔버스 중앙으로 이동",
+            },
+        )
+        .enabled = e.can_center_layer();
+        m.add(
             "layer.remove",
             tr!("刪除圖層", "レイヤーを削除", "Delete selected layers"),
         )
@@ -101,6 +112,7 @@ impl Studio {
             "menu.layer_settings",
             tr!("設定圖層", "レイヤー設定", "Layer settings"),
         );
+        m.mark("layer.sampling", self.mark_sampling_label(), self.references_marked());
         m.add(
             "menu.layer_pixels",
             tr!(
@@ -111,7 +123,11 @@ impl Studio {
         );
         m.add(
             "layer.properties",
-            tr!("圖層屬性…", "レイヤープロパティ…", "Layer properties…"),
+            if selected.len() > 1 {
+                layer_words(l, ["批次圖層屬性…", "批量图层属性…", "レイヤーの一括設定…", "Edit selected layers…", "선택한 레이어 일괄 설정…"])
+            } else {
+                tr!("圖層屬性…", "レイヤープロパティ…", "Layer properties…")
+            },
         );
         m.add(
             "layer.rasterize",
@@ -280,26 +296,47 @@ impl Studio {
         let m = group!("layer_masks", "圖層蒙版", "レイヤーマスク", "Layer mask");
         m.add(
             "mask.add",
-            tr!("建立蒙版，顯示選區", "選択範囲を表示", "Reveal selection"),
+            tr!("建立蒙版，顯示選區", "選択範囲外をマスク", "Reveal selection"),
         )
         .enabled = !cur.mask && unlocked;
         m.add(
             "mask.hide",
-            tr!("建立蒙版，隱藏選區", "選択範囲を隠す", "Hide selection"),
+            tr!("建立蒙版，隱藏選區", "選択範囲をマスク", "Hide selection"),
         )
         .enabled = !cur.mask && unlocked;
         m.mark(
             "mask.edit",
-            tr!("在蒙版上繪製", "マスクに描画", "Paint mask"),
+            tr!("在蒙版上繪製", "マスクを編集", "Paint mask"),
             e.target() == Target::Mask,
         )
         .enabled = cur.mask;
+        m.mark(
+            "mask.alpha_brush",
+            match l {
+                Lang::Zh => "筆刷顯示，橡皮擦隱藏",
+                Lang::ZhHans => "画笔显示，橡皮擦隐藏",
+                Lang::Ja => "ブラシで表示、消しゴムで隠す",
+                Lang::En => "Brush reveals, eraser hides",
+                Lang::Ko => "브러시로 표시, 지우개로 숨기기",
+            },
+            self.prefs.mask_alpha_brush,
+        );
         m.mark(
             "mask.toggle",
             tr!("啟用蒙版", "マスクを有効化", "Enable mask"),
             cur.mask && cur.mask_enabled,
         )
         .enabled = cur.mask && unlocked;
+        m.mark(
+            "mask.link",
+            layer_words(l, ["蒙版與圖層連動", "蒙版与图层链接", "マスクをレイヤーにリンク", "Link mask to layer", "마스크와 레이어 연결"]),
+            cur.mask && !cur.mask_unlinked,
+        ).enabled = cur.mask && unlocked && selected.len() == 1;
+        m.add(
+            "mask.move",
+            layer_words(l, ["單獨移動蒙版", "单独移动蒙版", "マスクだけを移動", "Move mask only", "마스크만 이동"]),
+        ).enabled = cur.mask && cur.mask_enabled && d.editable(active)
+            && !d.position_locked(active) && selected.len() == 1;
         m.add(
             "mask.invert",
             tr!("反轉蒙版", "マスクを反転", "Invert mask"),
@@ -307,7 +344,19 @@ impl Studio {
         .enabled = cur.mask && unlocked;
         m.add(
             "mask.select",
-            tr!("從蒙版建立選區", "マスクから選択範囲", "Select from mask"),
+            tr!("從蒙版建立選區", "マスクから選択範囲を作成", "Select from mask"),
+        )
+        .enabled = cur.mask;
+        m.mark(
+            "mask.overlay",
+            match l {
+                Lang::Zh => "顯示蒙版隱藏區域",
+                Lang::ZhHans => "显示蒙版隐藏区域",
+                Lang::Ja => "マスク範囲を表示",
+                Lang::En => "Show masked area",
+                Lang::Ko => "마스크 영역 표시",
+            },
+            self.mask_area_visible(),
         )
         .enabled = cur.mask;
         m.mark(
@@ -316,7 +365,7 @@ impl Studio {
             self.preview == Preview::Mask,
         )
         .enabled = cur.mask || self.preview == Preview::Mask;
-        let item = m.add("mask.apply", tr!("套用蒙版", "マスクを適用", "Apply mask"));
+        let item = m.add("mask.apply", tr!("套用蒙版", "マスクをレイヤーに適用", "Apply mask"));
         item.divider = true;
         item.enabled = cur.mask && unlocked && cur.kind == Kind::Paint && !cur.alpha_lock;
         m.add(
@@ -337,7 +386,14 @@ impl Studio {
             &cur.name,
         );
         m.mark("layer.visible", tr!("顯示", "表示", "Visible"), !cur.hidden);
-        m.mark("layer.lock", tr!("鎖定", "ロック", "Lock"), cur.locked);
+        m.mark("layer.lock", tr!("鎖定", "レイヤーをロック", "Lock"), cur.locked);
+        m.mark(
+            "layer.position_lock",
+            layer_words(l, ["鎖定位置", "锁定位置", "位置をロック", "Lock position", "위치 잠금"]),
+            selected.iter().all(|&i| d.layers[i].position_locked),
+        );
+        let color_title = layer_words(l, ["圖層色標", "图层色标", "パレットカラー", "Palette colour", "팔레트 컬러"]);
+        m.add("menu.layer_color_tag", color_title);
         m.mark(
             "layer.alpha",
             tr!("鎖定透明像素", "透明ピクセルをロック", "Lock alpha"),
@@ -354,12 +410,8 @@ impl Studio {
         )
         .enabled = selected.len() == 1
             && unlocked
-            && (cur.clip
-                || d.layers[..active]
-                    .iter()
-                    .rev()
-                    .find(|l| l.parent == cur.parent && !l.clip)
-                    .is_some_and(|l| l.adjustment.is_none()));
+            && cur.kind != Kind::Cleanup
+            && (cur.clip || e.can_clip_to_below());
         m.field(
             "layer.opacity",
             tr!("不透明度 %", "不透明度 %", "Opacity %"),
@@ -370,11 +422,13 @@ impl Studio {
             (
                 "layer.reference",
                 Role::Reference,
-                tr!(
-                    "參考圖層，交稿排除",
-                    "参照用・書き出し対象外",
-                    "Reference · omit on export"
-                ),
+                match l {
+                    Lang::Zh => "參考素材（交稿排除）",
+                    Lang::ZhHans => "参考素材（导出时排除）",
+                    Lang::Ja => "参考資料（書き出し対象外）",
+                    Lang::En => "Reference material · omit on export",
+                    Lang::Ko => "참고 자료 (내보내기 제외)",
+                },
             ),
             (
                 "layer.draft",
@@ -408,12 +462,12 @@ impl Studio {
         let coverage = cur.kind != Kind::Adjustment || cur.mask || selected.len() > 1;
         m.add(
             "layer.opaque",
-            tr!("選取不透明區域", "描画部分を選択", "Select opaque pixels"),
+            tr!("選取不透明區域", "選択範囲を作成", "Select opaque pixels"),
         )
         .enabled = coverage;
         m.add(
             "layer.opaque_add",
-            tr!("加入選取範圍", "選択範囲に追加", "Add to selection"),
+            tr!("加入選取範圍", "選択範囲を追加", "Add to selection"),
         )
         .enabled = coverage;
         m.add(
@@ -429,7 +483,7 @@ impl Studio {
             "layer.opaque_intersect",
             tr!(
                 "僅保留重疊部分",
-                "選択範囲との共通部分",
+                "重なる部分だけを選択",
                 "Intersect selection"
             ),
         )
@@ -492,12 +546,35 @@ impl Studio {
         .enabled = active > 0;
         m.add(
             "layer.only",
-            tr!("僅選取目前圖層", "現在のレイヤーのみ", "Current layer only"),
+            tr!("僅選取目前圖層", "編集中のレイヤーだけを選択", "Current layer only"),
         )
         .enabled = selected.len() > 1;
+        m.add("layer.siblings", layer_words(l, [
+            "選取同階圖層", "选择同级图层", "同じ階層を選択", "Select siblings", "같은 계층 선택",
+        ]));
+        m.add("layer.same_tag", layer_words(l, [
+            "選取相同色標", "选择相同色标", "同じパレットカラーを選択", "Select same palette colour", "같은 팔레트 컬러 선택",
+        ])).enabled = cur.palette_color.is_some();
+        m.add("layer.same_kind", layer_words(l, [
+            "選取相同類型", "选择相同类型", "同じ種類を選択", "Select same type", "같은 유형 선택",
+        ]));
+        m.add("layer.inverse", layer_words(l, [
+            "反選圖層", "反选图层", "レイヤーの選択を反転", "Invert layer selection", "레이어 선택 반전",
+        ])).enabled = selected.len() < d.layer_count();
         for (i, attr) in LayerFilter::ALL.into_iter().enumerate() {
             m.add(&format!("layer.choose.{i}"), attr.title(l)).divider = i == 0;
         }
+        let mut colors = Menu::new("layer_color_tag", color_title);
+        for (i, name) in layer_color_names(l).iter().enumerate() {
+            colors.mark(
+                &format!("layer.tag.{i}"), name,
+                selected.iter().all(|&row| d.layers[row].palette_color == LAYER_COLORS[i]),
+            );
+        }
+        colors.add("layer.tag.current", layer_words(l, [
+            "使用前景色", "使用前景色", "描画色を使用", "Use drawing colour", "그리기색 사용",
+        ])).divider = true;
+        menus.push(colors);
     }
 
     pub(super) fn layer_action(&mut self, id: &str, arg: &str) -> Result<bool, String> {
@@ -517,6 +594,10 @@ impl Studio {
             .to_string()
         };
         let ok = match id {
+            "layer.sampling" => {
+                let marked = e.selected_layers().iter().all(|&i| e.is_sample_reference(i));
+                e.set_sample_reference(!marked)
+            }
             "layer.solid" | "layer.paper" => {
                 e.add_colour_layer(if id == "layer.solid" { fg } else { bg })
             }
@@ -524,6 +605,7 @@ impl Studio {
             "layer.group" => e.group_selected(folder),
             "layer.name" => e.rename(arg),
             "layer.duplicate" => e.duplicate_selected(),
+            "layer.center" => e.center_layer(),
             "layer.rasterize" => e.rasterize_folder(),
             "layer.transfer" => e.transfer_down(),
             "layer.remove" => e.remove_selected_layers(),
@@ -549,6 +631,27 @@ impl Studio {
             "layer.reverse" => e.order_layers(LayerOrder::Reverse),
             "layer.visible" => e.set_layer_flag(LayerFlag::Hidden(!a.hidden)),
             "layer.lock" => e.set_layer_flag(LayerFlag::Lock(!a.locked)),
+            "layer.position_lock" => {
+                let locked = e.selected_layers().iter().all(|&i| e.doc().layers[i].position_locked);
+                e.set_layer_flag(LayerFlag::LockPosition(!locked))
+            }
+            "layer.tag.current" => e.set_layer_flag(LayerFlag::PaletteColor(Some(fg))),
+            key if key.starts_with("layer.tag.") => {
+                let index = key[10..].parse::<usize>().map_err(|_| bad())?;
+                e.set_layer_flag(LayerFlag::PaletteColor(*LAYER_COLORS.get(index).ok_or_else(bad)?))
+            }
+            "layer.siblings" | "layer.same_tag" | "layer.same_kind" | "layer.inverse" => {
+                let rows: Vec<_> = (0..e.doc().layer_count()).rev().filter(|&i| {
+                    let row = &e.doc().layers[i];
+                    match id {
+                        "layer.siblings" => row.parent == a.parent,
+                        "layer.same_tag" => a.palette_color.is_some() && row.palette_color == a.palette_color,
+                        "layer.same_kind" => row.kind == a.kind,
+                        _ => !e.layer_selected(i),
+                    }
+                }).collect();
+                e.select_layer_rows(&rows)
+            }
             "layer.alpha" => e.set_layer_flag(LayerFlag::Alpha(!a.alpha_lock)),
             "layer.clip" => e.selected_layers().len() == 1 && e.clipping(!a.clip),
             "layer.reference" | "layer.draft" | "layer.practice" => {
@@ -583,6 +686,39 @@ impl Studio {
                 Target::Mask
             }),
             "mask.toggle" => e.mask_enabled(!a.mask_enabled),
+            "mask.link" => e.link_mask(a.mask_unlinked),
+            "mask.move" => {
+                let i = e.doc().active();
+                if !a.mask || !a.mask_enabled || !e.doc().editable(i) || e.doc().position_locked(i)
+                    || e.selected_layers().len() != 1
+                {
+                    return Ok(false);
+                }
+                if !a.mask_unlinked && !e.link_mask(false) {
+                    return Ok(false);
+                }
+                if !e.set_target(Target::Mask) {
+                    return Ok(false);
+                }
+                self.choose(Tool::Move);
+                return Ok(true);
+            }
+            "mask.alpha_brush" => {
+                self.prefs.mask_alpha_brush = !self.prefs.mask_alpha_brush;
+                return Ok(true);
+            }
+            "mask.overlay" => {
+                if !a.mask {
+                    return Ok(false);
+                }
+                let show = !self.mask_area_visible();
+                if self.preview == Preview::Mask {
+                    self.preview_mode(Preview::Normal).map_err(|err| err.to_string())?;
+                }
+                self.mask_overlay = show.then_some((self.doc().id(), self.doc().page_index(), a.id));
+                self.e.invalidate();
+                return Ok(true);
+            }
             "mask.apply" | "mask.remove" => e.remove_mask(id == "mask.apply"),
             "mask.invert" => e.invert_layer_mask(),
             "mask.select" => e.select_layer_mask(Combine::Replace),
@@ -593,6 +729,7 @@ impl Studio {
                     Preview::Mask
                 };
                 self.preview_mode(preview).map_err(|err| err.to_string())?;
+                self.mask_overlay = None;
                 return Ok(true);
             }
             s if s.starts_with("tone.") => {
@@ -619,6 +756,12 @@ impl Studio {
             }
             _ => return Err(bad()),
         };
+        if ok
+            && matches!(id, "mask.remove" | "mask.apply")
+            && self.mask_overlay == Some((self.doc().id(), self.doc().page_index(), a.id))
+        {
+            self.mask_overlay = None;
+        }
         if ok && self.preview == Preview::Mask {
             if !self.doc().current().mask {
                 self.preview_mode(Preview::Normal)

@@ -73,6 +73,68 @@ fn change_width(p: &Page, source: usize, x: usize, y: usize, wider: bool) -> Rgb
             best = c;
         }
     }
+    if wider && best != initial {
+        // A maximum filter can close a one-pixel eye highlight or fuse
+        // two lashes. Both banks can grow in the same pass, so also check
+        // for ink two samples away. Use the unedited source on both sides.
+        let light = weight(initial);
+        let threshold = light + (weight(best) - light).div_ceil(2).min(24);
+        for (j, &ink) in pixels.iter().enumerate() {
+            if weight(ink) < threshold {
+                continue;
+            }
+            if weight(pixels[8 - j]) >= threshold {
+                return initial;
+            }
+            let u = x as isize + 2 * (1 - (j % 3) as isize);
+            let v = y as isize + 2 * (1 - (j / 3) as isize);
+            if (0..p.w as isize).contains(&u) && (0..p.h as isize).contains(&v) {
+                let across = p.pixel(source, u as usize, v as usize);
+                if (!scan || across[3] == 255) && weight(across) >= threshold {
+                    return initial;
+                }
+            }
+        }
+    }
+    if !wider && best != initial {
+        // A minimum filter erodes both sides in the same pass. Keep the
+        // remaining core if the projected width is only one or two pixels
+        // along any normal. The midpoint follows local contrast, including
+        // weak pencil on a tinted opaque scan, rather than a fixed alpha.
+        let light = pixels.iter().map(|&c| weight(c)).min().unwrap();
+        let threshold = light + (weight(initial) - light).div_ceil(2);
+        for (j, &outside) in pixels.iter().enumerate() {
+            if weight(outside) >= threshold {
+                continue;
+            }
+            if weight(pixels[8 - j]) < threshold {
+                return initial;
+            }
+            let dx = 2 * ((j % 3) as isize - 1);
+            let dy = 2 * ((j / 3) as isize - 1);
+            let u = x as isize - dx;
+            let v = y as isize - dy;
+            // Clamping the look-ahead would count the edge pixel twice.
+            if !(0..p.w as isize).contains(&u) || !(0..p.h as isize).contains(&v) {
+                return initial;
+            }
+            let inside = p.pixel(source, u as usize, v as usize);
+            if scan && inside[3] != 255 || weight(inside) < threshold {
+                return initial;
+            }
+            // Ink immediately beyond the light neighbour marks a narrow
+            // break. Eroding its two banks would lengthen the gap by two
+            // pixels each pass even when the line itself is wide.
+            let u = x as isize + dx;
+            let v = y as isize + dy;
+            if (0..p.w as isize).contains(&u) && (0..p.h as isize).contains(&v) {
+                let beyond = p.pixel(source, u as usize, v as usize);
+                if (!scan || beyond[3] == 255) && weight(beyond) >= threshold {
+                    return initial;
+                }
+            }
+        }
+    }
     best
 }
 fn neighbors(i: usize, w: usize) -> [usize; 8] {

@@ -155,6 +155,99 @@ struct Band {
 fn at_axis(u: usize, v: usize, transpose: bool) -> usize {
     if transpose { u * N + v } else { v * N + u }
 }
+// Pencil dust or an antialias fringe can bridge two distinct strands above
+// MIN. A trough below one third of *both* peaks is still a separation. Using
+// both sides keeps a soft outer ramp or one-sided retrace eligible. It also
+// protects a single-pixel hair beside a much heavier stroke in either order.
+fn separate_strands(lo: usize, hi: usize, read: impl Fn(usize) -> u8) -> bool {
+    let mut peak = 0u8;
+    let mut trough = u8::MAX;
+    for u in lo..hi {
+        let a = read(u);
+        if a >= 32 && trough <= a / 3 {
+            return true;
+        }
+        if peak >= 32 && a <= peak / 3 {
+            trough = trough.min(a);
+        }
+        peak = peak.max(a);
+    }
+    false
+}
+
+// A faint isolated sensor speck next to ink should not make the whole
+// nine-section window look like two close lines. Change only the temporary
+// fitting signal; even the speck itself stays in the artwork. A neighbouring
+// pencil pixel in any direction vetoes the exclusion.
+fn ignore_isolated_dust(signal: &mut [u8], alpha: &[u8], neutral: &[Rgb]) {
+    for y in 1..N - 1 {
+        for x in 1..N - 1 {
+            let i = y * N + x;
+            if !(MIN..=24).contains(&signal[i]) || neutral[i][0] == 0 {
+                continue;
+            }
+            if ring(i)
+                .into_iter()
+                .all(|q| alpha[q] == 255 && signal[q] < MIN)
+            {
+                signal[i] = 0;
+            }
+        }
+    }
+}
+
+#[inline]
+fn ring(i: usize) -> [usize; 8] {
+    [
+        i - N,
+        i - N + 1,
+        i + 1,
+        i + N + 1,
+        i + N,
+        i + N - 1,
+        i - 1,
+        i - N - 1,
+    ]
+}
+
+// The broad-stroke field can reach into an attached one-pixel lash. If
+// the neighbours at half of this pixel's contrast form disjoint arcs, the
+// centre is a possible connector. Never thin it, even on a second pass.
+// Reading the halo instead of the output tile also protects seam crossings.
+fn connects_strokes(signal: &[u8], i: usize, paper: Rgb) -> bool {
+    let floor = if paper == [0; 3] {
+        0
+    } else {
+        255 - grey(paper)
+    };
+    let contrast = signal[i].saturating_sub(floor);
+    if contrast < 24 {
+        return false;
+    }
+    let cutoff = floor + contrast.div_ceil(2).max(24);
+    let neighbors = ring(i);
+    let Some(gap) = neighbors.iter().position(|&q| signal[q] < cutoff) else {
+        return false;
+    };
+    let mut arcs = 0;
+    let mut counted = false;
+    for step in 1..8 {
+        let q = neighbors[(gap + step) % 8];
+        if signal[q] < cutoff {
+            counted = false;
+        } else if !counted && signal[2 * q - i] >= cutoff {
+            // Require continuation beyond one sample. An isolated edge
+            // wobble also looks like a separate arc on the first ring.
+            counted = true;
+            arcs += 1;
+            if arcs > 1 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 fn sections(
     signal: &[u8],
     alpha: &[u8],
@@ -211,6 +304,9 @@ fn sections(
                 && (!scan
                     || (alpha[at_axis(lo - 1, v, transpose)] == 255
                         && alpha[at_axis(hi, v, transpose)] == 255));
+            if usable && !uncertain && hi - lo >= 3 {
+                uncertain = separate_strands(lo, hi, read);
+            }
             // A partial earlier pass can leave two faint shoulders around a
             // dark core. Require two samples on *both* sides and a distinct
             // step, so ordinary antialiased edges and soft ramps survive.
@@ -692,6 +788,9 @@ pub(super) fn analyze(l: &Layer, k: u32, [w, h]: [usize; 2], traces: &Hints<'_>)
             xx += run;
         }
     }
+    if paper && !neutral.is_empty() {
+        ignore_isolated_dust(&mut optical, &alpha, &neutral);
+    }
     let hits = traces.overlaps(Vec2::new(x as f32 - HALO as f32, y as f32 - HALO as f32));
     // The normal white pass preserves even very pale pencil marks. Retry
     // only the darker ink on off-white paper, requiring locally matching
@@ -785,8 +884,18 @@ pub(super) fn analyze(l: &Layer, k: u32, [w, h]: [usize; 2], traces: &Hints<'_>)
         }
         field.finish(signal, &mut out);
     }
-    for (r, &uncertain) in out.reduction.iter_mut().zip(&out.uncertain) {
-        if uncertain {
+    for (j, r) in out.reduction.iter_mut().enumerate() {
+        if *r == 0 {
+            continue;
+        }
+        let signal = if out.paper[j] == [0; 3] {
+            &alpha
+        } else {
+            &optical
+        };
+        let i = (HALO + j / SIDE) * N + HALO + j % SIDE;
+        if out.uncertain[j] || connects_strokes(signal, i, out.paper[j]) {
+            out.uncertain[j] = true;
             *r = 0;
         }
     }

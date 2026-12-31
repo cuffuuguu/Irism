@@ -4,6 +4,13 @@ impl Studio {
         use PerspectiveMode::*;
         let l = self.lang();
         let tr = |a, b, c| l.text(a, b, c);
+        let names = |[zh, hans, ja, en, ko]: [&'static str; 5]| match l {
+            Lang::Zh => zh,
+            Lang::ZhHans => hans,
+            Lang::Ja => ja,
+            Lang::En => en,
+            Lang::Ko => ko,
+        };
         let r = self.effective_ruler();
         let enabled = r.enabled && self.view.snap_enabled;
         let size = [self.doc().w as f32, self.doc().h as f32];
@@ -22,11 +29,21 @@ impl Studio {
         );
         m.mark(
             "view.perspective.enable",
-            tr(
-                "吸附至消失點",
-                "消失点にスナップ",
-                "Snap to vanishing point",
-            ),
+            if r.mode == One {
+                names([
+                    "吸附至透視尺",
+                    "吸附到透视尺",
+                    "パース定規にスナップ",
+                    "Snap to perspective ruler",
+                    "투시자에 스냅",
+                ])
+            } else {
+                tr(
+                    "吸附至消失點",
+                    "消失点にスナップ",
+                    "Snap to vanishing point",
+                )
+            },
             enabled,
         );
         m.mark(
@@ -36,7 +53,7 @@ impl Studio {
                 "描き始めの方向にスナップ",
                 "Auto by stroke direction",
             ),
-            r.auto && enabled,
+            r.auto && (enabled || r.mode == One),
         );
         m.mark(
             "view.perspective.scene",
@@ -49,6 +66,17 @@ impl Studio {
         )
         .enabled = self.doc().reference_id().is_some() || r.linked();
         for (i, (mode, id, name)) in [
+            (
+                One,
+                "view.perspective.one",
+                names([
+                    "一點透視尺",
+                    "一点透视尺",
+                    "一点透視定規",
+                    "One-point perspective ruler",
+                    "1점 투시자",
+                ]),
+            ),
             (
                 Two,
                 "view.perspective.two",
@@ -102,9 +130,33 @@ impl Studio {
                     "view.perspective.c",
                 ][k],
                 name,
-                enabled && !r.auto && r.axis() == k,
+                (enabled || r.mode == One) && !r.auto && r.axis() == k,
             )
             .divider = k == 0;
+        }
+        if r.mode == One {
+            m.mark(
+                "view.perspective.horizontal",
+                names([
+                    "鎖定水平",
+                    "锁定水平",
+                    "水平方向に固定",
+                    "Lock horizontal",
+                    "수평 고정",
+                ]),
+                !r.auto && r.axis() == 1,
+            );
+            m.mark(
+                "view.perspective.vertical",
+                names([
+                    "鎖定垂直",
+                    "锁定垂直",
+                    "垂直方向に固定",
+                    "Lock vertical",
+                    "수직 고정",
+                ]),
+                !r.auto && r.axis() == 2,
+            );
         }
         for (k, name) in [
             tr(
@@ -168,12 +220,14 @@ impl Studio {
         match id {
             "view.perspective.enable" => {
                 r.enabled = !(r.enabled && self.view.snap_enabled);
-                if r.enabled && !self.view.perspective.enabled {
-                    r.visible = true;
-                }
             }
             "view.perspective.show" => {
                 r.visible = !r.visible;
+                self.view.perspective = r;
+                return Some(());
+            }
+            "view.perspective.auto" if r.mode == One => {
+                r.auto = !r.auto;
                 self.view.perspective = r;
                 return Some(());
             }
@@ -190,8 +244,12 @@ impl Studio {
                 }
                 return self.link_ruler(self.doc().reference_id()?).then_some(());
             }
-            "view.perspective.two" | "view.perspective.three" | "view.perspective.fish" => {
+            "view.perspective.one"
+            | "view.perspective.two"
+            | "view.perspective.three"
+            | "view.perspective.fish" => {
                 let mode = match id {
+                    "view.perspective.one" => One,
                     "view.perspective.two" => Two,
                     "view.perspective.three" => Three,
                     _ => Fisheye,
@@ -204,9 +262,17 @@ impl Studio {
                 r.auto = true;
                 r.enabled = true;
                 r.visible = true;
-                if mode == Two {
+                if mode == One {
+                    r.second = false;
+                }
+                if matches!(mode, One | Two) {
                     r.third = false;
                 }
+            }
+            "view.perspective.horizontal" | "view.perspective.vertical" if r.mode == One => {
+                r.select_axis(if id.ends_with("horizontal") { 1 } else { 2 });
+                self.view.perspective = r;
+                return Some(());
             }
             "view.perspective.a"
             | "view.perspective.b"
@@ -224,6 +290,10 @@ impl Studio {
                 } else {
                     r.select_axis(k);
                 }
+                if r.mode == One {
+                    self.view.perspective = r;
+                    return Some(());
+                }
                 if !r.enabled {
                     r.visible = true;
                 }
@@ -238,6 +308,11 @@ impl Studio {
                 })
                 .then_some(())?;
                 r.visible = true;
+            }
+            "view.perspective.reset" if r.mode == One => {
+                r.one = None;
+                self.view.perspective = r;
+                return Some(());
             }
             "view.perspective.reset" => {
                 r.points = [None; 3];

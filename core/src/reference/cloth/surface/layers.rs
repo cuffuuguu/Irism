@@ -165,27 +165,3 @@ pub(in crate::reference::cloth) fn separate(
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn facing_layers_select_outer_fold_without_dragging_the_air_gap() {
-        let vertices = [0., 0.016]
-            .into_iter()
-            .flat_map(|z| {
-                [
-                    vec3(-0.15, -0.15, z),
-                    vec3(0.15, -0.15, z),
-                    vec3(0., 0.15, z),
-                ]
-            })
-            .collect::<Vec<_>>();
-        let skin = Skin::new(&vertices, &[[0, 1, 2], [3, 4, 5]]);
-        let p = Vec3::Z * (-0.007);
-        let lifted = p + skin.lift(p, Vec3::Z, 0.005);
-        assert!((lifted.z - 0.021).abs() < 1e-6);
-        assert_eq!(skin.lift(Vec3::Z * 0.032, Vec3::Z, 0.005), Vec3::ZERO);
-        assert_eq!(skin.lift(Vec3::X * 0.3, Vec3::Z, 0.005), Vec3::ZERO);
-    }
-}

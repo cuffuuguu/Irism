@@ -75,7 +75,7 @@ impl Panel {
                 if c == Apply { t.on_accent } else { t.accent },
             )
         }
-        if matches!(c, Tilt | Buildup | MixEnabled | ColourCard) {
+        if matches!(c, Tilt | Buildup | MixEnabled | ColourCard | Perceptual | FineBlend | Vivid | Ribbon) {
             let x = r.left + 9;
             let y = r.top + 6;
             boxy(dc, rect(x, y, 14, 14), if on { t.accent } else { t.bar }, 3);
@@ -203,8 +203,15 @@ impl Panel {
             Device::WinTab => "WinTab",
             Device::Ink(_) => "Ink",
         };
+        let observed = match self.input {
+            Device::Mouse => format!("{:.0} %", self.pressure * 100.),
+            _ => self
+                .report
+                .last_pressure()
+                .map_or_else(|| "—".into(), |v| format!("{:.1} %", v * 100.)),
+        };
         let labels = [
-            (name, format!("{:.0} %", self.pressure * 100.)),
+            (name, observed),
             (
                 l.text("直徑", "直径", "Diameter"),
                 format!("{diameter:.1} px"),
@@ -250,6 +257,61 @@ impl Panel {
             true,
         );
     }
+    unsafe fn detail_page(&self, dc: HDC, t: Theme) {
+        let l = self.lang;
+        let heading = |y, text: &str| label(dc, rect(18,y,380,23),text,t.accent,13,true,false);
+        let note = |y, text: &str| label(dc, rect(18,y,380,23),text,t.muted,12,false,false);
+        match self.section {
+            1 => {
+                heading(90, five(l, ["抗鋸齒","抗锯齿","アンチエイリアス","Anti-aliasing","안티에일리어싱"]));
+                heading(224, five(l, ["速度反應","速度响应","速度による変化","Speed response","속도 반응"]));
+                let f = self.s.dynamics().feel;
+                boxy(dc, rect(18,350,380,90), t.surface, 6);
+                line(dc, 28,395,388,395,t.bar,1);
+                for (gain, color) in [(f.speed_opacity,t.text), (f.speed_size,t.accent)] {
+                    let y = |i| {
+                        let v = f.speed_factor(Some(i as f32 / 40.), gain);
+                        395 - ((v - 1.) * 39.).round() as i32
+                    };
+                    for i in 1..=180 {
+                        line(dc, 26+2*i,y(i-1),28+2*i,y(i),color,2);
+                    }
+                }
+                let key = five(l, ["筆徑","笔径","サイズ","Size","크기"]);
+                label(dc,rect(18,445,72,24),key,t.accent,12,true,false);
+                label(dc,rect(92,445,116,24),Knob::Opacity.title(l),t.text,12,false,false);
+                label(dc,rect(245,445,153,24),five(l,["慢 → 快","慢 → 快","低速 → 高速","Slow → Fast","느림 → 빠름"]),t.muted,12,false,true);
+            }
+            2 => {
+                heading(90, five(l, ["紙面紋理","纸张纹理","紙質","Paper grain","종이 질감"]));
+                heading(247, five(l, ["水彩邊界","水彩边缘","水彩境界","Watercolour edge","수채 경계"]));
+                note(400, five(l, ["紙紋固定在畫布上。抬筆後套用水彩邊界。","纸纹固定在画布上。抬笔后应用水彩边缘。","紙目はキャンバスに固定され、境界はペンを離すと反映されます。","Grain stays on the page. Edges appear on pen lift.","종이결은 고정되고 펜을 떼면 경계가 적용됩니다."]));
+                note(426, five(l, ["邊界寬度設為零可保留原始筆刷設定。","边界宽度设为零可保留原始画笔设置。","幅を 0 にすると元のブラシ設定を使用します。","Set width to 0 to use the original brush settings.","너비가 0이면 원래 브러시 설정을 사용합니다."]));
+            }
+            3 => {
+                heading(90, five(l, ["散布效果","散布效果","散布効果","Spraying effect","분사 효과"]));
+                heading(247, five(l, ["雙重筆刷","双重画笔","デュアルブラシ","Dual brush","듀얼 브러시"]));
+                let help = if !self.s.supports_ribbon() {
+                    ["使用圖像筆尖可開啟彩帶。","使用图像笔尖可开启丝带。","画像の先端素材があるブラシでリボンが使えます。","Choose an image tip to use ribbon mode.","이미지 펜촉에서 리본을 사용할 수 있습니다."]
+                } else {
+                    ["開啟彩帶時會關閉粒子散布。","开启丝带时会关闭粒子散布。","リボンをオンにすると散布を解除します。","Ribbon mode switches off particle scattering.","리본을 켜면 분사 효과가 꺼집니다."]
+                };
+                note(430, five(l, help));
+                if !self.s.dual_tip() {
+                    note(454, five(l, ["副筆尖須使用雙重筆刷。","副笔尖需要双重画笔。","第2先端はデュアルブラシで調整できます。","The second tip requires a dual brush.","보조 펜촉을 조절하려면 듀얼 브러시를 선택하세요."]));
+                }
+            }
+            _ => (),
+        }
+        for c in self.controls() {
+            match c {
+                Slider(k @ Knob::Detail(_)) => self.track(dc, t, k),
+                Smoothing(_) | Vivid | Ribbon => self.button(dc, t, c),
+                _ => (),
+            }
+        }
+    }
+
     pub(super) unsafe fn draw(&mut self, dc: HDC) {
         let t = theme(self.dark);
         let l = self.lang;
@@ -289,29 +351,16 @@ impl Panel {
             );
         }
 
-        label(
-            dc,
-            rect(18, 56, 360, 24),
-            l.text("筆尖", "ブラシ先端", "Brush tip"),
-            t.accent,
-            14,
-            true,
-            false,
-        );
-        fill(dc, rect(18, 233, 380, 1), t.rule);
-        label(
-            dc,
-            rect(18, 236, 360, 22),
-            l.text("墨量與運筆", "インクと描画", "Ink and stroke"),
-            t.accent,
-            14,
-            true,
-            false,
-        );
-        for k in Knob::ALL {
-            self.track(dc, t, k)
+        for i in 0..4 { self.button(dc, t, Section(i)); }
+        if self.section == 0 {
+            fill(dc, rect(18, 233, 380, 1), t.rule);
+            label(dc,rect(18,236,360,22),l.text("墨量與運筆", "インクと描画", "Ink and stroke"),t.accent,14,true,false);
+            for k in Knob::ALL { self.track(dc, t, k); }
+            for c in [Tilt, Buildup] { self.button(dc,t,c); }
+        } else {
+            self.detail_page(dc,t);
         }
-        for c in [Tilt, Buildup, Demo, Undo, Clear, Reset, Save, Cancel, Apply] {
+        for c in [Demo, Undo, Clear, Reset, Save, Cancel, Apply] {
             self.button(dc, t, c)
         }
 
@@ -348,7 +397,12 @@ impl Panel {
             pixels.as_ptr().cast(),
             true,
         );
-        let hint = if self.s.has_sample() {
+        let hint = if self.report.has_input() {
+            self.button(dc, t, CopyInput);
+            self.report.summary(l)
+        } else if self.s.has_sample() && l == Lang::Ko {
+            "위에 그려 보세요. 같은 획으로 설정을 비교합니다.".to_owned()
+        } else if self.s.has_sample() {
             l.text(
                 "在上方試畫。調整參數後可比較同一筆。",
                 "上で試し描きすると、設定変更後も同じ線を比較できます。",
@@ -365,7 +419,12 @@ impl Panel {
         };
         label(
             dc,
-            rect(432, 276, 384, 23),
+            rect(
+                432,
+                276,
+                if self.report.has_input() { 269 } else { 384 },
+                23,
+            ),
             &hint,
             t.muted,
             12,
@@ -373,7 +432,7 @@ impl Panel {
             false,
         );
         if self.mixing {
-            for c in [MixEnabled, MixRestore, ColourCard] {
+            for c in [MixEnabled, MixRestore, ColourCard, Perceptual, FineBlend] {
                 self.button(dc, t, c);
             }
             for k in Knob::CSP {
@@ -394,7 +453,36 @@ impl Panel {
             );
             self.graph(dc, t);
         }
+        let status = self.report.status(l);
         let note = match self.hover.or(self.focus) {
+            _ if self.report.has_input() && self.report.copied.is_some() => &status,
+            Some(CopyInput) if self.report.has_input() => five(
+                l,
+                [
+                    "預覽裝置、驅動版本與試筆統計，可複製到 Issue。",
+                    "预览设备、驱动版本与试笔统计，可复制到 Issue。",
+                    "機種・ドライバー・試し描きの集計を確認できます。",
+                    "Review hardware, drivers and input totals before copying.",
+                    "기기, 드라이버 및 입력 통계를 확인합니다.",
+                ],
+            ),
+            _ if self.report.has_input()
+                && !matches!(self.hover, Some(Slider(_) | Value(_) | Graph | Tilt)) =>
+            {
+                &status
+            }
+            _ if self.section == 1 => five(l, [
+                "設為負值，運筆越快就越細或越淡。","设为负值，运笔越快就越细或越淡。","負の値にすると速く描くほど細く、薄くなります。","Negative values thin or fade faster strokes.","음수로 설정하면 빠를수록 가늘거나 옅어집니다."
+            ]),
+            _ if self.section == 3 => five(l, [
+                "粒子密度設為零可使用原筆刷。","粒子密度设为零可使用原画笔。","粒子密度を 0 にすると元の設定を使います。","Set particle density to 0 to restore the original tip.","입자 밀도 0은 원래 브러시를 사용합니다."
+            ]),
+            _ if self.mixing && self.s.native_water() && self.s.csp().is_none() => five(l, [
+                "開啟下地混色，在試畫區橫向拖曳比較。","开启底色混合，在试画区横向拖动比较。","下地混色をオンにして横に描くと比較できます。","Enable mixing and draw across the colour card.","바탕색 혼합을 켜고 가로로 그려 비교하세요."
+            ]),
+            _ if self.mixing && self.s.native_water() => five(l, [
+                "試畫底色只供比較，不會加入原稿。","试画底色仅供比较，不会加入原稿。","試し描きの下地色は作品に反映されません。","The colour card stays off your canvas.","시험용 바탕색은 작품에 적용되지 않습니다."
+            ]),
             _ if self.mixing && self.s.csp().is_none() => five(
                 l,
                 [

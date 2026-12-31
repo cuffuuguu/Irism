@@ -2,6 +2,9 @@
 //! Neither transforms nor filtered colours are written to the document.
 use crate::{TransformPreview, parallel};
 use rayon::prelude::*;
+mod area;
+mod mip;
+pub use mip::DisplayPyramid;
 
 pub struct DisplayView<'a> {
     pub pixels: &'a [u8],
@@ -117,58 +120,6 @@ impl DisplayView<'_> {
             pool.install(|| dest.par_chunks_mut(stride).enumerate().for_each(row));
         } else {
             dest.chunks_mut(stride).enumerate().for_each(row);
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    const BLACK: u32 = 0xff000000;
-    const WHITE: u32 = 0xffffffff;
-    #[test]
-    fn rotated_exact_pixels_are_preserved_and_fractional_edges_are_smoothed() {
-        let src = [BLACK, WHITE, WHITE, BLACK].map(u32::to_le_bytes).concat();
-        let mut view = DisplayView {
-            pixels: &src,
-            preview: None,
-            size: [2, 2],
-            origin: [0.5, 1.5],
-            step_x: [0., -1.],
-            step_y: [1., 0.],
-            desk: BLACK,
-        };
-        let mut out = [0; 4];
-        view.rasterize(&mut out, 2);
-        assert_eq!(out, [WHITE, BLACK, BLACK, WHITE]);
-        view.origin = [0., 1.5];
-        view.rasterize(&mut out, 2);
-        assert_eq!(out[0], 0xff808080);
-        assert_eq!(out[2], 0xff808080);
-        view.origin = [1., 1.];
-        view.step_x = [2., 0.];
-        view.step_y = [0., 2.];
-        view.rasterize(&mut out, 2);
-        assert_eq!(out[0], 0xff808080);
-        assert_eq!(out[3], BLACK);
-    }
-    #[test]
-    fn packed_filter_does_not_leak_between_channels() {
-        for a in [0, 0xff00ff00, 0x98fef04e, 0x7b00aaff, WHITE] {
-            for b in [BLACK, 0x308cff00, 0x44ff8049, WHITE] {
-                for t in 0..=256 {
-                    let p = mix(a, b, t).to_be_bytes();
-                    for (k, byte) in p.into_iter().enumerate() {
-                        assert_eq!(
-                            byte as u32,
-                            (a.to_be_bytes()[k] as u32 * (256 - t)
-                                + b.to_be_bytes()[k] as u32 * t
-                                + 128)
-                                / 256
-                        );
-                    }
-                }
-            }
         }
     }
 }

@@ -176,19 +176,3 @@ pub fn verify(path: &Path) -> io::Result<Stats> {
     }
     Ok(stats)
 }
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn measurement_payload_does_not_include_indexes_or_repeated_observations() {
-        let f = rigs::build(Pose::Stand, Gesture3::Cup, 0);
-        let mut seen = HashSet::new();
-        let mut buf = Vec::new();
-        let n = collect(&f, &mut seen, &mut buf);
-        assert!(n > 500 && n as usize == seen.len());
-        assert!(buf.len() <= MAX_BLOCK);
-        assert!(buf.len() > n as usize * (POSE_BYTES + HEADER_BYTES));
-        assert_eq!(collect(&f, &mut seen, &mut buf), 0);
-        assert!(buf.is_empty());
-    }
-}

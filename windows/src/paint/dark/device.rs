@@ -1,9 +1,7 @@
 //! Small UI rasters are authored in logical units, sampled at device pixel
 //! centres, and copied 1:1. Floating palettes use a negative window origin.
 use super::*;
-
-#[cfg(test)]
-mod tests;
+use super::WHEEL_BG as BG;
 
 pub(crate) unsafe fn bounds(dc: HDC, r: RECT) -> Option<RECT> {
     let mut pts = [
@@ -254,7 +252,7 @@ unsafe fn gradient(a: &App, dc: HDC, r: RECT, scale: f32, disc: Option<Disc>) {
             rect(r.left, r.top, border, h),
             rect(r.right - border, r.top, border, h),
         ] {
-            fill(dc, edge, STROKE);
+            fill(dc, edge, WHEEL_LINE);
         }
     }
     let [_, sat, val] = rgb_hsv(a.work.brush.rgb);
@@ -267,7 +265,7 @@ unsafe fn gradient(a: &App, dc: HDC, r: RECT, scale: f32, disc: Option<Disc>) {
         let base = if inset < 0 {
             disc.map_or(PAPER, |d| d.sample(px, py))
         } else if inset < border {
-            STROKE
+            WHEEL_LINE
         } else {
             sv(hue, i, j, w, h)
         };

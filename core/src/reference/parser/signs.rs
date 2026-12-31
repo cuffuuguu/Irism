@@ -8,6 +8,48 @@ const STRONG: &str = "誇張|夸张|擋住臉|挡住脸|比臉還大|比脸还�
 const LEFT: &str = "左手|左臂|左腕|left hand|left arm|left-handed|왼손|왼팔";
 const RIGHT: &str = "右手|右臂|右腕|right hand|right arm|right-handed|오른손|오른팔";
 const BOTH: &str = "雙手|双手|兩手|两手|兩隻手|两只手|両手|ダブルピース|both hands|with both|each hand|both of their hands|double peace|양손|두 손";
+// A side of the picture selects the *actor* unless it qualifies the hand.
+// Resolve those hand qualifiers in the actual camera, including a rear view.
+const SCREEN_LEFT: &str = "畫面左邊的手|画面左边的手|畫面左側的手|画面左侧的手|畫面左手|画面左手|觀眾左側的手|观众左侧的手|向かって左の手|画面左側の手|画面の左の手|screen-left hand|screen left hand|hand on screen left|hand on the left of the screen|hand on the viewer's left|화면 왼쪽 손|화면 왼쪽의 손";
+const SCREEN_RIGHT: &str = "畫面右邊的手|画面右边的手|畫面右側的手|画面右侧的手|畫面右手|画面右手|觀眾右側的手|观众右侧的手|向かって右の手|画面右側の手|画面の右の手|screen-right hand|screen right hand|hand on screen right|hand on the right of the screen|hand on the viewer's right|화면 오른쪽 손|화면 오른쪽의 손";
+fn without_screen_hand(text: &str) -> String {
+    let mut plain = text.to_lowercase().replace('’', "'");
+    for term in [SCREEN_LEFT, SCREEN_RIGHT]
+        .iter()
+        .flat_map(|s| s.split('|'))
+    {
+        if plain.contains(term) {
+            plain = plain.replace(term, " ");
+        }
+    }
+    plain
+}
+fn resolve_side(s: &Scene, actor: usize, text: &str, cue: &mut HandSign) -> Result<(), EditIssue> {
+    let t = text.to_lowercase().replace('’', "'");
+    let left = has(&t, SCREEN_LEFT);
+    let right = has(&t, SCREEN_RIGHT);
+    if !left && !right || cue.hands == [false; 2] {
+        return Ok(());
+    }
+    if left && right || has_hand(&without_screen_hand(&t)) {
+        return Err(EditIssue::Ambiguous);
+    }
+    let f = s.figures.get(actor).ok_or(EditIssue::Figure)?;
+    // The wrists can cross during the gesture, shoulders establish the side.
+    let x = |j| {
+        s.camera
+            .project(f.world(f.joint(j)), 800, 800)
+            .map(|p| p[0])
+    };
+    let a = x(Joint::ShoulderR).ok_or(EditIssue::Figure)?;
+    let b = x(Joint::ShoulderL).ok_or(EditIssue::Figure)?;
+    if (a - b).abs() < 1. {
+        return Err(EditIssue::Ambiguous);
+    }
+    let anatomical_right = (a < b) == left;
+    cue.hands = [anatomical_right, !anatomical_right];
+    Ok(())
+}
 const NEG: &str = "不要|不用|取消|不再|不要再|別再|别再|別|别|拿掉|去掉|收起|不想|不比|不做|沒有在|没有在|沒有做|没有做|沒有|没有|不擺|不摆|不能|沒有比|没有比|不需要|without|don't|don’t|do not|no peace|no victory|no v-sign|no v sign|not making|avoid|やめ|しない|しなく|なし|禁止|하지 않|하지 말|안 하|없이|말고";
 fn has(text: &str, terms: &str) -> bool {
     terms.split('|').any(|s| text.contains(s))
@@ -134,13 +176,56 @@ fn negated(t: &str) -> bool {
 }
 fn read(text: &str) -> HandSign {
     let t = normalize(text);
-    let both = has(&t, BOTH);
+    // In “switch from the left hand to the right hand” the first hand is
+    // the source of the edit, not a request for simultaneous gestures.
+    let mut side = t.as_str();
+    if has(&t, LEFT) && has(&t, RIGHT) && !has(&t, BOTH) {
+        let replacement = [
+            "換成",
+            "换成",
+            "改用",
+            "改成",
+            "換到",
+            "换到",
+            "から",
+            "を",
+            "에서",
+            "대신",
+            " to ",
+            " for ",
+            " instead of ",
+        ];
+        if let Some((_, target)) = replacement
+            .iter()
+            .filter_map(|&token| {
+                let (source, destination) = t.rsplit_once(token)?;
+                if !has(source, LEFT) && !has(source, RIGHT) {
+                    return None;
+                }
+                if has(destination, LEFT) == has(destination, RIGHT) {
+                    return None;
+                }
+                Some((
+                    source.len(),
+                    if token == " instead of " {
+                        source
+                    } else {
+                        destination
+                    },
+                ))
+            })
+            .max_by_key(|(at, _)| *at)
+        {
+            side = target;
+        }
+    }
+    let both = has(side, BOTH);
     let hands = if negated(&t) {
         [false; 2]
     } else {
         [
-            both || has(&t, RIGHT) || !has(&t, LEFT),
-            both || has(&t, LEFT),
+            both || has(side, RIGHT) || !has(side, LEFT),
+            both || has(side, LEFT),
         ]
     };
     HandSign {
@@ -166,6 +251,7 @@ pub(super) fn simplify(text: &str) -> String {
     let cue = read(text);
     // Leave body, outfit, scene, number, lighting and explicit lens constraints
     // to the normal interpreter. Actor assignment uses the unsimplified text.
+    t = without_screen_hand(&t);
     for words in [SIGN, TOWARDS, BOTH, LEFT, RIGHT] {
         for term in words.split('|') {
             t = t.replace(term, " ");
@@ -216,7 +302,7 @@ pub(super) fn simplify(text: &str) -> String {
     t
 }
 fn targets(s: &Scene, t: &str) -> Vec<usize> {
-    let t = &normalize(t)
+    let t = &normalize(&without_screen_hand(t))
         .replace("左边", "左邊")
         .replace("右边", "右邊")
         .replace("左侧", "左側")
@@ -311,9 +397,10 @@ pub(super) fn edits(s: &Scene, text: &str) -> Option<Result<Vec<SceneEdit>, Edit
                 }
             }
         }
-        let explicit = actors::edit_target(s, &Words::new(part.to_lowercase())).is_ok()
+        let selector = without_screen_hand(part);
+        let explicit = actors::edit_target(s, &Words::new(selector.clone())).is_ok()
             || has(
-                part,
+                &selector,
                 "左边|右边|左侧|右侧|왼쪽|오른쪽|全員|大家|每人|一起|全员|全都|everyone|all of|みんな|모두|둘 다",
             );
         let target = if explicit {
@@ -328,6 +415,9 @@ pub(super) fn edits(s: &Scene, text: &str) -> Option<Result<Vec<SceneEdit>, Edit
         let all = ids.len() > 1 && !has_hand(part) && cue.hands != [false; 2];
         for i in ids {
             let mut cue = cue;
+            if let Err(e) = resolve_side(s, i, part, &mut cue) {
+                return Some(Err(e));
+            }
             if all {
                 let f = &s.figures[i];
                 let on_right = s
@@ -342,9 +432,19 @@ pub(super) fn edits(s: &Scene, text: &str) -> Option<Result<Vec<SceneEdit>, Edit
     }
     Some(Ok(result))
 }
+pub(super) fn has_correction(t: &str) -> bool {
+    has_hand(t)
+        || matches(t)
+        || has(
+            t,
+            "換手|换手|反対の手|逆の手|other hand|switch hands|반대 손",
+        )
+}
 fn has_hand(t: &str) -> bool {
-    let t = t.to_lowercase();
-    has(&t, LEFT) || has(&t, RIGHT) || has(&t, BOTH)
+    let t = t.to_lowercase().replace('’', "'");
+    [LEFT, RIGHT, BOTH, SCREEN_LEFT, SCREEN_RIGHT]
+        .iter()
+        .any(|p| has(&t, p))
 }
 fn side_only(t: &str) -> bool {
     let mut t = t.trim().to_lowercase();
@@ -352,6 +452,8 @@ fn side_only(t: &str) -> bool {
         return false;
     }
     for term in [
+        SCREEN_LEFT,
+        SCREEN_RIGHT,
         LEFT,
         RIGHT,
         BOTH,
@@ -382,10 +484,10 @@ pub(super) fn fit(study: &mut Interpretation, original: &str) {
     {
         cue = *c;
     }
-    let preserve_distance = has(
-        &normalize(original),
-        "長焦|长焦|望遠|telephoto|long lens|망원|遠景|远景|全身|full body|full-body|全身像|전신",
-    );
+    // A gesture can suggest perspective, but cannot override an explicitly
+    // framed shot (including translations already resolved by Framing).
+    let preserve_distance = !study.free_distance;
+    let split_gaze = phrase(&Words::new(original.to_lowercase()), blocking::DIVERGE).is_some();
     for (i, scene) in study.scenes.iter_mut().enumerate() {
         if scene.figures.len() == 1 && cue.forward && !preserve_distance && !scene.locks.camera {
             let f = &scene.figures[0];
@@ -410,29 +512,23 @@ pub(super) fn fit(study: &mut Interpretation, original: &str) {
             if study.free_roll && cue.energetic {
                 c.roll = side * [11., -9., 6.][i % 3];
             }
-            if study.free_distance
-                || cue.energetic && !has(original, "特寫|特写|上半身|半身|胸像|臉部|顔|close-up")
-            {
-                c.fov = if cue.energetic {
-                    [77., 68., 82.][i % 3]
+            c.fov = if cue.energetic {
+                [77., 68., 82.][i % 3]
+            } else if c.fov >= 55. {
+                c.fov
+            } else {
+                [51., 55., 49.][i % 3]
+            };
+            c.distance = f.scale
+                * if cue.energetic {
+                    [0.885, 1.05, 0.93][i % 3]
                 } else {
-                    if c.fov >= 55. {
-                        c.fov
-                    } else {
-                        [51., 55., 49.][i % 3]
-                    }
+                    [1.37, 1.48, 1.33][i % 3]
                 };
-                c.distance = f.scale
-                    * if cue.energetic {
-                        [0.885, 1.05, 0.93][i % 3]
-                    } else {
-                        [1.37, 1.48, 1.33][i % 3]
-                    };
-                c.focus = f.world(
-                    f.joint(Joint::Chest).lerp(f.joint(Joint::Head), 0.27)
-                        + vec3(side * 0.085, 0., if cue.energetic { 0.162 } else { 0.08 }),
-                );
-            }
+            c.focus = f.world(
+                f.joint(Joint::Chest).lerp(f.joint(Joint::Head), 0.27)
+                    + vec3(side * 0.085, 0., if cue.energetic { 0.162 } else { 0.08 }),
+            );
         }
         if let Some(Ok(list)) = edits(scene, original) {
             for e in list {
@@ -440,6 +536,7 @@ pub(super) fn fit(study: &mut Interpretation, original: &str) {
             }
         }
         if cue.forward
+            && !split_gaze
             && !has(
                 original,
                 "轉頭|转头|側臉|侧脸|背影|望向|looking away|横顔|옆모습",
@@ -480,6 +577,9 @@ pub(super) fn revision(s: &Scene, text: &str) -> Option<Result<Vec<SceneEdit>, E
         if who.len() == 1 {
             let i = who[0];
             let mut cue = read(&t);
+            if let Err(e) = resolve_side(s, i, &t, &mut cue) {
+                return Some(Err(e));
+            }
             if cue.hands != [false; 2]
                 && !has_hand(&t)
                 && s.figures[i].peace.iter().any(Option::is_some)
@@ -514,7 +614,7 @@ pub(super) fn revision(s: &Scene, text: &str) -> Option<Result<Vec<SceneEdit>, E
         || has_hand(&t)
             && has(
                 &t,
-                "改用|改成|換成|換到|换成|换到|換做|换做|用另一|switch to|switch it to|change to|use the|に変え|に替え|으로 바꿔",
+                "改用|改成|换成|換成|換到|换到|換做|换做|換左手|換右手|换左手|换右手|用另一|switch to|switch it to|switch from|change from|change to|use the|instead of|に変え|に替え|に切り替え|に変更|으로 바꿔|으로 변경",
             );
     let hand = has(&t, "手|腕|拳|hand|wrist|손");
     let closer = hand
@@ -555,7 +655,11 @@ pub(super) fn revision(s: &Scene, text: &str) -> Option<Result<Vec<SceneEdit>, E
         } else if swap {
             [current[1], current[0]]
         } else if has_hand(&t) {
-            read(&t).hands
+            let mut cue = read(&t);
+            if let Err(e) = resolve_side(s, i, &t, &mut cue) {
+                return Some(Err(e));
+            }
+            cue.hands
         } else {
             current
         };
@@ -589,19 +693,20 @@ pub(super) fn revision(s: &Scene, text: &str) -> Option<Result<Vec<SceneEdit>, E
                 ));
             }
         } else {
-            let forward = [
-                (Joint::ShoulderR, Joint::WristR),
-                (Joint::ShoulderL, Joint::WristL),
-            ]
-            .iter()
-            .enumerate()
-            .any(|(k, &(a, b))| current[k] && f.joint(a).distance(f.joint(b)) > 0.40);
+            let reach = ARMS
+                .into_iter()
+                .enumerate()
+                .filter(|(k, _)| current[*k])
+                .map(|(_, [a, b, c, _])| {
+                    f[a].distance(f[c]) / (f[a].distance(f[b]) + f[b].distance(f[c])).max(0.01)
+                })
+                .fold(0f32, f32::max);
             changes.push(SceneEdit::Sign(
                 i,
                 HandSign {
                     hands,
-                    forward,
-                    energetic: false,
+                    forward: reach > 0.7,
+                    energetic: reach > 0.92,
                 },
             ));
         }

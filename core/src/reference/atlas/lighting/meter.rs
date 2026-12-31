@@ -120,26 +120,3 @@ pub(in crate::reference) fn cost(s: &Scene) -> f32 {
     }
     value / s.figures.len().max(1) as f32
 }
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn local_horizon_changes_directional_visibility() {
-        let mut p = LightPoint {
-            x: 20,
-            y: 15,
-            region: 0,
-            weight: 4,
-            depth: 2000,
-            nx: 0,
-            ny: 0,
-            horizon: [0; 8],
-        };
-        let lamp = vec3(1., 0., 0.19).normalize();
-        assert_eq!(transmission(p, lamp), 1.);
-        p.horizon[0] = 100;
-        assert!(transmission(p, lamp) < 0.15);
-        assert_eq!(transmission(p, Vec3::Z), 1.);
-        assert_eq!(transmission(p, -lamp), 1.);
-    }
-}

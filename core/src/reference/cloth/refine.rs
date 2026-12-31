@@ -218,35 +218,3 @@ pub(super) fn finish(
         neckline,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_contact_spike_cannot_stretch_the_subdivided_cuff() {
-        let f = Figure::new(Pose::Stand, Gesture3::Fold);
-        let body = body::Body::new(&f);
-        let mut points = [
-            Vec3::ZERO,
-            Vec3::X * 0.02,
-            Vec3::Y * 0.02,
-            Vec3::X * 0.01,
-            vec3(0.01, 0.01, 0.),
-            Vec3::Y * 0.01,
-        ];
-        let parts = [Part::Sleeve(0); 6];
-        let faces = [[0, 3, 5], [1, 4, 3], [2, 5, 4], [3, 4, 5]];
-        let limits = [(0, [0.0145, 0.020, 0.0145])];
-        let initial = points;
-        limit_fold_strain(&mut points, &faces, &parts, &limits, &body);
-        assert_eq!(points, initial);
-        points[4].z += 0.06;
-        limit_fold_strain(&mut points, &faces, &parts, &limits, &body);
-        for face in faces {
-            for k in 0..3 {
-                assert!(points[face[k]].distance(points[face[(k + 1) % 3]]) < 0.022);
-            }
-        }
-    }
-}

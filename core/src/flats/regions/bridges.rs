@@ -21,6 +21,59 @@ fn neighbours(i: usize, w: usize) -> [usize; 4] {
 }
 
 impl Regions {
+    // A line that almost reaches the canvas edge has no opposing endpoint.
+    // Extend only a free, straight tip backed by three real samples. Collect
+    // first so a virtual seal can never supply evidence for a second seal.
+    pub(super) fn seal_canvas_edges(&mut self) {
+        if self.w < 3 || self.h < 3 {
+            return;
+        }
+        let mut seals = Vec::new();
+        let mut probe = |start: usize, step: isize, across: usize, depth: usize| {
+            let at = |d: usize| start.wrapping_add_signed(step * d as isize);
+            for d in 0..=self.gap.min(depth - 3) {
+                let tip = at(d);
+                if self.map[tip] == OPEN {
+                    continue;
+                }
+                if d > 0
+                    && self.map[tip] >= DIVIDER
+                    && self.map[at(d + 1)] >= DIVIDER
+                    && self.map[at(d + 2)] >= DIVIDER
+                    && self.map[tip - across] < DIVIDER
+                    && self.map[tip + across] < DIVIDER
+                    // A diagonal neighbour toward the edge means a continuous
+                    // stair-stepped contour, not a free tip. Extending every
+                    // step would close the slit between two parallel lines.
+                    && self.map[at(d - 1) - across] == OPEN
+                    && self.map[at(d - 1) + across] == OPEN
+                {
+                    seals.push((start, step, d));
+                }
+                break;
+            }
+        };
+        let stride = self.w as isize;
+        for x in 1..self.w - 1 {
+            probe(x, stride, 1, self.h);
+            probe((self.h - 1) * self.w + x, -stride, 1, self.h);
+        }
+        for y in 1..self.h - 1 {
+            probe(y * self.w, 1, self.w, self.w);
+            probe((y + 1) * self.w - 1, -1, self.w, self.w);
+        }
+        for (start, step, len) in seals {
+            // A one-pixel temporary divider can inherit adjacent paint at the
+            // perimeter. Interior GAP traversal requires four neighbours.
+            for d in 0..len {
+                let cell = &mut self.map[start.wrapping_add_signed(step * d as isize)];
+                if *cell == OPEN {
+                    *cell = DIVIDER;
+                }
+            }
+        }
+    }
+
     pub(super) fn close_gaps(&mut self, gap: usize, x0: usize, y0: usize) {
         if self.w < 3 || self.h < 3 {
             return;
@@ -243,7 +296,8 @@ impl Regions {
                     OUTSIDE
                 } else {
                     let old = at(i);
-                    if (old[3] != 0 && old != at(parent as usize))
+                    if (old[3] != 0
+                        && !self.owned_by(&layer.tiles, &layer.guard, i, parent as usize, old))
                         || layer.guard.read(cols, x, y, 0)[0] != 0
                     {
                         RETAIN

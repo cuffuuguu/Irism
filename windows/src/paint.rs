@@ -5,6 +5,8 @@ mod aids;
 pub(crate) mod dark;
 mod effects;
 mod flats;
+pub(crate) mod pan;
+pub(crate) mod view_cache;
 const PAPER: u32 = 0xfafafd;
 const BAR: u32 = 0xf2f3f8;
 const SPACE: u32 = 0xdde0e7;
@@ -34,16 +36,8 @@ pub(super) unsafe fn boxy(dc: HDC, r: RECT, c: u32, round: i32) {
     SelectObject(dc, old);
     DeleteObject(brush);
 }
-pub(super) unsafe fn label(
-    dc: HDC,
-    area: RECT,
-    s: &str,
-    c: u32,
-    size: i32,
-    bold: bool,
-    center: bool,
-) {
-    let font = CreateFontW(
+pub(super) unsafe fn label_font(face: &str, size: i32, bold: bool) -> HFONT {
+    CreateFontW(
         -size,
         0,
         0,
@@ -57,13 +51,22 @@ pub(super) unsafe fn label(
         0,
         CLEARTYPE_QUALITY as u32,
         0,
-        wide(if s.is_ascii() {
-            "Segoe UI"
-        } else {
-            "Microsoft JhengHei UI"
-        })
-        .as_ptr(),
-    );
+        wide(face).as_ptr(),
+    )
+}
+pub(super) unsafe fn label(
+    dc: HDC,
+    area: RECT,
+    s: &str,
+    c: u32,
+    size: i32,
+    bold: bool,
+    center: bool,
+) {
+    let face = if s.is_ascii() { "Segoe UI" } else { crate::menu_skin::ui_font() };
+    draw_label(dc, area, s, c, label_font(face, size, bold), center);
+}
+pub(super) unsafe fn draw_label(dc: HDC, area: RECT, s: &str, c: u32, font: HFONT, center: bool) {
     let old = SelectObject(dc, font);
     SetTextColor(dc, cr(c));
     let mut r = area;
@@ -83,6 +86,10 @@ pub(super) unsafe fn label(
 }
 unsafe fn rule(dc: HDC, x: i32, y: i32, w: i32) {
     fill(dc, rect(x, y, w, 1), RULE)
+}
+unsafe fn disabled_mask(dc: HDC, x: i32, y: i32) {
+    line(dc, x - 7, y - 7, x + 8, y + 8, 0xe56060, 2);
+    line(dc, x + 7, y - 7, x - 8, y + 8, 0xe56060, 2);
 }
 
 pub(super) unsafe fn line(dc: HDC, x: i32, y: i32, u: i32, v: i32, color: u32, stroke: i32) {
@@ -257,6 +264,11 @@ unsafe fn tone_icon(dc: HDC, x: i32, y: i32, fg: u32, bg: u32) {
         false,
     )
 }
+unsafe fn outside_badge(dc: HDC, x: i32, y: i32) {
+    let area = rect(x, y, 16, 16);
+    boxy(dc, area, 0x253344, 4);
+    icon(dc, area, "layer.outside", 0xc5e2ff, 0x253344, 15);
+}
 unsafe fn row(a: &App, dc: HDC, r: RECT, i: usize, hover: bool) {
     let d = a.work.doc();
     let info = d.info(i).unwrap();
@@ -338,10 +350,17 @@ unsafe fn row(a: &App, dc: HDC, r: RECT, i: usize, hover: bool) {
             false,
         )
     }
+    if d.layer_has_off_canvas(i) {
+        outside_badge(dc, left + 19, y + 24);
+    }
     let tw = w - (left - x) - 44 - i32::from(info.mask) * 31 - i32::from(info.locked) * 20;
+    let flag = if sampling::marked(a, i) { 17 } else { 0 };
+    if flag > 0 {
+        icon(dc, rect(left + 42, y + 1, flag, 22), "layer.sampling", 0x916018, bg, 16);
+    }
     label(
         dc,
-        rect(left + 42, y + 1, tw, 22),
+        rect(left + 42 + flag, y + 1, tw - flag, 22),
         &a.work.glaze_label(i),
         fg,
         13,
@@ -350,7 +369,7 @@ unsafe fn row(a: &App, dc: HDC, r: RECT, i: usize, hover: bool) {
     );
     let mut meta = format!(
         "{}   {:.0}%",
-        info.blend.title(a.work.lang()),
+        d.blend_title(i, a.work.lang()),
         info.opacity as f32 / 2.55
     );
     if info.role != Role::Artwork {
@@ -389,7 +408,10 @@ unsafe fn row(a: &App, dc: HDC, r: RECT, i: usize, hover: bool) {
             },
             bg,
             21,
-        )
+        );
+        if !info.mask_enabled {
+            disabled_mask(dc, r.right - 18, y + 21);
+        }
     }
 }
 unsafe fn controls(a: &App, dc: HDC) {
@@ -408,7 +430,11 @@ unsafe fn controls(a: &App, dc: HDC) {
     fill(dc, rect(panel, HEADER, 1, a.h - HEADER), RULE);
     rule(dc, panel + 12, 296, PANEL - 24);
     rule(dc, panel + 12, 405, PANEL - 24);
+    sampling::paint_source(dc, a, sampling::light_area(a));
     for (r, what) in a.layout() {
+        if sampling::is_control(what) {
+            continue;
+        }
         if matches!(what, Click::Menu("guide")) || matches!(what, Click::Cmd(k) if k.starts_with("desk.guide.")) {
             continue;
         }
@@ -420,6 +446,8 @@ unsafe fn controls(a: &App, dc: HDC) {
         let active = match what {
             Click::Tool(t) => t == a.brush_group(),
             Click::Cmd(key) => match key {
+                key if key.starts_with("bucket.") => subtools::bucket::selected(a, key),
+                key if key.starts_with("sel.lasso.") => a.work.lasso_mode().command() == key,
                 "layer.alpha" => layer.alpha_lock,
                 "layer.clip" => layer.clip,
                 "layer.lock" => layer.locked,
@@ -494,7 +522,7 @@ unsafe fn controls(a: &App, dc: HDC) {
                         "brush" | "comic" => a.work.brush_title(),
                         "tools" => l.text("全部工具", "全ツール", "All tools"),
                         "favorites" => l.text("常用筆刷", "お気に入り", "Favourites"),
-                        "blend" => layer.blend.title(l),
+                        "blend" => doc.blend_title(doc.active(), l),
                         _ => "",
                     };
                     let sample = id == "brush" && a.work.tool.paints();
@@ -590,6 +618,12 @@ unsafe fn controls(a: &App, dc: HDC) {
                     boxy(dc, r, bg, 6);
                     label(dc, r, "1:1", TEXT, 13, true, true)
                 }
+                "layer.sampling" => {
+                    let marked = sampling::marked(a, doc.active());
+                    let bg = if marked { 0xf6e9c8 } else { bg };
+                    boxy(dc, r, bg, 7);
+                    icon(dc, r, key, if marked || hover { 0x916018 } else { fg }, bg, 19);
+                }
                 _ => {
                     let disabled = key == "undo" && !a.work.e.can_undo()
                         || key == "redo" && !a.work.e.can_redo();
@@ -630,60 +664,8 @@ unsafe fn footer(a: &App, dc: HDC) {
     let l = a.work.lang();
     let d = a.work.doc();
     let y = a.h - STATUS;
-    fill(
-        dc,
-        rect(0, y, a.w, STATUS),
-        if a.painter() { 0x292a2d } else { 0x2a3043 },
-    );
-    let device = a.input_mode.label(a.tablet.is_some());
-    let input = match l {
-        Lang::Zh => device.to_owned(),
-        Lang::ZhHans => device.replace("自動", "自动").replace("備援", "备用"),
-        Lang::Ko => device.replace("自動", "자동").replace("備援", "대체"),
-        Lang::Ja => device.replace("備援", "代替"),
-        Lang::En => device.replace("自動", "Auto").replace("備援", "fallback"),
-    };
-    label(
-        dc,
-        rect(10, y, 125, STATUS),
-        &input,
-        0xe0dcff,
-        13,
-        true,
-        true,
-    );
-    let mut pressure = a.meter.label(matches!(a.drag, Drag::Draw | Drag::Liquify));
-    if l == Lang::ZhHans {
-        pressure = pressure
-            .replace("待下筆", "等待落笔")
-            .replace("上筆", "上笔")
-            .replace("筆壓", "笔压")
-            .replace("無壓感", "无压感")
-            .replace("滑鼠", "鼠标")
-            .replace("固定粗細", "固定粗细")
-            .replace("無有效壓力", "无有效压力");
-    } else if l != Lang::Zh {
-        for (from, to) in [
-            ("待下筆", l.text("", "待機中", "Ready")),
-            ("上筆", l.text("", "直前", "Last ")),
-            ("筆壓", l.text("", "筆圧", "Pressure")),
-            ("無壓感", l.text("", "筆圧なし", "No pressure")),
-            ("滑鼠", l.text("", "マウス", "Mouse")),
-            ("固定粗細", l.text("", "一定", "Fixed")),
-            ("無有效壓力", l.text("", "筆圧なし", "No pressure")),
-        ] {
-            pressure = pressure.replace(from, to)
-        }
-    }
-    label(
-        dc,
-        rect(144, y, 182, STATUS),
-        &pressure,
-        0xf0f1fa,
-        13,
-        false,
-        false,
-    );
+    let input = a.input_mode.label_for(a.tablet.is_some(), l);
+    let pressure = a.meter.label_for(matches!(a.drag, Drag::Draw | Drag::Liquify), l);
     let mut info = format!(
         "{} × {}   ·   {:.1}%",
         d.width(),
@@ -693,15 +675,6 @@ unsafe fn footer(a: &App, dc: HDC) {
     if a.work.angle.abs() > 0.1 {
         info.push_str(&format!("   {:.0}°", a.work.angle))
     }
-    label(
-        dc,
-        rect(326, y, 213, STATUS),
-        &info,
-        0xe6eafb,
-        12,
-        false,
-        false,
-    );
     let mut status = if a.work.e.quick_mask() {
         l.text(
             "快速蒙版　畫筆加選、橡皮擦減選，再按快速蒙版套用，Esc 取消",
@@ -725,14 +698,32 @@ unsafe fn footer(a: &App, dc: HDC) {
         for (r, what) in a.layout() {
             if hit(r, x, y) {
                 let id = match what {
-                    Click::Tool(t) => {
+                    Click::Tool(t) | Click::SubTool(t) => {
                         status = t.title(l).into();
+                        break;
+                    }
+                    Click::LibraryBrush(id) => {
+                        if let Some(entry) = a.shelf.entry(id) {
+                            status.clone_from(&entry.name);
+                        }
+                        break;
+                    }
+                    Click::Layer(i) if a.painter() && x >= r.left + 32 => {
+                        // The status line can show names that a narrow dock elides.
+                        if let Some(layer) = d.info(i) {
+                            status = format!("{}   ·   {}   {:.0}%", a.work.glaze_label(i),
+                                d.blend_title(i, l), layer.opacity as f32 / 2.55);
+                        }
                         break;
                     }
                     Click::Cmd(s) => s,
                     Click::Slider(Slider::Diameter) => "brush.size",
                     Click::Slider(Slider::Steady) => "brush.stabilize",
                     Click::Slider(Slider::Opacity) => "brush.alpha",
+                    Click::Slider(Slider::Flow) => "brush.flow",
+                    Click::Slider(Slider::Pressure) => "brush.pressure",
+                    Click::Slider(Slider::Hard) => "brush.hard",
+                    Click::Slider(Slider::Spacing) => "brush.space",
                     Click::Slider(Slider::Layer) => "layer.opacity",
                     _ => break,
                 };
@@ -766,13 +757,22 @@ unsafe fn footer(a: &App, dc: HDC) {
     }
     let detail = if let Some(job) = a.assistance.label(l) {
         job
+    } else if a.work.gamut_warning_visible() {
+        a.gamut_status()
     } else if let Some(flat) = a.work.flat_status() {
         flat.into()
-    } else if a.w > 1120 {
+    } else if a.w > 1120 && (!a.painter() || !a.flow.tabs) {
         format!("{}  ·  {}", a.title, status)
     } else {
         status
     };
+    if a.painter() {
+        return dark::status_bar(a, dc, input, &pressure, &info, &detail);
+    }
+    fill(dc, rect(0, y, a.w, STATUS), 0x2a3043);
+    label(dc, rect(10, y, 125, STATUS), input, 0xe0dcff, 13, true, true);
+    label(dc, rect(144, y, 182, STATUS), &pressure, 0xf0f1fa, 13, false, false);
+    label(dc, rect(326, y, 213, STATUS), &info, 0xe6eafb, 12, false, false);
     label(
         dc,
         rect(539, y, a.w - 687, STATUS),
@@ -819,60 +819,62 @@ unsafe fn overlay(a: &App, dc: HDC) {
         seg([r, b], [l, b]);
         seg([l, b], [l, t]);
     } else if let Some(s) = selection {
-        let [l, t, r, b] = s.bounds();
-        let step = if proj.scale < 0.6 {
-            (1. / proj.scale).ceil() as usize
-        } else {
-            1
+        // Trace the half-coverage contour rather than the pixel staircase.
+        // Retain sub-pixel intersections until projecting into the viewport.
+        let [l,t,r,b]=s.bounds();
+        let a=proj.area;
+        let corners=[(a.left,a.top),(a.right,a.top),(a.left,a.bottom),(a.right,a.bottom)]
+            .map(|(x,y)|proj.unproject(x as f32,y as f32));
+        let step=(0.8/proj.scale).floor().clamp(1.,1024.) as i32;
+        let range=|i:usize,lo:usize,hi:usize|{
+            let min=corners.iter().map(|v|v[i].floor()as i32).min().unwrap();
+            let max=corners.iter().map(|v|v[i].ceil()as i32).max().unwrap();
+            let start=(lo as i32).max(min-step);
+            let end=(hi as i32).min(max+step);
+            let mut axis=vec![start-step];
+            if start<end{axis.extend((start..end).step_by(step as usize));axis.push(end);}
+            axis
         };
-        let step = step.clamp(1, 1024);
-        let edge = |v: u8| v > 100;
-        let mut count = 0;
-        'scan: for y in (t..b).step_by(step) {
-            let mut prev = false;
-            let mut hstart = None;
-            let mut hbot = None;
-            for x in (l..r).step_by(step) {
-                let inside = edge(s.sample(x, y));
-                let above = if y >= step {
-                    edge(s.sample(x, y - step))
-                } else {
-                    false
-                };
-                if inside != prev {
-                    seg([x as f32, y as f32], [x as f32, (y + step).min(b) as f32]);
-                    count += 1
-                }
-                if inside != above {
-                    hstart.get_or_insert(x);
-                } else if let Some(first) = hstart.take() {
-                    seg([first as f32, y as f32], [x as f32, y as f32]);
-                    count += 1
-                }
-                if y + step >= b {
-                    if inside {
-                        hbot.get_or_insert(x);
-                    } else if let Some(first) = hbot.take() {
-                        seg([first as f32, b as f32], [x as f32, b as f32]);
-                        count += 1
+        let xs=range(0,l,r);
+        let ys=range(1,t,b);
+        let mut above=vec![0;xs.len()];
+        let mut row=above.clone();
+        let mut points=Vec::<POINT>::with_capacity(8192);
+        let flush=|points:&mut Vec<POINT>|{
+            if points.is_empty(){return;}
+            let counts=vec![2u32;4096];
+            for (colour,width) in [(0x272c3d,3),(WHITE,1)]{
+                let pen=CreatePen(PS_SOLID,width,cr(colour));
+                let old=SelectObject(dc,pen);
+                PolyPolyline(dc,points.as_ptr(),counts.as_ptr(),(points.len()/2)as u32);
+                SelectObject(dc,old);
+                DeleteObject(pen);
+            }
+            points.clear();
+        };
+        for (j,&y) in ys.iter().enumerate(){
+            for (c,&x) in row.iter_mut().zip(&xs){*c=s.sample(x as usize,y as usize);}
+            if j>0{
+                for i in 1..xs.len(){
+                    let val=[above[i-1],above[i],row[i],row[i-1]];
+                    let mask=val.map(|c|c>=128);
+                    if mask==[mask[0];4]{continue;}
+                    let px=[xs[i-1],xs[i],xs[i],xs[i-1]];
+                    let py=[ys[j-1],ys[j-1],y,y];
+                    for k in 0..4{
+                        let q=(k+1)%4;
+                        if mask[k]==mask[q]{continue;}
+                        let t=(127.5-val[k]as f32)/(val[q]as f32-val[k]as f32);
+                        let f=|v:[i32;4]|v[k]as f32+0.5+(v[q]-v[k])as f32*t;
+                        let (x,y)=map([f(px),f(py)]);
+                        points.push(POINT{x,y});
+                        if points.len()==8192 {flush(&mut points);}
                     }
                 }
-                prev = inside;
             }
-            if let Some(first) = hstart {
-                seg([first as f32, y as f32], [r as f32, y as f32])
-            }
-            if let Some(first) = hbot {
-                seg([first as f32, b as f32], [r as f32, b as f32])
-            }
-            if prev {
-                seg([r as f32, y as f32], [r as f32, (y + step).min(b) as f32]);
-                count += 1
-            }
-            if count > 20000 {
-                break 'scan;
-            }
+            std::mem::swap(&mut above,&mut row);
         }
+        flush(&mut points);
     }
     if a.liquify.is_some() {
         a.liquify_overlay(dc);
@@ -1003,14 +1005,14 @@ unsafe fn draw_rotated(a: &App, dc: HDC) {
     let t = at(left, top + h);
     let (dx, dy) = ((q[0] - p[0]) / w as f32, (q[1] - p[1]) / w as f32);
     let (ex, ey) = ((t[0] - p[0]) / h as f32, (t[1] - p[1]) / h as f32);
-    let d = a.work.doc();
+    let (source,size,divisor)=a.display_level(dx.hypot(dy));
     DisplayView {
-        pixels: a.reference_screen(),
+        pixels:source,
         preview: a.transform_pixels(),
-        size: [d.width(), d.height()],
-        origin: p,
-        step_x: [dx, dy],
-        step_y: [ex, ey],
+        size,
+        origin: [p[0]/divisor,p[1]/divisor],
+        step_x: [dx/divisor, dy/divisor],
+        step_y: [ex/divisor, ey/divisor],
         desk: if a.painter() { dark::DESK } else { SPACE },
     }
     .rasterize(&mut pixels, w as usize);
@@ -1049,7 +1051,7 @@ impl Drop for Damage {
     }
 }
 pub(super) unsafe fn draw(a: &mut App, hw: HWND) {
-    crate::menu_skin::set_theme(a.painter());
+    crate::menu_skin::set_theme(a.painter(),a.work.lang());
     let damage = if a.drag == Drag::Liquify || a.drag == Drag::Draw && a.work.is_brushing() {
         Damage::save(hw)
     } else {
@@ -1057,6 +1059,15 @@ pub(super) unsafe fn draw(a: &mut App, hw: HWND) {
     };
     let mut ps = PAINTSTRUCT::default();
     let screen = BeginPaint(hw, &mut ps);
+    draw_frame(a, hw, screen, &ps, damage.as_ref());
+    EndPaint(hw, &ps);
+}
+
+// One compositor and GDI path for the desktop and the opt-in offscreen
+// benchmark. Only the destination DC and the source of damage differ.
+unsafe fn draw_frame(
+    a: &mut App, hw: HWND, screen: HDC, ps: &PAINTSTRUCT, damage: Option<&Damage>,
+) -> (bool, bool) {
     // Hover updates in the information panel do not need to redraw the canvas.
     if a.painter()
         && !a.focus
@@ -1071,14 +1082,12 @@ pub(super) unsafe fn draw(a: &mut App, hw: HWND) {
         SetBkMode(screen, TRANSPARENT as i32);
         dark::floating_panel(a, screen, Pane::Info);
         RestoreDC(screen, saved);
-        EndPaint(hw, &ps);
-        return;
+        return (false, false);
     }
     let mut r = RECT::default();
     GetClientRect(hw, &mut r);
     if r.right <= 0 || r.bottom <= 0 || a.w <= 0 || a.h <= 0 {
-        EndPaint(hw, &ps);
-        return;
+        return (false, false);
     }
     let resize = a
         .tip
@@ -1091,13 +1100,20 @@ pub(super) unsafe fn draw(a: &mut App, hw: HWND) {
     }
     let dc = a.tip.frame.as_ref().map_or(screen, |f| f.dc);
     let original = SaveDC(dc);
+    let moving=a.pan_preview.get_mut().begin(matches!(a.drag, Drag::Pan(..))) && a.drag==Drag::Idle && !a.home.active;
+    let view=a.pan_rect();
+    let partial=moving && !resize && dc!=screen && EqualRect(&view,&ps.rcPaint)!=0;
+    let camera=a.moving_camera(resize) && !partial;
+    if partial {
+        IntersectClipRect(dc,view.left,view.top,view.right,view.bottom);
+    }
     let live = !resize
         && a.work.angle == 0.
         && !a.work.mirror_x
         && !a.work.view.mirror_y
         && ps.rcPaint.top > 0
         && ps.rcPaint.right <= a.right() * a.dpi / 96
-        && damage.as_ref().is_some_and(|r| SelectClipRgn(dc, r.0) > 1);
+        && damage.is_some_and(|r| SelectClipRgn(dc, r.0) > 1);
     SetMapMode(dc, MM_ANISOTROPIC);
     SetWindowExtEx(dc, 96, 96, null_mut());
     SetViewportExtEx(dc, a.dpi, a.dpi, null_mut());
@@ -1105,7 +1121,7 @@ pub(super) unsafe fn draw(a: &mut App, hw: HWND) {
     if !live {
         fill(
             dc,
-            rect(0, 0, a.w + 2, a.h + 2),
+            if camera {rect(a.left(),a.top(),a.right()-a.left(),a.bottom()-a.top())}else{rect(0,0,a.w+2,a.h+2)},
             if a.painter() { dark::DESK } else { SPACE },
         )
     }
@@ -1116,13 +1132,21 @@ pub(super) unsafe fn draw(a: &mut App, hw: HWND) {
     let canvas = SaveDC(dc);
     IntersectClipRect(dc, area.left, area.top, area.right, area.bottom);
     let (x, y, cw, ch) = a.frame();
-    if let Err(error) = a.liquify_or_live_render() {
-        a.status = error.to_string();
-        a.work.e.invalidate();
-        a.work.e.render(&mut a.screen, true);
-    }
+    let dirty=(a.drag==Drag::Draw).then(||a.work.e.dirty_bounds()).flatten();
+    let updated_count=match a.liquify_or_live_render() {
+        Ok(n)=>n,
+        Err(error)=>{
+            a.status = error.to_string();
+            a.work.e.invalidate();
+            a.work.e.render(&mut a.screen, true);
+            usize::MAX
+        }
+    };
+    let updated=updated_count!=0;
     a.refresh_transform();
-    let d = a.work.doc();
+    a.secondary_changed(updated);
+    let diameter=96./(proj.scale*a.dpi as f32);
+    a.prepare_reduction(dirty,updated_count,diameter);
     if a.work.angle == 0. && !a.work.mirror_x && !a.work.view.mirror_y {
         if !live {
             fill(
@@ -1139,7 +1163,7 @@ pub(super) unsafe fn draw(a: &mut App, hw: HWND) {
         let physical = SaveDC(dc);
         SetMapMode(dc, MM_TEXT);
         let dst = proj.frame(a.dpi as f32 / 96.);
-        let (area, pixels, width, height) = if let Some(preview) = a.transform_pixels() {
+        let (area, pixels, width, height, divisor) = if let Some(preview) = a.transform_pixels() {
             let [l, t, r, b] = preview.area();
             let (left, top) = a.project([l as f32, t as f32]);
             let (right, bottom) = a.project([r as f32, b as f32]);
@@ -1155,28 +1179,29 @@ pub(super) unsafe fn draw(a: &mut App, hw: HWND) {
                 pixels,
                 w,
                 h,
+                1.,
             )
         } else {
-            (dst, a.reference_screen(), d.width(), d.height())
+            let (p,[sw,sh],divisor)=a.display_level(diameter);
+            (dst,p,sw,sh,divisor)
         };
-        dib(
-            dc,
-            area,
-            width as i32,
-            height as i32,
-            pixels.as_ptr().cast(),
-            (area.right - area.left) < width as i32
+        let smooth = (area.right - area.left) < width as i32
                 || (area.bottom - area.top) < height as i32
                 || ((area.right - area.left) < 5 * width as i32
                     && ((area.right - area.left) % width as i32 != 0
-                        || (area.bottom - area.top) % height as i32 != 0)),
-        );
+                        || (area.bottom - area.top) % height as i32 != 0));
+        if !(moving || matches!(a.drag,Drag::Pan(..))) || a.transform_ui.is_some() || a.liquify.is_some() || a.shapes.reviewing()
+            || !std::ptr::eq(a.reference_screen(),a.screen.as_slice())
+            || !a.pan_preview.borrow_mut().draw(a,dc,area,smooth,updated) {
+            a.display_bitmap(dc,area,pixels,[width,height],smooth,divisor);
+        }
         RestoreDC(dc, physical);
     } else {
         draw_rotated(a, dc)
     }
     aids::marks(a, dc, &proj);
     overlay(a, dc);
+    a.polygon_overlay(dc);
     a.vector_overlay(dc);
     a.direct_overlay(dc);
     if a.shapes.reviewing() {
@@ -1189,14 +1214,16 @@ pub(super) unsafe fn draw(a: &mut App, hw: HWND) {
         aids::rails(a, dc, &proj);
     }
     RestoreDC(dc, saved);
-    if !a.focus {
+    if !a.focus && !partial {
         if !live {
-            if a.painter() {
+            if camera {
+                dark::navigation(a,dc);
+            } else if a.painter() {
                 dark::controls(a, dc)
             } else {
                 controls(a, dc)
             }
-            a.paint_guide(dc);
+            if !camera{a.paint_guide(dc);}
             a.paint_documents(dc);
         }
         footer(a, dc)
@@ -1253,5 +1280,5 @@ pub(super) unsafe fn draw(a: &mut App, hw: HWND) {
             let _ = std::fs::write("target/smoke/frame.bmp", bmp);
         }
     }
-    EndPaint(hw, &ps);
+    (live, partial)
 }

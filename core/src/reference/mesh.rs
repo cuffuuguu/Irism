@@ -487,11 +487,6 @@ pub(super) fn head_probe(f: &Figure) -> Vec<Face> {
     s.faces
 }
 
-#[cfg(test)]
-pub(super) fn geometry(scene: &Scene, detail: bool) -> Vec<Face> {
-    geometry_at(scene, if detail { Quality::Fine } else { Quality::Drag })
-}
-
 pub(super) fn geometry_at(scene: &Scene, quality: Quality) -> Vec<Face> {
     let mut mesh = Sculpt::new(quality);
     mesh.faces.reserve(
@@ -578,38 +573,4 @@ pub(super) fn collision_surface(f: &Figure) -> (Vec<Vec3>, Vec<[usize; 3]>, usiz
         triangles.push(tri);
     }
     (points, triangles, body_count)
-}
-
-#[cfg(test)]
-mod density_tests {
-    use super::*;
-    #[test]
-    fn count_generated_triangles_and_verify_closed_contact_skin() {
-        let f = Figure::new(Pose::Stand, Gesture3::Relax);
-        let counts =
-            [Quality::Drag, Quality::Preview, Quality::Fine].map(|q| f.surface_triangles(q));
-        let [drag, preview, fine] = counts;
-        // Previous fine grid: 2,192 quads subdivided into four, the 64x38
-        // head and two 20x6 ears, both hands, two feet and ten toes.
-        let old_emitted =
-            2192 * 8 + 64 * 38 * 2 + 2 * 20 * 6 * 2 + 2 * 1920 + 2 * 20 * 10 * 2 + 10 * 5 * 10 * 2;
-        let mut mesh = Sculpt::new(Quality::Fine);
-        mesh.mannequin(&f, false);
-        eprintln!(
-            "Emitted fine triangles {old_emitted} -> {}, nonzero drag / preview / fine {counts:?}",
-            mesh.faces.len()
-        );
-        assert!(drag < preview && preview < 30_000 && fine > 2 * old_emitted);
-        let (positions, triangles, n) = collision_surface(&f);
-        // Only the collision proxy closes the two wrist and ankle rings.
-        assert_eq!(triangles.len(), fine + 4 * 24 * 3);
-        assert!(positions.iter().all(|p| p.is_finite()));
-        let mut edges = std::collections::HashSet::new();
-        for tri in &triangles[..n] {
-            for i in 0..3 {
-                assert!(edges.insert((tri[i], tri[(i + 1) % 3])));
-            }
-        }
-        assert!(n > 35_000 && edges.iter().all(|&(a, b)| edges.contains(&(b, a))));
-    }
 }

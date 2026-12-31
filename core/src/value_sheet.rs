@@ -1,6 +1,6 @@
 //! Small, editable three-value composition studies. A session contains no
 //! live document handles. Only committing a choice can change a document.
-use crate::reference::{Camera, Joint, Light, Quality, SceneEdit, ValueBlocks};
+use crate::reference::{Camera, Joint, Light, Quality, SceneEdit, ValueBlocks, ValueStats};
 use crate::*;
 use std::sync::Arc;
 const MAX_EDGE: usize = 800;
@@ -66,8 +66,51 @@ fn bin(cuts: [u8; 4], l: u8) -> u8 {
 fn key(d: &Snapshot) -> (u128, u64, usize, u32) {
     (d.id(), d.version(), d.page_index(), d.current().id)
 }
+fn value_plane(srgb: &[u8]) -> Vec<u8> {
+    srgb.as_chunks::<4>()
+        .0
+        .iter()
+        .map(|&[r, g, b, _]| grey([r, g, b]))
+        .collect()
+}
+
 impl ValueSheet {
-    pub fn capture(d: &Snapshot, source: StudySource) -> Option<Self> {
+    fn is_paint_guide(l: &Layer) -> bool {
+        l.role == Role::Guide && l.kind == Kind::Paint && !l.extra.selection_layer
+    }
+
+    /// Paint guides in top-to-bottom order, including hidden alternatives.
+    /// Selection layers also use Role::Guide, but are not value studies.
+    pub fn guide_ids(doc: &Snapshot) -> Vec<u32> {
+        doc.layers
+            .iter()
+            .rev()
+            .filter(|l| Self::is_paint_guide(l))
+            .map(|l| l.id)
+            .collect()
+    }
+    /// (Guide, current artwork) as dark, middle and light fractions in 0..=1.
+    /// Use fixed 86/171 cuts on matching thumbnails (long edge ≤ 800 px).
+    /// Compare the guide's masked pixels over paper against artwork over
+    /// paper with helpers off. The source's adaptive cuts are not stored
+    /// on paint layers. Ignore visibility and opacity of the chosen guide.
+    pub fn compare_guide(doc: &Snapshot, id: u32) -> Option<([f32; 3], [f32; 3])> {
+        if !Self::is_paint_guide(&doc.layers[doc.find(id)?]) {
+            return None;
+        }
+        let sample = |source| {
+            let (_, pixels) = Self::sample(doc, source)?;
+            let stat = ValueStats::from_rgba(&pixels);
+            Some([stat.dark, stat.mid, stat.light])
+        };
+        Some((
+            sample(StudySource::Layer(id))?,
+            sample(StudySource::Artwork)?,
+        ))
+    }
+    // Only the bounded thumbnails are converted to display sRGB. The sheet
+    // UI, adaptive cuts and fixed-bin comparison consume these same samples.
+    fn sample(d: &Snapshot, source: StudySource) -> Option<([usize; 2], Vec<u8>)> {
         let (dw, dh) = (d.width(), d.height());
         let scale = (MAX_EDGE as f64 / dw.max(dh) as f64).min(1.);
         let scaled = |n| ((n as f64 * scale).round() as usize).max(1);
@@ -108,7 +151,7 @@ impl ValueSheet {
                     let tile = if let Some(i) = index {
                         d.visible_ink(i).get(&k).map(|p| p.as_slice())
                     } else {
-                        d.compose(k, &mut scratch, None, View::EXPORT);
+                        d.compose(k, &mut scratch, Some(d.settings.paper), View::EXPORT);
                         Some(scratch.as_slice())
                     };
                     for (y, &v) in ys.iter().enumerate().take(y1).skip(y0) {
@@ -117,28 +160,41 @@ impl ValueSheet {
                             let c = tile.map_or([0; 4], |data| data[a..a + 4].try_into().unwrap());
                             let alpha = index.map_or(c[3], |i| mul(c[3], d.mask_at(i, u, v)));
                             let dst = &mut original[(y * w + x) * 4..][..4];
-                            let bg = if matches!(source, StudySource::Scene(_)) {
-                                [196; 3]
+                            if matches!(source, StudySource::Scene(_)) {
+                                // The scene cache is in working RGB. Its neutral
+                                // preview backdrop belongs to display sRGB.
+                                dst.copy_from_slice(&c);
+                                dst[3] = alpha;
                             } else {
-                                d.settings.paper
-                            };
-                            for n in 0..3 {
-                                dst[n] = mix(bg[n], c[n], alpha);
+                                for n in 0..3 {
+                                    dst[n] = mix(d.settings.paper[n], c[n], alpha);
+                                }
+                                dst[3] = 255;
                             }
-                            dst[3] = 255;
                         }
                     }
                     x0 = x1;
                 }
                 y0 = y1;
             }
+            if let Some(op) = d.display_transform(false).ok()? {
+                op.paint(&mut original).ok()?;
+            }
+            if matches!(source, StudySource::Scene(_)) {
+                for p in original.as_chunks_mut::<4>().0 {
+                    let a = p[3];
+                    for ch in &mut p[..3] {
+                        *ch = mix(196, *ch, a);
+                    }
+                    p[3] = 255;
+                }
+            }
         }
-        let luminance = original
-            .chunks_exact(4)
-            .map(|c| {
-                ((2126 * c[0] as u32 + 7152 * c[1] as u32 + 722 * c[2] as u32 + 5000) / 10000) as u8
-            })
-            .collect::<Vec<_>>();
+        Some(([w, h], original))
+    }
+    pub fn capture(d: &Snapshot, source: StudySource) -> Option<Self> {
+        let ([w, h], original) = Self::sample(d, source)?;
+        let luminance = value_plane(&original);
         let initial = if source == StudySource::Blank {
             [ValueBlocks::new(3); 3]
         } else {
@@ -412,9 +468,12 @@ impl ValueSheet {
     }
     /// A map is drawn at sketch resolution. Preserve its deliberately hard
     /// edges on the full-size page and share solid tiles across the sheet.
-    fn raster(&self, i: usize, w: usize, h: usize) -> Ink {
+    fn raster(&self, i: usize, w: usize, h: usize, convert: Option<&Convert>) -> Option<Ink> {
         let mut result = Ink::default();
-        let colors = self.cards[i].map.colours.map(|[r, g, b]| [r, g, b, 255]);
+        let mut colors = self.cards[i].map.colours.map(|[r, g, b]| [r, g, b, 255]);
+        if let Some(op) = convert {
+            op.rgba(colors.as_flattened_mut()).ok()?;
+        }
         let solid = colors.map(|c| Arc::new(c.repeat(AREA)));
         let pixels = (0..self.w * self.h)
             .map(|k| self.value_at(i, k))
@@ -453,7 +512,7 @@ impl ValueSheet {
                 );
             }
         }
-        result
+        Some(result)
     }
 }
 impl ValueCard {
@@ -524,6 +583,18 @@ impl Engine {
         } else {
             None
         };
+        // The artist chooses the palette on an sRGB preview. Convert those
+        // few colours back once per guide, never the entire document.
+        let doc = self.doc();
+        let convert = if doc.rgb_profile.is_empty() {
+            None
+        } else {
+            let Ok(op) = Convert::new(&[], false, &doc.rgb_profile, false, doc.settings.intent)
+            else {
+                return false;
+            };
+            Some(op)
+        };
         self.edit(|d| {
             if let Some(edit) = frame
                 && !edit.install(d)
@@ -554,7 +625,10 @@ impl Engine {
                 l.role = Role::Guide;
                 l.parent = parent;
                 l.hidden = i != choice;
-                l.tiles = sheet.raster(i, p.w, p.h);
+                let Some(ink) = sheet.raster(i, p.w, p.h, convert.as_ref()) else {
+                    return false;
+                };
+                l.tiles = ink;
                 p.layers.insert(insert, l);
                 p.active = insert;
                 insert += 1;
@@ -622,7 +696,8 @@ impl ValueSheet {
         sheet.cards.clear();
         let pose_choices =
             !scene.locks.pose && (carry_pose || alternatives.iter().any(|v| !v.is_empty()));
-        let allowed = doc.editable(doc.find(id)?);
+        let row = doc.find(id)?;
+        let allowed = doc.editable(row);
         sheet.can_relight = allowed && !scene.locks.light;
         let mut variants = cameras.iter().filter(|&&c| c != scene.camera && c.valid());
         for k in 0..4 {
@@ -694,27 +769,27 @@ impl ValueSheet {
                 ValueBlocks::auto(3, &raw, false)
             };
             map.colours = ValueBlocks::new(3).colours;
+            // Keep the backdrop in its assigned band, leaving enough separation
+            // for low-key figures in the unquantized view. This is a preview
+            // matte only. Do not relight a figure or add a scene object.
+            let gap = (map.colours[2][0] - map.colours[0][0]) / 3;
             let base = match k {
                 0 | 3 => ((u16::from(map.cuts[0]) + u16::from(map.cuts[1])) / 2) as u8,
-                1 => map.cuts[0].saturating_sub(20).min(56),
-                _ => map.cuts[1].saturating_add(30).max(219),
+                1 => map.cuts[0].saturating_sub(gap).min(56),
+                _ => map.cuts[1].saturating_add(gap).max(219),
             };
             for (i, c) in raw.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                 let x = (2 * (i % sheet.w) + 1) * doc.w / (2 * sheet.w);
                 let y = (2 * (i / sheet.w) + 1) * doc.h / (2 * sheet.h);
-                let alpha = mul(c[3], doc.mask_at(doc.find(id)?, x, y));
+                let alpha = mul(c[3], doc.mask_at(row, x, y));
                 for v in &mut c[..3] {
                     *v = mix(base, *v, alpha);
                 }
                 c[3] = 255;
             }
-            let luma = raw
-                .chunks_exact(4)
-                .map(|c| {
-                    ((2126 * c[0] as u32 + 7152 * c[1] as u32 + 722 * c[2] as u32 + 5000) / 10000)
-                        as u8
-                })
-                .collect();
+            // study_image renders directly to sRGB, unlike the stored
+            // working-space scene layer read by sample().
+            let luma = value_plane(&raw);
             let mut card = ValueCard::new(map, Arc::new(raw), Arc::new(luma));
             card.setup = Some((proposal.camera, proposal.light));
             if pose_choices && allowed {

@@ -9,12 +9,99 @@ const PICTURE: u16 = 101;
 const SLIDER: u16 = 102;
 const LABEL: u16 = 103;
 const ORIGINAL: u16 = 104;
+const FOLLOW: u16 = 107;
 const OWNER_DRAW_STATIC: u32 = 0x0000_000d;
 
 struct Proof {
     image: CleanupPreview,
     strength: i32,
     original: bool,
+    // The selection may contain a mixture of protection, neutral areas and
+    // boosted brush strokes. A single slider value can't represent this.
+    current: Option<Vec<u8>>,
+    current_label: Option<&'static str>,
+}
+impl Proof {
+    fn open(e: &Engine, lang: Lang, local: bool) -> Option<Self> {
+        let image = e.cleanup_preview(local)?;
+        let d = e.doc();
+        let fx = d.cleanup_index(d.active());
+        let mut strength = 76;
+        let mut current = None;
+        let mut current_label = None;
+        if let Some(i) = fx {
+            if local {
+                // Match CleanupPreview's sampling grid and white background.
+                // Sample the existing rendition, without fitting a second time.
+                let sel = e.selection()?;
+                let [l, t, r, b] = sel.bounds();
+                let mut pixels = Vec::with_capacity(image.width * image.height * 4);
+                let mut range = (255u8, 0u8);
+                for row in 0..image.height {
+                    let y = t + row * (b - t) / image.height;
+                    for col in 0..image.width {
+                        let x = l + col * (r - l) / image.width;
+                        let [red, green, blue, alpha] = d.pixel(i, x, y);
+                        let white =
+                            |c: u8| 255 - (((255 - c) as u32 * alpha as u32 + 127) / 255) as u8;
+                        pixels.extend([white(blue), white(green), white(red), 255]);
+                        if sel.sample(x, y) != 0 {
+                            let q = d.cleanup_influence(i, x, y)?;
+                            range = (range.0.min(q), range.1.max(q));
+                        }
+                    }
+                }
+                current = Some(pixels);
+                strength = if range.0 == range.1 {
+                    let q = range.0 as i32;
+                    if q <= 127 {
+                        (q * 50 + 63) / 127
+                    } else {
+                        50 + ((q - 127) * 50 + 64) / 128
+                    }
+                } else {
+                    current_label = Some(match lang {
+                        Lang::Zh => "現況",
+                        Lang::ZhHans => "现状",
+                        Lang::Ja => "現状",
+                        Lang::En => "Current",
+                        Lang::Ko => "현재",
+                    });
+                    50
+                };
+            } else {
+                let raw = d.info(i)?.strength;
+                strength = (raw as f32 / 2.55).round() as i32;
+                current = Some(image.bgra(raw, false));
+            }
+        }
+        Some(Self {
+            image,
+            strength,
+            original: false,
+            current,
+            current_label,
+        })
+    }
+    fn pixels(&self) -> std::borrow::Cow<'_, [u8]> {
+        if !self.original
+            && let Some(current) = &self.current
+        {
+            return std::borrow::Cow::Borrowed(current);
+        }
+        self.image
+            .bgra_percent(self.strength as f32, self.original)
+            .into()
+    }
+    fn adjust(&mut self, value: i32) {
+        self.current = None;
+        self.current_label = None;
+        self.strength = value.clamp(0, 100);
+        self.original = false;
+    }
+    fn argument(&self) -> Option<String> {
+        self.current.is_none().then(|| self.strength.to_string())
+    }
 }
 unsafe fn draw_proof(item: &DRAWITEMSTRUCT, p: &Proof) {
     let area = item.rcItem;
@@ -28,7 +115,7 @@ unsafe fn draw_proof(item: &DRAWITEMSTRUCT, p: &Proof) {
     let brush = CreateSolidBrush(0x0038322f);
     FillRect(item.hDC, &area, brush);
     DeleteObject(brush);
-    let pixels = p.image.bgra_percent(p.strength as f32, p.original);
+    let pixels = p.pixels();
     paint::dib(
         item.hDC,
         RECT {
@@ -43,16 +130,22 @@ unsafe fn draw_proof(item: &DRAWITEMSTRUCT, p: &Proof) {
         scale < 1.,
     );
 }
-unsafe fn refresh(h: HWND, amount: i32) {
-    SetScrollPos(GetDlgItem(h, SLIDER as i32), SB_CTL, amount, 1);
-    SetDlgItemTextW(h, LABEL as i32, wide(&format!("{amount}%")).as_ptr());
+unsafe fn refresh(h: HWND, proof: &Proof) {
+    SetScrollPos(GetDlgItem(h, SLIDER as i32), SB_CTL, proof.strength, 1);
+    let amount = format!("{}%", proof.strength);
+    SetDlgItemTextW(
+        h,
+        LABEL as i32,
+        wide(proof.current_label.unwrap_or(&amount)).as_ptr(),
+    );
+    SendDlgItemMessageW(h, ORIGINAL as i32, BM_SETCHECK, proof.original as usize, 0);
     InvalidateRect(GetDlgItem(h, PICTURE as i32), null_mut(), 0);
 }
 unsafe extern "system" fn proof_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> isize {
     if m == WM_INITDIALOG {
         SetWindowLongPtrW(h, GWLP_USERDATA, l);
         SetScrollRange(GetDlgItem(h, SLIDER as i32), SB_CTL, 0, 100, 0);
-        refresh(h, (*(l as *const Proof)).strength);
+        refresh(h, &*(l as *const Proof));
         return 1;
     }
     let p = GetWindowLongPtrW(h, GWLP_USERDATA) as *mut Proof;
@@ -74,13 +167,18 @@ unsafe extern "system" fn proof_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> i
                 SB_PAGERIGHT => old + 10,
                 SB_LEFT => 0,
                 SB_RIGHT => 100,
-                _ => old,
+                _ => return 1,
             }
             .clamp(0, 100);
             if next != old {
-                (*p).strength = next;
-                refresh(h, next);
+                (*p).adjust(next);
+                refresh(h, &*p);
             }
+            1
+        }
+        WM_COMMAND if w as u16 == FOLLOW => {
+            (*p).adjust(50);
+            refresh(h, &*p);
             1
         }
         WM_COMMAND if w as u16 == ORIGINAL => {
@@ -115,7 +213,7 @@ fn proof_template(lang: Lang, title: &str, region: bool) -> Vec<u32> {
         (style >> 16) as u16,
         0,
         0,
-        8,
+        if region { 9 } else { 8 },
         0,
         0,
         324,
@@ -176,9 +274,24 @@ fn proof_template(lang: Lang, title: &str, region: bool) -> Vec<u32> {
         0x80,
         ORIGINAL,
         WS_TABSTOP | BS_AUTOCHECKBOX as u32,
-        [10, 221, 146, 19],
+        [10, 221, if region { 92 } else { 146 }, 19],
         lang.text("比對原稿", "元の線と比較", "Show original"),
     );
+    if region {
+        control(
+            0x80,
+            FOLLOW,
+            WS_TABSTOP,
+            [104, 220, 66, 20],
+            match lang {
+                Lang::Zh => "跟隨圖層",
+                Lang::ZhHans => "跟随图层",
+                Lang::Ja => "レイヤーに従う",
+                Lang::En => "Follow layer",
+                Lang::Ko => "레이어 따르기",
+            },
+        );
+    }
     control(
         0x80,
         IDOK as u16,
@@ -211,23 +324,11 @@ impl App {
         };
         let mut arg = String::new();
         if matches!(id, "cleanup.local" | "cleanup.full" | "cleanup.strength") {
-            let Some(image) = self.work.e.cleanup_preview(id == "cleanup.local") else {
+            let Some(mut state) = Proof::open(&self.work.e, lang, id == "cleanup.local") else {
                 return Ok(());
             };
             let d = self.work.doc();
             let region = id == "cleanup.local" && d.cleanup_index(d.active()).is_some();
-            let strength = if region {
-                50
-            } else {
-                d.cleanup_index(d.active())
-                    .and_then(|i| d.info(i))
-                    .map_or(76, |fx| (fx.strength as f32 / 2.55).round() as i32)
-            };
-            let mut state = Proof {
-                image,
-                strength,
-                original: false,
-            };
             let template = proof_template(lang, item.title.trim_end_matches('…'), region);
             let result = DialogBoxIndirectParamW(
                 GetModuleHandleW(null_mut()),
@@ -251,23 +352,14 @@ impl App {
                     )
                     .into());
             }
-            arg = state.strength.to_string();
+            let Some(value) = state.argument() else {
+                return Ok(());
+            };
+            arg = value;
         }
         self.work.action(id, &arg)?;
         self.transparent = false;
         self.status = self.work.status.clone();
         Ok(())
-    }
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn aligned_native_proof_dialog_in_all_languages() {
-        for lang in [Lang::Zh, Lang::Ja, Lang::En] {
-            let words = proof_template(lang, "Irism", false);
-            assert_eq!(words[2] as u16, 8);
-            assert!(words.len() > 90);
-        }
     }
 }

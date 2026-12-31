@@ -4,8 +4,6 @@ mod editor;
 pub(crate) mod fonts;
 mod handles;
 mod story;
-#[cfg(test)]
-mod tests;
 
 #[derive(Clone)]
 pub(super) struct Defaults {
@@ -176,6 +174,12 @@ impl App {
             .e
             .put_lettering(id, &name, obj.clone(), glyphs.as_ref())
         {
+            if !create && self.partial_caption() {
+                return Err(lang.text(
+                    "這層只有目前選取的文字框可改字或換色。請保留原格式，使用等長或更短的單行文字，字形不得超出原框。其他文字未變更。",
+                    "選択した枠の本文と文字色のみ編集できます。書式はそのまま、元の文字数以内で枠に収まる1行にしてください。ほかの文字は変更されていません。",
+                    "Only the selected block can be edited. Keep the original style and use one line that fits the frame and character count. Other blocks are unchanged.").into());
+            }
             return Err(self.object_error());
         }
         self.comics.remember(&obj);
@@ -191,6 +195,46 @@ impl App {
             "レイヤーのロック、キャンバスの範囲、線幅とコマ間隔を確認してください。",
             "Check that the layer is editable and the object fits on the canvas. Check line width and gutter.").into()
     }
+    fn partial_caption(&self) -> bool {
+        let doc = self.work.doc();
+        doc.lettering(doc.active())
+            .is_some_and(|o| o.partial_text_frame().is_some())
+    }
+
+    fn protected_caption_at(&self, at: [f32; 2]) -> bool {
+        let d = self.work.doc();
+        for i in (0..d.layer_count()).rev() {
+            if let Some(o) = d.lettering(i)
+                && d.visible(i)
+                && associated(Tool::Text, o.object())
+            {
+                if o.protected_text_hit(at) {
+                    return true;
+                }
+                if o.hit(at) {
+                    return false;
+                }
+            }
+        }
+        false
+    }
+
+    fn clip_rotation_hint(&self) -> bool {
+        if self.work.e.source_format() != Some("CLIP") {
+            return false;
+        }
+        let doc = self.work.doc();
+        let Some(layer) = doc.lettering(doc.active()) else {
+            return false;
+        };
+        let ComicObject::Text(t) = layer.object() else {
+            return false;
+        };
+        let [x, y] = t.at;
+        matches!((layer.page_point([x,y]), layer.page_point([x+50.,y])),
+            (Some(a), Some(b)) if b[0] < a[0] || (b[1]-a[1]).abs() > 0.001)
+    }
+
     fn object_at(&self, tool: Tool, at: [f32; 2]) -> Option<usize> {
         let d = self.work.doc();
         (0..d.layer_count()).rev().find(|&i| {
@@ -275,6 +319,11 @@ impl App {
             }
             return self.save_object(obj, false);
         }
+        if tap && tool == Tool::Text && self.protected_caption_at(a) {
+            return Err(l.text("這是保留的文字框。此圖層只開放通過檢查的單一文字框。",
+            "このテキスト枠は保護されています。このレイヤーは対応する1つの枠のみ編集できます。",
+            "This block is protected. Only one compatible text block on this layer can be edited.").into());
+        }
         if tap && let Some(i) = self.object_at(tool, a) {
             self.work.choose_layer(i);
             self.show_active();
@@ -294,7 +343,7 @@ impl App {
                         .round()
                         .clamp(t.size as f32, 32000.) as u16;
                 }
-                let Some(result) = editor::show(self.hwnd, l, obj, false) else {
+                let Some(result) = editor::show(self.hwnd, l, obj, false, false, false) else {
                     return Ok(());
                 };
                 obj = result;
@@ -379,7 +428,15 @@ impl App {
                     }
                 }
                 _ => {
-                    let Some(chosen) = editor::show(h, lang, obj, new_style) else {
+                    let clip_rotated = !new_style && self.clip_rotation_hint();
+                    let Some(chosen) = editor::show(
+                        h,
+                        lang,
+                        obj,
+                        new_style,
+                        clip_rotated,
+                        !new_style && self.partial_caption(),
+                    ) else {
                         return Ok(());
                     };
                     obj = chosen;

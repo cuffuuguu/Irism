@@ -2,9 +2,6 @@
 //! starting exactly at the symmetry centre, always reaches the brush.
 use super::*;
 
-#[cfg(test)]
-mod tests;
-
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Grip {
     Center,

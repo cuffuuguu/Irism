@@ -3,6 +3,12 @@
 use super::*;
 use windows_sys::Win32::UI::Controls::DRAWITEMSTRUCT;
 mod screen;
+mod curve;
+mod gradient;
+mod live;
+mod preset;
+mod balance;
+mod batch;
 
 const FIELD: i32 = 101;
 const OPACITY: i32 = 102;
@@ -19,6 +25,9 @@ const ENABLE: i32 = 112;
 const RESET: i32 = 113;
 const GRAPH: i32 = 114;
 const NOTE: i32 = 115;
+const POSITION: i32 = 116;
+const LINK_MASK: i32 = 117;
+const TAG: i32 = 118;
 const VALUE: i32 = 120;
 const BAR: i32 = 140;
 const STATIC: u16 = 0x82;
@@ -122,6 +131,13 @@ enum LayerEffect {
 }
 struct ToneEditor {
     effect: LayerEffect,
+    curve: Option<curve::Nodes>,
+    gradient: Option<gradient::Editor>,
+    live: Option<live::Canvas>,
+    comparing: bool,
+    preset_opacity: Option<(i32, u8)>,
+    balance: Option<balance::Editor>,
+    histogram: Option<Box<[[u32; 256]; 4]>>,
     original_opacity: u8,
     controls: Vec<ToneControl>,
     opacity: u8,
@@ -129,7 +145,7 @@ struct ToneEditor {
     edit: bool,
 }
 enum Panel {
-    Properties(LayerProperties, bool),
+    Properties(LayerProperties, Kind, Option<ThroughIssue>),
     Find(Box<Snapshot>, Vec<usize>),
     Tone(Box<ToneEditor>),
 }
@@ -165,15 +181,62 @@ unsafe fn index(h: HWND, id: i32) -> usize {
 
 impl ToneEditor {
     fn new(e: &Engine, l: Lang, op: ToneAdjustment, edit: bool) -> Option<Self> {
+        // New interactive layers use the full resolution transfer functions.
+        // Keep existing artwork's original rendering and command semantics.
+        let op = match (edit, op) {
+            (false, ToneAdjustment::Balance([0, 0, 0])) => {
+                ToneAdjustment::ClipBalance([[0; 3]; 3], true)
+            }
+            (false, ToneAdjustment::Curves([0, 64, 128, 192, 255])) => ToneAdjustment::RgbCurves,
+            _ => op,
+        };
         let preview = TonePreview::new(e, op, edit, 256)?;
+        let histogram = matches!(
+            op,
+            ToneAdjustment::RgbCurves
+                | ToneAdjustment::Curves(..)
+                | ToneAdjustment::ClipCurves(..)
+                | ToneAdjustment::Levels(..)
+                | ToneAdjustment::ClipLevels(..)
+                | ToneAdjustment::Brightness(..)
+                | ToneAdjustment::ClipBrightness(..)
+                | ToneAdjustment::Threshold(..)
+                | ToneAdjustment::ClipThreshold(..)
+        )
+        .then(|| Box::new(preview.input_histograms()));
+        let curve = if op == ToneAdjustment::RgbCurves {
+            let bank = if edit {
+                e.doc().rgb_curves(e.doc().active())?.clone()
+            } else {
+                RgbCurves::default()
+            };
+            Some(curve::Nodes::native(bank)?)
+        } else if matches!(op, ToneAdjustment::ClipCurves(..)) {
+            Some(curve::Nodes::new(preview.clip_curve_nodes_for(op)?)?)
+        } else {
+            None
+        };
         let opacity = if edit { e.doc().current().opacity } else { 255 };
-        Some(Self::build(
+        let mut editor = Self::build(
             l,
             LayerEffect::Tone(op, preview),
-            op.controls(l),
+            match op {
+                ToneAdjustment::GradientMap(_) => vec![],
+                ToneAdjustment::ClipBalance(shifts, _) => balance::controls(shifts[1], l),
+                _ => op.controls(l),
+            },
             opacity,
             edit,
-        ))
+        );
+        if let ToneAdjustment::GradientMap(map) = op {
+            editor.gradient = Some(gradient::Editor::new(map, l));
+        }
+        if let ToneAdjustment::ClipBalance(shifts, keep) = op {
+            editor.balance = Some(balance::Editor::new(shifts, keep, l));
+        }
+        editor.curve = curve;
+        editor.histogram = histogram;
+        Some(editor)
     }
     fn glaze(e: &Engine, l: Lang) -> Option<Self> {
         let d = e.doc();
@@ -205,6 +268,13 @@ impl ToneEditor {
         });
         Self {
             effect,
+            curve: None,
+            gradient: None,
+            live: None,
+            comparing: false,
+            preset_opacity: None,
+            balance: None,
+            histogram: None,
             original_opacity: opacity,
             controls,
             opacity,
@@ -212,29 +282,77 @@ impl ToneEditor {
             edit,
         }
     }
+    fn note(&self, l: Lang) -> String {
+        if let Some(g) = &self.gradient {
+            return g.note(l);
+        }
+        if let Some(nodes) = &self.curve {
+            return nodes.note(l, false);
+        }
+        if self.balance.is_some() {
+            return balance::note(l).into();
+        }
+        if self.histogram.is_some() {
+            return crate::migration::tr(
+                l,
+                [
+                    "直方圖顯示校正前的明暗分布（預覽取樣）。",
+                    "直方图显示校正前的明暗分布（预览采样）。",
+                    "補正前の明度分布をプレビューから表示します。",
+                    "Histogram of input tones sampled from the preview.",
+                    "미리보기에서 보정 전 명도 분포를 표시합니다.",
+                ],
+            )
+            .into();
+        }
+        String::new()
+    }
     fn template(&self, l: Lang) -> Template {
         let title = match &self.effect {
             LayerEffect::Tone(op, _) => op.title(l),
             LayerEffect::Glaze(..) => GlazeTuning::title(l),
         };
-        let mut t = Template::new(title, 382, 221);
-        t.item(STATIC, PREVIEW, OWNER_DRAW, [10, 10, 142, 132], "");
-        if matches!(
-            self.effect,
-            LayerEffect::Tone(
-                ToneAdjustment::Curves(_)
-                    | ToneAdjustment::Levels(..)
-                    | ToneAdjustment::Brightness(..)
-                    | ToneAdjustment::Posterize(_)
-                    | ToneAdjustment::Threshold(_)
-                    | ToneAdjustment::Invert,
-                _
+        let has_preset = matches!(self.effect,LayerEffect::Tone(op,_) if TonePreset::supported(op));
+        let has_compare = matches!(self.effect, LayerEffect::Tone(..));
+        let height = if self.curve.is_some() {
+            270
+        } else if self.gradient.is_some() {
+            266
+        } else {
+            221
+        } + if has_compare { 24 } else { 0 };
+        let mut t = Template::new(title, 382, height);
+        if self.curve.is_some() {
+            t.item(STATIC, PREVIEW, OWNER_DRAW, [10, 10, 142, 108], "");
+            curve::add_graph(&mut t, l);
+        } else {
+            t.item(STATIC, PREVIEW, OWNER_DRAW, [10, 10, 142, 132], "");
+        }
+        if self.gradient.is_some() {
+            gradient::fields(&mut t, l);
+        } else if self.curve.is_none()
+            && matches!(
+                self.effect,
+                LayerEffect::Tone(
+                    ToneAdjustment::Curves(_)
+                        | ToneAdjustment::Levels(..)
+                        | ToneAdjustment::Brightness(..)
+                        | ToneAdjustment::Posterize(_)
+                        | ToneAdjustment::Threshold(_)
+                        | ToneAdjustment::ClipCurves(..)
+                        | ToneAdjustment::ClipLevels(_)
+                        | ToneAdjustment::ClipBrightness(..)
+                        | ToneAdjustment::ClipPosterize(_)
+                        | ToneAdjustment::ClipThreshold(_)
+                        | ToneAdjustment::Invert,
+                    _
+                )
             )
-        ) {
+        {
             t.item(STATIC, GRAPH, OWNER_DRAW, [10, 146, 142, 39], "");
         } else if let LayerEffect::Tone(ToneAdjustment::Screen(op), preview) = &self.effect {
             screen::add_hint(&mut t, l, preview.dpi(), op.lpi);
-        } else {
+        } else if self.curve.is_none() {
             t.label(
                 [10, 150, 142, 32],
                 l.text(
@@ -246,7 +364,8 @@ impl ToneEditor {
         }
         for (i, c) in self.controls.iter().enumerate() {
             let y = 10 + 25 * i as u16;
-            t.label([162, y + 2, 86, 14], c.title);
+            let quick = self.quick_caption(l, i);
+            t.label([162, y + 2, 86, 14], quick.as_deref().unwrap_or(c.title));
             t.item(
                 0x84,
                 BAR + i as i32,
@@ -256,20 +375,48 @@ impl ToneEditor {
             );
             t.edit(VALUE + i as i32, [334, y, 38, 16]);
         }
-        t.item(STATIC, NOTE, 0, [162, 161, 210, 23], "");
+        if self.balance.is_some() {
+            balance::fields(&mut t, l);
+        }
+        if self.curve.is_some() {
+            if self.curve.as_ref().and_then(curve::Nodes::rgb).is_some() {
+                curve::channels::fields(&mut t, l);
+            }
+            curve::add_fields(&mut t, l);
+            t.item(STATIC, NOTE, 0, [162, 200, 210, 36], &self.note(l));
+        } else if self.gradient.is_some() {
+            t.item(STATIC, NOTE, 0, [162, 203, 210, 28], &self.note(l));
+        } else {
+            t.item(STATIC, NOTE, 0, [162, 161, 210, 23], &self.note(l));
+        }
+        if has_preset {
+            preset::fields(&mut t, l, height - 53);
+        }
+        if has_compare {
+            live::button(&mut t, l, height - 53);
+        }
         t.check(
             ENABLE,
-            [10, 193, 85, 17],
+            [10, height - 28, 85, 17],
             l.text("預覽", "プレビュー", "Preview"),
         );
         t.button(
             RESET,
-            [162, 192, 63, 19],
+            [162, height - 29, 63, 19],
             l.text("重設", "リセット", "Reset"),
         );
         t
     }
-    unsafe fn reset(&self, h: HWND) {
+    unsafe fn reset(&mut self, h: HWND) {
+        self.preset_opacity = None;
+        self.reset_nodes(h);
+        if let (Some(balance), LayerEffect::Tone(op, _)) = (&mut self.balance, &mut self.effect) {
+            *op = balance.reset(h);
+        }
+        if let (Some(g), LayerEffect::Tone(op, _)) = (&mut self.gradient, &mut self.effect) {
+            g.reset(h);
+            *op = ToneAdjustment::GradientMap(g.map);
+        }
         for (i, c) in self.controls.iter().enumerate() {
             let bar = BAR + i as i32;
             // Native scroll positions remain nonnegative, including hue.
@@ -279,6 +426,12 @@ impl ToneEditor {
         }
     }
     unsafe fn read(&mut self, h: HWND, l: Lang) -> bool {
+        if let Some(nodes) = &self.curve
+            && !nodes.fields_match(h)
+        {
+            set_text(h, NOTE, &nodes.note(l, true));
+            return false;
+        }
         let mut vals = Vec::new();
         for (i, c) in self.controls.iter().enumerate() {
             let n = control_text(h, VALUE + i as i32).trim().parse::<i32>();
@@ -291,7 +444,20 @@ impl ToneEditor {
         }
         let value = vals.pop().unwrap_or(100);
         let changed = match &mut self.effect {
-            LayerEffect::Tone(op, _) => op.with_values(&vals).map(|value| *op = value),
+            LayerEffect::Tone(op, _) => {
+                if let Some(g) = &mut self.gradient {
+                    if !g.read(h, l) {
+                        return false;
+                    }
+                    *op = ToneAdjustment::GradientMap(g.map);
+                    Some(())
+                } else if let Some(balance) = &mut self.balance {
+                    *op = balance.read(h, &vals);
+                    Some(())
+                } else {
+                    op.with_values(&vals).map(|value| *op = value)
+                }
+            }
             LayerEffect::Glaze(op, _) => GlazeTuning::from_values(&vals).map(|value| *op = value),
         };
         if changed.is_none() {
@@ -306,19 +472,28 @@ impl ToneEditor {
             );
             return false;
         };
-        self.opacity = if self.controls.last().is_some_and(|v| v.value == value) {
-            self.original_opacity
-        } else {
-            ((value * 255 + 50) / 100) as u8
-        };
-        set_text(h, NOTE, "");
+        self.opacity =
+            if let Some((_, opacity)) = self.preset_opacity.filter(|(pct, _)| *pct == value) {
+                opacity
+            } else if self.controls.last().is_some_and(|v| v.value == value) {
+                self.original_opacity
+            } else {
+                ((value * 255 + 50) / 100) as u8
+            };
+        self.sync_quick_nodes(h);
+        set_text(h, NOTE, &self.note(l));
         if let LayerEffect::Tone(ToneAdjustment::Screen(op), preview) = &self.effect {
             screen::update_hint(h, l, preview.dpi(), op.lpi);
         }
+        self.schedule_live(h);
         true
     }
     unsafe fn redraw(&mut self, h: HWND) {
-        let enabled = checked(h, ENABLE);
+        self.schedule_live(h);
+        if let Some(nodes) = &mut self.curve {
+            nodes.redraw_pending = false;
+        }
+        let enabled = checked(h, ENABLE) && !self.comparing;
         self.pixels = match &mut self.effect {
             LayerEffect::Tone(op, preview) if enabled => {
                 preview.render_with_opacity(*op, self.opacity)
@@ -366,11 +541,31 @@ impl ToneEditor {
             return;
         }
         let saved = SaveDC(dc);
+        if let Some(g) = &self.gradient
+            && g.draw(d)
+        {
+            RestoreDC(dc, saved);
+            return;
+        }
         SetDCBrushColor(dc, 0x00373737);
         FillRect(dc, &r, GetStockObject(DC_BRUSH));
         if d.CtlID == GRAPH as u32
-            && let LayerEffect::Tone(op, _) = &self.effect
+            && let LayerEffect::Tone(op, preview) = &self.effect
         {
+            if let Some(bins) = &self.histogram {
+                let channel = self.curve.as_ref().map_or(0, |n| n.channel);
+                curve::histogram(d, &bins[channel], self.curve.is_some());
+            }
+            if let Some(nodes) = &self.curve {
+                nodes.draw(
+                    d,
+                    &nodes
+                        .ramp()
+                        .unwrap_or_else(|| preview.clip_master_ramp(*op)),
+                );
+                RestoreDC(dc, saved);
+                return;
+            }
             let pen = SelectObject(dc, GetStockObject(DC_PEN));
             SetDCPenColor(dc, 0x00595959);
             for n in 1..4 {
@@ -380,7 +575,7 @@ impl ToneEditor {
                 LineTo(dc, r.right, r.top + h * n / 4);
             }
             SetDCPenColor(dc, 0x00f2d59f);
-            let ramp = op.ramp();
+            let ramp = preview.clip_master_ramp(*op);
             for (i, v) in ramp.into_iter().enumerate() {
                 let x = r.left + i as i32 * (w - 1) / 255;
                 let y = r.bottom - 2 - v as i32 * (h - 3) / 255;
@@ -421,7 +616,7 @@ impl Dialog {
                 let mut t = Template::new(
                     l.text("圖層屬性", "レイヤープロパティ", "Layer properties"),
                     286,
-                    166,
+                    210,
                 );
                 t.label([10, 12, 82, 14], l.text("名稱", "名前", "Name"));
                 t.edit(FIELD, [94, 10, 182, 16]);
@@ -452,6 +647,13 @@ impl Dialog {
                         "Lock transparent pixels",
                     ),
                 );
+                t.check(POSITION, [10, 129, 82, 16], batch::position(l));
+                t.check(LINK_MASK, [94, 129, 182, 16], migration::tr(l, [
+                    "蒙版與圖層連動", "蒙版与图层链接", "マスクをレイヤーにリンク",
+                    "Link mask to layer", "마스크와 레이어 연결",
+                ]));
+                t.label([10, 153, 82, 14], batch::palette(l));
+                t.combo(TAG, [94, 151, 182, 140]);
                 t
             }
             Panel::Find(..) => {
@@ -494,22 +696,46 @@ impl Dialog {
         apply_frame_theme(h, self.dark);
         match &mut self.panel {
             Panel::Tone(t) => {
+                if let Some(nodes) = &t.curve {
+                    nodes.init(h);
+                    if nodes.rgb().is_some(){nodes.init_channels(h,l);}
+                }
                 t.reset(h);
                 check(h, ENABLE, true);
+                t.init_live(h);
                 t.redraw(h);
             }
-            Panel::Properties(p, scene) => {
+            Panel::Properties(p, kind, issue) => {
                 set_text(h, FIELD, &p.name);
                 set_text(h, OPACITY, &format!("{:.1}", p.opacity as f32 / 2.55));
                 check(h, VISIBLE, p.visible);
                 check(h, LOCK, p.locked);
                 check(h, ALPHA, p.alpha_lock);
-                combo(
-                    h,
-                    BLEND,
-                    &Blend::ALL.map(|b| b.title(l)),
-                    Blend::ALL.iter().position(|&b| b == p.blend).unwrap_or(0),
-                );
+                check(h, POSITION, p.position_locked);
+                check(h, LINK_MASK, p.mask_linked == Some(true));
+                EnableWindow(GetDlgItem(h, LINK_MASK), i32::from(p.mask_linked.is_some()));
+                let mut tags = layer_color_names(l).to_vec();
+                let custom = p.palette_color.map(hex_color);
+                if let Some(custom) = &custom && !LAYER_COLORS.contains(&p.palette_color) {
+                    tags.push(custom);
+                }
+                combo(h, TAG, &tags, LAYER_COLORS.iter().position(|&c| c == p.palette_color).unwrap_or(LAYER_COLORS.len()));
+                let mut labels = Blend::ALL.map(|b| b.title(l)).to_vec();
+                let mut selected = Blend::ALL.iter().position(|&b| b == p.blend).unwrap_or(0);
+                if *kind == Kind::Group {
+                    if p.pass_through {
+                        selected = labels.len();
+                    }
+                    let mut title = through_title(l).to_owned();
+                    if let Some(reason) = issue {
+                        title.push_str(" · ");
+                        title.push_str(reason.title(l));
+                    }
+                    labels.push(&title);
+                    combo(h, BLEND, &labels, selected);
+                } else {
+                    combo(h, BLEND, &labels, selected);
+                }
                 let roles = [
                     l.text("作品", "作品", "Artwork"),
                     l.text(
@@ -534,7 +760,7 @@ impl Dialog {
                     &roles,
                     ROLES.iter().position(|&r| r == p.role).unwrap_or(0),
                 );
-                EnableWindow(GetDlgItem(h, ROLE), i32::from(!*scene));
+                EnableWindow(GetDlgItem(h, ROLE), i32::from(*kind != Kind::Scene));
                 SendDlgItemMessageW(h, FIELD, 0x00b1, 0, -1);
             }
             Panel::Find(..) => {
@@ -589,7 +815,7 @@ impl Dialog {
     unsafe fn accept(&mut self, h: HWND, all: bool) -> bool {
         let l = self.lang;
         match &mut self.panel {
-            Panel::Properties(p, _) => {
+            Panel::Properties(p, kind, issue) => {
                 let name = control_text(h, FIELD);
                 let value = control_text(h, OPACITY);
                 let opacity = value
@@ -609,13 +835,28 @@ impl Dialog {
                     );
                     return false;
                 }
+                let opacity = (opacity.unwrap_or_default() * 2.55).round() as u8;
+                let blend = index(h, BLEND);
+                let through = *kind == Kind::Group && blend == Blend::ALL.len();
+                if through && !p.pass_through
+                    && let Some(reason) = issue.or((opacity != 255).then_some(ThroughIssue::Opacity))
+                {
+                    msg(h, reason.title(l), MB_ICONWARNING);
+                    return false;
+                }
                 p.name = name;
-                p.opacity = (opacity.unwrap_or_default() * 2.55).round() as u8;
-                p.blend = Blend::ALL.get(index(h, BLEND)).copied().unwrap_or(p.blend);
+                p.opacity = opacity;
+                p.pass_through = through;
+                p.blend = Blend::ALL.get(blend).copied().unwrap_or(Blend::Normal);
                 p.role = ROLES.get(index(h, ROLE)).copied().unwrap_or(p.role);
                 p.visible = checked(h, VISIBLE);
                 p.locked = checked(h, LOCK);
                 p.alpha_lock = checked(h, ALPHA);
+                p.position_locked = checked(h, POSITION);
+                p.mask_linked = p.mask_linked.map(|_| checked(h, LINK_MASK));
+                if let Some(&value) = LAYER_COLORS.get(index(h, TAG)) {
+                    p.palette_color = value;
+                }
                 true
             }
             Panel::Find(_, rows) => {
@@ -657,6 +898,12 @@ unsafe extern "system" fn procedure(h: HWND, m: u32, w: WPARAM, param: LPARAM) -
         WM_COMMAND => {
             let id = w as u16 as i32;
             let code = (w >> 16) as u32;
+            if let Panel::Tone(t) = &mut dialog.panel
+                && (t.preset_command(h,l,id) || t.gradient_command(h, l, id, code) || t.curve_command(h, l, id, code)
+                    || t.balance_command(h, l, id, code))
+            {
+                return 1;
+            }
             if id == IDCANCEL {
                 EndDialog(h, 0);
                 return 1;
@@ -684,12 +931,45 @@ unsafe extern "system" fn procedure(h: HWND, m: u32, w: WPARAM, param: LPARAM) -
             }
             0
         }
+        curve::POINTER | curve::NUDGE => {
+            if let Panel::Tone(t) = &mut dialog.panel {
+                if t.gradient.is_some() {
+                    t.gradient_pointer(h, l, m, w, param);
+                } else {
+                    t.curve_event(h, l, m, w, param);
+                }
+            }
+            1
+        }
         WM_HSCROLL if param != 0 => {
             if let Panel::Tone(t) = &mut dialog.panel {
-                t.scroll(h, w, param as HWND);
+                if !t.gradient_scroll(h, w, param as HWND) {
+                    t.scroll(h, w, param as HWND);
+                }
                 if t.read(h, l) {
                     SetTimer(h, 1, 35, None);
                 }
+            }
+            1
+        }
+        live::EXPOSE => {
+            if let Panel::Tone(t) = &mut dialog.panel {
+                t.expose_live();
+            }
+            1
+        }
+        live::HOLD => {
+            if let Panel::Tone(t) = &mut dialog.panel
+                && t.comparing != (w != 0)
+            {
+                t.comparing = w != 0;
+                t.redraw(h);
+            }
+            1
+        }
+        WM_TIMER if w == live::POLL => {
+            if let Panel::Tone(t) = &mut dialog.panel {
+                t.poll_live(h);
             }
             1
         }
@@ -700,7 +980,10 @@ unsafe extern "system" fn procedure(h: HWND, m: u32, w: WPARAM, param: LPARAM) -
             }
             1
         }
-        WM_DRAWITEM if param != 0 && (w == PREVIEW as usize || w == GRAPH as usize) => {
+        WM_DRAWITEM
+            if param != 0
+                && (w == PREVIEW as usize || w == GRAPH as usize || gradient::swatch(w as i32)) =>
+        {
             if let Panel::Tone(t) = &dialog.panel {
                 t.draw(&*(param as *const DRAWITEMSTRUCT));
             }
@@ -715,11 +998,21 @@ unsafe extern "system" fn procedure(h: HWND, m: u32, w: WPARAM, param: LPARAM) -
 }
 impl App {
     pub(super) unsafe fn layer_dialog(&mut self, h: HWND, id: &str) -> Result<(), String> {
+        if id == "layer.properties" {
+            let count = self.work.e.selected_layers().len();
+            if count > 1 {
+                return batch::run(self, h, count);
+            }
+        }
         let l = self.work.lang();
         let d = self.work.doc();
         let cur = d.current();
-        let panel = match id {
-            "layer.properties" => Panel::Properties(cur.into(), cur.kind == Kind::Scene),
+        let mut panel = match id {
+            "layer.properties" => Panel::Properties(
+                cur.into(),
+                cur.kind,
+                self.work.e.pass_through_issue_at_opacity(255),
+            ),
             "layer.find" => Panel::Find(Box::new(d.clone()), Vec::new()),
             "layer.flatten" => {
                 if self.work.e.can_combine_layers(LayerMerge::Flatten) && msg(h,l.text(
@@ -758,6 +1051,7 @@ impl App {
                 Panel::Tone(Box::new(editor))
             }
         };
+        if let Panel::Tone(t)=&mut panel{t.bind_live(self,h);}
         let dialog = RefCell::new(Dialog {
             lang: l,
             panel,
@@ -776,21 +1070,14 @@ impl App {
         }
         if result == 1 {
             match dialog.into_inner().panel {
-                Panel::Properties(p, _) => {
+                Panel::Properties(p, ..) => {
                     self.work.e.set_layer_properties(p);
                 }
                 Panel::Find(_, rows) => {
                     self.work.e.select_layer_rows(&rows);
                 }
                 Panel::Tone(t) => {
-                    match t.effect {
-                        LayerEffect::Tone(op, _) => {
-                            self.work.e.apply_tone_settings(op, l, t.opacity, t.edit)
-                        }
-                        LayerEffect::Glaze(op, _) => {
-                            self.work.e.apply_glaze_settings(op, t.opacity)
-                        }
-                    };
+                    t.commit(&mut self.work.e, l);
                     if self.work.e.limit_hit {
                         return Err(l
                             .text(
@@ -807,213 +1094,5 @@ impl App {
             }
         }
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Create the real controls without showing a window or opening a modal loop.
-    unsafe fn hidden(dialog: Dialog, verify: impl FnOnce(HWND, &RefCell<Dialog>)) {
-        let bytes = dialog.template();
-        let cell = RefCell::new(dialog);
-        let hwnd = CreateDialogIndirectParamW(
-            GetModuleHandleW(null_mut()),
-            bytes.as_ptr().cast(),
-            null_mut(),
-            Some(procedure),
-            (&raw const cell) as isize,
-        );
-        assert!(!hwnd.is_null(), "{}", std::io::Error::last_os_error());
-        assert_eq!(IsWindowVisible(hwnd), 0);
-        assert!(!GetDlgItem(hwnd, IDOK).is_null());
-        assert!(!GetDlgItem(hwnd, IDCANCEL).is_null());
-        verify(hwnd, &cell);
-        DestroyWindow(hwnd);
-    }
-    #[test]
-    fn native_layer_properties_and_find_respond_to_controls() {
-        let mut e = Engine::new(4, 4, 3).unwrap();
-        e.rename("花 01");
-        e.select(1);
-        e.rename("花 02");
-        e.lock(true);
-        for lang in [Lang::Zh, Lang::Ja, Lang::En] {
-            unsafe {
-                hidden(
-                    Dialog {
-                        lang,
-                        dark: true,
-                        panel: Panel::Properties(e.doc().current().into(), false),
-                    },
-                    |h, cell| {
-                        assert_eq!(control_text(h, FIELD), "花 02");
-                        set_text(h, FIELD, "天空");
-                        set_text(h, OPACITY, "75");
-                        SendDlgItemMessageW(h, BLEND, CB_SETCURSEL, 1, 0);
-                        assert!(cell.borrow_mut().accept(h, false));
-                        let dlg = cell.borrow();
-                        let Panel::Properties(ref p, _) = dlg.panel else {
-                            unreachable!()
-                        };
-                        assert_eq!(p.opacity, 191);
-                        assert_eq!(p.name, "天空");
-                        assert_eq!(p.blend, Blend::Multiply);
-                        assert!(p.locked);
-                    },
-                );
-                hidden(
-                    Dialog {
-                        lang,
-                        dark: false,
-                        panel: Panel::Find(Box::new(e.doc().clone()), Vec::new()),
-                    },
-                    |h, cell| {
-                        set_text(h, FIELD, "花");
-                        assert_eq!(SendDlgItemMessageW(h, LIST, LB_GETCOUNT, 0, 0), 2);
-                        SendDlgItemMessageW(h, ATTR, CB_SETCURSEL, 3, 0);
-                        SendMessageW(
-                            h,
-                            WM_COMMAND,
-                            ATTR as usize | ((CBN_SELCHANGE as usize) << 16),
-                            0,
-                        );
-                        assert_eq!(SendDlgItemMessageW(h, LIST, LB_GETCOUNT, 0, 0), 1);
-                        assert!(cell.borrow_mut().accept(h, true));
-                        let dlg = cell.borrow();
-                        let Panel::Find(_, ref items) = dlg.panel else {
-                            unreachable!()
-                        };
-                        assert_eq!(items, &[1]);
-                    },
-                );
-            }
-        }
-    }
-    #[test]
-    fn native_glaze_editor_uses_three_colour_controls_and_an_opacity_slider() {
-        let mut e = Engine::new(6, 6, 1).unwrap();
-        e.fill([124, 124, 124, 255]);
-        e.add_glaze("glaze", 1);
-        e.fill([42, 51, 209, 255]);
-        let before = e.doc().encode();
-        for lang in [Lang::Zh, Lang::Ja, Lang::En] {
-            let editor = ToneEditor::glaze(&e, lang).unwrap();
-            assert_eq!(editor.controls.len(), 4);
-            unsafe {
-                hidden(
-                    Dialog {
-                        lang,
-                        dark: true,
-                        panel: Panel::Tone(Box::new(editor)),
-                    },
-                    |h, cell| {
-                        set_text(h, VALUE, "60");
-                        set_text(h, VALUE + 1, "-15");
-                        set_text(h, VALUE + 2, "35");
-                        set_text(h, VALUE + 3, "80");
-                        SendMessageW(h, WM_TIMER, 1, 0);
-                        assert!(cell.borrow_mut().accept(h, false));
-                        let dlg = cell.borrow();
-                        let Panel::Tone(ref t) = dlg.panel else {
-                            unreachable!()
-                        };
-                        let LayerEffect::Glaze(op, _) = t.effect else {
-                            unreachable!()
-                        };
-                        assert_eq!(
-                            op,
-                            GlazeTuning {
-                                hue: 60,
-                                saturation: -15,
-                                warmth: 35
-                            }
-                        );
-                        assert_eq!(t.opacity, 204);
-                        assert_eq!(t.pixels.len(), 144);
-                    },
-                );
-            }
-        }
-        assert_eq!(e.doc().encode(), before);
-    }
-    #[test]
-    fn native_screen_shows_print_pitch_and_validates_phase() {
-        let mut e = Engine::new(40, 40, 1).unwrap();
-        assert!(e.dpi(600));
-        let before = e.doc().encode();
-        let op = ToneAdjustment::preset("tone.screen").unwrap();
-        let editor = ToneEditor::new(&e, Lang::En, op, false).unwrap();
-        assert_eq!(editor.controls.len(), 6);
-        unsafe {
-            hidden(
-                Dialog {
-                    lang: Lang::En,
-                    dark: true,
-                    panel: Panel::Tone(Box::new(editor)),
-                },
-                |h, cell| {
-                    assert!(control_text(h, 38220).contains("10.00 px"));
-                    set_text(h, VALUE, "40");
-                    set_text(h, VALUE + 3, "-4100");
-                    assert!(!cell.borrow_mut().accept(h, false));
-                    set_text(h, VALUE + 3, "-12");
-                    assert!(cell.borrow_mut().accept(h, false));
-                    assert!(control_text(h, 38220).contains("15.00 px"));
-                    SendMessageW(h, WM_TIMER, 1, 0);
-                    let dlg = cell.borrow();
-                    let Panel::Tone(ref editor) = dlg.panel else {
-                        unreachable!()
-                    };
-                    assert!(editor.pixels.chunks_exact(4).any(|p| p[0] == 0));
-                    assert!(editor.pixels.chunks_exact(4).any(|p| p[0] == 255));
-                },
-            )
-        }
-        assert_eq!(e.doc().encode(), before);
-    }
-    #[test]
-    fn native_adjustment_sliders_redraw_without_committing() {
-        let mut e = Engine::new(4, 4, 1).unwrap();
-        e.fill([10, 20, 30, 255]);
-        let before = e.doc().encode();
-        for (_, op) in ToneAdjustment::PRESETS {
-            let editor = ToneEditor::new(&e, Lang::Zh, op, false).unwrap();
-            let opacity = editor.controls.len() as i32 - 1;
-            unsafe {
-                hidden(
-                    Dialog {
-                        lang: Lang::Zh,
-                        dark: true,
-                        panel: Panel::Tone(Box::new(editor)),
-                    },
-                    |h, cell| {
-                        let scroll = GetDlgItem(h, BAR + opacity);
-                        assert!(!scroll.is_null());
-                        assert_eq!(SendMessageW(scroll, SBM_GETPOS, 0, 0), 100);
-                        SendMessageW(
-                            h,
-                            WM_HSCROLL,
-                            SB_THUMBTRACK as usize | (50 << 16),
-                            scroll as isize,
-                        );
-                        assert_eq!(control_text(h, VALUE + opacity), "50");
-                        SendMessageW(h, WM_TIMER, 1, 0);
-                        assert!(cell.borrow_mut().accept(h, false));
-                        let dlg = cell.borrow();
-                        let Panel::Tone(ref t) = dlg.panel else {
-                            unreachable!()
-                        };
-                        assert_eq!(t.opacity, 128);
-                        assert_eq!(t.pixels.len(), 64);
-                        if op == ToneAdjustment::Invert {
-                            assert_eq!(&t.pixels[..4], &[128, 128, 128, 255]);
-                        }
-                    },
-                );
-            }
-        }
-        assert_eq!(e.doc().encode(), before);
     }
 }

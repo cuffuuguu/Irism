@@ -4,19 +4,22 @@ use std::collections::{BTreeSet, VecDeque};
 
 const UNDO_TILES: usize = 12288;
 const UNDO_STEPS: usize = 128;
+mod archive;
 
 struct Change {
-    state: Snapshot,
+    frame: archive::Frame,
     selection: Option<Selection>,
     dirty: Option<BTreeSet<u32>>,
     cost: usize,
 }
 pub struct Engine {
     pub import: ImportReport,
+    pub(crate) foreign: Option<crate::exchange::Origin>,
     pub(crate) state: Snapshot,
     pub(crate) pending: Option<Stroke>,
     undo: VecDeque<Change>,
     redo: Vec<Change>,
+    pool: archive::Pool,
     pub(crate) dirty: BTreeSet<u32>,
     pub(crate) active_tiles: usize,
     clock: u64,
@@ -33,13 +36,16 @@ impl Engine {
             w, h, layers,
         )?)))
     }
-    pub fn from_snapshot(state: Snapshot) -> Self {
+    pub fn from_snapshot(mut state: Snapshot) -> Self {
+        state.page.refresh_outside_markers(None);
         let target = state.current().default_target();
         Self {
             import: ImportReport::default(),
+            foreign: None,
             pending: None,
             undo: VecDeque::new(),
             redo: vec![],
+            pool: archive::Pool::default(),
             dirty: (0..state.span() as u32).collect(),
             active_tiles: state.total_tiles(),
             clock: state.version,
@@ -83,15 +89,51 @@ impl Engine {
         if self.is_drawing() || pos > total || pos == current {
             return false;
         }
-        while self.undo.len() > pos {
-            if !self.undo() {
-                return false;
-            }
+        if pos + 1 == current {
+            return self.undo();
         }
-        while self.undo.len() < pos {
-            if !self.redo() {
-                return false;
+        if pos == current + 1 {
+            return self.redo();
+        }
+        // Load only the destination. A damaged or inaccessible scratch file
+        // must never leave the drawing halfway through a history jump.
+        let backwards = pos < current;
+        let mut target = if backwards {
+            self.undo.remove(pos).unwrap()
+        } else {
+            self.redo.remove(total - pos)
+        };
+        let dirty = target.dirty.take();
+        if !self.swap(&mut target) {
+            target.dirty = dirty;
+            if backwards {
+                self.undo.insert(pos, target);
+            } else {
+                self.redo.insert(total - pos, target);
             }
+            return false;
+        }
+        self.last_selection = None;
+        // Dirty regions and costs belong to transitions. Move snapshots and
+        // their corresponding selections by one step without decoding them.
+        let mut advance = |step: &mut Change| {
+            std::mem::swap(&mut target.frame, &mut step.frame);
+            std::mem::swap(&mut target.selection, &mut step.selection);
+        };
+        if backwards {
+            while self.undo.len() > pos {
+                let mut step = self.undo.pop_back().unwrap();
+                advance(&mut step);
+                self.redo.push(step);
+            }
+            self.redo.push(target);
+        } else {
+            while self.redo.len() > total - pos {
+                let mut step = self.redo.pop().unwrap();
+                advance(&mut step);
+                self.undo.push_back(step);
+            }
+            self.undo.push_back(target);
         }
         true
     }
@@ -132,8 +174,9 @@ impl Engine {
         }
         let mut dirty = BTreeSet::new();
         self.refresh_cleanup(&prev, &mut dirty);
+        self.state.page.refresh_outside_markers(Some(&prev.page));
         crate::glaze::refresh(&mut self.state, &prev, &mut dirty);
-        if self.state.total_tiles() > MAX_TILES {
+        if self.state.total_tiles() > self.allocation_limit() {
             self.state = prev;
             self.limit_hit = true;
             return false;
@@ -145,7 +188,8 @@ impl Engine {
             || prev.settings != self.state.settings
             // Generated screen ink also covers tiles with no stored pixels.
             || ((prev.has_screen() || self.state.has_screen())
-                && prev.layers.iter().map(|l| &l.info).ne(self.state.layers.iter().map(|l| &l.info)));
+                && prev.layers.iter().map(|l| (&l.info, &l.extra.clip_curve_points, &l.extra.rgb_curves))
+                    .ne(self.state.layers.iter().map(|l| (&l.info, &l.extra.clip_curve_points, &l.extra.rgb_curves))));
         let mut cost = 0;
         if global {
             cost = prev.tile_count().max(self.state.tile_count())
@@ -157,7 +201,12 @@ impl Engine {
                         + a.mask.diff(&b.mask, &mut dirty)
                         + a.guard.diff(&b.guard, &mut dirty)
                         + a.divider.diff(&b.divider, &mut dirty);
-                    if a.info != b.info {
+                    if !std::sync::Arc::ptr_eq(&a.outside, &b.outside) {
+                        cost += a.outside.count().max(b.outside.count());
+                    }
+                    if a.info != b.info || a.extra.clip_curve_points != b.extra.clip_curve_points
+                        || a.extra.rgb_curves != b.extra.rgb_curves
+                        || a.extra.layer_style != b.extra.layer_style {
                         dirty.extend(a.keys());
                         dirty.extend(b.keys());
                         if a.kind == Kind::Group
@@ -228,6 +277,9 @@ impl Engine {
             }
             self.invalidate();
         } else {
+            if prev.has_borders() != self.state.has_borders() {
+                self.state.grow_border_keys(&mut dirty);
+            }
             self.dirty.extend(&dirty)
         }
         self.record(prev, before, (!global).then_some(dirty), cost);
@@ -238,7 +290,7 @@ impl Engine {
             + self.refresh_cleanup(&previous, &mut dirty)
             + crate::glaze::refresh(&mut self.state, &previous, &mut dirty);
         self.dirty.extend(&dirty);
-        if self.state.total_tiles() > MAX_TILES {
+        if self.state.total_tiles() > self.pool_capacity().max(previous.total_tiles()) {
             self.state = previous;
             self.active_tiles = self.state.total_tiles();
             self.limit_hit = true;
@@ -251,11 +303,12 @@ impl Engine {
     /// stroke. Never take the entry off the undo stack just to render a preview.
     pub(crate) fn before_freehand(&self) -> Option<&Snapshot> {
         let change = self.undo.back()?;
+        let state=change.frame.resident()?;
         (change.selection == self.selection
-            && change.state.id == self.state.id
-            && change.state.index == self.state.index
-            && change.state.current().id == self.state.current().id)
-            .then_some(&change.state)
+            && state.id == self.state.id
+            && state.index == self.state.index
+            && state.current().id == self.state.current().id)
+            .then_some(state)
     }
     fn record(
         &mut self,
@@ -268,33 +321,41 @@ impl Engine {
         self.bump();
         self.redo.clear();
         self.undo.push_back(Change {
-            state,
+            frame:archive::Frame::new(state),
             selection,
             dirty,
             cost: cost.max(1),
         });
-        let mut n: usize = self.undo.iter().map(|d| d.cost).sum();
-        while self.undo.len() > 1 && (self.undo.len() > UNDO_STEPS || n > UNDO_TILES) {
-            n -= self.undo.pop_front().unwrap().cost
-        }
+        self.maintain_history();
     }
     fn bump(&mut self) {
         self.clock = self.clock.saturating_add(1);
         self.state.version = self.clock
     }
-    fn swap(&mut self, c: &mut Change) {
-        if self.state.index != c.state.index
-            || self.state.w != c.state.w
-            || self.state.h != c.state.h
-            || self.state.page_count() != c.state.page_count()
+    fn swap(&mut self, c: &mut Change) -> bool {
+        let Ok(other)=c.frame.load() else {self.pool.warning=true;return false};
+        if self.state.index != other.index
+            || self.state.w != other.w
+            || self.state.h != other.h
+            || self.state.page_count() != other.page_count()
         {
             self.last_selection = None;
             c.dirty = None;
         }
-        std::mem::swap(&mut self.state, &mut c.state);
+        std::mem::swap(&mut self.state, other);
         std::mem::swap(&mut self.selection, &mut c.selection);
         self.layer_set = LayerSet::default();
-        self.target = self.state.current().default_target();
+        // Undoing a divider stroke must not turn the next stroke into visible
+        // paint. Layer IDs are page-local; never transfer this mode to another
+        // page, layer or a version before the flats link existed.
+        if self.target != Target::Divider
+            || self.state.index != other.index
+            || self.state.page_count() != other.page_count()
+            || self.state.current().id != other.current().id
+            || !self.target.supported(self.state.current())
+        {
+            self.target = self.state.current().default_target();
+        }
         if let Some(dirty) = &c.dirty {
             self.dirty.extend(dirty)
         } else {
@@ -302,7 +363,8 @@ impl Engine {
         }
         self.active_tiles = self.state.total_tiles();
         self.limit_hit = false;
-        self.bump()
+        self.bump();
+        true
     }
     pub fn undo(&mut self) -> bool {
         if self.quick.is_some() {
@@ -313,7 +375,7 @@ impl Engine {
             return true;
         }
         if let Some(mut c) = self.undo.pop_back() {
-            self.swap(&mut c);
+            if !self.swap(&mut c){self.undo.push_back(c);return false}
             self.redo.push(c);
             true
         } else {
@@ -328,7 +390,7 @@ impl Engine {
             return false;
         }
         if let Some(mut c) = self.redo.pop() {
-            self.swap(&mut c);
+            if !self.swap(&mut c){self.redo.push(c);return false}
             self.undo.push_back(c);
             true
         } else {
@@ -340,6 +402,9 @@ impl Engine {
     pub fn revert_from(&mut self, saved: Engine) -> bool {
         if self.is_drawing() || saved.is_drawing() {
             return false;
+        }
+        if self.state.id != saved.state.id {
+            self.foreign = None;
         }
         let previous = std::mem::replace(&mut self.state, saved.state);
         self.clock = self.clock.max(self.state.version);
@@ -366,6 +431,10 @@ impl Engine {
             b[2] = b[2].max((x + SIDE).min(self.state.w));
             b[3] = b[3].max((y + SIDE).min(self.state.h));
         }
+        if self.state.has_borders() {
+            b = [b[0].saturating_sub(SIDE), b[1].saturating_sub(SIDE),
+                 (b[2]+SIDE).min(self.state.w), (b[3]+SIDE).min(self.state.h)];
+        }
         Some(b)
     }
     pub fn render(&mut self, surface: &mut [u8], bgra: bool) -> usize {
@@ -373,6 +442,7 @@ impl Engine {
         if self.dirty.is_empty() {
             return 0;
         }
+        self.include_border_tiles();
         let overlay = self.quick_overlay_keys(false);
         if crate::parallel::render_tiles(&self.state, surface, bgra, &self.dirty) {
             let n = self.dirty.len();

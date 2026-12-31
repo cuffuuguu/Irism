@@ -95,8 +95,22 @@ fn metric(
     let xs: Vec<_> = (0..doc.width()).map(|x| coord(x, left, right, w)).collect();
     let cols = doc.cols();
     let mut total = 0_u64;
+    // Compare in the same display space as the value sheet. The renderer
+    // already returns sRGB; convert each occupied sketch tile just once.
+    let display = doc
+        .display_transform(false)
+        .map_err(|_| Issue::Unavailable)?;
+    let mut converted = Vec::new();
     for (&key, tile) in doc.layers[doc.active()].tiles.iter() {
         check(stop)?;
+        let tile = if let Some(op) = &display {
+            converted.clear();
+            converted.extend_from_slice(tile.as_slice());
+            op.paint(&mut converted).map_err(|_| Issue::Unavailable)?;
+            converted.as_slice()
+        } else {
+            tile.as_slice()
+        };
         let x = key as usize % cols * SIDE;
         let y = key as usize / cols * SIDE;
         for j in 0..SIDE.min(doc.height() - y) {
@@ -110,11 +124,7 @@ fn metric(
                 if a == 0 {
                     continue;
                 }
-                let gray = (2126 * u64::from(tile[p])
-                    + 7152 * u64::from(tile[p + 1])
-                    + 722 * u64::from(tile[p + 2])
-                    + 5000)
-                    / 10000;
+                let gray = u64::from(crate::grey([tile[p], tile[p + 1], tile[p + 2]]));
                 let cell = &mut cells[row * w + col];
                 cell[0] += gray * a;
                 cell[1] += a;
@@ -158,14 +168,6 @@ pub fn search(
     let scale = 96. / size[0].max(size[1]) as f32;
     let [w, h] = size.map(|n| (n as f32 * scale).round().max(1.) as usize);
     let metric = metric(doc, target, [w, h], bounds, stop)?;
-    let convert = if matches!(target, Target::Sketch) && !doc.rgb_profile.is_empty() {
-        Some(
-            Convert::new(&[], false, &doc.rgb_profile, false, doc.settings.intent)
-                .map_err(|_| Issue::Unavailable)?,
-        )
-    } else {
-        None
-    };
     let mut scene = source.clone();
     let mut render = |light: Light, quality: Quality| -> Result<Candidate, Issue> {
         check(stop)?;
@@ -175,9 +177,6 @@ pub fn search(
             return Err(Issue::Unavailable);
         }
         let stats = ValueStats::from_rgba(&rgba);
-        if let Some(op) = &convert {
-            op.rgba(&mut rgba).map_err(|_| Issue::Unavailable)?;
-        }
         let score = metric.score(&mut rgba, stats);
         Ok(Candidate {
             light,

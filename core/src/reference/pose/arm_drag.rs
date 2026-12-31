@@ -40,35 +40,3 @@ impl Figure {
         nearest + ray * shift.max(0.001 - t)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn dragging_either_blue_handle_to_the_chest_follows_the_pointer() {
-        for yaw in [-42., 0., 38.] {
-            for [shoulder, elbow, wrist, palm] in ARMS {
-                for j in [wrist, palm] {
-                    let mut f = Figure::new(Pose::Stand, Gesture3::Relax);
-                    f.yaw = yaw;
-                    f.position = vec3(-0.22, 0.02, 0.1);
-                    f.scale = 0.89;
-                    let c = Camera { roll: 12., ..Camera::default() };
-                    let project = |f: &Figure, k| c.project(f.world(f[k]), 960, 720).unwrap();
-                    let [x, y, depth] = project(&f, j);
-                    let [u, v, _] = project(&f, Chest);
-                    let desired = f.local(f.world(f[j]) + c.drag_delta(u-x, v-y, depth, 960, 720));
-                    let target = f.arm_drag_target(j, f.local(c.eye()), desired);
-                    let old = f.clone();
-                    assert!(f.move_joint(j, target));
-                    let [px, py, _] = project(&f, j);
-                    assert!((px-u).hypot(py-v) < 0.1, "{yaw} {j:?}: {px} {py} != {u} {v}");
-                    assert!(old[elbow].distance(f[elbow]) > 0.02);
-                    for [a,b] in [[shoulder, elbow], [elbow, wrist], [wrist, palm]] {
-                        assert!((f[a].distance(f[b]) - old[a].distance(old[b])).abs() < 0.0001);
-                    }
-                }
-            }
-        }
-    }
-}

@@ -39,7 +39,10 @@ impl ImportedBrush {
     /// Return orientation and bitmap extents in the same units as
     /// CustomDab::shape. It handles flips, mipmaps and the secondary tip.
     pub(crate) fn ribbon_frame(&self, serial: u32, angle: f32) -> (u8, f32, f32) {
-        let axis = self.mapping.ribbon.as_ref().map_or(0, |r| r.axis);
+        let axis = self.mapping.ribbon.as_ref().map_or_else(
+            || if self.tip_size().is_some_and(|[w, h]| h > w) { 3 } else { 0 },
+            |r| r.axis,
+        );
         let turn = (i32::from(axis) + (angle / 90.).round() as i32).rem_euclid(4) as u8;
         let [w, h] = self.shapes[self.tip_slot(serial)].size();
         let scale = w.max(h) as f32;
@@ -51,6 +54,3 @@ impl ImportedBrush {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -218,6 +218,114 @@ fn outline_text(mask: &GlyphMask, pad: usize, w: usize, h: usize) -> Vec<f32> {
 }
 
 impl Lettering {
+    /// Rasterize finite figures in their complete local bounds. Keep the
+    /// source page as the natural extent for page-filling radial lines.
+    pub(super) fn local_figure(&self) -> Option<(Self, [f32; 2])> {
+        let mut local = self.clone();
+        let (mut lo, mut hi, padding) = match &self.object {
+            ComicObject::Balloon(b) => {
+                let a = Vec2::from(b.a);
+                let z = Vec2::from(b.b);
+                let tip = b.tail.map_or(a, |[_, tip]| Vec2::from(tip));
+                (a.min(z).min(tip), a.max(z).max(tip), b.weight * 0.5 + 1.)
+            }
+            ComicObject::Frame(f) => {
+                let a = Vec2::from(f.a);
+                let z = Vec2::from(f.b);
+                (a.min(z), a.max(z), f.weight * 0.5 + 1.)
+            }
+            ComicObject::Lines(m) if !m.focus => {
+                let a = Vec2::from(m.from);
+                let z = Vec2::from(m.to);
+                let off = (z - a).normalize().perp().abs() * m.span * 0.5;
+                (a.min(z) - off, a.max(z) + off, m.weight * 0.5 + 1.)
+            }
+            _ => return Some((local, [0.; 2])),
+        };
+        lo = (lo - Vec2::splat(padding)).floor();
+        hi = (hi + Vec2::splat(padding)).ceil();
+        let [w, h] = self.source;
+        if lo.min_element() >= 0. && hi.x <= w as f32 && hi.y <= h as f32 {
+            return Some((local, [0.; 2]));
+        }
+        let size = (hi - lo).to_array().map(|v| v as usize);
+        if !shape_ok(size[0], size[1]) {
+            return None;
+        }
+        let shift = |p: &mut Pt| *p = (Vec2::from(*p) - lo).to_array();
+        match &mut local.object {
+            ComicObject::Balloon(b) => {
+                shift(&mut b.a);
+                shift(&mut b.b);
+                if let Some(tail) = &mut b.tail {
+                    tail.iter_mut().for_each(shift);
+                }
+            }
+            ComicObject::Frame(f) => {
+                shift(&mut f.a);
+                shift(&mut f.b);
+                for cut in &mut f.cuts {
+                    shift(&mut cut.from);
+                    shift(&mut cut.to);
+                }
+            }
+            ComicObject::Lines(m) => {
+                shift(&mut m.from);
+                shift(&mut m.to);
+            }
+            _ => return None,
+        }
+        local.source = size;
+        local.matrix = (self.transform() * DMat3::from_translation(lo.as_dvec2())).to_cols_array();
+        Some((local, lo.to_array()))
+    }
+    pub(super) fn render_object(
+        &mut self,
+        glyphs: Option<&GlyphMask>,
+        dst: [usize; 2],
+    ) -> Option<(Ink, Ink)> {
+        use crate::transform::off_canvas::object_ink;
+        let ComicObject::Text(text) = &self.object else {
+            let (mut local, _) = self.local_figure()?;
+            let ink = local.render(glyphs)?;
+            return object_ink(ink, local.source, dst, local.transform());
+        };
+        // Render all glyphs and their stroke in a tight, local rectangle.
+        // A moved caption can straddle any edge of its original source page.
+        let glyphs = glyphs?;
+        let pad = text.stroke as usize;
+        let [gw, gh] = glyphs.size;
+        if gw > MAX_DIM
+            || gh > MAX_DIM
+            || glyphs
+                .origin
+                .iter()
+                .any(|v| v.unsigned_abs() > MAX_DIM as u32)
+        {
+            return None;
+        }
+        let src = [gw + 2 * pad, gh + 2 * pad];
+        if !shape_ok(src[0], src[1]) {
+            return None;
+        }
+        let mut local = self.clone();
+        local.source = src;
+        let ComicObject::Text(t) = &mut local.object else {
+            return None;
+        };
+        let dx = text.at[0].round() + glyphs.origin[0] as f32 - pad as f32;
+        let dy = text.at[1].round() + glyphs.origin[1] as f32 - pad as f32;
+        t.at = [
+            pad as f32 - glyphs.origin[0] as f32,
+            pad as f32 - glyphs.origin[1] as f32,
+        ];
+        let ink = local.render(Some(glyphs))?;
+        let [l, t, r, b] = local.text_bounds?;
+        self.text_bounds = Some([l + dx, t + dy, r + dx, b + dy]);
+        let matrix =
+            self.transform() * DMat3::from_translation(glam::DVec2::new(dx.into(), dy.into()));
+        object_ink(ink, src, dst, matrix)
+    }
     pub(super) fn render(&mut self, glyphs: Option<&GlyphMask>) -> Option<Ink> {
         let mut ink = Ink::default();
         match &self.object {

@@ -6,7 +6,11 @@ use rust_motion_psd::{
     LayerSpec, MaskData, MaskSpec, PixelData, PsdBuilder, PsdFile, Rect, Version,
 };
 use std::{collections::BTreeSet, io, path::Path, sync::Arc};
+mod planes;
+mod preserve;
+
 mod type_layer;
+pub(crate) use preserve::preserve;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Photoshop {
@@ -49,9 +53,9 @@ fn to_blend(b: Blend) -> P {
         Lighten => P::Lighten,
         SoftLight => P::SoftLight,
         HardLight => P::HardLight,
-        ColorDodge => P::ColorDodge,
+        ColorDodge | GlowDodge => P::ColorDodge,
         ColorBurn => P::ColorBurn,
-        Add => P::LinearDodge,
+        Add | AddGlow => P::LinearDodge,
         Subtract => P::Subtract,
         Difference => P::Difference,
         Exclusion => P::Exclusion,
@@ -69,7 +73,7 @@ fn to_blend(b: Blend) -> P {
         Divide => P::Divide,
     }
 }
-fn from_blend(b: P, r: &mut ImportReport) -> Blend {
+fn from_blend(b: P, r: &mut ImportReport, name: &str) -> Blend {
     if b == P::PassThrough {
         return Blend::Normal;
     }
@@ -77,7 +81,7 @@ fn from_blend(b: P, r: &mut ImportReport) -> Blend {
         .into_iter()
         .find(|m| to_blend(*m) == b)
         .unwrap_or_else(|| {
-            r.note(Warning::Blend);
+            r.layer_note(name, Warning::Blend);
             Blend::Normal
         })
 }
@@ -87,82 +91,120 @@ fn allowed(s: &Page, i: usize) -> bool {
             .all(|&j| s.layers[j].role == Role::Artwork && s.layers[j].kind != Kind::Scene)
     })
 }
-fn bounds<const N: usize>(p: &Page, data: &Plane<N>, default: u8) -> [usize; 4] {
-    let (mut left, mut top, mut right, mut bottom) = (p.w, p.h, 0, 0);
-    for (&key, t) in data.iter() {
-        let x = key as usize % p.cols() * SIDE;
-        let y = key as usize / p.cols() * SIDE;
-        for sy in 0..(p.h - y).min(SIDE) {
-            let row = &t[sy * SIDE * N..(sy * SIDE + (p.w - x).min(SIDE)) * N];
-            let chunks = row.as_chunks::<N>().0;
-            let ink = |c: &[u8; N]| c[N - 1] != default;
-            if let Some(l) = chunks.iter().position(ink) {
-                left = left.min(x + l);
-                top = top.min(y + sy);
-                bottom = bottom.max(y + sy + 1);
-                right = right.max(x + chunks.iter().rposition(ink).unwrap() + 1);
-            }
-        }
-    }
-    if right == 0 {
-        [0, 0, 1, 1]
-    } else {
-        [left, top, right, bottom]
-    }
-}
-fn crop<const N: usize>(page: &Page, data: &Plane<N>, bounds: [usize; 4], default: u8) -> Vec<u8> {
-    let [left, top, right, bottom] = bounds;
-    let mut out = vec![default; (right - left) * (bottom - top) * N];
-    for y in top..bottom {
-        let mut x = left;
-        while x < right {
-            let (k, i) = at(page.cols(), x, y);
-            let n = (right - x).min(SIDE - x % SIDE);
-            if let Some(t) = data.get(&k) {
-                let d = ((y - top) * (right - left) + x - left) * N;
-                out[d..d + n * N].copy_from_slice(&t[i * N..(i + n) * N])
-            }
-            x += n
-        }
-    }
-    out
-}
-fn mask_spec(p: &Page, l: &Layer) -> Option<MaskSpec> {
+fn mask_spec(p: &Page, l: &Layer, available: usize) -> io::Result<Option<MaskSpec>> {
     if !l.info.mask {
-        return None;
+        return Ok(None);
     }
-    let b = bounds(p, &l.mask, l.mask_default);
-    let [x, y, u, v] = b;
-    Some(MaskSpec {
-        rect: Rect {
-            left: x as i32,
-            top: y as i32,
-            right: u as i32,
-            bottom: v as i32,
-        },
-        data: crop(p, &l.mask, b, l.mask_default),
+    let (rect, data) = planes::raster(p, l, &l.mask, l.mask_default, available)?;
+    Ok(Some(MaskSpec {
+        rect,
+        data,
         default_color: l.mask_default,
         disabled: !l.mask_enabled,
-    })
+    }))
 }
-fn layer_spec(p: &Page, l: &Layer) -> LayerSpec {
-    let area = bounds(p, &l.tiles, 0);
-    let [x, y, u, v] = area;
-    let pixels = crop(p, &l.tiles, area, 0);
-    let mut spec = LayerSpec::new(
-        l.name.clone(),
-        x as i32,
-        y as i32,
-        (u - x) as u32,
-        (v - y) as u32,
-        PixelData::Rgba8(pixels),
-    );
+fn append_mask(
+    rec: &mut rust_motion_psd::LayerRecord,
+    version: Version,
+    mask: MaskSpec,
+) -> io::Result<()> {
+    let flags = if mask.disabled {
+        LayerMask::FLAG_DISABLED
+    } else {
+        0
+    };
+    let rect = mask.rect;
+    let ch = planes::encode_channel(
+        -2,
+        Compression::Rle,
+        &mask.data,
+        rect.width() as usize,
+        rect.height() as usize,
+        version,
+    )?;
+    rec.mask = MaskData::Mask(LayerMask::new(rect, mask.default_color, flags));
+    rec.channels.push(ch);
+    Ok(())
+}
+// Build the folder structure and layer IDs with empty raster placeholders.
+// Encoding the actual channels after build() avoids retaining the sum of all
+// uncompressed layer rectangles while constructing the merged preview.
+fn layer_spec(l: &Layer) -> LayerSpec {
+    let mut spec = LayerSpec::new(l.name.clone(), 0, 0, 0, 0, PixelData::Rgba8(Vec::new()));
     spec.opacity = l.opacity;
     spec.blend_mode = to_blend(l.blend);
     spec.clipping = l.clip;
     spec.visible = !l.hidden;
-    spec.mask = mask_spec(p, l);
     spec
+}
+
+fn byte_limit(version: Version) -> usize {
+    let limit = crate::memory::exchange_limit();
+    if version == Version::Psd {
+        limit.min(i32::MAX as usize)
+    } else {
+        limit
+    }
+}
+
+fn serialize_file(file: &PsdFile) -> io::Result<Vec<u8>> {
+    let limit = byte_limit(file.header.version);
+    // Measure the dominant payload before allocating the output buffer.
+    let mut size = file.image_data.data.len() as u64;
+    if let Some(info) = &file.layer_info {
+        size = size.saturating_add(info.unpadded_len(file.header.version).map_err(io::Error::other)?);
+    }
+    for resource in &file.resources {
+        size = size.saturating_add(resource.data.len() as u64);
+    }
+    for block in &file.global_blocks {
+        size = size.saturating_add(block.data.len() as u64);
+    }
+    if size > limit as u64 {
+        return Err(too_large());
+    }
+    let bytes = file.to_bytes().map_err(io::Error::other)?;
+    if bytes.len() > limit {
+        return Err(too_large());
+    }
+    Ok(bytes)
+}
+
+fn encode_layer(
+    p: &Page,
+    l: &Layer,
+    rec: &mut rust_motion_psd::LayerRecord,
+    version: Version,
+    available: &mut usize,
+) -> io::Result<()> {
+    let mut resolved;
+    let l = if let Some(vector) = &l.extra.vector
+        && vector.extends_beyond(p.w, p.h)
+    {
+        resolved = l.clone();
+        vector
+            .rasterize_outer(&mut resolved, p.w, p.h)
+            .ok_or_else(too_large)?;
+        &resolved
+    } else {
+        l
+    };
+    if l.kind == Kind::Group {
+        rec.clipping = u8::from(l.clip);
+    } else {
+        let area = planes::extent(p, l, &l.tiles, 0, Rect::default())?;
+        for channel in &mut rec.channels {
+            planes::write_channel(channel, version, p, l, &l.tiles, area, 0)?;
+        }
+        rec.rect = area;
+    }
+    if let Some(mask) = mask_spec(p, l, byte_limit(version))? {
+        append_mask(rec, version, mask)?;
+    }
+    for ch in &rec.channels {
+        *available = available.checked_sub(ch.data.len() + 2).ok_or_else(too_large)?;
+    }
+    Ok(())
 }
 fn send_children(
     p: &Page,
@@ -177,10 +219,12 @@ fn send_children(
         .enumerate()
         .filter(|(_, l)| l.parent == parent)
     {
+        // Ancestors are checked by the recursive traversal itself.
+        let include = l.role == Role::Artwork && l.kind != Kind::Scene;
         if !l.clip {
-            previous = allowed(p, i)
+            previous = include;
         }
-        if !previous || !allowed(p, i) {
+        if !previous || !include {
             continue;
         }
         if l.kind == Kind::Group {
@@ -197,7 +241,7 @@ fn send_children(
             send_children(p, Some(l.id), builder, order)?;
             builder.end_group().map_err(io::Error::other)?;
         } else {
-            builder.push_layer(layer_spec(p, l));
+            builder.push_layer(layer_spec(l));
         }
         order.push(Some(i));
     }
@@ -208,11 +252,21 @@ impl Snapshot {
         let mut r = ImportReport {
             format: kind.ext(),
             warnings: vec![],
+            affected: vec![],
         };
         if self.page_count() > 1 {
             r.note(Warning::Pages)
         }
+        if (kind == Photoshop::Parts || kind.print()) && self.page.has_off_canvas() {
+            r.note(Warning::CanvasOnly)
+        }
         for (i, layer) in self.layers.iter().enumerate() {
+            if matches!(layer.blend, Blend::AddGlow | Blend::GlowDodge)
+                && matches!(kind, Photoshop::Psd | Photoshop::Psb)
+                && allowed(&self.page, i)
+            {
+                r.layer_note(&layer.name, Warning::Blend);
+            }
             if matches!(
                 layer.kind,
                 Kind::Paint | Kind::Group | Kind::Scene | Kind::Adjustment
@@ -247,7 +301,13 @@ impl Snapshot {
         r
     }
     pub fn photoshop(&self, kind: Photoshop) -> io::Result<Vec<u8>> {
+        // The merged buffer and encoded planes coexist even when every
+        // layer is sparse. Check before baking effects or allocating either.
+        planes::ReadBudget::new(0).check(self.w * self.h, if kind.print() { 10 } else { 8 })?;
         if let Some(copy) = self.cleanup_export() {
+            return copy.photoshop(kind);
+        }
+        if !kind.print() && let Some(copy) = self.layer_style_export()? {
             return copy.photoshop(kind);
         }
         if !kind.print()
@@ -271,17 +331,21 @@ impl Snapshot {
             .version(version)
             .resolution(self.settings.dpi as f64);
         if kind.print() {
-            let cmyk = self.print_pixels()?;
-            let mut samples = Vec::with_capacity(self.w * self.h * 5);
-            for c in cmyk.as_chunks::<4>().0 {
-                samples.extend_from_slice(c);
-                samples.push(255)
+            let mut samples = self.print_pixels()?;
+            let n = self.w * self.h;
+            samples.try_reserve_exact(n).map_err(|_| too_large())?;
+            samples.resize(n * 5, 255);
+            for i in (0..n).rev() {
+                samples.copy_within(i * 4..i * 4 + 4, i * 5);
+                samples[i * 5 + 4] = 255;
             }
             builder = builder
                 .color_mode(ColorMode::Cmyk)
                 .icc_profile(self.proof_bytes().to_vec());
             builder.composite(PixelData::Cmyka8(samples));
-            return builder.to_bytes().map_err(io::Error::other);
+            let file = builder.build().map_err(io::Error::other)?;
+            drop(builder);
+            return serialize_file(&file);
         }
         let parts;
         let p = if kind == Photoshop::Parts {
@@ -305,45 +369,27 @@ impl Snapshot {
         }
         builder.composite(PixelData::Rgba8(p.rgba(false)));
         let mut file = builder.build().map_err(io::Error::other)?;
+        drop(builder);
         if file.layers().len() != order.len() {
             return Err(invalid_art());
         }
         let mut text_index = 0;
+        let mut available = byte_limit(version)
+            .checked_sub(file.image_data.data.len())
+            .ok_or_else(too_large)?;
         for (rec, index) in file.layers_mut().iter_mut().zip(order) {
             let Some(i) = index else { continue };
             let l = &p.layers[i];
-            rec.flags.set_transparency_protected(l.alpha_lock);
+            encode_layer(p, l, rec, version, &mut available)?;
+            preserve::write_locks(rec, &l.info)?;
             if let Some(item) = p.lettering(i)
                 && type_layer::supported(item, kind)
             {
                 rec.blocks.push(type_layer::encode(item, text_index));
                 text_index += 1;
             }
-            if l.kind == Kind::Group {
-                rec.clipping = u8::from(l.clip);
-                if let Some(mask) = mask_spec(p, l) {
-                    let flags = if mask.disabled {
-                        LayerMask::FLAG_DISABLED
-                    } else {
-                        0
-                    };
-                    let rect = mask.rect;
-                    let ch = ChannelData::encode(
-                        -2,
-                        Compression::Rle,
-                        &mask.data,
-                        rect.width() as usize,
-                        rect.height() as usize,
-                        8,
-                        version,
-                    )
-                    .map_err(io::Error::other)?;
-                    rec.mask = MaskData::Mask(LayerMask::new(rect, mask.default_color, flags));
-                    rec.channels.push(ch);
-                }
-            }
         }
-        file.to_bytes().map_err(io::Error::other)
+        serialize_file(&file)
     }
     pub fn save_psd(&self, path: &Path, kind: Photoshop) -> io::Result<()> {
         atomic(path, &self.photoshop(kind)?, false)
@@ -449,38 +495,61 @@ fn receive_nodes(
     file: &PsdFile,
     nodes: &[LayerNode],
     parent: Option<u32>,
+    budget: &mut planes::ReadBudget,
     report: &mut ImportReport,
 ) -> io::Result<()> {
     let dims = [doc.w, doc.h];
-    for node in nodes {
+    for (sibling, node) in nodes.iter().enumerate() {
         let idx = node.index();
         let rec = &file.layers()[idx];
+        // A clipped first sibling has no base in this folder. Showing it
+        // against an unrelated layer would misrepresent the source.
+        if rec.clipping > 1 || (sibling == 0 && rec.clipping != 0) {
+            return Err(invalid_art());
+        }
         let src = file.layer(idx).ok_or_else(invalid_art)?;
         let id = doc.next;
         let mut dst = doc.page.fresh(imported_name(&rec.name(), id));
         dst.parent = parent;
         dst.opacity = mul(rec.opacity, rec.fill_opacity());
         dst.hidden = !rec.is_visible();
-        dst.alpha_lock = rec.flags.transparency_protected();
+        preserve::read_locks(rec, &mut dst.info);
         dst.clip = rec.clipping != 0;
         let mode = rec
             .section_divider()
             .and_then(|d| d.blend_mode)
             .unwrap_or(rec.blend_mode);
         dst.pass_through = node.is_group() && mode == P::PassThrough;
-        dst.blend = from_blend(mode, report);
+        dst.blend = from_blend(mode, report, &dst.name);
+        if mode == P::PassThrough
+            && (!node.is_group()
+                || dst.opacity != 255
+                || rec.layer_mask().is_some()
+                || dst.clip
+                || nodes.get(sibling + 1).is_some_and(|n| file.layers()[n.index()].clipping != 0))
+        {
+            report.layer_note(&dst.name, Warning::Blend);
+        }
         if rec.blocks.iter().any(|b| {
             matches!(
                 &b.key,
                 b"lfx2"
+                    | b"lfxs"
+                    | b"lmfx"
                     | b"lrFX"
                     | b"vmsk"
                     | b"vsms"
                     | b"SoLd"
+                    | b"SoLE"
                     | b"PlLd"
                     | b"levl"
                     | b"curv"
                     | b"hue2"
+                    | b"blwh"
+                    | b"vibA"
+                    | b"grdm"
+                    | b"selc"
+                    | b"expA"
                     | b"brit"
                     | b"SoCo"
                     | b"GdFl"
@@ -490,32 +559,25 @@ fn receive_nodes(
                     | b"artb"
             )
         }) {
-            report.note(Warning::SpecialLayers)
+            report.layer_note(&dst.name, Warning::SpecialLayers)
         }
         if node.is_group() {
             dst.kind = Kind::Group;
-            if dst.pass_through && (dst.opacity != 255 || rec.layer_mask().is_some()) {
-                report.note(Warning::Blend)
-            }
-            receive_nodes(doc, file, node.children(), Some(id), report)?;
+            receive_nodes(doc, file, node.children(), Some(id), budget, report)?;
         } else if !rec.rect.is_empty() {
             if !rect_ok(rec.rect) {
                 return Err(too_large());
             }
-            if rec.rect.left < 0
-                || rec.rect.top < 0
-                || rec.rect.bottom > doc.h as i32
-                || rec.rect.right > doc.w as i32
-            {
-                report.note(Warning::Cropped)
-            }
+            budget.check(rec.rect.width() as usize * rec.rect.height() as usize, 8)?;
             let image = src.rgba8().map_err(io::Error::other)?;
-            dst.tiles = paste_plane(
-                dims,
-                [image.left, image.top],
-                [image.width as usize, image.height as usize],
+            dst.tiles = planes::receive(
+                doc,
+                &mut dst,
+                rec.rect,
                 &image.data,
                 0,
+                budget,
+                report,
             )?;
         }
         if let Some(block) = rec
@@ -529,46 +591,94 @@ fn receive_nodes(
             {
                 dst.kind = Kind::Lettering;
                 Arc::make_mut(&mut dst.extra).lettering = Some(text);
-                report.note(Warning::PsdText);
+                report.layer_note(&dst.name, Warning::PsdText);
             } else {
-                report.note(Warning::RasterText);
+                report.layer_note(&dst.name, Warning::RasterText);
             }
         }
-        if rec.layer_mask().is_some() {
+        let has_mask_data = rec.channel(-2).is_some() || rec.channel(-3).is_some();
+        if matches!(rec.mask, MaskData::Raw(_)) || rec.layer_mask().is_some() != has_mask_data {
+            report.layer_note(&dst.name, Warning::Mask);
+        } else if has_mask_data {
             if !rect_ok(rec.channel_rect(-2)) || !rect_ok(rec.channel_rect(-3)) {
                 return Err(too_large());
             }
+            let real = rec.channel(-3).is_some();
+            let rect = rec.channel_rect(if real { -3 } else { -2 });
+            budget.check(rect.width() as usize * rect.height() as usize, 5)?;
             if let Some(mask) = src.user_mask() {
                 let m = mask.map_err(io::Error::other)?;
-                dst.mask = paste_plane(
-                    dims,
-                    [m.left, m.top],
-                    [m.width as usize, m.height as usize],
-                    &m.data,
-                    m.default_value,
-                )?;
                 dst.info.mask = true;
                 dst.mask_default = m.default_value;
-                dst.mask_enabled = !rec.layer_mask().is_some_and(|v| v.disabled());
-                if rec
-                    .layer_mask()
-                    .is_some_and(|m| m.parameters.is_some() || m.real.is_some())
+                dst.mask = planes::receive(
+                    doc,
+                    &mut dst,
+                    Rect::from_xywh(m.left, m.top, m.width, m.height),
+                    &m.data,
+                    m.default_value,
+                    budget,
+                    report,
+                )?;
+                // user_mask() prefers the real user mask (-3), whose
+                // enable flag may differ from the cached composite mask (-2).
+                let mask = rec.layer_mask().ok_or_else(invalid_art)?;
+                let flags = if real {
+                    mask.real.map_or(mask.flags, |r| r.flags)
+                } else {
+                    mask.flags
+                };
+                dst.mask_enabled = flags & LayerMask::FLAG_DISABLED == 0;
+                if real || mask.parameters.is_some() || mask.real.is_some()
+                    || flags & !LayerMask::FLAG_DISABLED != 0
                 {
-                    report.note(Warning::Mask)
+                    report.layer_note(&dst.name, Warning::Mask)
                 }
             }
-        }
-        if doc.layer_count() >= MAX_LAYERS || doc.tile_count() + dst.count() > MAX_TILES {
-            return Err(too_large());
         }
         doc.layers.push(dst)
     }
     Ok(())
 }
+fn receive_layers(
+    doc: &mut Snapshot,
+    file: &PsdFile,
+    mut budget: planes::ReadBudget,
+    report: &mut ImportReport,
+) -> io::Result<()> {
+    if file.layers().len() > MAX_LAYERS * 2 {
+        return Err(too_large());
+    }
+    let nodes = file.layer_tree_max_depth(MAX_DEPTH + 1);
+    // The library recovers malformed trees by hoisting children or dropping
+    // deep descendants. Require a one-to-one mapping before decoding pixels.
+    let mut offset = 0;
+    let mut indices = Vec::new();
+    preserve::original_indices(&nodes, &mut indices, &mut offset)?;
+    if offset != file.layers().len() || indices.is_empty() {
+        return Err(invalid_art());
+    }
+    if indices.len() > MAX_LAYERS {
+        return Err(too_large());
+    }
+    doc.layers.clear();
+    doc.layers.reserve(indices.len());
+    receive_nodes(doc, file, &nodes, None, &mut budget, report)?;
+    if !doc.page.valid() {
+        return Err(invalid_art());
+    }
+    Ok(())
+}
+
 impl Engine {
     pub fn decode_photoshop(bytes: &[u8]) -> io::Result<Self> {
-        if bytes.len() < 26 || bytes.len() > LIMIT || !bytes.starts_with(b"8BPS") {
+        Self::decode_photoshop_with_budget(bytes, planes::ReadBudget::new(bytes.len()))
+    }
+    fn decode_photoshop_with_budget(bytes: &[u8], budget: planes::ReadBudget) -> io::Result<Self> {
+        if bytes.len() < 26 || !bytes.starts_with(b"8BPS") {
             return Err(invalid_art());
+        }
+        if bytes.len() > crate::memory::exchange_limit() {
+            return Err(too_large());
         }
         let w = u32::from_be_bytes(bytes[18..22].try_into().unwrap()) as usize;
         let h = u32::from_be_bytes(bytes[14..18].try_into().unwrap()) as usize;
@@ -583,6 +693,7 @@ impl Engine {
                 "PSD"
             },
             warnings: vec![],
+            affected: vec![],
         };
         let mut doc = Snapshot::fresh(Page::new(w, h, 1).ok_or_else(too_large)?);
         if let Some(res) = file.resolution() {
@@ -593,6 +704,9 @@ impl Engine {
         }
         let icc = file.icc_profile().unwrap_or_default();
         if file.header.color_mode == ColorMode::Rgb {
+            if file.header.channels > 3 + u16::from(file.merged_has_alpha()) {
+                report.note(Warning::PsdChannels);
+            }
             import_rgb(&mut doc, icc, &mut report)
         }
         if file.header.color_mode == ColorMode::Cmyk {
@@ -602,6 +716,10 @@ impl Engine {
                 && !icc.is_empty()
                 && check_icc(icc, true).is_ok()
             {
+                if file.has_real_merged_data() == Some(false) {
+                    return Err(invalid_art());
+                }
+                budget.check_merged(&file)?;
                 let raw = file.decode_merged().map_err(io::Error::other)?;
                 let n = w * h;
                 if raw.len() < n * 4 {
@@ -620,7 +738,10 @@ impl Engine {
                         p[3] = a
                     }
                 }
-                doc.layers[0].tiles = Ink::from_bytes(w, h, &rgba, 0);
+                drop(raw);
+                drop(ink);
+                drop(rgb);
+                use_merged(&mut doc, &rgba, budget, &mut report)?;
                 doc.proof_profile = Arc::new(icc.to_vec());
                 doc.settings.proof_name = "Embedded CMYK".into();
                 report.note(Warning::Composite);
@@ -629,23 +750,42 @@ impl Engine {
             report.note(Warning::Profile)
         }
         if !file.layers().is_empty()
-            && file.layers().len() <= MAX_LAYERS * 2
             && matches!(
                 file.header.color_mode,
                 ColorMode::Rgb | ColorMode::Grayscale
             )
         {
-            let nodes = file.layer_tree_max_depth(MAX_DEPTH + 1);
-            doc.layers.clear();
-            let ok = receive_nodes(&mut doc, &file, &nodes, None, &mut report).is_ok();
-            if ok && !doc.layers.is_empty() && doc.page.valid() {
-                return finish_import(doc, report);
+            let mut layered = report.clone();
+            match receive_layers(&mut doc, &file, budget, &mut layered) {
+                Ok(()) => return finish_import(doc, layered),
+                Err(err) if file.has_real_merged_data() == Some(false) => return Err(err),
+                Err(err) if err.kind() == io::ErrorKind::InvalidInput => {
+                    report.note(Warning::PsdLayerLimit);
+                }
+                Err(_) => report.note(Warning::Unsupported),
             }
             doc.page = Page::new(w, h, 1).unwrap();
         }
+        if file.has_real_merged_data() == Some(false) {
+            return Err(invalid_art());
+        }
+        budget.check_merged(&file)?;
         let merged = file.composite_rgba8().map_err(io::Error::other)?;
-        doc.layers[0].tiles = Ink::from_bytes(w, h, &merged.data, 0);
+        use_merged(&mut doc, &merged.data, budget, &mut report)?;
         report.note(Warning::Composite);
         finish_import(doc, report)
     }
+}
+
+fn use_merged(
+    doc: &mut Snapshot,
+    bytes: &[u8],
+    mut budget: planes::ReadBudget,
+    report: &mut ImportReport,
+) -> io::Result<()> {
+    let mut layer = doc.layers[0].clone();
+    let rect = Rect::from_xywh(0, 0, doc.w as u32, doc.h as u32);
+    layer.tiles = planes::receive(doc, &mut layer, rect, bytes, 0, &mut budget, report)?;
+    doc.layers[0] = layer;
+    Ok(())
 }

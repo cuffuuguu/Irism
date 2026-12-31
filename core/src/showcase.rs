@@ -357,7 +357,7 @@ fn sample(src: &[u8], w: usize, h: usize, x: f64, y: f64) -> Rgba {
 
 /// Integrate exact area coverage instead of dropping lines on large reductions.
 /// Coordinates are integer multiples of 1/dw and 1/dh in the source image.
-fn reduce(src: &[u8], w: usize, h: usize, dw: usize, dh: usize) -> Vec<u8> {
+pub(crate) fn reduce(src: &[u8], w: usize, h: usize, dw: usize, dh: usize) -> Vec<u8> {
     let mut dst = Vec::with_capacity(dw * dh * 4);
     for y in 0..dh {
         let (t, b) = (y as u64 * h as u64, (y + 1) as u64 * h as u64);

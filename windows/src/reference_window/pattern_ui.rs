@@ -367,8 +367,7 @@ pub(super) fn panel(p: &mut Panel, a: &App, s: &Scene, editable: bool) {
         ],
     );
 }
-#[cfg(test)]
-pub(super) fn read(path: &Path, l: Lang) -> Result<Garment,String>{ read_on(path,l,Garment::default()) }
+
 pub(super) fn read_on(path:&Path,l:Lang,base:Garment)->Result<Garment, String> {
     let err = l.text(
         "無法讀取衣著預設。",

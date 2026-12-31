@@ -25,13 +25,55 @@ pub(super) struct Regions {
     bounds: [usize; 4],
 }
 
+/// Reuse the line-tip detector without interpreting the artist's layers as
+/// flats or storing any of the generated dividers in the document.
+pub(crate) fn seal_sample_gaps(
+    mut mask: Vec<u8>, w: usize, h: usize, gap: usize, narrow: bool,
+) -> Vec<u8> {
+    for cell in &mut mask {
+        *cell = if *cell == 1 { OPEN } else { DIVIDER };
+    }
+    let mut regions = Regions {
+        w,
+        h,
+        map: mask,
+        colors: vec![],
+        fringe: 0,
+        gap,
+        bridged: false,
+        bounds: [w, h, 0, 0],
+    };
+    for y in (0..h).step_by(SIDE) {
+        for x in (0..w).step_by(SIDE) {
+            regions.close_gaps(gap, x, y);
+        }
+    }
+    regions.seal_canvas_edges();
+    for cell in &mut regions.map {
+        *cell = match *cell {
+            OPEN => 1,
+            GAP if narrow => 2,
+            _ => 0,
+        };
+    }
+    regions.map
+}
+
+pub(crate) fn sample_drag(w: usize, h: usize, path: &[[f32; 2]], f: impl FnMut(usize)) -> bool {
+    let len = path
+        .iter()
+        .take_while(|&&[x, y]| x >= 0. && x < w as f32 && y >= 0. && y < h as f32)
+        .count();
+    let mut budget = 16_000_000;
+    Regions::samples(w, h, &path[..len], &mut budget, f)
+}
+
 impl Regions {
     pub fn new(p: &Page, source: usize, flat: usize, data: &FlatData) -> Self {
         let paper = scan::Paper::detect(p, source);
-        // An adopted normal layer above white paper cannot underpaint a
-        // line. Do not cover it, or change how existing strokes composite.
-        let underpaint =
-            paper.is_none() || flat < source || p.layers[flat].blend == Blend::Multiply;
+        // An adopted normal layer above the source would paint over the
+        // contours, whether the source has paper or a transparent background.
+        let underpaint = flat < source || p.layers[flat].blend == Blend::Multiply;
         let mut out = Self {
             w: p.w,
             h: p.h,
@@ -96,6 +138,7 @@ impl Regions {
                     key as usize / cols * SIDE,
                 )
             }
+            out.seal_canvas_edges();
         }
         out
     }
@@ -104,8 +147,14 @@ impl Regions {
         let y = k as usize / cols * SIDE;
         for row in 0..(self.h - y).min(SIDE) {
             for col in 0..(self.w - x).min(SIDE) {
-                if let Some(v) = f(row * SIDE + col) {
-                    self.map[(y + row) * self.w + x + col] = v
+                // Real ink takes precedence over invisible dividers, which
+                // take precedence over old colour. A divider must not extend
+                // underpaint through a line when fringe is zero.
+                let cell = &mut self.map[(y + row) * self.w + x + col];
+                if *cell == OPEN
+                    && let Some(v) = f(row * SIDE + col)
+                {
+                    *cell = v
                 }
             }
         }
@@ -197,31 +246,40 @@ impl Regions {
         }
         true
     }
-    // Previously assigned colours can meet without a separating contour
-    // (colour hints or a removed divider). A click changes one colour;
-    // an explicit multi-cell drag, lasso or hint pass can still replace both.
-    fn keep_other_colours(&mut self, layer: &Layer, [px, py]: [f32; 2]) {
-        if layer.tiles.is_empty()
-            || px < 0.
-            || py < 0.
-            || px >= self.w as f32
-            || py >= self.h as f32
-        {
-            return;
-        }
-        let (x, y) = (px as usize, py as usize);
-        if self.map[y * self.w + x] != OPEN {
-            return;
+    // A small movement across a pixel boundary is common even on a tap.
+    // Only a sweep touching distinct flat colours should merge them.
+    fn keep_other_colours(&mut self, layer: &Layer, path: &[[f32; 2]]) -> bool {
+        if layer.tiles.is_empty() {
+            return true;
         }
         let cols = self.w.div_ceil(SIDE);
+        let mut seed = None;
+        let mut target = None;
+        let mut multiple = false;
+        let mut budget = 16_000_000;
+        if !Self::samples(self.w, self.h, path, &mut budget, |i| {
+            if multiple || self.map[i] != OPEN {
+                return;
+            }
+            let (x, y) = (i % self.w, i / self.w);
+            seed.get_or_insert((x, y));
+            if layer.guard.read(cols, x, y, 0)[0] == 0 {
+                let c = layer.tiles.read(cols, x, y, 0);
+                multiple = *target.get_or_insert(c) != c;
+            }
+        }) {
+            return false;
+        }
+        if multiple {
+            return true;
+        }
+        let Some((x, y)) = seed else { return false };
         // A mark painted by hand is protected during writeback, but isn't
         // the colour of its surrounding flat. Look through the stroke until
         // unprotected paint is found, never across an actual contour.
-        let mut sample = (x, y);
-        if layer.guard.read(cols, x, y, 0)[0] != 0 {
+        if target.is_none() {
             let mut blocked = [false; 4];
-            let mut result = None;
-            'search: for d in 1..=SIDE {
+            for d in 1..=SIDE {
                 for (index, (u, v)) in [
                     (x.wrapping_sub(d), y),
                     (x + d, y),
@@ -237,17 +295,22 @@ impl Regions {
                     if u >= self.w || v >= self.h || self.map[v * self.w + u] != OPEN {
                         blocked[index] = true;
                     } else if layer.guard.read(cols, u, v, 0)[0] == 0 {
-                        result = Some((u, v));
-                        break 'search;
+                        let c = layer.tiles.read(cols, u, v, 0);
+                        // A hand-painted mark can lie exactly on a boundary.
+                        // Do not guess between two equally near base colours.
+                        if *target.get_or_insert(c) != c {
+                            return false;
+                        }
                     }
                 }
+                if target.is_some() || blocked.iter().all(|&b| b) {
+                    break;
+                }
             }
-            let Some(found) = result else {
-                return;
-            };
-            sample = found;
         }
-        let target = layer.tiles.read(cols, sample.0, sample.1, 0);
+        // A wide protected mark with no trustworthy donor cannot authorize a
+        // whole-component recolour. The user can start beside it instead.
+        let Some(target) = target else { return false };
         for (&k, tile) in layer.tiles.iter() {
             let guard = layer.guard.get(&k);
             let pixels = tile.as_chunks::<4>().0;
@@ -256,14 +319,11 @@ impl Regions {
                 (c[3] != 0 && c != target && !guard.is_some_and(|g| g[j] != 0)).then_some(RETAIN)
             });
         }
+        true
     }
     pub fn drag(&mut self, path: &[[f32; 2]], color: Rgba, layer: &Layer) -> bool {
-        if let Some(&sample) = path.first()
-            && path
-                .iter()
-                .all(|p| p.map(f32::floor) == sample.map(f32::floor))
-        {
-            self.keep_other_colours(layer, sample);
+        if !self.keep_other_colours(layer, path) {
+            return false;
         }
         let c = self.add(color);
         let mut check_background = true;
@@ -414,6 +474,29 @@ impl Regions {
         }
         None
     }
+    // Keep the existing side of a shared edge. A hand-painted colour or
+    // protected erasure beside the edge does not identify its original flat.
+    // Only probe farther into the same wave, never through another contour.
+    fn owned_by(&self, prior: &Ink, guard: &Matte, edge: usize, origin: usize, old: Rgba) -> bool {
+        let cols = self.w.div_ceil(SIDE);
+        let (mut x, mut y) = (origin % self.w, origin / self.w);
+        if guard.is_empty() || guard.read(cols, x, y, 0)[0] == 0 {
+            return prior.read(cols, x, y, 0) == old;
+        }
+        let dx = (x as isize - (edge % self.w) as isize).signum();
+        let dy = (y as isize - (edge / self.w) as isize).signum();
+        for _ in 0..SIDE {
+            x = x.wrapping_add_signed(dx);
+            y = y.wrapping_add_signed(dy);
+            if x >= self.w || y >= self.h || self.map[y * self.w + x] != self.map[origin] {
+                break;
+            }
+            if guard.read(cols, x, y, 0)[0] == 0 {
+                return prior.read(cols, x, y, 0) == old;
+            }
+        }
+        false
+    }
     pub fn write(&mut self, layer: &mut Layer, selection: Option<&Selection>) -> bool {
         if self.bridged {
             self.resolve_bridges(layer);
@@ -462,7 +545,7 @@ impl Regions {
                         // including when the donor lies in another tile.
                         if from[3] != 0
                             && origin != y * self.w + x
-                            && prior.read(cols, origin % self.w, origin / self.w, 0) != from
+                            && !self.owned_by(&prior, &layer.guard, y * self.w + x, origin, from)
                         {
                             continue;
                         }

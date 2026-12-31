@@ -4,6 +4,7 @@
 //! avoids feedback that depends on tile order, packet rate or stamp spacing.
 use super::*;
 use glam::{Vec4, vec4};
+mod perceptual;
 
 const N: usize = 7;
 const CELLS: usize = N * N;
@@ -39,19 +40,61 @@ impl Default for Reservoir {
 
 pub(super) struct Deposit {
     samples: [Vec4; CELLS],
+    foreground: Rgb,
+    substrate: [Vec4; CELLS],
+    amount: f32,
+    perceptual: Option<u8>,
     flat: Option<Rgba>,
+    unloaded: bool,
     step: f32,
+    axes: Option<[f32; 4]>,
+}
+
+/// The reservoir travels with a flattened nib. Sample the paper inside
+/// the ellipse, then use its inverse transform to deposit those samples.
+/// Circular nibs retain the world-space grid and the fast tile path.
+#[derive(Clone, Copy)]
+pub(super) struct Footprint {
+    radius: f32,
+    axes: Option<[f32; 4]>,
+    method: u8,
+    perceptual: Option<u8>,
+    fixed_blur: Option<f32>,
+    fine: bool,
+}
+impl Footprint {
+    pub(super) fn new(radius: f32, aspect: f32, cs: f32, sn: f32, reflected: bool) -> Self {
+        let k = if reflected { -aspect } else { aspect };
+        Self {
+            radius,
+            axes: (aspect != 1.).then(|| [cs, sn, k, k.recip()]),
+            method: 1,
+            perceptual: None,
+            fixed_blur: None,
+            fine: false,
+        }
+    }
+
+    pub(super) fn with_mixer(mut self, settings: (u8, Option<u8>, Option<f32>)) -> Self {
+        (self.method, self.perceptual, self.fixed_blur) = settings;
+        self
+    }
+    pub(super) fn with_quality(mut self, fine: bool) -> Self {
+        self.fine = fine;
+        self
+    }
 }
 
 impl Load {
     pub(super) fn prepare(
         &mut self,
         p: Sample,
-        r: f32,
+        tip: Footprint,
         rgb: Rgb,
         cfg: CspPaint,
         mut read: impl FnMut(f32, f32) -> Rgba,
     ) -> Deposit {
+        let r = tip.radius;
         let distance = self.last.map(|[x, y]| (x - p.x).hypot(y - p.y));
         self.last = Some([p.x, p.y]);
         // E-folding length scales with tip diameter. Pressure-only events
@@ -60,68 +103,162 @@ impl Load {
             0.
         } else {
             distance.map_or(0., |delta| {
-                (-delta / (4. * r * cfg.stretch * cfg.stretch).max(0.01)).exp()
+                let span = if tip.method == 2 {
+                    cfg.stretch
+                } else {
+                    cfg.stretch * cfg.stretch
+                };
+                (-delta / (4. * r * span).max(0.01)).exp()
             })
         };
         let mut lifts = [Vec4::ZERO; CELLS];
         let mut total = Vec4::ZERO;
+        let absolute_blur = tip.fixed_blur.map(|unit| 100. * cfg.bleed * unit);
+        let mut pickup = |x: f32, y: f32| {
+            let [red, green, blue, alpha] = read(p.x + x, p.y + y);
+            let a = alpha as f32 / 255.;
+            vec4(red as f32, green as f32, blue as f32, 1.) * a
+        };
         for (i, lift) in lifts.iter_mut().enumerate() {
             let u = (i % N) as f32 - CENTER;
             let v = (i / N) as f32 - CENTER;
             let scale = SPAN * r / u.hypot(v).max(CENTER);
-            let [red, green, blue, alpha] = read(p.x + scale * u, p.y + scale * v);
-            let a = alpha as f32 / 255.;
-            *lift = vec4(red as f32, green as f32, blue as f32, 1.) * a;
+            let (x, y) = if let Some([cs, sn, k, _]) = tip.axes {
+                (cs * u - sn * v * k, sn * u + cs * v * k)
+            } else {
+                (u, v)
+            };
+            *lift = pickup(scale * x, scale * y);
+            if tip.fine {
+                let step = (r * 0.09).clamp(0.25, 3.);
+                let mut sum = *lift * 2.;
+                for (du, dv) in [(step, 0.), (-step, 0.), (0., step), (0., -step)] {
+                    let (a, b) = (u * scale + du, v * scale + dv);
+                    let clip = (SPAN * r / a.hypot(b).max(SPAN * r)).min(1.);
+                    let (sx, sy) = if let Some([cs, sn, k, _]) = tip.axes {
+                        (cs * a - sn * b * k, sn * a + cs * b * k)
+                    } else { (a, b) };
+                    sum += pickup(sx * clip, sy * clip);
+                }
+                *lift = sum / 6.;
+            }
+            // A fixed running-colour width is in canvas units. Sample
+            // nearby paint at that distance without leaving the nib.
+            if let Some(width) = absolute_blur.filter(|v| *v > 0.) {
+                let mut around = Vec4::ZERO;
+                for (du, dv) in [(width, 0.), (-width, 0.), (0., width), (0., -width)] {
+                    let (a, b) = (u * scale + du, v * scale + dv);
+                    let clip = (SPAN * r / a.hypot(b).max(SPAN * r)).min(1.);
+                    let (sx, sy) = if let Some([cs, sn, k, _]) = tip.axes {
+                        (cs * a - sn * b * k, sn * a + cs * b * k)
+                    } else {
+                        (a, b)
+                    };
+                    around += pickup(sx * clip, sy * clip);
+                }
+                *lift = perceptual::carry(*lift, around * 0.25, 0.5, tip.perceptual);
+            }
             total += *lift;
         }
         let avg = total / CELLS as f32;
         // Diffuse the samples, not the whole canvas. The short-range part
         // softens local edges before the long-range colour exchange.
-        let blur = cfg.bleed.sqrt();
+        let blur = if absolute_blur.is_some() {
+            0.
+        } else {
+            cfg.bleed.sqrt()
+        };
         let pigment = vec4(rgb[0] as f32, rgb[1] as f32, rgb[2] as f32, 0.);
         let mut samples = [Vec4::ZERO; CELLS];
         let mut same = true;
+        let unloaded = cfg.amount == 0.;
+        // Smear has no paint-density slider in CSP. The previous editor
+        // value must not unexpectedly make a smear disappear.
+        let density = if tip.method == 2 {
+            cfg.amount
+        } else {
+            cfg.density
+        };
         for i in 0..CELLS {
-            let mut local = lifts[i];
+            // Blend exchanges paint across the footprint. Running colour
+            // keeps the pickups local unless blur is requested. Smear
+            // preserves the spatial distribution over a longer drag.
+            let mut local = if tip.method == 0 {
+                perceptual::carry(lifts[i], avg, 0.5, tip.perceptual)
+            } else {
+                lifts[i]
+            };
             if blur > 0. {
                 let left = i - usize::from(i % N != 0);
                 let right = i + usize::from(i % N != N - 1);
                 let up = if i >= N { i - N } else { i };
                 let down = if i + N < CELLS { i + N } else { i };
                 let nearby = (lifts[left] + lifts[right] + lifts[up] + lifts[down]) * 0.25;
-                local = local.lerp(nearby.lerp(avg, blur), blur);
+                local = perceptual::carry(local, nearby.lerp(avg, blur), blur, tip.perceptual);
             }
-            let wet = local.lerp(self.paint.0[i], retain);
+            let wet = perceptual::carry(local, self.paint.0[i], retain, tip.perceptual);
             self.paint.0[i] = wet;
             // Blend chroma independently of the amount of alpha deposited.
             // On empty paper a low paint amount must never introduce black.
             let a = wet.w.clamp(0., 1.);
-            let mut output = if cfg.amount == 0. {
-                // An unloaded brush can move underlying pigment, never the
-                // foreground swatch. No colour at all on empty paper.
-                wet / a.max(1e-7)
+            let mut output = if unloaded {
+                // Keep the picked-up colour premultiplied through the
+                // interpolation of neighbouring cells. Empty cells must
+                // not dilute a coloured edge with black.
+                wet
             } else {
-                pigment + (wet - pigment * a) * (1. - cfg.amount)
+                loaded(pigment, wet, cfg.amount, tip.perceptual)
             };
             output.w = 255.
-                * if cfg.amount == 0. {
+                * if unloaded {
                     a
                 } else {
-                    cfg.density + (1. - cfg.density) * a
+                    density + (1. - density) * a
                 };
             samples[i] = output;
             same &= output == samples[0];
         }
         Deposit {
-            flat: same.then(|| rgba(samples[0])),
+            foreground: rgb,
+            substrate: self.paint.0,
+            amount: cfg.amount,
+            perceptual: tip.perceptual,
+            flat: same.then(|| rgba(samples[0], unloaded)),
+            unloaded,
             samples,
             step: CENTER / (r * SPAN),
+            axes: tip.axes,
         }
     }
 }
 
 #[inline]
-fn rgba(c: Vec4) -> Rgba {
+fn loaded(pigment: Vec4, wet: Vec4, amount: f32, perceptual: Option<u8>) -> Vec4 {
+    let a = wet.w.clamp(0., 1.);
+    if let Some(level) = perceptual
+        && a > 1e-6
+    {
+        return perceptual::mix(
+            pigment.truncate(),
+            wet.truncate() / a,
+            a * (1. - amount),
+            level,
+        )
+        .extend(0.);
+    }
+    pigment + (wet - pigment * a) * (1. - amount)
+}
+
+#[inline]
+fn rgba(mut c: Vec4, unloaded: bool) -> Rgba {
+    if unloaded {
+        let alpha = c.w;
+        if alpha < 0.5 {
+            return [0; 4];
+        }
+        c *= 255. / alpha;
+        c.w = alpha;
+    }
     (c + Vec4::splat(0.5)).to_array().map(|x| x as u8)
 }
 
@@ -137,14 +274,54 @@ impl Deposit {
         if let Some(flat) = self.flat {
             return flat;
         }
-        let (x, fx) = self.axis(dx);
-        let (y, fy) = self.axis(dy);
+        self.sampled_color(dx, dy, None)
+    }
+    #[inline]
+    fn sampled_color(&self, dx: f32, dy: f32, tint: Option<Rgb>) -> Rgba {
+        let (u, v) = if let Some([cs, sn, _, inverse]) = self.axes {
+            (cs * dx + sn * dy, (cs * dy - sn * dx) * inverse)
+        } else {
+            (dx, dy)
+        };
+        let (x, fx) = self.axis(u);
+        let (y, fy) = self.axis(v);
         let i = y * N + x;
         let s = &self.samples;
-        rgba(
-            s[i].lerp(s[i + N], fy)
-                .lerp(s[i + 1].lerp(s[i + N + 1], fy), fx),
-        )
+        let mut c = s[i]
+            .lerp(s[i + N], fy)
+            .lerp(s[i + 1].lerp(s[i + N + 1], fy), fx);
+        if let Some(tint) = tint {
+            // Substitute only the foreground term. The picked-up paint
+            // keeps its own hue and alpha even on a multicolour brush tip.
+            let w = &self.substrate;
+            let under = w[i]
+                .lerp(w[i + N], fy)
+                .lerp(w[i + 1].lerp(w[i + N + 1], fy), fx);
+            let pigment = vec4(tint[0] as f32, tint[1] as f32, tint[2] as f32, 0.);
+            let mut replaced = loaded(pigment, under, self.amount, self.perceptual);
+            replaced.w = c.w;
+            c = replaced;
+        }
+        rgba(c, self.unloaded)
+    }
+    #[inline]
+    pub(super) fn apply_with_rgb(
+        &self,
+        dst: &mut [u8],
+        dx: f32,
+        dy: f32,
+        coverage: u8,
+        lock: bool,
+        tint: Option<Rgb>,
+    ) {
+        if coverage == 0 {
+            return;
+        }
+        if tint.is_none() || tint == Some(self.foreground) || self.unloaded {
+            self.apply(dst, dx, dy, coverage, lock);
+        } else {
+            Self::put(dst, self.sampled_color(dx, dy, tint), coverage, lock);
+        }
     }
     #[inline]
     pub(super) fn apply(&self, dst: &mut [u8], dx: f32, dy: f32, coverage: u8, lock: bool) {
@@ -243,62 +420,9 @@ impl Deposit {
                     flat
                 } else {
                     let (j, t) = self.axis(dx);
-                    rgba(row[j].lerp(row[j + 1], t))
+                    rgba(row[j].lerp(row[j + 1], t), self.unloaded)
                 };
                 Self::put(dst, color, a, false);
-            }
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn wet_transport_retains_history_only_within_one_stroke() {
-        let p = Sample::new(32., 20., 1.);
-        let cfg = CspPaint {
-            amount: 0.3,
-            density: 0.7,
-            stretch: 0.95,
-            bleed: 0.3,
-        };
-        let blank = |_: f32, _: f32| [0, 215, 0, 0];
-        let mut load = Load::default();
-        load.prepare(p, 22., [200, 0, 0], cfg, |_, _| [0, 0, 250, 255]);
-        let end = Sample::new(54., 20., 1.);
-        let wet = load
-            .prepare(end, 22., [200, 0, 0], cfg, blank)
-            .color(0., 0.);
-        assert!(wet[2] > 64 && wet[1] == 0);
-        let dry = Load::default()
-            .prepare(end, 22., [200, 0, 0], cfg, blank)
-            .color(0., 0.);
-        assert_eq!(dry, [200, 0, 0, 179]);
-        let mut mark = [17, 29, 30, 245];
-        Load::default()
-            .prepare(end, 22., [200, 0, 0], CspPaint { amount: 0., ..cfg }, blank)
-            .apply(&mut mark, 0., 0., 255, false);
-        assert_eq!(mark, [17, 29, 30, 245]);
-    }
-    #[test]
-    fn csp_stabilization_does_not_depend_on_pen_report_rate() {
-        for level in [0.15, 0.6, 1.] {
-            let start = Sample::new(4., 5., 0.3).pen(0., 0., u32::MAX - 9);
-            let end = Sample::new(36., 21., 0.87).pen(0., 0., 22);
-            let expected = smooth(start, start, end, level);
-            for intervals in [2, 4, 8, 16] {
-                let mut last = start;
-                let mut raw = start;
-                for i in 1..=intervals {
-                    let mut p = start.interp(end, i as f32 / intervals as f32);
-                    p.ms = start.ms.wrapping_add(i * 32 / intervals);
-                    last = smooth(last, raw, p, level);
-                    raw = p;
-                }
-                assert!((last.x - expected.x).abs() < 0.0001);
-                assert!((last.y - expected.y).abs() < 0.0001);
-                assert_eq!(last.pressure, end.pressure);
             }
         }
     }

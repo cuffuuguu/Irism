@@ -39,15 +39,17 @@ fn anchors(scene: &Scene) -> Vec<(Vec3, f32)> {
 /// Solve the distance needed by every point in camera space, accounting
 /// for near-side foreshortening, then centre the projected bounds.
 pub(super) fn fit(s: &Scene, c: &mut Camera, pad: f32) {
-    fit_aspect(s,c,pad,1.31);
+    fit_aspect(s, c, pad, 1.31);
 }
-fn fit_aspect(s:&Scene,c:&mut Camera,pad:f32,aspect:f32){
+fn fit_aspect(s: &Scene, c: &mut Camera, pad: f32, aspect: f32) {
     let mut points = anchors(s);
     if s.seat_guides {
-        for f in s.figures.iter().filter(|f|f.pose==Pose::Sit) {
-            let seat = f.world(f[Joint::Pelvis]).with_y(0.04*f.scale);
-            for x in [-0.22,0.22] {
-                for z in [-0.22,0.22] {points.push((seat+vec3(x,0.,z)*f.scale,0.045*f.scale));}
+        for f in s.figures.iter().filter(|f| f.pose == Pose::Sit) {
+            let seat = f.world(f[Joint::Pelvis]).with_y(0.04 * f.scale);
+            for x in [-0.22, 0.22] {
+                for z in [-0.22, 0.22] {
+                    points.push((seat + vec3(x, 0., z) * f.scale, 0.045 * f.scale));
+                }
             }
         }
     }
@@ -56,8 +58,8 @@ fn fit_aspect(s:&Scene,c:&mut Camera,pad:f32,aspect:f32){
     }
     let (u, v, axis) = c.basis();
     let k = (c.fov.to_radians() * 0.5).tan() / pad;
-    let height_scale=1f32.min(aspect*1.4).max(0.01);
-    let (x, y) = (k * aspect / height_scale, k/height_scale);
+    let height_scale = 1f32.min(aspect * 1.4).max(0.01);
+    let (x, y) = (k * aspect / height_scale, k / height_scale);
     let (mut lo, mut hi) = (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY));
     for &(p, r) in &points {
         lo = lo.min(p - Vec3::splat(r));
@@ -94,28 +96,100 @@ fn fit_aspect(s:&Scene,c:&mut Camera,pad:f32,aspect:f32){
     }
 }
 impl Scene {
+    /// Protect the requested gesture after both the page ratio and the actual
+    /// shoulder positions are known. A full-body fit here would erase the
+    /// foreground scale contrast the artist asked for.
+    pub(super) fn fit_foreground(&mut self, aspect: f32) {
+        use Joint::*;
+        if self.locks.camera || self.figures.len() != 1 || !aspect.is_finite() || aspect <= 0. {
+            return;
+        }
+        let reference = self.clone();
+        let c = self.camera;
+        let (right, up, axis) = c.basis();
+        let span = (0.5 * c.fov.to_radians()).tan() * 0.94 / (aspect * 1.4).min(1.);
+        for _ in 0..3 {
+            self.aim_signs(&reference, aspect);
+            let f = &self.figures[0];
+            let needed = |p: Vec3, radius: f32| {
+                let d = f.world(p) - c.focus;
+                let r = radius * f.scale;
+                let horizontal = (d.dot(right).abs() + r) / (aspect * span);
+                let vertical = (d.dot(up).abs() + r) / span;
+                horizontal.max(vertical).max(0.04) - d.dot(axis) + 0.25 * r
+            };
+            let mut distance = needed(f[Head], 0.155 * f.head_scale());
+            for (k, (wrist, palm)) in [(WristR, HandR), (WristL, HandL)].into_iter().enumerate() {
+                if f.peace[k].is_none() {
+                    continue;
+                }
+                let tip = f[palm] + (f[palm] - f[wrist]).normalize_or_zero() * 0.093;
+                distance = distance
+                    .max(needed(f[wrist], 0.038))
+                    .max(needed(f[palm], 0.069))
+                    .max(needed(tip, 0.062));
+            }
+            if distance <= self.camera.distance + 0.001 {
+                break;
+            }
+            self.camera.distance = distance.min(45.);
+        }
+        if !self.valid() {
+            *self = reference;
+        }
+    }
+
     /// Fit an initial shot to the actual page after sampling the bodies.
     /// Existing scenes, crops, intentional close-ups and negative space are
     /// never silently re-framed as the artist edits, switches or reopens them.
-    pub fn fit_new_study(&mut self, [w,h]:[usize;2]){
-        if self.locks.camera || w==0 || h==0 || self.figures.is_empty() || !self.props.is_empty() ||
-            self.registration.is_some() {return;}
-        let Ok(plan)=interpret_scene(&self.description) else{return};
-        let d=plan.plan.framing;
-        if (!plan.free_distance&&!d.full) || d.space!=0. || d.close || d.waist || d.portrait ||
-            d.cabin || d.moon || d.shoulder || d.tele {return;}
-        let near = self.figures.len()==1 && self.figures[0].peace.iter().any(Option::is_some)
-            && self.camera.distance < self.figures[0].scale*1.65 && !d.full;
-        if near {return;}
-        let mut c=self.camera;
-        let aspect=w as f32/h as f32;
-        fit_aspect(self,&mut c,1.13,aspect);
-        if d.low {
-            c.pitch=((0.12-c.focus.y)/c.distance).clamp(-0.88,-0.024).asin().to_degrees();
-            fit_aspect(self,&mut c,1.13,aspect);
+    pub fn fit_new_study(&mut self, [w, h]: [usize; 2]) {
+        if self.locks.camera
+            || w == 0
+            || h == 0
+            || self.figures.is_empty()
+            || !self.props.is_empty()
+            || self.registration.is_some()
+        {
+            return;
         }
-        floor(&mut c,0.055);
-        if c.valid(){self.camera=c;}
+        let Ok(plan) = interpret_scene(&self.description) else {
+            return;
+        };
+        let d = plan.plan.framing;
+        if (!plan.free_distance && !d.full)
+            || d.space != 0.
+            || d.close
+            || d.waist
+            || d.portrait
+            || d.cabin
+            || d.moon
+            || d.shoulder
+            || d.tele
+        {
+            return;
+        }
+        let near = self.figures.len() == 1
+            && self.figures[0].peace.iter().any(Option::is_some)
+            && self.camera.distance < self.figures[0].scale * 1.65
+            && !d.full;
+        if near {
+            self.fit_foreground(w as f32 / h as f32);
+            return;
+        }
+        let mut c = self.camera;
+        let aspect = w as f32 / h as f32;
+        fit_aspect(self, &mut c, 1.13, aspect);
+        if d.low {
+            c.pitch = ((0.12 - c.focus.y) / c.distance)
+                .clamp(-0.88, -0.024)
+                .asin()
+                .to_degrees();
+            fit_aspect(self, &mut c, 1.13, aspect);
+        }
+        floor(&mut c, 0.055);
+        if c.valid() {
+            self.camera = c;
+        }
     }
 }
 fn floor(c: &mut Camera, eye: f32) {
@@ -173,8 +247,9 @@ impl Direction {
                 head - v * (drop * scale) - u * if self.moon { 0.121 * scale } else { 0. };
             target.fov = if self.wide { [61., 55., 68.][i] } else { 27. };
             // A change of lens keeps the requested portrait framing.
-            target.distance = range * scale * (13.5f32.to_radians().tan()
-                / (target.fov.to_radians() * 0.5).tan());
+            target.distance = range
+                * scale
+                * (13.5f32.to_radians().tan() / (target.fov.to_radians() * 0.5).tan());
         } else if kinetic
             || self.rolled
             || self.low
@@ -288,7 +363,16 @@ pub fn alternate_views(base: &Scene, allowed: CameraFreedom, batch: u32) -> Vec<
     let no_pitch = bans(&mut expanded, PITCH, &mut excluded);
     let no_framing = bans(&mut expanded, FRAMING, &mut excluded);
     let level = Direction::exclusions(&mut expanded, &mut excluded);
-    let hints = Direction::read(&Words::new(expanded), level);
+    let words = Words::new(expanded);
+    let hints = Direction::read(&words, level);
+    let read_faces = base.figures.len() > 1 && phrase(&words, blocking::DIVERGE).is_some();
+    let foreground = base.figures.len() == 1
+        && base.camera.distance < 1.65 * base.figures[0].scale
+        && base.figures[0].peace.iter().any(Option::is_some)
+        && !hints.full
+        && !hints.tele
+        && !hints.portrait
+        && !hints.close;
     let evidence = atlas::Evidence::new(base);
     let mut entropy = explore::Choice(batch);
     let mut draw = || entropy.draw();
@@ -298,9 +382,11 @@ pub fn alternate_views(base: &Scene, allowed: CameraFreedom, batch: u32) -> Vec<
             break;
         }
         let mut c = base.camera;
-        let wide = hints.dynamic || hints.wide;
+        let wide = hints.dynamic || hints.wide || (foreground && base.camera.fov >= 55.);
         if allowed.direction {
-            c.yaw = if hints.cabin {
+            c.yaw = if foreground {
+                base.camera.yaw + (draw() - 0.5) * 48.
+            } else if hints.cabin {
                 180. + (draw() - 0.5) * 22.
             } else if hints.street {
                 (draw() - 0.5) * 35.
@@ -313,7 +399,9 @@ pub fn alternate_views(base: &Scene, allowed: CameraFreedom, batch: u32) -> Vec<
             };
         }
         if allowed.elevation {
-            c.pitch = if hints.cabin || hints.portrait || hints.moon {
+            c.pitch = if foreground {
+                (base.camera.pitch + (draw() - 0.5) * 42.).clamp(-60., 65.)
+            } else if hints.cabin || hints.portrait || hints.moon {
                 draw() * 17. - 8.5
             } else {
                 draw() * 56. - 19.
@@ -338,7 +426,9 @@ pub fn alternate_views(base: &Scene, allowed: CameraFreedom, batch: u32) -> Vec<
         if allowed.distance {
             let factor = 0.83 + 0.47 * draw();
             let before = (base.camera.fov.to_radians() / 2.).tan();
-            c.fov = if hints.cabin {
+            c.fov = if foreground {
+                (base.camera.fov + (draw() - 0.5) * 12.).clamp(if wide { 55. } else { 35. }, 85.)
+            } else if hints.cabin {
                 37. + 8. * draw()
             } else if wide {
                 54. + 19. * draw()
@@ -347,7 +437,11 @@ pub fn alternate_views(base: &Scene, allowed: CameraFreedom, batch: u32) -> Vec<
             };
             c.distance = (base.camera.distance * before * factor / (c.fov.to_radians() / 2.).tan())
                 .clamp(0.38, 42.);
-            if hints.cabin {
+            if foreground {
+                c.distance = c
+                    .distance
+                    .clamp(0.93 * base.camera.distance, 1.23 * base.camera.distance);
+            } else if hints.cabin {
                 c.distance = c.distance.clamp(1.75, 2.5);
             } else if !hints.portrait && !hints.close && !hints.moon && !base.figures.is_empty() {
                 fit(base, &mut c, 1.05 + 0.45 * draw());
@@ -393,6 +487,15 @@ pub fn alternate_views(base: &Scene, allowed: CameraFreedom, batch: u32) -> Vec<
             continue;
         }
         if base.figures.iter().any(|f| {
+            if read_faces {
+                // Do not promote a reverse angle that hides a requested
+                // contrast in gaze. The authored view is never replaced here.
+                let to_eye = (f.local(c.eye()) - f[Joint::Head]).normalize_or_zero();
+                let look = f.axes() * Quat::from_rotation_y(f.gaze.to_radians()) * Vec3::Z;
+                if look.dot(to_eye) < -0.15 {
+                    return true;
+                }
+            }
             c.project(f.world(f[Joint::Head]), 1024, 720)
                 .is_none_or(|[x, y, _]| !(16.0..1008.).contains(&x) || !(14.0..706.).contains(&y))
         }) {

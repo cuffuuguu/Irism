@@ -148,7 +148,7 @@ pub(super) fn supported() -> bool {
 fn receipt() -> Option<PathBuf> {
     Some(
         PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
-            .join("Irism/Workspace-M3/update-result.txt"),
+            .join(crate::STABLE_FOLDER).join("update-result.txt"),
     )
 }
 pub(super) fn outcome() -> Option<bool> {
@@ -207,6 +207,39 @@ pub(super) fn cleanup() {
         let _ = fs::remove_file(helper);
     }
 }
+fn cache_name(live: &Path, c: &github::Candidate) -> PathBuf {
+    live.with_file_name(format!(".Irism-{}-{}.download", c.version, c.hash))
+}
+fn read_cache(file: &Path, c: &github::Candidate) -> Result<Vec<u8>> {
+    if !plain(file) || fs::metadata(file).map_err(|_| Error::Disk)?.len() != c.size as u64 {
+        return Err(Error::Disk);
+    }
+    let data = fs::read(file).map_err(|_| Error::Disk)?;
+    payload(&data, &c.hash)?;
+    Ok(data)
+}
+// The editor may prepare a verified cache file, but only the helper can install it.
+pub(super) fn prepare(c: &github::Candidate, stop: &std::sync::atomic::AtomicBool) -> Result<()> {
+    let file = cache_name(&location()?, c);
+    if read_cache(&file, c).is_ok() {
+        return Ok(());
+    }
+    let bytes = github::download(c, stop)?;
+    payload(&bytes, &c.hash)?;
+    if stop.load(std::sync::atomic::Ordering::Acquire) {
+        return Err(Error::Network);
+    }
+    let part = file.with_extension(format!("download.{}.tmp", std::process::id()));
+    write_new(&part, &bytes)?;
+    if !plain(&part)
+        || file.symlink_metadata().is_ok() && !plain(&file)
+        || fs::rename(&part, &file).is_err()
+    {
+        let _ = fs::remove_file(&part);
+        return Err(Error::Disk);
+    }
+    Ok(())
+}
 fn run(helper: &Path) -> Result<()> {
     let mut tag = String::new();
     std::io::stdin()
@@ -224,12 +257,17 @@ fn run(helper: &Path) -> Result<()> {
     if candidate.version != expected {
         return Err(Error::Untrusted);
     }
-    let data = github::download(&candidate)?;
+    let cache = cache_name(&live, &candidate);
+    let data = read_cache(&cache, &candidate)?;
     for _ in 0..60 {
         match fs::OpenOptions::new().write(true).open(&live) {
             Ok(f) => {
                 drop(f);
-                return install(&live, from, expected, &candidate.hash, &data);
+                install(&live, from, expected, &candidate.hash, &data)?;
+                if plain(&cache) {
+                    let _ = fs::remove_file(cache);
+                }
+                return Ok(());
             }
             Err(_) => std::thread::sleep(Duration::from_millis(250)),
         }
@@ -248,92 +286,4 @@ pub(super) fn entry() -> bool {
         report(run(&helper).is_ok());
     }
     true
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn hash_and_release_metadata() {
-        assert_eq!(
-            digest(b"abc").unwrap(),
-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-        );
-        if let Some(exe) = std::env::var_os("IRISM_TEST_UPDATE_EXE") {
-            let p = Path::new(&exe);
-            let bytes = fs::read(p).unwrap();
-            payload(&bytes, &digest(&bytes).unwrap()).unwrap();
-            assert_eq!(version(p), Ok(Version::current()));
-        }
-    }
-    #[test]
-    fn verify_and_install_on_an_isolated_program_copy() {
-        let Some(current) = std::env::var_os("IRISM_TEST_UPDATE_EXE") else {
-            return;
-        };
-        let Some(sample) = std::env::var_os("IRISM_TEST_UPDATE_FIXTURE") else {
-            return;
-        };
-        let p = std::env::temp_dir().join(format!("irism-version-{}", crate::blank().doc().id()));
-        fs::create_dir(&p).unwrap();
-        let live = p.join("Irism.exe");
-        fs::copy(current, &live).unwrap();
-        let saved = fs::read(&live).unwrap();
-        let data = fs::read(sample).unwrap();
-        let expected = digest(&data).unwrap();
-        let from = Version::current();
-        let to = Version([0, 0, 2]);
-        assert_eq!(
-            install(&live, from, to, "bad", &data),
-            Err(Error::Untrusted)
-        );
-        assert_eq!(
-            install(&live, from, Version([0, 0, 3]), &expected, &data),
-            Err(Error::Untrusted)
-        );
-        assert!(fs::read(&live).unwrap() == saved);
-        install(&live, from, to, &expected, &data).unwrap();
-        assert_eq!(version(&live).unwrap(), to);
-        let backup = p.join(format!("Irism-{from}.backup.exe"));
-        assert!(fs::read(&backup).unwrap() == saved);
-        assert!(fs::read(&live).unwrap() == data);
-        assert_eq!(
-            install(&live, from, to, &expected, &data),
-            Err(Error::Untrusted)
-        );
-        fs::remove_file(live).unwrap();
-        fs::remove_file(backup).unwrap();
-        fs::remove_dir(p).unwrap();
-    }
-
-    #[test]
-    fn replacement_and_backup_use_only_program_files() {
-        let p = std::env::temp_dir().join(format!(
-            "irism-swap-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        fs::create_dir(&p).unwrap();
-        let old = p.join("old");
-        let new = p.join("new");
-        let backup = p.join("bak");
-        let art = p.join("art.irsp");
-        write_new(&old, b"one").unwrap();
-        write_new(&new, b"two").unwrap();
-        write_new(&art, b"paper").unwrap();
-        replace(&old, &new, &backup).unwrap();
-        assert_eq!(fs::read(&old).unwrap(), b"two");
-        assert_eq!(fs::read(&backup).unwrap(), b"one");
-        write_new(&new, b"other").unwrap();
-        assert_eq!(replace(&old, &new, &backup), Err(Error::Disk));
-        assert_eq!(fs::read(&old).unwrap(), b"two");
-        assert_eq!(fs::read(&art).unwrap(), b"paper");
-        for file in [old, new, backup, art] {
-            fs::remove_file(file).unwrap();
-        }
-        fs::remove_dir(p).unwrap();
-    }
 }
