@@ -119,12 +119,12 @@ impl crate::brush_library::mask::CustomDab<'_> {
         [x, y]: [usize; 2],
         pressure: f32,
         base: &[u8],
-        raw: &[u8; 5],
+        raw: &[u8; 6],
         dst: &mut [u8],
     ) -> u8 {
         let coverage = raw[4];
-        let amount =
-            (255. * self.apply_texture(x, y, f32::from(coverage) / 255., pressure)).round() as u8;
+        let amount = (f32::from(raw[5])
+            * self.apply_texture(x, y, f32::from(coverage) / 255., pressure)).round() as u8;
         if amount == 0 {
             dst.copy_from_slice(base);
             return 0;

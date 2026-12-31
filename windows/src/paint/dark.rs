@@ -689,7 +689,7 @@ unsafe fn items(a: &App, dc: HDC, d: &Dock, elements: Vec<Element>, floating: bo
     let info = a.work.doc().current();
     let doc = a.work.doc();
     let b = d.bottom;
-    let alt = !floating && pressed(VK_MENU);
+    let alt = !floating && a.menu_hints.visible();
     let mut prev_command: Option<i32> = None;
     let mut prev_tool: Option<i32> = None;
     for (r, what) in elements {

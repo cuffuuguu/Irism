@@ -1,7 +1,7 @@
 //! Local, distance-based watercolour transport for CSP imports.
-//! The reservoir belongs to one arm of one stroke. Its inputs are read from
-//! the immutable layer baseline, never from freshly stamped pixels. This
-//! avoids feedback that depends on tile order, packet rate or stamp spacing.
+//! The reservoir belongs to one arm of one stroke. All samples for a dab
+//! are read before its tiles are painted, including when picking up paint
+//! deposited earlier in the same stroke.
 use super::*;
 use glam::{Vec4, vec4};
 mod perceptual;
@@ -39,6 +39,7 @@ impl Default for Reservoir {
 }
 
 pub(super) struct Deposit {
+    build_density: u8,
     samples: [Vec4; CELLS],
     foreground: Rgb,
     substrate: [Vec4; CELLS],
@@ -219,6 +220,7 @@ impl Load {
             same &= output == samples[0];
         }
         Deposit {
+            build_density: 0,
             foreground: rgb,
             substrate: self.paint.0,
             amount: cfg.amount,
@@ -263,6 +265,12 @@ fn rgba(mut c: Vec4, unloaded: bool) -> Rgba {
 }
 
 impl Deposit {
+    pub(super) fn with_build_up(mut self, enabled: bool, density: f32) -> Self {
+        if enabled && !self.unloaded {
+            self.build_density = (255. * density).round() as u8;
+        }
+        self
+    }
     #[inline]
     fn axis(&self, d: f32) -> (usize, f32) {
         let x = (d * self.step + CENTER).clamp(0., (N - 1) as f32);
@@ -320,7 +328,7 @@ impl Deposit {
         if tint.is_none() || tint == Some(self.foreground) || self.unloaded {
             self.apply(dst, dx, dy, coverage, lock);
         } else {
-            Self::put(dst, self.sampled_color(dx, dy, tint), coverage, lock);
+            self.put(dst, self.sampled_color(dx, dy, tint), coverage, lock);
         }
     }
     #[inline]
@@ -329,16 +337,18 @@ impl Deposit {
             return;
         }
         let value = self.color(dx, dy);
-        Self::put(dst, value, coverage, lock);
+        self.put(dst, value, coverage, lock);
     }
     #[inline]
-    fn put(dst: &mut [u8], mut value: Rgba, coverage: u8, lock: bool) {
+    fn put(&self, dst: &mut [u8], mut value: Rgba, coverage: u8, lock: bool) {
         if value[3] == 0 {
             return;
         }
         let old = dst[3];
         // Wet pigment can recolour existing ink without erasing its opacity.
-        value[3] = if lock { old } else { old.max(value[3]) };
+        // Loaded paint fills a fraction of the remaining transparency.
+        // Use the greater of local deposition and transported pigment.
+        value[3] = if lock { old } else { (old + mul(255 - old, self.build_density)).max(value[3]) };
         if value[3] == 0 {
             return;
         }
@@ -422,7 +432,7 @@ impl Deposit {
                     let (j, t) = self.axis(dx);
                     rgba(row[j].lerp(row[j + 1], t), self.unloaded)
                 };
-                Self::put(dst, color, a, false);
+                self.put(dst, color, a, false);
             }
         }
     }

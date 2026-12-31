@@ -1,4 +1,4 @@
-# Building Irism 0.1.2 on Windows
+# Building Irism 0.1.3 on Windows
 
 Use the x64 MSVC Rust toolchain with Visual Studio C++ Build Tools and the Windows SDK. Build from the repository root in PowerShell.
 
@@ -9,7 +9,7 @@ cargo build --locked --release -p irism-win --bin Irism --lib
 
 The editor is written to `target/release/Irism.exe`. The drawing engine is in [core/src](core/src), the Windows application is in [windows/src](windows/src), and the local pose runtime scripts are in [tools/pose_lab](tools/pose_lab).
 
-A source build works for manual drawing without the pose models. To enable the local pose tools, place the complete `pose` directory from the matching [Windows release](https://github.com/cuffuuguu/Irism/releases/tag/v0.1.2) next to the executable. See [model notices](tools/pose_lab/MODEL-NOTICES.md) for attribution. The optional lighting and pose reference library is separate. Irism can fetch it after you opt in.
+A source build works for manual drawing without the pose models. To enable the local pose tools, place the complete `pose` directory from the matching [Windows release](https://github.com/cuffuuguu/Irism/releases/tag/v0.1.3) next to the executable. See [model notices](tools/pose_lab/MODEL-NOTICES.md) for attribution. The optional lighting and pose reference library is separate. Irism can fetch it after you opt in.
 
 A first build needs the locked dependencies. Once they are cached, add `--offline` to build without contacting the registry. For a separate workspace during development, launch `Irism.exe --separate-workspace`. This disables automatic program replacement in that instance.
 

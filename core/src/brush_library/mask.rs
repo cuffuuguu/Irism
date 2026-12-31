@@ -473,10 +473,18 @@ pub(super) fn curve(points: &[[f32; 2]], pressure: f32) -> f32 {
 }
 impl ImportedBrush {
     pub(crate) fn size_at(&self, q: f32) -> f32 {
-        curve(&self.mapping.size_curve, q)
+        if self.mapping.csp.is_some() {
+            super::csp::pressure_curve(&self.mapping.size_curve, q)
+        } else {
+            curve(&self.mapping.size_curve, q)
+        }
     }
     pub(crate) fn opacity_at(&self, q: f32) -> f32 {
-        curve(&self.mapping.opacity_curve, q)
+        if self.mapping.csp.is_some() {
+            super::csp::pressure_curve(&self.mapping.opacity_curve, q)
+        } else {
+            curve(&self.mapping.opacity_curve, q)
+        }
     }
     pub(crate) fn flow_at(&self, q: f32) -> f32 {
         self.mapping

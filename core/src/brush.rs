@@ -316,9 +316,9 @@ pub(crate) fn dab_geometry_motion(
         angle,
     }
 }
-// Four bytes of untextured wet pigment and one of accumulated coverage.
+// Four bytes of untextured pigment, accumulated coverage and peak opacity.
 // The scratch planes never enter the page, undo snapshots or brush library.
-pub(crate) const PAPER_TILES: usize = 64 * 1024 * 1024 / (AREA * 5);
+pub(crate) const PAPER_TILES: usize = 64 * 1024 * 1024 / (AREA * 6);
 pub(crate) struct Stroke {
     fence: Option<Box<overflow::Fence>>,
     hold_ms: u32,
@@ -340,7 +340,7 @@ pub(crate) struct Stroke {
     // trace stays an eraser for cleanup, history and line editing.
     material_tip: Tip,
     wet: Vec<wet::Load>,
-    pub(crate) paper: BTreeMap<u32, Vec<[u8; 5]>>,
+    pub(crate) paper: BTreeMap<u32, Vec<[u8; 6]>>,
     dynamics: Dynamics,
     imported: Option<Arc<ImportedBrush>>,
     to_next: f32,
@@ -834,8 +834,15 @@ impl Engine {
         let custom = imported.map(|v| v.dab_motion(rad * 2., s.dab_serial,input,s.seed,q));
         let shaped = custom.as_ref().is_some_and(|v| v.shaped());
         // A rotated rectangular mask can extend outside the inscribed circle.
-        let aa = d.feel.edge_width();
-        let range = rad + aa * 0.5;
+        // Solid CSP nibs feather inward. Do not shrink the logical diameter
+        // used for spacing, custom image tips, or the cursor.
+        let solid_round = !shaped && d.nib == Nib::Round && !s.dual.enabled
+            && imported.is_some_and(|b| b.format == BrushFormat::Sut);
+        let aa = if solid_round && d.feel.antialias == 3 { 1.5 } else { d.feel.edge_width() };
+        let inset = if solid_round {
+            (aa * 0.5).min((rad - 0.5).max(0.))
+        } else { 0. };
+        let range = rad + aa * 0.5 - inset;
         let paper = d.feel.paper(q);
         // Coverage is computed in tip-local coordinates. Only the canvas
         // bounds grow when CSP stretches one axis beyond 100%.
@@ -874,11 +881,12 @@ impl Engine {
         let [cs, sn] = copy.map_or([cs, sn], |m| m.vector([cs, sn]));
         let reflected = copy.is_some_and(|m| m.reflected);
         let opacity = imported.map_or(q, |v| v.opacity_at(q));
+        let pen_opacity = 1. - d.opacity_pressure * (1. - opacity);
         let (flow, factor) = imported.map_or((d.flow, 1.), |v| v.stamp_flow_motion(q, d, s.dab_serial,input));
         let peak = (alpha_scale
             * b.opacity as f32
             * flow
-            * (1. - d.opacity_pressure * (1. - opacity))
+            * pen_opacity
             * factor).clamp(0.,255.);
         let layer = &mut page.layers[index];
         let lock = layer.alpha_lock;
@@ -916,6 +924,15 @@ impl Engine {
             }
             let tip = wet::Footprint::new(rad * width_scale, aspect / width_scale, cs, sn, reflected)
                 .with_mixer(mixer).with_quality(d.feel.fine_blend);
+            // A loaded mixing brush picks up the previous dab, not just
+            // the layer as it was at pen-down. Freeze pickup before writing
+            // any tile so worker order cannot feed back into this stamp.
+            let loaded = d.build_up && cfg.amount > 0. && mixer.0 != 2
+                && imported.is_some_and(|m| m.format == BrushFormat::Sut);
+            let spray = imported.is_some_and(|m| m.is_spray());
+            let pickup = if loaded {
+                if linked { &layer.pigment } else { &layer.tiles }
+            } else { original };
             Some(s.wet[arm].prepare(p, tip, b.rgb, cfg, |x, y| {
                 if x < 0. || y < 0. || x >= page.w as f32 || y >= page.h as f32 {
                     return [0; 4];
@@ -924,16 +941,38 @@ impl Engine {
                 if side.is_some_and(|g| !g.allows(cols, x, y)) {
                     return [0; 4];
                 }
-                let mut c = original.read(cols, x, y, 0);
+                let (key, i) = crate::model::at(cols, x, y);
+                let mut c = if loaded && !spray
+                    && let Some(raw) = s.paper.get(&key)
+                    && let Some(pixel) = raw.get(i)
+                    && pixel[4] != 0
+                {
+                    // A continuous nib carries its untextured pigment.
+                    pixel[..4].try_into().unwrap()
+                } else if loaded && let Some(bare) = s.edge_live.as_ref()
+                    .and_then(|edge| edge.bare_pixel(key, i, linked))
+                {
+                    bare
+                } else {
+                    // Separate droplets interact through the painted surface.
+                    pickup.read(cols, x, y, 0)
+                };
                 if let Some(sel) = &self.selection {
                     c[3] = mul(c[3], sel.sample(x, y));
                 }
                 c
-            }))
+            }).with_build_up(loaded, cfg.density))
         } else {
             None
         };
         let stroke_paper = custom.as_ref().filter(|dab| wet.is_some() && dab.stroke_texture());
+        // Paper opacity belongs to the stroke, not to every spray particle.
+        // Combine the transmittance of the two tips for a dual brush.
+        let paper_limit = if stroke_paper.is_some() && imported.is_some_and(|m| m.is_spray()) {
+            let a = pen_opacity.clamp(0., 1.);
+            let combined = if s.dual.enabled { a + (1. - a) * a } else { a };
+            (combined * f32::from(b.opacity)).round() as u8
+        } else { 255 };
         let mut color = b.rgb;
         let mut carry = None;
         if wet.is_none() && !erase && matches!(d.nib, Nib::Water | Nib::Smudge) {
@@ -1330,7 +1369,7 @@ impl Engine {
                                     self.limit_hit = true;
                                     return;
                                 }
-                                raw.resize(AREA, [0; 5]);
+                                raw.resize(AREA, [0; 6]);
                             }
                             let sample = &mut raw[i];
                             let base = old.map_or(&[0u8; 4][..], |t| &t[j..j + 4]);
@@ -1339,6 +1378,7 @@ impl Engine {
                             }
                             w.apply_with_rgb(&mut sample[..4], dx, dy, a, lock, pixel_color);
                             sample[4] += mul(255 - sample[4], a);
+                            sample[5] = sample[5].max(paper_limit);
                             a = dab.project_wet([gx, gy], q, base, sample, dst);
                             if let Some(mask) = edge_mask.as_mut() {
                                 mask[i] = a;

@@ -40,8 +40,8 @@ fn group(tool: Tool) -> usize {
 }
 
 impl Shelf {
-    fn open(path: PathBuf, hwnd: HWND) -> Self {
-        if !path.is_file() {
+    fn open(path: PathBuf, hwnd: HWND, starter: Option<Lang>) -> Self {
+        if starter.is_none() && !path.is_file() {
             return Self::default();
         }
         let (requests, queue) = mpsc::sync_channel::<i64>(CAPACITY);
@@ -50,9 +50,14 @@ impl Shelf {
         let task = thread::Builder::new()
             .name("irism-subtools".into())
             .spawn(move || {
-                let Ok(db) = BrushLibrary::open(&path) else {
+                let Ok(mut db) = BrushLibrary::open(&path) else {
                     return;
                 };
+                // Keep the artist's existing catalogue usable even if a
+                // read-only workspace cannot install the optional brushes.
+                if let Some(lang) = starter {
+                    let _ = db.install_essentials(lang);
+                }
                 let Ok(entries) = db.catalogue() else {
                     return;
                 };
@@ -183,7 +188,10 @@ impl Shelf {
 
 impl App {
     pub(super) fn reload_subtools(&mut self) {
-        let mut next = Shelf::open(self.session.with_file_name("brushes.sqlite3"), self.hwnd);
+        self.load_subtools(None);
+    }
+    pub(super) fn load_subtools(&mut self, starter: Option<Lang>) {
+        let mut next = Shelf::open(self.session.with_file_name("brushes.sqlite3"), self.hwnd, starter);
         // Keep the current rows clickable while refreshing after an import.
         if next.loader.is_some() {
             next.entries = std::mem::take(&mut self.shelf.entries);

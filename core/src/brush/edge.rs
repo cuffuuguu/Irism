@@ -12,6 +12,13 @@ pub(super) struct Live {
 }
 
 impl Live {
+    /// Wet pickup can reach neighbouring tiles before touch() restores them.
+    pub(super) fn bare_pixel(&self, key: u32, i: usize, linked: bool) -> Option<Rgba> {
+        let (image, pigment) = self.saved.get(&key)?;
+        let tile = if linked { pigment } else { image };
+        Some(tile.as_ref().map_or([0; 4], |t| t[i * 4..i * 4 + 4].try_into().unwrap()))
+    }
+
     pub(super) fn touch(&mut self, layer: &mut Layer, key: u32) {
         self.restore(layer, key);
         self.touched.insert(key);

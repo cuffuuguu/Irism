@@ -355,12 +355,8 @@ impl ImportedBrush {
         if !(0.0..=5.).contains(&order) || order.fract() != 0. {
             unsupported = true
         }
-        let interval = match number("DualAutoIntervalType", 0.) as i32 {
-            1 => 0.02,
-            2 => 0.05,
-            3 => 0.10,
-            _ => (number("DualInterval", 10.) / 100.).clamp(0.001, 10.),
-        };
+        let interval = crate::brush_library::csp::auto_spacing(number("DualAutoIntervalType", 0.) as u8)
+            .unwrap_or_else(|| (number("DualInterval", 10.) / 100.).clamp(0.001, 10.));
         let size = number("DualSize", self.preset.size).clamp(0.25, 2048.);
         let scale = size / self.preset.size;
         if !(0.05..=10.).contains(&scale) {

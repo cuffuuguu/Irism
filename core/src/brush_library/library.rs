@@ -5,6 +5,8 @@ use rusqlite::{Connection, params};
 use std::{cell::RefCell, collections::VecDeque, io::Write};
 #[path = "batch.rs"]
 mod batch;
+#[path = "essentials.rs"]
+mod essentials;
 pub use batch::BrushBatch;
 
 pub struct BrushLibrary(Connection, RefCell<CatalogueCache>);

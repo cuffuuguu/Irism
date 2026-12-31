@@ -37,6 +37,7 @@ mod flow;
 mod freestyle;
 mod selection_tools;
 mod menu_skin;
+mod menu_hints;
 mod menu_tree;
 mod printing;
 mod pose_bridge;
@@ -188,6 +189,7 @@ struct App {
     sub_scroll: usize,
     shelf: subtools::Shelf,
     pen_keys:pen_keys::State,
+    menu_hints: menu_hints::Hints,
     packet:packet::Input,
     pen_identity:pen_identity::PenIdentity,
     pen_profiles:pen_profiles::Profiles,
@@ -305,6 +307,7 @@ impl App {
             sub_scroll: 0,
             shelf: Default::default(),
             pen_keys:Default::default(),
+            menu_hints:Default::default(),
             packet:Default::default(),
             pen_identity:Default::default(),
             pen_profiles:Default::default(),
@@ -638,6 +641,16 @@ fn pen_client_point(p: POINT, dpi: i32) -> (f32, f32) {
     (p.x as f32 * 96. / dpi, p.y as f32 * 96. / dpi)
 }
 unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<LRESULT> {
+    if m == WM_TIMER && w == menu_hints::TIMER {
+        a.menu_hints.tick(h);
+        return Some(0);
+    }
+    if matches!(m, WM_KILLFOCUS | WM_CANCELMODE) || (m == WM_ACTIVATE && w & 65535 == 0) {
+        a.menu_hints.clear(h);
+    }
+    if matches!(m, WM_KEYDOWN | WM_SYSKEYDOWN) && w as u16 != VK_MENU {
+        a.menu_hints.other_key(h);
+    }
     if m == WM_TIMER && w == pen_keys::WHEEL_TIMER {
         a.flush_wheel(h,false);
         return Some(0);
@@ -1074,13 +1087,30 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
                 && a.transform_ui.is_none() && a.liquify.is_none() && !a.shapes.reviewing() =>
         {
             let key = format!("ALT+F{}",w as u16 - VK_F1 + 1);
+            if !matches!(w as u16, VK_F13 | VK_F14) && !a.work.prefs.keys.contains_key(&key) {
+                return None;
+            }
+            a.menu_hints.dial();
             if let Some(cmd) = a.work.prefs.keys.get(&key).cloned() {
                 if !cmd.is_empty() { a.invoke_shortcut(h,&key,&cmd); }
-            } else if matches!(w as u16, VK_F13 | VK_F14) {
+            } else {
                 a.rotate_view(a.spaces.pen.ring_rotation(if w as u16 == VK_F13 { -5. } else { 5. }));
-            } else { return None; }
+            }
             InvalidateRect(h, null_mut(), 0);
             return Some(0);
+        }
+        WM_SYSKEYDOWN | WM_KEYDOWN if w as u16 == VK_MENU => {
+            if l & (1 << 30) == 0 && !pressed(VK_CONTROL) && !pressed(VK_SHIFT) {
+                a.menu_hints.begin(h);
+            }
+            a.sync_pointer_icon(h);
+            return None;
+        }
+        WM_SYSKEYUP | WM_KEYUP if w as u16 == VK_MENU => {
+            let dial = a.menu_hints.clear(h);
+            a.sync_pointer_icon(h);
+            // The dial already handled the chord. Don't activate the system menu on release.
+            return dial.then_some(0);
         }
         WM_KEYDOWN => {
             if w as u16 == VK_ESCAPE && a.drag == Drag::Idle && a.public_read.is_some() {
@@ -1097,7 +1127,7 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
             a.sync_pointer_icon(h);
         }
         WM_SYSKEYDOWN | WM_KEYUP | WM_SYSKEYUP
-            if matches!(w as u16, VK_MENU | VK_SPACE | VK_CONTROL) =>
+            if matches!(w as u16, VK_SPACE | VK_CONTROL) =>
         {
             a.sync_pointer_icon(h);
             if m == WM_SYSKEYDOWN || m == WM_SYSKEYUP {
@@ -1592,11 +1622,17 @@ fn main() {
                     let mut state=s.borrow_mut();
                     let app=state.as_mut().unwrap();
                     migration::welcome(app,hw,&dir,csp_import);
-                    app.reload_subtools();
                     app.show_active();
                 });
                 InvalidateRect(hw,null_mut(),0);
             }
+            // Wait until the migration decision and initial language are
+            // known. Generate the starter tips on the catalogue worker.
+            STATE.with(|s| {
+                if let Some(app) = s.borrow_mut().as_mut() {
+                    app.load_subtools(Some(app.work.lang()));
+                }
+            });
         }
         let mut message = MSG::default();
         while GetMessageW(&mut message, null_mut(), 0, 0) > 0 {

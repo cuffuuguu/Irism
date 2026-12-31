@@ -5,6 +5,48 @@ use crate::brush::modulation::{Motion, Input};
 use rusqlite::Row;
 mod finish;
 
+// Automatic pitch as a fraction of the stamp diameter, from the distances
+// between impressions in CSP vector strokes, sparse to dense.
+pub(super) fn auto_spacing(mode: u8) -> Option<f32> {
+    match mode {
+        1 => Some(0.12),
+        2 => Some(0.08),
+        3 => Some(0.04),
+        _ => None,
+    }
+}
+
+/// Evaluate CSP size and opacity graphs as clamped quadratic B-splines. Interior
+/// handles are controls, not samples. Solve the x coordinate of the local
+/// Bezier segment analytically, without allocating a flattened curve per dab.
+pub(super) fn pressure_curve(points: &[[f32; 2]], q: f32) -> f32 {
+    if points.len() < 3 {
+        return mask::curve(points, q);
+    }
+    if q <= points[0][0] { return points[0][1]; }
+    let last = points.len() - 1;
+    if q >= points[last][0] { return points[last][1]; }
+    let mut a = points[0];
+    for i in 1..last {
+        let b = points[i];
+        let next = points[i + 1];
+        let c = if i + 1 == last { next } else {
+            [(b[0] + next[0]) * 0.5, (b[1] + next[1]) * 0.5]
+        };
+        if q <= c[0] {
+            // Rationalized positive root. This form is stable for linear x too.
+            let u = b[0] - a[0];
+            let dx = q - a[0];
+            let den = u + (u * u + (c[0] - b[0] - u) * dx).max(0.).sqrt();
+            let t = if den > 0. { (dx / den).clamp(0., 1.) } else { 0. };
+            let s = 1. - t;
+            return (s * s * a[1] + 2. * s * t * b[1] + t * t * c[1]).clamp(0., 1.);
+        }
+        a = c;
+    }
+    points[last][1]
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Response {
     floor: f32,
@@ -30,19 +72,9 @@ impl Response {
             && self.points.iter().flatten().all(|v| (0.0..=1.).contains(v))
     }
     fn at(&self, q: f32) -> f32 {
-        let mut last = [0., 0.];
-        for &[x, y] in &self.points {
-            if q <= x {
-                let value = if x == last[0] {
-                    y
-                } else {
-                    last[1] + (y - last[1]) * ((q - last[0]) / (x - last[0]))
-                };
-                return self.floor + (1. - self.floor) * value;
-            }
-            last = [x, y];
-        }
-        self.floor + (1. - self.floor) * last[1]
+        // Keep the flat portions of paint-load and flow curves intact.
+        // A dry brush may have an explicit threshold before pigment starts.
+        self.floor + (1. - self.floor) * mask::curve(&self.points, q)
     }
 }
 
@@ -217,12 +249,7 @@ pub(super) fn configure(row: &Row<'_>, brush: &mut ImportedBrush) {
         brush.partial = true;
         brush.mapping.notices.push(BrushNotice::Control);
     }
-    d.spacing = match csp.auto_interval {
-        1 => 0.02,
-        2 => 0.05,
-        3 => 0.10,
-        _ => d.spacing,
-    };
+    d.spacing = auto_spacing(csp.auto_interval).unwrap_or(d.spacing);
     if enabled("FlickerReductionBySpeed") {
         csp.speed_stabilization = match number("FlickerReductionBySpeedType") {
             Some(1.) => Some(1),
@@ -351,7 +378,12 @@ impl ImportedBrush {
             return d.spacing;
         };
         let spacing = if d.spacing == self.preset.dynamics.spacing {
-            c.extended_spacing.unwrap_or(d.spacing)
+            match (c.auto_interval, d.spacing) {
+                // Previously imported presets kept the old auto spacing.
+                (1, 0.02) | (2, 0.05) | (3, 0.10) =>
+                    auto_spacing(c.auto_interval).unwrap_or(d.spacing),
+                _ => c.extended_spacing.unwrap_or(d.spacing),
+            }
         } else {
             d.spacing
         };
@@ -402,7 +434,15 @@ impl ImportedBrush {
     }
 
     pub(crate) fn csp_spacing_motion(&self, d: Dynamics, diameter: f32, q: f32, serial: u32,input:Input) -> f32 {
-        let width=(diameter*self.size_motion(input)).min(2048.);
-        (width * self.interval(d, q, serial,input)).max(0.42)
+        let mut width = (diameter * self.size_motion(input)).min(2048.);
+        // A spray can lay down particles wider than its scatter radius.
+        // Respect hand-set intervals and never increase the stamp count for
+        // fine mist by substituting a smaller particle diameter.
+        let auto = d.spacing == self.preset.dynamics.spacing
+            && self.mapping.csp.as_ref().and_then(|c| auto_spacing(c.auto_interval)).is_some();
+        if auto && let Some(group) = self.spray_motion(diameter, q, input) {
+            width = width.max(group.diameter);
+        }
+        (width * self.interval(d, q, serial, input)).max(0.42)
     }
 }
