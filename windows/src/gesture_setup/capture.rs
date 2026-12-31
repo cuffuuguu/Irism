@@ -32,8 +32,7 @@ unsafe extern "system" fn pad_proc(
         WM_CHAR => return 0,
         WM_KEYDOWN | WM_LBUTTONDOWN | WM_MBUTTONDOWN | WM_RBUTTONDOWN | WM_XBUTTONDOWN
         | WM_MOUSEWHEEL | WM_MOUSEHWHEEL | WM_MOUSEMOVE | WM_CAPTURECHANGED | WM_LBUTTONUP
-        | WM_MBUTTONUP | WM_RBUTTONUP | WM_XBUTTONUP | WM_POINTERDOWN | WM_POINTERUPDATE
-        | WM_POINTERUP | WM_POINTERLEAVE => {
+        | WM_MBUTTONUP | WM_RBUTTONUP | WM_XBUTTONUP => {
             SendMessageW(GetParent(h), BASE + m, w, l);
             return if matches!(m, WM_XBUTTONDOWN | WM_XBUTTONUP) {
                 1
@@ -74,7 +73,6 @@ unsafe fn within(pad: HWND, pt: POINT) -> bool {
 impl Setup {
     pub(super) unsafe fn stop(&mut self, h: HWND) {
         self.preview.drag = None;
-        self.held = None;
         self.waiting = false;
         if GetCapture() == GetDlgItem(h, PAD) {
             ReleaseCapture();
@@ -125,32 +123,19 @@ impl Setup {
                     caption(h, HINT, &words::issue(self.l, Issue::Reserved));
                 }
             }
-            WM_MOUSEMOVE if self.preview.drag.is_some() && self.held.is_none() => {
+            WM_MOUSEMOVE if self.preview.drag.is_some() => {
                 self.preview.moveto(pad, self.action(), (pt.x, pt.y));
                 InvalidateRect(pad, null_mut(), 0);
             }
-            WM_LBUTTONUP | WM_MBUTTONUP | WM_RBUTTONUP | WM_XBUTTONUP if self.held.is_none() => {
+            WM_LBUTTONUP | WM_MBUTTONUP | WM_RBUTTONUP | WM_XBUTTONUP => {
                 self.preview.drag = None;
                 if GetCapture() == pad {
                     ReleaseCapture();
                 }
             }
-            WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP | WM_POINTERLEAVE => {
-                if self.mode == Mode::WinTab && self.tablet.is_some() {
-                    return;
-                }
-                let mut p = POINTER_PEN_INFO::default();
-                let ok = m != WM_POINTERLEAVE
-                    && GetPointerPenInfo(w as u16 as u32, &mut p) != 0
-                    && p.pointerInfo.pointerFlags & POINTER_FLAG_CANCELED == 0
-                    && p.penFlags & (PEN_FLAG_ERASER | PEN_FLAG_INVERTED) == 0;
-                let contact = p.pointerInfo.pointerFlags & POINTER_FLAG_INCONTACT != 0;
-                let key = (ok && p.penFlags & PEN_FLAG_BARREL != 0).then_some(Key::Ink);
-                self.pen_input(h, key, p.pointerInfo.ptPixelLocation, ok && contact, false);
-            }
             WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN | WM_MOUSEWHEEL
             | WM_MOUSEHWHEEL => {
-                if self.held.is_some() {
+                if pen::promoted_mouse(GetMessageExtraInfo() as usize) {
                     return;
                 }
                 let wheel = matches!(m, WM_MOUSEWHEEL | WM_MOUSEHWHEEL);
@@ -200,59 +185,6 @@ impl Setup {
         } else if self.preview.active && !self.waiting {
             self.preview.begin(pad, self.action(), pt);
             InvalidateRect(pad, null_mut(), 0);
-        }
-    }
-    pub(super) unsafe fn pen_input(
-        &mut self,
-        h: HWND,
-        key: Option<Key>,
-        mut pos: POINT,
-        contact: bool,
-        wintab: bool,
-    ) {
-        let pad = GetDlgItem(h, PAD);
-        if GetCapture() == pad || GetForegroundWindow() != h {
-            return;
-        }
-        // An automatic tablet can report the same stroke through both APIs.
-        if self
-            .held
-            .is_some_and(|k| matches!(k, Key::Win(_)) != wintab)
-        {
-            return;
-        }
-        if ScreenToClient(pad, &mut pos) == 0 || !within(pad, pos) {
-            self.held = None;
-            self.preview.drag = None;
-            return;
-        }
-        let pt = (pos.x, pos.y);
-        let Some(key) = key else {
-            if self.held.take().is_some() || !contact {
-                self.preview.drag = None;
-            } else if self.preview.drag.is_some() {
-                self.preview.moveto(pad, self.action(), pt);
-                InvalidateRect(pad, null_mut(), 0);
-            } else {
-                self.touch(h, pt, Mods::current(0));
-            }
-            return;
-        };
-        if !self.waiting && self.action() == Action::Erase && !contact {
-            self.held = None;
-            self.preview.drag = None;
-            return;
-        }
-        if self.held == Some(key) {
-            if self.preview.drag.is_some() {
-                self.preview.moveto(pad, self.action(), pt);
-                InvalidateRect(pad, null_mut(), 0);
-            }
-            return;
-        }
-        if let Some(mods) = Mods::current(0) {
-            self.receive(h, Trigger::Pointer(Chord { key, mods }), Some(pt), 0);
-            self.held = Some(key);
         }
     }
 }

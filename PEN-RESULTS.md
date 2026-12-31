@@ -9,6 +9,7 @@
 | 裝置 | 相容性 |
 |---|---|
 | Wacom Intuos Pro M · Pro Pen 2 | 正常 |
+| Wacom Intuos Pro M · 觸控圈 | 正常 |
 | Wacom One 13 · 原廠筆 | 正常 |
 | HUION INSPIROY · 原廠筆 | 有部分問題 — 筆壓與板上快捷鍵正常，筆側鍵可能未依原設定運作，待複驗。 |
 

@@ -1,6 +1,13 @@
 //! Desktop painter layout. Side docks are independent and can collapse without
 //! changing the artist's file. Shared rectangles drive hit tests and painting.
 use super::*;
+use selection_tools::controls as selection_bar;
+
+impl App {
+    pub(crate) fn subtool_top(&self) -> i32 {
+        if self.work.tool.selection() { 49 } else { 75 }
+    }
+}
 pub const DARK_HEADER: i32 = 72;
 pub const DK_RAIL: i32 = 40;
 pub const PROP: [Slider; 7] = [
@@ -156,9 +163,10 @@ impl App {
                     as usize
             }
             Some(Pane::Properties) if sampling::active(self) => {
-                sampling::scroll(self, d.area(Pane::Properties), x, y, up);
+                let r = d.area(Pane::Properties);
+                sampling::scroll(self, if self.work.tool == Tool::Wand { selection_bar::sampler(r) } else { r }, x, y, up);
             }
-            Some(Pane::Properties) if !self.work.tool.comic() => {
+            Some(Pane::Properties) if !self.work.tool.comic() && !self.work.tool.selection() => {
                 self.work.brush.diameter = (self.work.brush.diameter * 1.15f32.powf(up as f32))
                     .round()
                     .clamp(1., 2048.)
@@ -188,11 +196,12 @@ impl Dock {
             (h / 36).clamp(22, 33)
         };
         // A minimum-height dock still has room for a single compact brush.
-        let sub_row = sub_row.min((height(Pane::Brush) - 99).max(20));
+        let space = height(Pane::Brush) - a.subtool_top() - if a.work.tool.selection() { 31 } else { 24 };
+        let sub_row = sub_row.min(space.max(20));
         let brush_rows = if a.work.tool == Tool::Bucket {
             BucketMode::ALL.len()
         } else {
-            ((height(Pane::Brush) - 99) / sub_row).max(0) as usize
+            (space / sub_row).max(0) as usize
         };
         let size_rows = ((height(Pane::Sizes) - 26) / 31).clamp(1, 7) as usize;
         let size_row = ((height(Pane::Sizes) - 26) / size_rows as i32).clamp(18, 57);
@@ -434,16 +443,14 @@ impl Dock {
                         rect(x + 3, y + 23, w - 6, 24),
                         Click::Menu(if a.work.tool.comic() {
                             "comic"
-                        } else if a.work.tool == Tool::Lasso {
+                        } else if a.work.tool.selection() {
                             "select"
                         } else {
                             "brush"
                         }),
                     ));
                 }
-                if a.work.tool == Tool::Lasso && h >= 78 {
-                    selection_tools::buttons(rect(x + 4, y + 49, w - 8, 24), v);
-                } else if h >= 99 {
+                if h >= 99 && !a.work.tool.selection() {
                     v.push((rect(x + 3, y + 49, w - 6, 24), Click::Cmd("brush.library")));
                 }
                 let ts = if grouped {
@@ -470,14 +477,18 @@ impl Dock {
                     v.push((
                         rect(
                             x + 3,
-                            y + 75 + i as i32 * self.sub_row,
+                            y + a.subtool_top() + i as i32 * self.sub_row,
                             w - 16,
                             self.sub_row - 1,
                         ),
                         item,
                     ))
                 }
-                if h > 75 && (a.work.tool != Tool::Lasso || h >= 99) {
+                if a.work.tool == Tool::Lasso && h >= 78 {
+                    let after = y + a.subtool_top() + self.brush_rows.min(count) as i32 * self.sub_row;
+                    selection_tools::buttons(rect(x + 4, after + 2, w - 8, 24), v);
+                }
+                if h > 75 && !a.work.tool.selection() {
                     v.push((
                         rect(x + 4, r.bottom - 24, w - 32, 20),
                         Click::Menu("favorites"),
@@ -496,6 +507,13 @@ impl Dock {
                         rect(x + 6, y + 25 + i as i32 * row, w - 12, row - 2),
                         Click::Cmd(id),
                     ));
+                }
+            }
+            Pane::Properties if a.work.tool.selection() => {
+                selection_bar::buttons(a, selection_bar::strip(r), v);
+                if a.work.tool == Tool::Wand {
+                    sampling::source_buttons(a, selection_bar::sources(r), v);
+                    sampling::details(a, selection_bar::sampler(r), v);
                 }
             }
             Pane::Properties if sampling::active(a) => {
@@ -604,7 +622,9 @@ impl Dock {
                         "layer.down",
                         "layer.up",
                         "layer.sampling",
+                        "menu.vector",
                         "layer.add",
+                        "vector.38140",
                         "layer.duplicate",
                         "layer.group",
                         "layer.merge",
@@ -615,11 +635,11 @@ impl Dock {
                     .into_iter()
                     .enumerate()
                     {
-                        let step = (w - 7) / 7;
+                        let step = (w - 7) / 8;
                         v.push((
                             rect(
-                                x + 4 + idx as i32 % 7 * step,
-                                y + 52 + idx as i32 / 7 * 28,
+                                x + 4 + idx as i32 % 8 * step,
+                                y + 52 + idx as i32 / 8 * 28,
                                 step - 1,
                                 26,
                             ),

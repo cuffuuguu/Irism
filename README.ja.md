@@ -50,13 +50,15 @@ Irism の正式名称は IriSpectrum です。すべての機能を、これか�
 
 構図 → ラフ → 清書 → 下塗り → 彩色 → 光と影 → 仕上げ
 
-![Irism · イラスト](./readme-assets/ja-illustration.png)
+![Irism · 3つの構図案](./readme-assets/ja-illustration.png)
+
+![Irism · 3D デッサン人形のポーズ編集](./readme-assets/ja-pose.png)
 
 **マンガ**
 
 ページ → コマ割り → ラフ → 清書 → セリフ → トーン
 
-![Irism · マンガ](./readme-assets/ja-comic.png)
+![Irism · マンガのコマ割り](./readme-assets/ja-comic.png)
 
 **白紙のキャンバス**
 

@@ -41,7 +41,7 @@ impl App {
         let d = self.dock();
         let count = self.subtool_count();
         let offset = self.sub_scroll.min(count.saturating_sub(d.brush_rows));
-        let start = offset + ((r.top - d.area(Pane::Brush).top - 75) / d.sub_row).max(0) as usize;
+        let start = offset + ((r.top - d.area(Pane::Brush).top - self.subtool_top()) / d.sub_row).max(0) as usize;
         match action {
             Click::LibraryBrush(id) => {
                 if !self.select_tip(id) {
@@ -72,7 +72,7 @@ impl App {
         }
         let d = self.dock();
         let panel = d.area(Pane::Brush);
-        let y1 = panel.top + 75;
+        let y1 = panel.top + self.subtool_top();
         let count = self.subtool_count();
         let offset = self.sub_scroll.min(count.saturating_sub(d.brush_rows));
         let n = count.min(d.brush_rows);
@@ -133,7 +133,7 @@ impl App {
         }
         let d = self.dock();
         let max = self.subtool_count().saturating_sub(d.brush_rows);
-        let top = d.area(Pane::Brush).top + 75;
+        let top = d.area(Pane::Brush).top + self.subtool_top();
         let y = self.hover.unwrap().1;
         let old = self.sub_scroll;
         if y <= top + 7 {

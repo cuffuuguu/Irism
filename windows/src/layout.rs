@@ -221,7 +221,7 @@ impl App {
         } else {
             v.push((
                 tool_group,
-                Click::Menu(if self.work.tool.comic() { "comic" } else { "brush" }),
+                Click::Menu(if self.work.tool.comic() { "comic" } else if self.work.tool.selection() { "select" } else { "brush" }),
             ));
         }
         for s in [
@@ -230,6 +230,14 @@ impl App {
             Slider::Steady,
             Slider::Layer,
         ] {
+            if self.work.tool.selection() && s != Slider::Layer {
+                if s == Slider::Diameter {
+                    let (modes, sources) = selection_tools::controls::compact(self);
+                    selection_tools::controls::buttons(self, modes, &mut v);
+                    sampling::source_buttons(self, sources, &mut v);
+                }
+                continue;
+            }
             if sampling::active(self) && s != Slider::Layer {
                 if s == Slider::Diameter {
                     sampling::source_buttons(self, sampling::light_area(self), &mut v);
@@ -264,7 +272,9 @@ impl App {
                 v.push((rect(x, 49, 32, 32), Click::Cmd(key)))
             }
         }
-        v.push((rect(panel + 14, 50, 120, 30), Click::Menu("favorites")));
+        if !self.work.tool.selection() {
+            v.push((rect(panel + 14, 50, 120, 30), Click::Menu("favorites")));
+        }
         v.push((rect(panel + 143, 50, 124, 30), Click::Menu("tools")));
         let height = ((self.bottom() - HEADER - 12) / TOOLS.len() as i32).clamp(25, 43);
         for (i, tool) in TOOLS.into_iter().enumerate() {
@@ -290,6 +300,7 @@ impl App {
         v.push((rect(panel + 95, 297, 33, 27), Click::Cmd("layer.sampling")));
         for (i, cmd) in [
             "layer.add",
+            "vector.38140",
             "layer.group",
             "layer.duplicate",
             "layer.remove",
@@ -298,7 +309,7 @@ impl App {
         .enumerate()
         {
             v.push((
-                rect(panel + 130 + i as i32 * 35, 297, 33, 27),
+                rect(panel + 130 + i as i32 * 28, 297, 26, 27),
                 Click::Cmd(cmd),
             ))
         }

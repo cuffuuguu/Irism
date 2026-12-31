@@ -35,14 +35,11 @@ struct Setup {
     l: Lang,
     download: crate::onboarding::LibraryTitle,
     draft: Draft,
-    mode: Mode,
-    tablet: Option<tablet::Tablet>,
     row: usize,
     options: Vec<Trigger>,
     preview: Preview,
     waiting: bool,
     pending: Option<Trigger>,
-    held: Option<Key>,
 }
 
 fn combo(f: &mut Form, id: i32, x: u16, y: u16, w: u16) {
@@ -63,19 +60,16 @@ unsafe fn list(h: HWND, id: i32, options: impl IntoIterator<Item = String>, idx:
 }
 
 impl Setup {
-    fn new(prefs: &Preferences, pen: &Bindings, mode: Mode) -> Self {
+    fn new(prefs: &Preferences, pen: &Bindings) -> Self {
         Self {
             l: prefs.lang,
             download: Default::default(),
             draft: Draft::new(prefs, pen),
-            mode,
-            tablet: None,
             row: 0,
             options: vec![],
             preview: Preview::default(),
             waiting: false,
             pending: None,
-            held: None,
         }
     }
     fn form(&self) -> Form {
@@ -258,33 +252,16 @@ impl Setup {
                 "기존 설정 유지",
             ],
         );
-        let profile = SendDlgItemMessageW(h, PROFILE, CB_GETCURSEL, 0, 0);
         caption(
             h,
             EXPLAIN,
-            if profile == 5 {
-                tr(
-                    l,
-                    [
-                        "Irism 筆鍵與滑鼠建議，未模擬多指觸控。",
-                        "Irism 笔键和鼠标建议，未模拟多指触控。",
-                        "ペンとマウス用の設定例です。\r\nマルチタッチ操作は含まれません。",
-                        "Irism pen and mouse suggestions. Multi-touch gestures are not simulated.",
-                        "Irism 펜과 마우스 추천입니다. 멀티 터치는 지원하지 않습니다.",
-                    ],
-                )
-            } else {
-                tr(
-                    l,
-                    [
-                        "選擇 Irism 建議的起點，或逐項設定。只會套用打勾的項目。",
-                        "选择 Irism 建议的起点，或逐项设置。只会应用勾选的项目。",
-                        "普段お使いのソフトに近い設定を選べます。\r\nチェックの付いた項目だけを保存します。",
-                        "Choose an Irism suggestion or set each action. Only checked items will be applied.",
-                        "Irism 추천을 선택하거나 직접 설정하세요. 체크된 항목만 적용됩니다.",
-                    ],
-                )
-            },
+            tr(l, [
+                "設定鍵盤和滑鼠，僅套用打勾的項目。筆側鍵請在環境設定中調整。",
+                "设置键盘和鼠标，仅应用勾选的项目。笔侧键请在环境设置中调整。",
+                "キーボードとマウスの設定です。チェックした項目だけを保存します。ペンのサイドボタンは環境設定で変更できます。",
+                "Only checked keyboard and mouse shortcuts are saved. Set pen buttons in Preferences.",
+                "선택한 키보드와 마우스 설정만 저장합니다. 펜 버튼은 환경 설정에서 변경하세요.",
+            ]),
         );
         for (i, &act) in ACTIONS.iter().enumerate() {
             let name = act.name(l);
@@ -438,9 +415,6 @@ impl Panel for Setup {
                     EndDialog(h, 0);
                     return 1;
                 }
-                if self.mode != Mode::Ink {
-                    self.tablet = tablet::Tablet::new(h).filter(|t| t.active(true));
-                }
                 self.refresh(h);
                 SetFocus(GetDlgItem(h, PAD));
                 return 0;
@@ -492,9 +466,6 @@ impl Panel for Setup {
             WM_CLOSE => {
                 EndDialog(h, 0);
             }
-            WM_DESTROY => {
-                self.tablet = None;
-            }
             WM_ACTIVATE if w as u16 == 0 => {
                 self.stop(h);
                 self.hint(h);
@@ -523,18 +494,6 @@ impl Panel for Setup {
                 }
             }
             WM_COMMAND if w >> 16 == 0 => return self.command(h, w as i32),
-            tablet::PACKET => {
-                if let Some(r) = self.tablet.as_ref().and_then(|t| t.read_status(w, l)) {
-                    let valid = !r.out_of_range && !r.overflow && !r.data.2;
-                    let key = if valid { Key::wintab(r.buttons) } else { None };
-                    self.pen_input(h, key, r.data.0, valid && r.data.1 > 0., true);
-                }
-            }
-            tablet::PROXIMITY if l & 65535 == 0 => {
-                if self.held.take().is_some() {
-                    self.preview.drag = None;
-                }
-            }
             _ if (capture::BASE..=capture::BASE + WM_POINTERLEAVE).contains(&m) => {
                 self.pad_input(h, m - capture::BASE, w, l);
             }
@@ -546,13 +505,12 @@ impl Panel for Setup {
 
 impl App {
     pub(super) unsafe fn gesture_intro(&mut self, h: HWND) -> Result<bool, String> {
-        let mut ui = Setup::new(&self.work.prefs, &self.spaces.pen, self.input_mode);
+        let mut ui = Setup::new(&self.work.prefs, &self.spaces.pen);
         ui.download = self.updates.guide_progress(self.work.lang());
         if let Some(t) = &self.tablet {
             t.active(false);
         }
         let out = ui.form().show(h, true, &mut ui);
-        ui.tablet = None;
         if let Some(t) = &self.tablet {
             t.active(true);
         }

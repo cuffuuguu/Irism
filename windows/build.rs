@@ -34,7 +34,6 @@ fn main() {
     println!("cargo:rerun-if-env-changed=IRISM_RC");
     let rc = match env::var("IRISM_RC") {
         Ok(s) => s.parse::<u16>().expect("IRISM_RC must be a number"),
-        Err(env::VarError::NotPresent) if version == "0.0.2" => 8,
         Err(env::VarError::NotPresent) => 0,
         Err(e) => panic!("Invalid IRISM_RC: {e}"),
     };

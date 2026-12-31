@@ -335,7 +335,19 @@ impl App {
             .iter_mut()
             .filter(|m| matches!(m.key.as_str(), "layer" | "cleanup"))
         {
-            group.add("menu.vector", title(l, 0)).divider = true;
+            if group.key == "layer" {
+                let index = group.items.iter().position(|item| item.key == "layer.add")
+                    .map_or(0, |i| i + 1);
+                let mut create = menu.items[0].clone();
+                create.enabled = group.items.iter().find(|item| item.key == "layer.add")
+                    .is_none_or(|item| item.enabled);
+                group.items.insert(index, create);
+                group.add("menu.vector", title(l, 0));
+                let tools = group.items.pop().unwrap();
+                group.items.insert(index + 1, tools);
+            } else {
+                group.add("menu.vector", title(l, 0)).divider = true;
+            }
         }
         menus.push(menu);
     }

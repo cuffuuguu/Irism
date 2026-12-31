@@ -1,4 +1,5 @@
 use crate::*;
+use rayon::prelude::*;
 use std::sync::Arc;
 mod refine;
 pub use refine::SelectionEdge;
@@ -110,23 +111,37 @@ impl Selection {
         let Some(b) = b else {
             return (mode != Combine::Intersect).then(|| a.clone());
         };
-        let l = a.rect[0].min(b.rect[0]);
-        let t = a.rect[1].min(b.rect[1]);
-        let r = a.rect[2].max(b.rect[2]);
-        let bot = a.rect[3].max(b.rect[3]);
-        let mut values = Vec::with_capacity((r - l) * (bot - t));
-        for y in t..bot {
-            for x in l..r {
-                let (s, d) = (a.sample(x, y), b.sample(x, y));
-                values.push(match mode {
+        let bounds = match mode {
+            Combine::Subtract => a.rect,
+            Combine::Intersect => [
+                a.rect[0].max(b.rect[0]), a.rect[1].max(b.rect[1]),
+                a.rect[2].min(b.rect[2]), a.rect[3].min(b.rect[3]),
+            ],
+            _ => [
+                a.rect[0].min(b.rect[0]), a.rect[1].min(b.rect[1]),
+                a.rect[2].max(b.rect[2]), a.rect[3].max(b.rect[3]),
+            ],
+        };
+        let [l, t, r, bot] = bounds;
+        if l >= r || t >= bot { return None; }
+        let mut values = vec![0; (r - l) * (bot - t)];
+        let merge = |(i, row): (usize, &mut [u8])| {
+            for (x, dst) in (l..r).zip(row) {
+                let (s, d) = (a.sample(x, i + t), b.sample(x, i + t));
+                *dst = match mode {
                     Combine::Add => s.max(d),
                     Combine::Subtract => mul(s, 255 - d),
                     Combine::Intersect => s.min(d),
                     _ => d,
-                });
+                };
             }
+        };
+        if values.len() >= 256 * 1024 && let Some(pool) = crate::parallel::workers() {
+            pool.install(|| values.par_chunks_exact_mut(r-l).enumerate().for_each(merge));
+        } else {
+            values.chunks_exact_mut(r-l).enumerate().for_each(merge);
         }
-        Self::trim([l, t, r, bot], values)
+        Self::trim(bounds, values)
     }
 }
 impl Engine {
@@ -243,8 +258,8 @@ impl Engine {
             }
             a=p;
         }
-        let mut diff=vec![0f32;r-l+2];
-        for (row,sub) in mask.chunks_exact_mut(r-l).zip(events.chunks_exact_mut(N)){
+        let scratch = || vec![0f32; r-l+2];
+        let raster = |diff: &mut Vec<f32>, (row, sub): (&mut [u8], &mut [Vec<f32>])| {
             diff.fill(0.);
             for xs in sub {
                 xs.sort_by(f32::total_cmp);
@@ -260,9 +275,18 @@ impl Engine {
                 }
             }
             let mut value=0.;
-            for (dst,delta) in row.iter_mut().zip(&diff){
+            for (dst,delta) in row.iter_mut().zip(diff.iter()){
                 value+=delta;
                 *dst=(value*(255./N as f32)).round() as u8;
+            }
+        };
+        if mask.len() >= 256 * 1024 && let Some(pool) = crate::parallel::workers() {
+            pool.install(|| mask.par_chunks_exact_mut(r-l)
+                .zip(events.par_chunks_exact_mut(N)).for_each_init(scratch, raster));
+        } else {
+            let mut diff = scratch();
+            for pair in mask.chunks_exact_mut(r-l).zip(events.chunks_exact_mut(N)) {
+                raster(&mut diff, pair);
             }
         }
         Ok(Selection::trim(rect, mask))

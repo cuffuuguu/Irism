@@ -2,6 +2,7 @@
 use super::icons::icon;
 use super::*;
 mod aids;
+mod lasso;
 pub(crate) mod dark;
 mod effects;
 mod flats;
@@ -430,7 +431,7 @@ unsafe fn controls(a: &App, dc: HDC) {
     fill(dc, rect(panel, HEADER, 1, a.h - HEADER), RULE);
     rule(dc, panel + 12, 296, PANEL - 24);
     rule(dc, panel + 12, 405, PANEL - 24);
-    sampling::paint_source(dc, a, sampling::light_area(a));
+    sampling::paint_source(dc, a, selection_tools::controls::compact(a).1);
     for (r, what) in a.layout() {
         if sampling::is_control(what) {
             continue;
@@ -520,6 +521,7 @@ unsafe fn controls(a: &App, dc: HDC) {
                 } else {
                     let title = match id {
                         "brush" | "comic" => a.work.brush_title(),
+                        "select" => a.work.tool.title(l),
                         "tools" => l.text("全部工具", "全ツール", "All tools"),
                         "favorites" => l.text("常用筆刷", "お気に入り", "Favourites"),
                         "blend" => doc.blend_title(doc.active(), l),
@@ -587,6 +589,7 @@ unsafe fn controls(a: &App, dc: HDC) {
                 }
             }
             Click::Cmd(key) => match key {
+                key if key.starts_with("combine.") => selection_tools::controls::draw(a,dc,r,key,hover),
                 key if key.starts_with("comic.") => {
                     boxy(dc, r, if hover { bg } else { WHITE }, 8);
                     label(dc, r, &a.comic_label(key), TEXT, 13, false, true);
@@ -842,14 +845,7 @@ unsafe fn overlay(a: &App, dc: HDC) {
         let mut points=Vec::<POINT>::with_capacity(8192);
         let flush=|points:&mut Vec<POINT>|{
             if points.is_empty(){return;}
-            let counts=vec![2u32;4096];
-            for (colour,width) in [(0x272c3d,3),(WHITE,1)]{
-                let pen=CreatePen(PS_SOLID,width,cr(colour));
-                let old=SelectObject(dc,pen);
-                PolyPolyline(dc,points.as_ptr(),counts.as_ptr(),(points.len()/2)as u32);
-                SelectObject(dc,old);
-                DeleteObject(pen);
-            }
+            lasso::stroke(dc,points,true);
             points.clear();
         };
         for (j,&y) in ys.iter().enumerate(){
@@ -915,12 +911,8 @@ unsafe fn overlay(a: &App, dc: HDC) {
             return;
         }
         match tool {
-            Tool::Lasso => {
-                for pair in pts.windows(2) {
-                    seg(pair[0], pair[1])
-                }
-                seg(first, last)
-            }
+            Tool::Lasso if !a.drawing_lasso() => lasso::path(a, dc),
+            Tool::Lasso => (),
             Tool::Rect | Tool::Box | Tool::Move | Tool::Frame | Tool::Text => {
                 let (p, q) = if tool == Tool::Move {
                     let [l, t, r, b] = a.work.e.selection().map_or(
@@ -1099,6 +1091,15 @@ unsafe fn draw_frame(
         a.tip.old = None;
     }
     let dc = a.tip.frame.as_ref().map_or(screen, |f| f.dc);
+    let drag_lasso = a.drawing_lasso();
+    let viewport = a.pan_rect();
+    if drag_lasso && !resize && dc != screen && EqualRect(&viewport, &ps.rcPaint) != 0
+        && a.work.e.dirty_bounds().is_none() && a.same_lasso_view()
+        && lasso::preview(a, dc, screen, viewport, true)
+    {
+        return (false, false);
+    }
+    a.navigation.lasso = None;
     let original = SaveDC(dc);
     let moving=a.pan_preview.get_mut().begin(matches!(a.drag, Drag::Pan(..))) && a.drag==Drag::Idle && !a.home.active;
     let view=a.pan_rect();
@@ -1229,6 +1230,10 @@ unsafe fn draw_frame(
         footer(a, dc)
     }
     RestoreDC(dc, original);
+    if drag_lasso {
+        lasso::save(a, dc, screen, viewport);
+        lasso::preview(a, dc, screen, viewport, false);
+    }
     if dc != screen {
         BitBlt(screen, 0, 0, r.right, r.bottom, dc, 0, 0, SRCCOPY);
         a.present_tip(screen);

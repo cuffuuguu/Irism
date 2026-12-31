@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 pub(super) mod chord;
 mod learn;
 mod navigation;
+pub(super) const WHEEL_TIMER: usize = 0x6b51;
 use chord::{Chord, Key, Mods};
 pub(super) const OPEN_QUICK: u32 = WM_APP + 234;
 // Code 4 already means zoom on a horizontal wheel.
@@ -59,6 +60,7 @@ pub(super) struct Bindings {
     ctrl_wheel: u8,
     driver_buttons: bool,
     pub(super) pan_wheels: bool,
+    pub(super) axis_zoom: bool,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     modified: BTreeMap<u16, Binding>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -74,6 +76,7 @@ impl Default for Bindings {
             ctrl_wheel: 0,
             driver_buttons: false,
             pan_wheels: false,
+            axis_zoom: false,
             modified: BTreeMap::new(),
             wheels: BTreeMap::new(),
         }
@@ -90,6 +93,8 @@ pub(super) struct State {
     once: [Option<Key>; 2],
     recent: Option<(Instant, Source, f32, f32)>,
     navigation: navigation::Hover,
+    wheel_start: Option<(u128, i32, i32, i32)>,
+    last_zoom: Option<Instant>,
     pen_pan: Option<Source>,
     pan_motion: bool,
     wheel_remainder: i32,
@@ -97,6 +102,10 @@ pub(super) struct State {
     pub trace: Vec<String>,
 }
 impl State {
+    fn horizontal_pulse(&mut self, x: i32, y: i32) {
+        self.navigation.horizontal(x, y);
+        self.last_zoom = None;
+    }
     pub(super) fn restart(&mut self) {
         let trace = std::mem::take(&mut self.trace);
         *self = Self { trace, ..Default::default() };
@@ -155,7 +164,10 @@ impl State {
         if cfg.driver_buttons {
             return None;
         }
-        let src = if key == Key::Wheel || (key == Key::Right && mods == Mods::Ctrl) {
+        let src = if key == Key::Wheel && cfg.axis_zoom {
+            self.navigation.wheel_origin(x, y, mods == Mods::Ctrl,
+                self.buttons & 4 != 0 || self.ink_barrel)?
+        } else if key == Key::Wheel || (key == Key::Right && mods == Mods::Ctrl) {
             self.navigation.origin(x, y, mods == Mods::Ctrl)?
         } else {
             self.pen_origin(x, y)?
@@ -308,13 +320,7 @@ impl Settings {
         f.label(201, [10, 240, 315, 69], &self.history);
         f.button(224, [10, 175, 151, 20], "");
         f.button(225, [173, 175, 152, 20], "");
-        f.label(226, [10, 199, 316, 24], migration::tr(l, [
-            "筆選單開不了，選「交給驅動」。懸空時誤縮放，選「全部平移」，滑鼠滾輪也會改為平移。",
-            "笔菜单打不开时，选“交给驱动”。悬停时误缩放，选“全部平移”，鼠标滚轮也会改为平移。",
-            "ペンのメニューが開かないときは［ドライバーに任せる］を選んでください。\r\n［移動のみ］にすると、ペンとマウスのホイールでズームせずに移動できます。",
-            "Choose Driver for the pen menu. If hovering zooms, Pan all switches all wheels to pan, including the mouse.",
-            "펜 메뉴가 안 열리면 ‘드라이버’를 선택하세요. 펜을 띄울 때 확대되면 ‘모두 이동’을 선택하세요. 마우스 휠도 이동으로 바뀝니다.",
-        ]));
+        f.button(227, [10, 199, 315, 19], "");
         f.button(
             222,
             [10, 150, 151, 20],
@@ -373,11 +379,22 @@ impl Settings {
                 migration::tr(l, ["滾輪：自動辨識", "滚轮：自动识别", "ホイール：自動判別", "Wheel · Auto", "휠 · 자동"])
             },
         );
+        caption(h, 227, if self.cfg.axis_zoom {
+            migration::tr(l, ["垂直滾動縮放，雙軸滾動平移", "垂直滚动缩放，双轴滚动平移",
+                "縦スクロールでズーム、2軸で移動",
+                "Vertical scroll to zoom, two axes to pan", "세로 스크롤로 확대/축소, 두 축으로 이동"])
+        } else {
+            migration::tr(l, ["滾輪與筆側鍵重疊時：筆側鍵優先", "滚轮与笔侧键重叠时：笔侧键优先",
+                "ホイールとペンの操作が重なる場合：ペンボタン優先",
+                "Ambiguous wheel input · Prefer pen button", "휠 입력이 겹칠 때 · 펜 버튼 우선"])
+        });
+        publishing::enable(h, 227, !self.cfg.pan_wheels && !self.cfg.driver_buttons && self.cfg.wheel == 0);
         for i in 105..=107 {
             publishing::enable(h, i, !self.cfg.driver_buttons);
         }
         for (i, b) in self.cfg.keys.iter().enumerate() {
-            caption(h, 100 + i as i32, b.label(self.l));
+            let action = if i == 0 && *b == Native { Pick } else { *b };
+            caption(h, 100 + i as i32, action.label(self.l));
         }
         for (i, option) in [(108, self.cfg.wheel), (109, self.cfg.ctrl_wheel)] {
             publishing::enable(h, i, !self.cfg.pan_wheels);
@@ -425,6 +442,7 @@ impl Panel for Settings {
                     },
                     224 => self.cfg.driver_buttons = !self.cfg.driver_buttons,
                     225 => self.cfg.pan_wheels = !self.cfg.pan_wheels,
+                    227 => self.cfg.axis_zoom = !self.cfg.axis_zoom,
                     221 => {
                         self.cfg.driver_buttons = false;
                         self.cfg.keys[0] = Pick;
@@ -438,6 +456,7 @@ impl Panel for Settings {
                     100..=107 => {
                         let key = &mut self.cfg.keys[w - 100];
                         *key = match *key {
+                            Native if w == 100 => Pan,
                             Native => Pick,
                             Pick => Pan,
                             Pan => Erase,
@@ -464,6 +483,66 @@ impl Panel for Settings {
     }
 }
 impl App {
+    // Only the first ambiguous vertical event needs to wait for a possible
+    // horizontal companion. Never reset the timer on each incoming packet.
+    pub(super) unsafe fn defer_axis_zoom(&mut self, h: HWND, w: usize, x: i32, y: i32, delta: i32) -> bool {
+        let cfg = &self.spaces.pen;
+        if !cfg.axis_zoom || cfg.driver_buttons || cfg.pan_wheels || cfg.wheel != 0
+            || Mods::current(w) != Some(Mods::Plain) || self.drag != Drag::Idle
+            || self.coach.is_some() || self.transform_ui.is_some() || self.liquify.is_some()
+            || self.shapes.reviewing() || self.home.active || !self.in_view(x,y)
+            || pen::mouse_origin().is_some()
+        { return false; }
+        let id = self.work.doc().id();
+        if let Some((owner, px, py, units)) = &mut self.pen_keys.wheel_start {
+            if *owner == id && px.abs_diff(x) <= 8 && py.abs_diff(y) <= 8 {
+                *units = units.saturating_add(delta);
+                return true;
+            }
+            self.flush_wheel(h, false);
+        }
+        if self.pen_keys.last_zoom.is_some_and(|t| t.elapsed().as_millis() <= 160) {
+            self.pen_keys.last_zoom = Some(Instant::now());
+            return false;
+        }
+        if !self.pen_keys.recent.is_some_and(|(t,src,px,py)| t.elapsed() < navigation::HOVER_GRACE
+            && (px-x as f32).hypot(py-y as f32) <= 10. && self.spaces.pen.side_fallback(src,true)==Pan)
+            || h.is_null() || SetTimer(h,WHEEL_TIMER,32,None) == 0
+        { return false; }
+        self.pen_keys.wheel_start = Some((id,x,y,delta));
+        true
+    }
+    pub(super) unsafe fn cancel_wheel(&mut self, h: HWND) {
+        KillTimer(h,WHEEL_TIMER);
+        self.pen_keys.wheel_start = None;
+        self.pen_keys.last_zoom = None;
+    }
+    pub(super) unsafe fn flush_wheel(&mut self, h: HWND, pan: bool) {
+        KillTimer(h,WHEEL_TIMER);
+        let Some((id,x,y,delta)) = self.pen_keys.wheel_start.take() else {return;};
+        if self.home.active || self.drag != Drag::Idle || id != self.work.doc().id()
+            || !self.in_view(x,y) || self.coach.is_some() || delta == 0 { return; }
+        if pan {
+            self.pan_wheel_units(delta);
+        } else {
+            self.pen_keys.last_zoom = Some(Instant::now());
+            self.zoom_to(x,y,1.15f32.powf(delta as f32 / 120.));
+            InvalidateRect(h,null_mut(),0);
+        }
+    }
+    pub(super) unsafe fn pan_companion(&mut self, h: HWND, x: i32, y: i32) {
+        if self.spaces.pen.driver_buttons || self.spaces.pen.pan_wheels { return; }
+        self.pen_keys.horizontal_pulse(x,y);
+        if !self.spaces.pen.axis_zoom { return; }
+        if let Some((_,px,py,_)) = self.pen_keys.wheel_start {
+            self.flush_wheel(h,px.abs_diff(x)<=8 && py.abs_diff(y)<=8);
+        }
+    }
+    fn pan_wheel_units(&mut self, delta: i32) {
+        let units = delta.saturating_mul(2).saturating_add(self.pen_keys.wheel_remainder);
+        self.pen_keys.wheel_remainder = units % 5;
+        self.pan.1 = self.pan.1.saturating_add(units / 5);
+    }
     // An unplug can lose the release for a hover gesture with no captured
     // pointer. Require both a removal notification and silence from its owner.
     // Mouse capture, a contacting tip and driver Ctrl+right pan are excluded.
@@ -792,6 +871,10 @@ impl App {
             if binding == Pan {
                 pan_source = Some(src);
             }
+        } else if binding == Native && key == Key::Right && mods == Mods::Plain
+            && !(self.spaces.pen.driver_buttons && self.pen_keys.pen_origin(x, y).is_some())
+        {
+            binding = Pick;
         }
         self.pen_keys.note(format!(
             "{}  →  {}",
@@ -861,8 +944,11 @@ impl App {
                     Some(Source::Mouse)
                 } else if self.spaces.pen.driver_buttons {
                     None
-                } else {
+                } else if !self.spaces.pen.axis_zoom {
                     self.pen_keys.navigation.origin(x, y, mods == Mods::Ctrl)
+                } else {
+                    self.pen_keys.navigation.wheel_origin(x, y, mods == Mods::Ctrl,
+                        self.pen_keys.buttons & 4 != 0 || self.pen_keys.ink_barrel)
                 };
                 let fallback = match src {
                     Some(Source::Mouse) => Pan,
@@ -871,11 +957,7 @@ impl App {
                 };
                 match fallback {
                     Pan => {
-                        let units = delta
-                            .saturating_mul(2)
-                            .saturating_add(self.pen_keys.wheel_remainder);
-                        self.pen_keys.wheel_remainder = units % 5;
-                        self.pan.1 = self.pan.1.saturating_add(units / 5);
+                        self.pan_wheel_units(delta);
                         self.pen_keys.note(format!(
                             "{} {}  →  {}",
                             src.unwrap_or_default().name_for(self.work.lang()),

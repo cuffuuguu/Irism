@@ -496,7 +496,12 @@ unsafe fn layer_thumbnail(
             32,
             pixels.as_ptr().cast(),
             false,
-        )
+        );
+        if info.kind == Kind::Vector {
+            let mark = rect(dx + 16, y + 22, 16, 16);
+            fill(dc,mark,FIELD);
+            icon(dc,mark,"menu.vector",ACTIVE,FIELD,15);
+        }
     }
 }
 pub(super) unsafe fn status_bar(
@@ -593,6 +598,15 @@ unsafe fn background(a: &App, dc: HDC, d: &Dock, z: Zone) {
             fill(dc, rect(x + 7, y + 112, w - 14, 1), RULE_DARK);
         }
         Pane::Properties if a.work.tool.comic() => (),
+        Pane::Properties if a.work.tool.selection() => {
+            use selection_tools::controls as bar;
+            if a.work.tool == Tool::Wand {
+                sampling::paint_source(dc, a, bar::sources(r));
+                sampling::paint_details(dc, a, bar::sampler(r));
+            } else if !bar::visible(a) {
+                label(dc, bar::strip(r), LassoMode::Fill.title(a.work.lang()), INK, 13, false, true);
+            }
+        }
         Pane::Properties if sampling::paint_source(dc, a, d.brush_preview()) => sampling::paint_details(dc, a, r),
         Pane::Properties => {
             if a.work.tool.paints() {
@@ -701,6 +715,7 @@ unsafe fn items(a: &App, dc: HDC, d: &Dock, elements: Vec<Element>, floating: bo
                 }
                 let id = match p {
                     Pane::Brush if a.work.tool == Tool::Bucket => "bucket",
+                    Pane::Brush if a.work.tool.selection() => a.work.tool.code(),
                     Pane::Brush => "ink",
                     Pane::Properties => "brush.options",
                     Pane::Sizes => "sizes",
@@ -1024,6 +1039,7 @@ unsafe fn items(a: &App, dc: HDC, d: &Dock, elements: Vec<Element>, floating: bo
                     prev_command = Some(r.right);
                 }
                 match id {
+                    key if key.starts_with("combine.") => selection_tools::controls::draw(a,dc,r,key,over),
                     key if key.starts_with("sel.lasso.") => {
                         let on = a.work.lasso_mode().command() == key;
                         let bg = if on { SELECT } else if over { HOVER } else { FIELD };
@@ -1177,6 +1193,7 @@ unsafe fn items(a: &App, dc: HDC, d: &Dock, elements: Vec<Element>, floating: bo
                     }
                     _ => {
                         let active = match id {
+                            "menu.vector" => info.kind == Kind::Vector,
                             "layer.clip" => info.clip,
                             "layer.alpha" => info.alpha_lock,
                             "layer.lock" => info.locked,

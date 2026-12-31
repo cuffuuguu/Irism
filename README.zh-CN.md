@@ -50,13 +50,15 @@ Irism 会用 3D 人偶摆出几种姿势，配合不同的镜头位置，让你�
 
 构图 → 草稿 → 清稿 → 底色 → 上色 → 光影 → 打磨
 
-![Irism · 插画](./readme-assets/zh-CN-illustration.png)
+![Irism · 三张候选构图](./readme-assets/zh-CN-illustration.png)
+
+![Irism · 3D 人偶编辑器](./readme-assets/zh-CN-pose.png)
 
 **漫画**
 
 分页 → 分格 → 草稿 → 清稿 → 对白 → 网点
 
-![Irism · 漫画](./readme-assets/zh-CN-comic.png)
+![Irism · 漫画分格](./readme-assets/zh-CN-comic.png)
 
 **空白画布**
 

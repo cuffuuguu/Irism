@@ -6,7 +6,7 @@
 
 Windows에서 일러스트를 그리는 작업을 기준으로 비교했습니다. 실제로 쓸 수 있는 레이어 수는 메모리와 그림에 따라 달라집니다. 원본을 보관하고 납품에 쓸 프로그램에서 사본을 다시 열어 보세요.
 
-| 항목 | Irism 0.0.2 | CLIP STUDIO PAINT PRO / EX |
+| 항목 | Irism 0.1.0 | CLIP STUDIO PAINT PRO / EX |
 |---|---|---|
 | 지원 환경 | Windows x64 | [Windows, macOS, iPad, Android 등][csp-1] |
 | 레이어 한도 | 페이지당 2,048개, 캔버스 최대 9,600만 화소 | [파일당 10,000개][csp-2] |

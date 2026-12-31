@@ -637,6 +637,10 @@ fn pen_client_point(p: POINT, dpi: i32) -> (f32, f32) {
     (p.x as f32 * 96. / dpi, p.y as f32 * 96. / dpi)
 }
 unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<LRESULT> {
+    if m == WM_TIMER && w == pen_keys::WHEEL_TIMER {
+        a.flush_wheel(h,false);
+        return Some(0);
+    }
     if m==WM_TIMER && w==paint::pan::TIMER {
         a.pan_idle(h);
         return Some(0);
@@ -1019,6 +1023,9 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
             let delta = (w >> 16) as i16 as i32;
             let before=(a.pan,a.zoom,a.work.angle);
             if a.in_view(x as i32,y as i32)&&a.bound_wheel(delta,m==WM_MOUSEHWHEEL,w,x as i32,y as i32){
+                if m == WM_MOUSEHWHEEL && before.1 == a.zoom && a.work.angle == before.2 {
+                    a.pan_companion(h,x as i32,y as i32);
+                }
                 if a.zoom!=before.1 || a.work.angle!=before.2 {InvalidateRect(h,null_mut(),0);}
                 else if a.pan!=before.0 {a.pan_changed(h);}
                 return Some(0);
@@ -1040,8 +1047,20 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
                     a.work.e.doc().layer_count().saturating_sub(a.slots()) as i32,
                 ) as usize;
             } else {
+                if a.defer_axis_zoom(h,w,x as i32,y as i32,delta) { return Some(0); }
                 a.zoom_to(x as _, y as _, 1.15f32.powf(delta as f32 / 120.))
             }
+        }
+        WM_KEYDOWN | WM_SYSKEYDOWN
+            if matches!(w as u16, VK_F13 | VK_F14)
+                && (pressed(VK_MENU) || (m == WM_SYSKEYDOWN && l & (1 << 29) != 0))
+                && !pressed(VK_CONTROL) && !pressed(VK_SHIFT)
+                && !a.home.active && a.drag == Drag::Idle && a.coach.is_none()
+                && a.transform_ui.is_none() && a.liquify.is_none() && !a.shapes.reviewing() =>
+        {
+            a.rotate_view(if w as u16 == VK_F13 { -5. } else { 5. });
+            InvalidateRect(h, null_mut(), 0);
+            return Some(0);
         }
         WM_KEYDOWN => {
             if w as u16 == VK_ESCAPE && a.drag == Drag::Idle && a.public_read.is_some() {
@@ -1148,6 +1167,7 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
         WM_ACTIVATE => {
             let on = w & 65535 != 0;
             if !on {
+                a.cancel_wheel(h);
                 a.hide_tip(h);
                 a.tilt = (0., 0.);
                 a.twist = None;
@@ -1230,11 +1250,15 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
     if a.windows_dirty {
         a.sync_palettes()
     }
-    if !a.work.is_brushing() {
+    let lasso_motion = a.drawing_lasso()
+        && matches!(m, WM_MOUSEMOVE | WM_POINTERUPDATE | tablet::PACKET);
+    if !a.work.is_brushing() && !lasso_motion {
         a.paint_palettes()
     }
     if let Some(clip) = a.coach.as_ref().and_then(|panel| panel.live_rect(a.dpi)) {
         InvalidateRect(h, &clip, 0);
+    } else if lasso_motion {
+        InvalidateRect(h, &a.pan_rect(), 0);
     } else if (a.drag == Drag::Liquify || a.drag == Drag::Draw && a.work.is_brushing())
         && a.work.angle == 0.
         && !a.work.mirror_x

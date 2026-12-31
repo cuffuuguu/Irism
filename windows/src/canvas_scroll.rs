@@ -96,6 +96,7 @@ impl App {
             if self.spaces.pen.uses_driver_buttons() || !self.bound_wheel(delta, true, 0, x, y) {
                 return None;
             }
+            self.pan_companion(h, x, y);
         } else {
             let horizontal = m == WM_HSCROLL;
             let bar = if horizontal { SB_HORZ } else { SB_VERT };

@@ -177,6 +177,9 @@ pub(super) fn tool(a: &App, t: Tool) -> Tip {
 
 pub(super) fn command(a: &App, id: &str) -> Option<Tip> {
     let l = a.work.lang();
+    if let Some((name, hint)) = selection_tools::controls::hint(l, id) {
+        return Some(Tip::new(name, hint).with_key(a, id));
+    }
     if let Some(mode) = selection_tools::mode(id) {
         return Some(Tip::new(mode.title(l), mode.hint(l)).with_key(a, id));
     }
@@ -459,6 +462,14 @@ pub(super) fn command(a: &App, id: &str) -> Option<Tip> {
                 "このレイヤーの表示を切り替えます。",
                 "Show or hide this layer.",
             ),
+        ),
+        "vector.38140" => Tip::new(
+            crate::migration::tr(l, ["新增向量圖層","新建矢量图层","新規ベクターレイヤー","New vector layer","벡터 레이어 추가"]),
+            crate::migration::tr(l, ["畫線後可調整控制點與線寬。","画线后可调整控制点和线宽。","描いた後で制御点や線幅を調整できます。","Edit points and line width after drawing.","그린 후 제어점과 선 굵기를 조정합니다."]),
+        ),
+        "menu.vector" => Tip::new(
+            crate::migration::tr(l, ["向量線與控制點","矢量线与控制点","ベクター線と制御点","Vector strokes and control points","벡터 선과 제어점"]),
+            crate::migration::tr(l, ["繪製、修正或擦除向量線。","绘制、修正或擦除矢量线。","ベクター線の描画・修正・消去。","Draw, correct or erase vector strokes.","벡터 선을 그리고 수정하거나 지웁니다."]),
         ),
         "layer.add" => Tip::new(
             l.text("新增圖層", "新規レイヤー", "New layer"),

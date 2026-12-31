@@ -6,7 +6,7 @@
 
 以 Windows 插画工作为主。实际可用图层数受内存和画面内容影响。请保留原稿，转换后用交付方的软件重新打开副本。
 
-| 项目 | Irism 0.0.2 | CLIP STUDIO PAINT PRO / EX |
+| 项目 | Irism 0.1.0 | CLIP STUDIO PAINT PRO / EX |
 |---|---|---|
 | 平台 | Windows x64 | [Windows、macOS、iPad、Android 等][csp-1] |
 | 图层上限 | 每页 2,048 层，画布最多 9,600 万像素 | [每个文件 10,000 层][csp-2] |

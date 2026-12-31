@@ -50,13 +50,15 @@ Irism 會用 3D 人偶排出幾種姿勢和鏡位，並排比較三張或四張�
 
 構圖 → 草稿 → 清稿 → 底色 → 上色 → 光影 → 打磨
 
-![Irism · 插畫](./readme-assets/zh-TW-illustration.png)
+![Irism · 三張候選構圖](./readme-assets/zh-TW-illustration.png)
+
+![Irism · 3D 人偶編輯器](./readme-assets/zh-TW-pose.png)
 
 **漫畫**
 
 分頁 → 分格 → 草稿 → 清稿 → 對白 → 網點
 
-![Irism · 漫畫](./readme-assets/zh-TW-comic.png)
+![Irism · 漫畫分格](./readme-assets/zh-TW-comic.png)
 
 **空白畫布**
 

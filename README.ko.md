@@ -50,13 +50,15 @@ Irism의 정식 명칭은 IriSpectrum입니다. 모든 기능은 앞으로도 �
 
 구도 → 스케치 → 선 정리 → 밑색 → 채색 → 빛과 그림자 → 마무리
 
-![Irism · 일러스트](./readme-assets/ko-illustration.png)
+![Irism · 세 가지 구도 제안](./readme-assets/ko-illustration.png)
+
+![Irism · 3D 인체 모델 편집기](./readme-assets/ko-pose.png)
 
 **만화**
 
 페이지 → 칸 나누기 → 스케치 → 선 정리 → 대사 → 톤
 
-![Irism · 만화](./readme-assets/ko-comic.png)
+![Irism · 만화 칸 나누기](./readme-assets/ko-comic.png)
 
 **빈 캔버스**
 

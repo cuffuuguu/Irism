@@ -9,6 +9,7 @@ Based on reports across builds. Working means basic drawing was confirmed.
 | Device | Compatibility |
 |---|---|
 | Wacom Intuos Pro M · Pro Pen 2 | Working |
+| Wacom Intuos Pro M · Touch Ring | Working |
 | Wacom One 13 · included pen | Working |
 | HUION INSPIROY · included pen | Some issues — Pressure and tablet shortcuts work. The pen buttons may not follow their assigned actions. A retest is pending. |
 

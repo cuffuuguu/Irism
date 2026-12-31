@@ -69,7 +69,7 @@ impl Action {
     pub(super) fn options(self) -> Vec<Trigger> {
         use Key::*;
         use Mods::*;
-        let mut list = match self {
+        match self {
             Pan => vec![plain(Space), plain(Middle), key("H"), button(Right, Ctrl)],
             Zoom => vec![
                 plain(Wheel),
@@ -93,13 +93,7 @@ impl Action {
             ],
             Pick => vec![Trigger::AltPick, key("I"), plain(Right)],
             Erase => vec![key("E"), button(Right, Alt), button(Middle, Alt)],
-        };
-        for k in [Ink, Win(2), Win(3)] {
-            for m in [Plain, Shift, Ctrl] {
-                list.push(button(k, m));
-            }
         }
-        list
     }
 }
 
@@ -142,18 +136,6 @@ impl Trigger {
                             "가로 휠",
                         ],
                     ),
-                    Key::Ink => tr(
-                        l,
-                        [
-                            "Ink 筆側鍵",
-                            "Ink 笔侧键",
-                            "Ink サイドボタン",
-                            "Ink barrel",
-                            "Ink 펜 버튼",
-                        ],
-                    ),
-                    Key::Win(n) if l == Lang::Ja => &format!("WinTab ボタン{}", n - 1),
-                    Key::Win(n) => &format!("WinTab {}", n - 1),
                     _ => return c.name(l),
                 };
                 if c.mods == Mods::Plain {
@@ -196,8 +178,7 @@ fn suggestion(profile: usize, action: Action) -> Option<Trigger> {
         (3, Rotate | Erase) => return None,
         (4, Pan) => plain(Middle),
         (4, Zoom) => button(Space, Ctrl),
-        (5, Pan) => plain(Win(3)),
-        (5, Pick) => plain(Win(2)),
+        (5, Pan | Pick) => return None,
         (5, Undo) => plain(X1),
         (5, Redo) => plain(X2),
         (5, Rotate | Erase) => return None,
@@ -268,6 +249,8 @@ impl Draft {
                     Pointer(c) => {
                         c.key.wheel()
                             || self.pen.side_action(*c) == a.button()
+                            || (a == Pick && c.key == Key::Right && c.mods == Mods::Plain
+                                && self.pen.button(*c) == Binding::Native)
                             || (a == Pan && matches!(c.key, Key::Space | Key::Middle))
                     }
                     AltPick => true,
@@ -354,14 +337,17 @@ impl Draft {
             }
             Pointer(c) => {
                 let pen = matches!(c.key, Key::Ink | Key::Win(_));
-                if pen && self.pen.uses_driver_buttons() {
+                if pen {
                     return Err(Driver);
                 }
                 if c.key == Key::Space && (!matches!(a, Pan | Zoom | Rotate) || c.mods == Mods::Alt)
                 {
                     return Err(Wrong);
                 }
-                let old = self.pen.side_action(*c);
+                let old = match self.pen.side_action(*c) {
+                    Binding::Native if c.key == Key::Right && c.mods == Mods::Plain => Binding::Pick,
+                    action => action,
+                };
                 if old != a.button() && !confirm {
                     if old != Binding::Native {
                         return Err(Replace(old));
@@ -443,9 +429,6 @@ impl Draft {
                     let default_pan = a == Pan
                         && matches!(c.key, Key::Middle | Key::Space)
                         && pen.button(*c) == Binding::Native;
-                    // A Ctrl+barrel binding may currently match only through
-                    // the second side button's fallback. Pin an explicit
-                    // selection before another row can change that button.
                     if !default_pan && pen.button(*c) != a.button() {
                         pen.set_button(*c, a.button());
                     }

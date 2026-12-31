@@ -3,6 +3,7 @@
 use super::*;
 use crate::migration::tr;
 mod preview;
+pub(crate) mod controls;
 
 type Owner = (u128, u64, usize, u32);
 
@@ -77,6 +78,11 @@ pub(super) fn edge_hint(edge: SelectionEdge, l: Lang) -> &'static str {
 }
 
 impl App {
+    pub(crate) fn sync_polygon_mode(&mut self) {
+        if self.polygon_active() {
+            self.polygon.combine = self.work.combine;
+        }
+    }
     fn polygon_owner(&self) -> Owner {
         let d = self.work.doc();
         (d.id(), d.version(), d.page_index(), d.current().id)

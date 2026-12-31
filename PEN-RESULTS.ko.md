@@ -9,6 +9,7 @@
 | 기종 | 작동 상태 |
 |---|---|
 | Wacom Intuos Pro M · Pro Pen 2 | 정상 |
+| Wacom Intuos Pro M · 터치 링 | 정상 |
 | Wacom One 13 · 기본 펜 | 정상 |
 | HUION INSPIROY · 기본 펜 | 일부 문제 있음 — 필압과 본체 단축키는 정상입니다. 펜 측면 버튼이 설정대로 작동하지 않는다는 보고가 있어 재확인이 필요합니다. |
 

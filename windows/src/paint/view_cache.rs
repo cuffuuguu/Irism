@@ -6,6 +6,7 @@ use super::*;
 #[derive(Default)]
 pub(crate) struct Navigation {
     last: Option<FrameKey>,
+    pub(super) lasso: Option<pointer_preview::Frame>,
     settle: Option<Instant>,
 }
 
@@ -14,7 +15,7 @@ struct FrameKey {
     layout: [i32; 9],
     doc: (u128, usize, u64),
     transform: [u32; 4],
-    display: (bool, bool, bool),
+    display: (bool, bool, bool, bool, bool, bool),
 }
 impl App {
     // Use the identical area filter for the stationary frame, both pan
@@ -75,9 +76,9 @@ impl App {
             smooth,
         );
     }
-    pub(super) fn moving_camera(&mut self, resize: bool) -> bool {
+    fn frame_key(&self) -> FrameKey {
         let view = self.pan_rect();
-        let key = FrameKey {
+        FrameKey {
             layout: [
                 self.w,
                 self.h,
@@ -100,8 +101,14 @@ impl App {
                 self.zoom.to_bits(),
                 self.work.angle.to_bits(),
             ],
-            display: (self.painter(), self.focus, self.history),
-        };
+            display: (self.painter(), self.focus, self.history, self.work.mirror_x, self.work.view.mirror_y, self.selection_border()),
+        }
+    }
+    pub(super) fn same_lasso_view(&self) -> bool {
+        self.navigation.lasso.is_some() && self.navigation.last.as_ref() == Some(&self.frame_key())
+    }
+    pub(super) fn moving_camera(&mut self, resize: bool) -> bool {
+        let key = self.frame_key();
         let refresh = !resize
             && self.painter()
             && !self.focus

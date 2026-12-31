@@ -50,13 +50,15 @@ All the processing needed to create your artwork happens on your device, so you 
 
 Compose → Sketch → Clean lines → Flats → Colour → Light → Polish
 
-![Irism · Illustration](./readme-assets/en-illustration.png)
+![Irism · Three composition studies](./readme-assets/en-illustration.png)
+
+![Irism · 3D pose editor](./readme-assets/en-pose.png)
 
 **Comics**
 
 Pages → Panels → Sketch → Clean lines → Dialogue → Tone
 
-![Irism · Comics](./readme-assets/en-comic.png)
+![Irism · Comic panel layout](./readme-assets/en-comic.png)
 
 **Blank canvas**
 

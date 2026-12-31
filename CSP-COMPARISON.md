@@ -6,7 +6,7 @@
 
 Windows 插畫工作流程。表中的上限還會受記憶體和畫稿內容影響。請保留原稿，轉檔後在交付端重開副本。
 
-| 項目 | Irism 0.0.2 | CLIP STUDIO PAINT PRO / EX |
+| 項目 | Irism 0.1.0 | CLIP STUDIO PAINT PRO / EX |
 |---|---|---|
 | 平台 | Windows x64 | [Windows、macOS、iPad、Android 等][csp-1] |
 | 圖層上限 | 每頁 2,048 層，畫布最多 9,600 萬像素 | [每檔 10,000 層][csp-2] |

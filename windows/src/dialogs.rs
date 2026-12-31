@@ -687,6 +687,9 @@ impl App {
                     if ok {
                         self.flow.record(id, &arg)
                     }
+                    if ok && id.starts_with("combine.") {
+                        self.sync_polygon_mode();
+                    }
                     if ok && (id.starts_with("sel.") || id.starts_with("tool.")) {
                         self.cancel_polygon();
                         if let Some(mode) = selection_tools::mode(id) {

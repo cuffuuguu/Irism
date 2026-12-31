@@ -181,6 +181,6 @@ impl App {
         {
             return false;
         }
-        Lead::get(self).is_some()
+        self.drawing_lasso() || Lead::get(self).is_some()
     }
 }
