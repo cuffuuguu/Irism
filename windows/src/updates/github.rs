@@ -47,6 +47,9 @@ pub(super) struct Candidate {
     url: String,
 }
 fn parse(data: &[u8], current: Version) -> Result<Option<Candidate>> {
+    parse_channel(data, current, false)
+}
+fn parse_channel(data: &[u8], current: Version, rc: bool) -> Result<Option<Candidate>> {
     let release: Release = serde_json::from_slice(data).map_err(|_| Error::Untrusted)?;
     let tag = &release.tag_name;
     let version =
@@ -59,7 +62,7 @@ fn parse(data: &[u8], current: Version) -> Result<Option<Candidate>> {
     {
         return Err(Error::Untrusted);
     }
-    if version <= current {
+    if version < current || (!rc && version == current) {
         return Ok(None);
     }
     if !release.immutable {
@@ -299,6 +302,10 @@ fn request(
 pub(super) fn latest(current: Version) -> Result<Option<Candidate>> {
     let api = format!("https://api.github.com/repos/{REPO}/releases/latest");
     parse(&get(&api, 2 * 1024 * 1024)?, current)
+}
+pub(super) fn latest_for_rc(current: Version) -> Result<Option<Candidate>> {
+    let api = format!("https://api.github.com/repos/{REPO}/releases/latest");
+    parse_channel(&get(&api, 2 * 1024 * 1024)?, current, true)
 }
 pub(super) fn verify_data(volumes: &[super::atlas::Volume]) -> Result<()> {
     let api = format!("https://api.github.com/repos/{REPO}/releases/tags/{DATA_TAG}");

@@ -22,6 +22,7 @@ pub(super) unsafe fn run(
     let previous=pen.clone();
     if calibration::pressure_page(h,prefs,pen,profile,mode,progress())?
         && gesture_setup::shortcuts_page(h,prefs,pen,progress())? {
+        gesture_setup::special::ring::edit(h,prefs,pen,true,progress())?;
         gesture_setup::special::edit(h,prefs,pen,mode,nested,progress())?;
     }
     Ok(original!=(*profile,prefs.gamma) || *pen!=previous || prefs.keys!=old_keys)

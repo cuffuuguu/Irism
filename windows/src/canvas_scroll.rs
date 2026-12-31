@@ -88,15 +88,29 @@ impl App {
         y: i32,
     ) -> Option<LRESULT> {
         let code = w as u16 as i32;
-        let before = (self.pan, self.zoom);
-        if m == WM_HSCROLL && matches!(code, SB_LINELEFT | SB_LINERIGHT) && self.in_view(x, y) {
+        let before = (self.pan, self.zoom, self.work.angle);
+        if m == WM_VSCROLL && matches!(code, SB_LINEUP | SB_LINEDOWN) && self.in_view(x,y)
+            && self.transform_ui.is_none() && self.liquify.is_none() && !self.shapes.reviewing()
+        {
+            let delta = if code == SB_LINEUP { 1 } else { -1 };
+            if !self.bound_wheel(delta, false, 0, x, y)
+                && !self.defer_axis_zoom(h, 0, x, y, delta)
+            {
+                self.zoom_to(x, y, self.spaces.pen.wheel_zoom(delta));
+            }
+        } else if m == WM_HSCROLL && matches!(code, SB_LINELEFT | SB_LINERIGHT) && self.in_view(x, y) {
             // Posted line pulses over the canvas can arrive thousands of
             // times per second. Don't redraw panels or move a whole line.
             let delta = if code == SB_LINELEFT { -1 } else { 1 };
             if self.spaces.pen.uses_driver_buttons() || !self.bound_wheel(delta, true, 0, x, y) {
                 return None;
             }
-            self.pan_companion(h, x, y);
+            if self.zoom == before.1 && self.spaces.pen.scroll(pen_keys::chord::Chord {
+                key: pen_keys::chord::Key::Horizontal,
+                mods: pen_keys::chord::Mods::Plain,
+            }) == 0 {
+                self.pan_companion(h, x, y);
+            }
         } else {
             let horizontal = m == WM_HSCROLL;
             let bar = if horizontal { SB_HORZ } else { SB_VERT };
@@ -122,7 +136,7 @@ impl App {
             let dest = max / 2 - pos;
             self.set_axis_pan(usize::from(!horizontal), dest);
         }
-        if self.zoom != before.1 {
+        if self.zoom != before.1 || self.work.angle != before.2 {
             InvalidateRect(h, null_mut(), 0);
         } else if self.pan != before.0 {
             self.pan_changed(h);

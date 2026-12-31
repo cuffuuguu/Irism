@@ -10,7 +10,7 @@ pub(crate) mod guide;
 const ZOOM_SPEED: i32 = 228;
 const ZOOM_REVERSE: i32 = 229;
 const SHORTCUTS: i32 = 230;
-const SPEEDS: [u16; 8] = [50, 75, 100, 125, 150, 200, 300, 400];
+pub(super) const SPEEDS: [u16; 8] = [50, 75, 100, 125, 150, 200, 300, 400];
 pub(super) const WHEEL_TIMER: usize = 0x6b51;
 use chord::{Chord, Key, Mods};
 pub(super) const OPEN_QUICK: u32 = WM_APP + 234;
@@ -65,9 +65,14 @@ pub(super) struct Bindings {
     ctrl_wheel: u8,
     driver_buttons: bool,
     pub(super) pan_wheels: bool,
-    pub(super) axis_zoom: bool,
-    zoom_percent: u16,
-    reverse_zoom: bool,
+    pub(super) zoom_percent: u16,
+    pub(super) reverse_zoom: bool,
+    pub(super) reverse_rotation: bool,
+    pub(super) rotation_percent: u16,
+    // The legacy axis_zoom was false even for untouched profiles.
+    pub(super) vertical_zoom: bool,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) ring_keys: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     modified: BTreeMap<u16, Binding>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -83,17 +88,39 @@ impl Default for Bindings {
             ctrl_wheel: 0,
             driver_buttons: false,
             pan_wheels: false,
-            axis_zoom: false,
             zoom_percent: 100,
             reverse_zoom: false,
+            reverse_rotation: false,
+            rotation_percent: 100,
+            vertical_zoom: true,
+            ring_keys: BTreeMap::new(),
             modified: BTreeMap::new(),
             wheels: BTreeMap::new(),
         }
     }
 }
 impl Bindings {
-    fn zoom_percent(&self) -> u16 {
+    pub(super) fn zoom_percent(&self) -> u16 {
         if SPEEDS.contains(&self.zoom_percent) { self.zoom_percent } else { 100 }
+    }
+    pub(super) fn rotation_percent(&self) -> u16 {
+        if SPEEDS.contains(&self.rotation_percent) { self.rotation_percent } else { 100 }
+    }
+    pub(crate) fn ring_rotation(&self, degrees: f32) -> f32 {
+        let step = degrees * (self.rotation_percent() as f32 / 100.);
+        if self.reverse_rotation { -step } else { step }
+    }
+    pub(super) fn dial_step(&self, command: &str) -> Option<(f32, f32)> {
+        match command {
+            "view.left" => Some((1., self.ring_rotation(-15.))),
+            "view.right" => Some((1., self.ring_rotation(15.))),
+            "view.in" | "view.out" => {
+                let inward = (command == "view.in") ^ self.reverse_zoom;
+                let step = self.zoom_percent() as f32 / 100.;
+                Some((1.25_f32.powf(if inward { step } else { -step }), 0.))
+            }
+            _ => None,
+        }
     }
     pub(crate) fn wheel_zoom(&self, delta: i32) -> f32 {
         let sign = if self.reverse_zoom { -1. } else { 1. };
@@ -183,9 +210,8 @@ impl State {
         if cfg.driver_buttons {
             return None;
         }
-        let src = if key == Key::Wheel && cfg.axis_zoom {
-            self.navigation.wheel_origin(x, y, mods == Mods::Ctrl,
-                self.buttons & 4 != 0 || self.ink_barrel)?
+        let src = if key == Key::Wheel && cfg.vertical_zoom {
+            self.navigation.wheel_origin(x, y)?
         } else if key == Key::Wheel || (key == Key::Right && mods == Mods::Ctrl) {
             self.navigation.origin(x, y, mods == Mods::Ctrl)?
         } else {
@@ -342,7 +368,7 @@ impl Settings {
         f.label(201, [10, 265, 315, 51], &self.history);
         f.button(224, [10, 175, 151, 20], "");
         f.button(225, [173, 175, 152, 20], "");
-        f.button(227, [10, 199, 315, 19], "");
+        f.button(227, [10, 199, 315, 19], gesture_setup::special::ring::title(l));
         f.button(
             222,
             [10, 150, 151, 20],
@@ -401,16 +427,6 @@ impl Settings {
                 migration::tr(l, ["滾輪：自動辨識", "滚轮：自动识别", "ホイール：自動判別", "Wheel · Auto", "휠 · 자동"])
             },
         );
-        caption(h, 227, if self.cfg.axis_zoom {
-            migration::tr(l, ["垂直滾動縮放，雙軸滾動平移", "垂直滚动缩放，双轴滚动平移",
-                "縦スクロールでズーム、2軸で移動",
-                "Vertical scroll to zoom, two axes to pan", "세로 스크롤로 확대/축소, 두 축으로 이동"])
-        } else {
-            migration::tr(l, ["滾輪與筆側鍵重疊時：筆側鍵優先", "滚轮与笔侧键重叠时：笔侧键优先",
-                "ホイールとペンの操作が重なる場合：ペンボタン優先",
-                "Ambiguous wheel input · Prefer pen button", "휠 입력이 겹칠 때 · 펜 버튼 우선"])
-        });
-        publishing::enable(h, 227, !self.cfg.pan_wheels && !self.cfg.driver_buttons && self.cfg.wheel == 0);
         caption(h, ZOOM_REVERSE, migration::tr(l, if self.cfg.reverse_zoom {
             ["縮放方向 · 反轉","缩放方向 · 反转","ズーム方向・反転","Zoom direction · Reversed","확대/축소 방향 · 반대로"]
         } else {
@@ -488,7 +504,14 @@ impl Panel for Settings {
                     },
                     224 => self.cfg.driver_buttons = !self.cfg.driver_buttons,
                     225 => self.cfg.pan_wheels = !self.cfg.pan_wheels,
-                    227 => self.cfg.axis_zoom = !self.cfg.axis_zoom,
+                    227 => match gesture_setup::special::ring::edit(h, &mut self.prefs, &mut self.cfg, false, Default::default()) {
+                        Ok(true) => caption(h,200,migration::tr(self.l,[
+                            "按「套用」儲存滑動圈設定。","点击“应用”保存触控环设置。",
+                            "［適用］で設定を保存します。","Press Apply to save dial settings.","적용을 눌러 링 설정을 저장하세요."
+                        ])),
+                        Ok(false) => {},
+                        Err(e) => caption(h,200,&e),
+                    },
                     ZOOM_REVERSE => self.cfg.reverse_zoom = !self.cfg.reverse_zoom,
                     SHORTCUTS => {
                         if let Err(message) = guide::show(h, self.l) { msg(h,&message,MB_ICONERROR); }
@@ -533,15 +556,34 @@ impl Panel for Settings {
     }
 }
 impl App {
+    pub(super) unsafe fn invoke_shortcut(&mut self, h: HWND, key: &str, cmd: &str) {
+        let pen = &self.spaces.pen;
+        if pen.ring_keys.get(key).is_some_and(|v| v == cmd)
+            && let Some((factor, degrees)) = pen.dial_step(cmd)
+        {
+            if self.home.active || self.drag != Drag::Idle || self.coach.is_some()
+                || self.transform_ui.is_some() || self.liquify.is_some() || self.shapes.reviewing()
+            { return; }
+            if degrees != 0. {
+                self.rotate_view(degrees);
+            } else {
+                let (x,y) = self.center();
+                self.zoom_to(x,y,factor);
+            }
+            if !h.is_null() { InvalidateRect(h, null_mut(), 0); }
+        } else {
+            self.invoke(h, cmd);
+        }
+    }
     // Only the first ambiguous vertical event needs to wait for a possible
     // horizontal companion. Never reset the timer on each incoming packet.
     pub(super) unsafe fn defer_axis_zoom(&mut self, h: HWND, w: usize, x: i32, y: i32, delta: i32) -> bool {
         let cfg = &self.spaces.pen;
-        if !cfg.axis_zoom || cfg.driver_buttons || cfg.pan_wheels || cfg.wheel != 0
+        if !cfg.vertical_zoom || cfg.driver_buttons || cfg.pan_wheels || cfg.wheel != 0
             || Mods::current(w) != Some(Mods::Plain) || self.drag != Drag::Idle
             || self.coach.is_some() || self.transform_ui.is_some() || self.liquify.is_some()
             || self.shapes.reviewing() || self.home.active || !self.in_view(x,y)
-            || pen::mouse_origin().is_some()
+            || pen::mouse_origin() == Some(Source::None)
         { return false; }
         let id = self.work.doc().id();
         if let Some((owner, px, py, units)) = &mut self.pen_keys.wheel_start {
@@ -583,7 +625,6 @@ impl App {
     pub(super) unsafe fn pan_companion(&mut self, h: HWND, x: i32, y: i32) {
         if self.spaces.pen.driver_buttons || self.spaces.pen.pan_wheels { return; }
         self.pen_keys.horizontal_pulse(x,y);
-        if !self.spaces.pen.axis_zoom { return; }
         if let Some((_,px,py,_)) = self.pen_keys.wheel_start {
             self.flush_wheel(h,px.abs_diff(x)<=8 && py.abs_diff(y)<=8);
         }
@@ -989,11 +1030,10 @@ impl App {
                     Some(Source::Mouse)
                 } else if self.spaces.pen.driver_buttons {
                     None
-                } else if !self.spaces.pen.axis_zoom {
+                } else if !self.spaces.pen.vertical_zoom {
                     self.pen_keys.navigation.origin(x, y, mods == Mods::Ctrl)
                 } else {
-                    self.pen_keys.navigation.wheel_origin(x, y, mods == Mods::Ctrl,
-                        self.pen_keys.buttons & 4 != 0 || self.pen_keys.ink_barrel)
+                    self.pen_keys.navigation.wheel_origin(x, y)
                 };
                 let fallback = match src {
                     Some(Source::Mouse) => Pan,
@@ -1070,7 +1110,7 @@ impl App {
             .note(format!("{}  {delta}", chord.name(self.work.lang())));
         let n = (delta as f32 * 0.4).round() as i32;
         match (option, horizontal) {
-            (ROTATE_WHEEL, _) => self.rotate_view(delta as f32 / 8.),
+            (ROTATE_WHEEL, _) => self.rotate_view(self.spaces.pen.ring_rotation(delta as f32 / 8.)),
             (3, _) => (),
             (1, _) => self.pan.1 = self.pan.1.saturating_add(n),
             (2, false) => self.pan.0 = self.pan.0.saturating_add(n),

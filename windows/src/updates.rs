@@ -49,9 +49,28 @@ enum Error {
 }
 type Result<T> = std::result::Result<T, Error>;
 const CHECK: &str = "updates.check";
+const AUTO_CHECK: &str = "updates.auto_check";
+const RELEASE_PAGE: &str = "updates.release_page";
 const AUTO: &str = "updates.auto";
 const QUEUE: &str = "updates.queue";
 const CANCEL: &str = "updates.cancel";
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum UpdateMode {
+    Manual,
+    Check,
+    Install,
+}
+impl UpdateMode {
+    fn load(path: &Path) -> Self {
+        match fs::read(path) {
+            Ok(v) if v == b"on" => Self::Install,
+            Ok(v) if v == b"check" => Self::Check,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::Check,
+            // Preserve explicit opt-outs. Never opt in on a damaged or unreadable file.
+            _ => Self::Manual,
+        }
+    }
+}
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum State {
     Idle,
@@ -70,8 +89,10 @@ pub(super) struct Updater {
     candidate: Option<github::Candidate>,
     stop: Arc<AtomicBool>,
     preference: PathBuf,
-    enabled: bool,
+    mode: UpdateMode,
+    background_check: bool,
     active: bool,
+    notify_only: bool,
     job: Option<thread::JoinHandle<Result<Option<github::Candidate>>>>,
     state: State,
     last: Option<Instant>,
@@ -83,23 +104,31 @@ pub(super) fn installer_entry() -> bool {
 impl Updater {
     pub(super) fn new(dir: &Path) -> Self {
         let preference = dir.join("github-updates-v1.txt");
-        let enabled = fs::read(&preference).is_ok_and(|v| v == b"on");
+        let mode = UpdateMode::load(&preference);
         Self {
             library: library::Library::new(dir),
             candidate: None,
             stop: Arc::default(),
             preference,
-            enabled,
+            mode,
+            background_check: false,
             active: false,
+            notify_only: false,
             job: None,
             state: State::Idle,
             last: None,
 
         }
     }
-    pub(super) fn startup(&mut self, separate: bool) {
-        self.active = !separate && install::supported();
+    pub(super) fn startup(&mut self, separate: bool, rc: bool) {
+        self.notify_only = rc && !separate;
+        self.active = !rc && !separate && install::supported();
         if !self.active {
+            // A test build must never replace itself or consume a stable install receipt.
+            if self.notify_only && self.mode == UpdateMode::Install {
+                self.mode = UpdateMode::Check;
+            }
+            self.check_if_due();
             return;
         }
         install::cleanup();
@@ -110,16 +139,27 @@ impl Updater {
                 State::Failed(Error::Disk)
             };
             self.last = Some(Instant::now());
-        } else if self.enabled {
+        } else {
+            self.check_if_due();
+        }
+    }
+    fn check_if_due(&mut self) {
+        if (self.active || self.notify_only) && self.mode != UpdateMode::Manual
+            && self.last.is_none_or(|t| t.elapsed() >= Duration::from_secs(86400))
+            && self.job.is_none() && !matches!(self.state, State::Queued(_))
+        {
             self.check();
+            self.background_check = true;
         }
     }
     fn check(&mut self) {
         if self.job.is_some() || matches!(self.state, State::Queued(_)) {
             return;
         }
+        self.background_check = false;
         self.last = Some(Instant::now());
-        let latest = github::latest;
+        let latest: fn(Version) -> Result<Option<github::Candidate>> =
+            if self.notify_only { github::latest_for_rc } else { github::latest };
 
         self.job = thread::Builder::new()
             .name("github-release".into())
@@ -141,7 +181,7 @@ impl Updater {
                 self.candidate = Some(c);
                 if prepared {
                     State::Queued(version)
-                } else if self.active && (self.enabled || once) {
+                } else if self.active && (self.mode == UpdateMode::Install || once) {
                     return self.prepare();
                 } else {
                     State::Found(version)
@@ -179,7 +219,7 @@ impl Updater {
         if let State::CheckingOnce { joined } = self.state {
             // Withdraw this download only. An existing manual metadata
             // lookup may finish, but cannot start a download on its own.
-            if joined && !self.enabled {
+            if joined && self.mode != UpdateMode::Install {
                 self.state = State::Checking;
             } else {
                 self.job = None;
@@ -199,19 +239,17 @@ impl Updater {
         if let Some(note) = self.library.poll(l) {
             return Some(note);
         }
-        if self.active
-            && self.enabled
-            && self
-                .last
-                .is_some_and(|t| t.elapsed() >= Duration::from_secs(86400))
-        {
-            self.check()
-        }
+        self.check_if_due();
         if !self.job.as_ref().is_some_and(|j| j.is_finished()) {
             return None;
         }
         let j = self.job.take()?;
+        let quiet = self.background_check && self.state == State::Checking;
+        self.background_check = false;
         self.receive(j.join().unwrap_or(Err(Error::Network)));
+        if quiet && matches!(self.state, State::Current | State::Failed(Error::Network | Error::Missing)) {
+            return None;
+        }
         Some(self.status(l))
     }
     fn status(&self, l: Lang) -> String {
@@ -358,23 +396,33 @@ impl Updater {
         };
         text.to_owned()
     }
-    fn toggle(&mut self) -> Result<()> {
-        let enabled = !self.enabled;
-        fs::write(
-            &self.preference,
-            if enabled { &b"on"[..] } else { &b"off"[..] },
-        )
-        .map_err(|_| Error::Disk)?;
-        self.enabled = enabled;
-        if enabled {
+    fn toggle(&mut self, id: &str) -> Result<()> {
+        use UpdateMode::*;
+        let next = match (id, self.mode) {
+            (AUTO_CHECK, Manual) | (AUTO, Install) => Check,
+            (AUTO_CHECK, _) => Manual,
+            (AUTO, _) => Install,
+            _ => return Err(Error::Untrusted),
+        };
+        let value = match next {
+            Manual => "off",
+            Check => "check",
+            Install => "on",
+        };
+        fs::write(&self.preference, value).map_err(|_| Error::Disk)?;
+        let previous = self.mode;
+        self.mode = next;
+        if next == Install {
             if let State::Found(_) = self.state {
                 self.prepare()
             } else {
                 self.check()
             }
+        } else if previous == Manual {
+            self.check();
         } else {
             self.cancel();
-            if self.state == State::Checking {
+            if next == Manual && self.state == State::Checking {
                 self.job = None;
                 self.state = State::Idle;
             }
@@ -384,19 +432,32 @@ impl Updater {
     pub(super) fn command(&mut self, id: &str, l: Lang) -> Option<String> {
         match id {
             CHECK => self.check(),
-            AUTO if self.active => {
-                if self.toggle().is_err() {
-                    self.state = State::Failed(Error::Disk)
-                } else if !self.enabled {
+            RELEASE_PAGE if self.notify_only => {
+                if let State::Found(v) = self.state {
+                    let url = wide(&format!("https://github.com/cuffuuguu/Irism/releases/tag/v{v}"));
+                    unsafe {
+                        windows_sys::Win32::UI::Shell::ShellExecuteW(
+                            std::ptr::null_mut(), wide("open").as_ptr(), url.as_ptr(),
+                            std::ptr::null(), std::ptr::null(), 1);
+                    }
+                }
+            }
+            AUTO | AUTO_CHECK if self.active || (self.notify_only && id == AUTO_CHECK) => {
+                if self.toggle(id).is_err() {
+                    return Some(tr(l, [
+                        "無法儲存更新設定", "无法保存更新设置", "更新設定を保存できませんでした",
+                        "Could not save update settings", "업데이트 설정을 저장할 수 없습니다",
+                    ]).into());
+                } else if self.mode == UpdateMode::Manual {
                     return Some(
                         tr(
                             l,
                             [
-                                "已關閉自動更新",
-                                "自动更新已关闭",
-                                "自動更新をオフにしました",
-                                "Automatic updates off",
-                                "자동 업데이트 꺼짐",
+                                "已關閉自動檢查與下載",
+                                "已关闭自动检查和下载",
+                                "更新の自動確認とダウンロードをオフにしました",
+                                "Automatic checks and downloads off",
+                                "자동 확인 및 다운로드 꺼짐",
                             ],
                         )
                         .into(),
@@ -418,15 +479,19 @@ impl Updater {
         Some(self.status(l))
     }
     pub(super) fn menu(&self, m: &mut Menu, l: Lang) {
+        // The startup status can be replaced by the first drawing action.
+        if (self.active || self.notify_only) && matches!(self.state, State::Found(_)) {
+            m.title.push_str(" •");
+        }
         self.library.menu(m, l);
         let auto = tr(
             l,
             [
-                "自動更新（GitHub，關閉後套用）",
-                "自动更新（GitHub，关闭后应用）",
-                "自動更新（GitHub・終了時に適用）",
-                "Automatic updates (GitHub, on exit)",
-                "자동 업데이트 (GitHub, 종료 시 적용)",
+                "自動下載更新（關閉後套用）",
+                "自动下载更新（关闭后应用）",
+                "更新を自動ダウンロード（終了時に適用）",
+                "Download updates automatically (install on exit)",
+                "업데이트 자동 다운로드 (종료 시 적용)",
             ],
         );
         let caption = tr(
@@ -451,7 +516,23 @@ impl Updater {
         if self.state != State::Idle {
             m.add("updates.status", &self.status(l)).enabled = false;
         }
-        m.mark(AUTO, auto, self.enabled && self.active).enabled = self.active;
+        let auto_check = tr(l, [
+            "自動檢查更新（GitHub）",
+            "自动检查更新（GitHub）",
+            "更新を自動で確認（GitHub）",
+            "Automatically check for updates (GitHub)",
+            "업데이트 자동 확인 (GitHub)",
+        ]);
+        let checks = self.active || self.notify_only;
+        m.mark(AUTO_CHECK, auto_check, checks && self.mode != UpdateMode::Manual).enabled = checks;
+        if self.notify_only {
+            if matches!(self.state, State::Found(_)) {
+                m.add(RELEASE_PAGE, tr(l, ["在 GitHub 查看正式版", "在 GitHub 查看正式版",
+                    "GitHub で正式版を見る", "View stable release on GitHub", "GitHub에서 정식 버전 보기"]));
+            }
+            return;
+        }
+        m.mark(AUTO, auto, self.active && self.mode == UpdateMode::Install).enabled = self.active;
         if self.active {
             match self.state {
                 State::Found(_) => {

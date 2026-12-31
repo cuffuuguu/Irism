@@ -758,7 +758,7 @@ impl App {
             return;
         };
         if let Some(cmd) = self.work.prefs.shortcut(&chord) {
-            self.invoke(h, &cmd)
+            self.invoke_shortcut(h, &chord, &cmd)
         } else if self.liquify.is_none() && chord == "C" {
             self.transparent = !self.transparent;
         }

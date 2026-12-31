@@ -1003,8 +1003,21 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
             // The low word holds a pointer ID, not mouse modifier flags.
             let before=(a.pan,a.zoom,a.work.angle);
             if a.bound_wheel((w>>16) as i16 as i32,m==WM_POINTERHWHEEL,0,x as i32,y as i32){
+                if m == WM_POINTERHWHEEL && before.1 == a.zoom && before.2 == a.work.angle {
+                    a.pan_companion(h,x as i32,y as i32);
+                }
                 if a.zoom!=before.1 || a.work.angle!=before.2 {InvalidateRect(h,null_mut(),0);}
                 else if a.pan!=before.0 {a.pan_changed(h);}
+                return Some(0);
+            }
+            if m == WM_POINTERWHEEL && a.coach.is_none() && a.transform_ui.is_none()
+                && a.liquify.is_none() && !a.shapes.reviewing() && !a.home.active
+            {
+                let delta = (w >> 16) as i16 as i32;
+                if !a.defer_axis_zoom(h,0,x as i32,y as i32,delta) {
+                    a.zoom_to(x as _, y as _, a.spaces.pen.wheel_zoom(delta));
+                    InvalidateRect(h,null_mut(),0);
+                }
                 return Some(0);
             }
             return None;
@@ -1062,9 +1075,9 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
         {
             let key = format!("ALT+F{}",w as u16 - VK_F1 + 1);
             if let Some(cmd) = a.work.prefs.keys.get(&key).cloned() {
-                if !cmd.is_empty() { a.invoke(h,&cmd); }
+                if !cmd.is_empty() { a.invoke_shortcut(h,&key,&cmd); }
             } else if matches!(w as u16, VK_F13 | VK_F14) {
-                a.rotate_view(if w as u16 == VK_F13 { -5. } else { 5. });
+                a.rotate_view(a.spaces.pen.ring_rotation(if w as u16 == VK_F13 { -5. } else { 5. }));
             } else { return None; }
             InvalidateRect(h, null_mut(), 0);
             return Some(0);
@@ -1490,7 +1503,7 @@ fn main() {
                 app.resources=Some(resources);
                 app.prepare_launch();
                 app.update_resources();
-                app.updates.startup(separate || is_rc());
+                app.updates.startup(separate, is_rc());
                 app.home.first_visit = first;
                 app.assistance.activate();
                 app

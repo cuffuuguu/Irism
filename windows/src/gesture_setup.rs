@@ -257,11 +257,11 @@ impl Setup {
             h,
             EXPLAIN,
             tr(l, [
-                "只套用打勾的鍵盤和滑鼠設定。下一步可試按筆側鍵和觸控圈。",
-                "只应用勾选的键盘和鼠标设置。下一步可测试笔侧键和触控环。",
-                "チェックした項目だけを保存します。次の画面でペンのボタンやホイールを試せます。",
-                "Only checked shortcuts are saved. Test pen buttons and dials on the next page.",
-                "선택한 단축키만 저장합니다. 다음 단계에서 펜 버튼과 터치 링을 테스트하세요.",
+                "只套用打勾的鍵盤和滑鼠設定。下一步可試用滑動圈。",
+                "只应用勾选的键盘和鼠标设置。下一步可试用触控环。",
+                "チェックした項目だけを保存します。次にタッチホイールを試せます。",
+                "Only checked shortcuts are saved. Try your dial on the next page.",
+                "선택한 단축키만 저장합니다. 다음 단계에서 터치 링을 테스트하세요.",
             ]),
         );
         for (i, &act) in ACTIONS.iter().enumerate() {

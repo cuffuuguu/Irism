@@ -2,6 +2,7 @@
 //! Only explicitly assigned shortcuts are saved. No raw input log.
 use super::*;
 use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
+pub(crate) mod ring;
 
 const SIGNALS: i32 = 581;
 const QUESTION_TEXT: i32 = 582;
@@ -392,8 +393,10 @@ impl Special {
                 }
                 if !self.original.prefs.keys.contains_key(k) {
                     match k.as_str() {
-                        "ALT+F13" => return "↶ 5°".into(),
-                        "ALT+F14" => return "↷ 5°".into(),
+                        "ALT+F13" | "ALT+F14" => {
+                            let degrees = p.ring_rotation(if k == "ALT+F13" { -5. } else { 5. });
+                            return format!("{} {}°", if degrees < 0. { "↶" } else { "↷" }, degrees.abs());
+                        }
                         _ => {}
                     }
                 }
@@ -415,9 +418,6 @@ impl Special {
                 (Trigger::Pointer(c), Assignment::Button(b)) => d.pen.set_button(*c, b),
                 (Trigger::Pointer(c), Assignment::Wheel(code)) => {
                     d.pen.set_scroll(*c, code);
-                    if code == 0 && c.key == Key::Wheel && c.mods == Mods::Plain {
-                        d.pen.axis_zoom = true;
-                    }
                 }
                 (Trigger::Keyboard(k), Assignment::Command(cmd)) => {
                     // Preserve existing keyboard aliases, including both redo shortcuts.
@@ -1028,7 +1028,7 @@ impl Panel for Special {
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
                 let dc = BeginPaint(h, &mut ps);
-                style::heading(h, dc, title(lang), 3);
+                style::heading(h, dc, title(lang), 4);
                 EndPaint(h, &ps);
             }
             WM_DRAWITEM if l != 0 => {

@@ -8,6 +8,10 @@ Create an application profile for Irism.exe in the driver. These are the default
 
 ## Ring, dial and pen buttons
 
+Choose File → Start learning (step 3) or Pen and canvas controls → Touch ring and dial. Select Zoom or Rotate, then change the direction or speed. Each mode keeps its own settings. Turn the dial both ways over the preview. To change a binding, use Input and action. Repeat for each hardware mode.
+
+Vertical scrolling alone zooms the canvas by default, whether or not a pen is in range. Horizontal input during the same gesture switches to panning. You can switch back to Prefer pen button. Modes that send identical signals share the same settings.
+
 If both the ring and the pen send scroll events, assign a separate zoom shortcut to each direction of the ring. Swap the pair to reverse direction. Use repeated keystrokes as you turn.
 
 | Action | Binding or gesture |

@@ -125,7 +125,7 @@ impl Updater {
             return Some(header);
         }
         let checking = matches!(self.state, State::CheckingOnce { .. })
-            || self.state == State::Checking && self.enabled;
+            || self.state == State::Checking && self.mode == UpdateMode::Install;
         if checking || matches!(self.state, State::Downloading(_) | State::Queued(_)) {
             let status = if checking {
                 self::checking(l).into()

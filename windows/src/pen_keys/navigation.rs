@@ -55,32 +55,17 @@ impl Hover {
         self.horizontal = Some((now, x, y));
         self.resolve(x, y, false, None, now);
     }
-    // The user prefers wheel zoom if an unmarked vertical stream is ambiguous.
-    // A horizontal pan at this anchor can still carry both axes. Never infer
-    // a device from the number of wheel units or the brand of the tablet.
-    pub(super) fn wheel_origin(
-        &mut self,
-        x: i32,
-        y: i32,
-        ctrl: bool,
-        side: bool,
-    ) -> Option<Source> {
+    // An actual horizontal scroll, not proximity, marks a two-axis gesture.
+    // A stationary pen, a held button or a Ctrl modifier cannot by itself
+    // turn an otherwise vertical wheel stream into a pan.
+    pub(super) fn wheel_origin(&mut self, x: i32, y: i32) -> Option<Source> {
         let now = Instant::now();
-        let tag = pen::mouse_origin();
-        if !ctrl && !side && tag.is_none() {
-            let nearby = |(t, ax, ay): (Instant, i32, i32)| {
-                now.duration_since(t) < HOVER_GRACE && ax.abs_diff(x) <= 8 && ay.abs_diff(y) <= 8
-            };
-            let burst = self.horizontal.is_some_and(nearby)
-                || self
-                    .anchor
-                    .is_some_and(|(t, _, ax, ay)| nearby((t, ax, ay)));
-            if !burst {
-                self.anchor = None;
-                return None;
-            }
+        let (time, ax, ay) = self.horizontal?;
+        if now.duration_since(time) >= HOVER_GRACE || ax.abs_diff(x) > 8 || ay.abs_diff(y) > 8 {
+            self.horizontal = None;
+            return None;
         }
-        self.resolve(x, y, ctrl, tag, now)
+        self.resolve(x, y, false, pen::mouse_origin(), now).or(Some(Source::Mouse))
     }
     fn resolve(
         &mut self,

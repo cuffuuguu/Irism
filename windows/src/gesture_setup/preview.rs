@@ -31,6 +31,14 @@ impl Default for Preview {
     }
 }
 impl Preview {
+    pub(super) fn dial_step(&mut self, scale: f32, degrees: f32) {
+        self.scale = (self.scale * scale).clamp(0.3, 3.5);
+        self.angle += degrees.to_radians();
+        self.tested = true;
+    }
+    pub(super) fn dial_readout(&self) -> String {
+        format!("{:.0}%   ·   {:.1}°", self.scale * 100., self.angle.to_degrees() % 360.)
+    }
     pub(super) fn key(&mut self, a: Action, delta: i32) {
         self.tested = true;
         match a {
@@ -46,7 +54,7 @@ impl Preview {
         self.tested = true;
         match a {
             Action::Zoom => self.scale = (self.scale * pen.wheel_zoom(delta)).clamp(0.3,3.5),
-            Action::Rotate => self.angle += (delta as f32 / 8.).to_radians(),
+            Action::Rotate => self.angle += pen.ring_rotation(delta as f32 / 8.).to_radians(),
             Action::Pan => {
                 let pos = if horizontal {
                     &mut self.offset.0
