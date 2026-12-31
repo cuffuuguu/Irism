@@ -156,8 +156,8 @@ pub(super) struct Intro {
 }
 
 impl Intro {
-    pub(super) fn new(app: &App) -> Self {
-        let mut pad = Pad::new(app);
+
+    pub(super) fn from_pad(mut pad:Pad,download:onboarding::LibraryTitle) -> Self {
         pad.first_page = true;
         pad.expanded = false;
         let original = (pad.profile, pad.gamma);
@@ -173,7 +173,7 @@ impl Intro {
             .unwrap_or(0);
         Self {
             pad,
-            download: app.updates.guide_progress(app.work.lang()),
+            download,
             original,
             choice,
             before: false,
@@ -182,14 +182,12 @@ impl Intro {
         }
     }
 
-    pub(super) fn finish(&self, app: &mut App, result: isize) -> Option<bool> {
+    pub(super) fn finish(&self, profile:&mut Profile, gamma:&mut f32, result: isize) -> Option<bool> {
         match result {
             1 => {
                 if (self.pad.profile, self.pad.gamma) != self.original {
-                    app.spaces.calibration = self.pad.profile;
-                    app.work.prefs.gamma = self.pad.gamma;
-                    app.save_due = true;
-                    app.remember();
+                    *profile=self.pad.profile;
+                    *gamma=self.pad.gamma;
                 }
                 Some(true)
             }

@@ -42,9 +42,10 @@ impl Preview {
             _ => self.active = true,
         }
     }
-    pub(super) fn wheel(&mut self, a: Action, delta: i32, horizontal: bool) {
+    pub(super) fn wheel(&mut self, a: Action, delta: i32, horizontal: bool, pen: &Bindings) {
         self.tested = true;
         match a {
+            Action::Zoom => self.scale = (self.scale * pen.wheel_zoom(delta)).clamp(0.3,3.5),
             Action::Rotate => self.angle += (delta as f32 / 8.).to_radians(),
             Action::Pan => {
                 let pos = if horizontal {

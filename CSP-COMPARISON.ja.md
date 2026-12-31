@@ -6,7 +6,7 @@
 
 Windows でのイラスト制作を想定した比較です。実際に扱えるレイヤー数はメモリや描き込み量によって変わります。元のファイルを残し、納品先のソフトでコピーを開いてご確認ください。
 
-| 項目 | Irism 0.1.0 | CLIP STUDIO PAINT PRO / EX |
+| 項目 | Irism 0.1.1 | CLIP STUDIO PAINT PRO / EX |
 |---|---|---|
 | 対応環境 | Windows x64 | [Windows、macOS、iPad、Android など][csp-1] |
 | レイヤー数の上限 | 1 ページあたり 2,048 枚、キャンバスは最大 9,600 万画素 | [1 ファイルあたり 10,000 枚][csp-2] |

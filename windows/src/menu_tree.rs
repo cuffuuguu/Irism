@@ -474,7 +474,7 @@ impl App {
                     ),
                 )
                 .shortcut = "Shift+F6".into();
-                m.add("device.setup",migration::tr(l,["筆壓與快捷鍵引導…","笔压与快捷键引导…","筆圧とショートカットを再設定…","Pen and shortcut setup…","필압 및 단축키 설정 안내…"]));
+                m.add("device.setup",onboarding::replay_title(l));
                 m.add(resources::COMMAND,&format!("{}…",resources::title(l)));
                 m.add("device.calibrate",l.text("試筆與校正…","試し描きと調整…","Test and calibrate pen…"));
                 m.add("device.profiles",l.text("筆與裝置設定檔…","ペンとデバイスのプロファイル…","Pen and device profiles…"));
@@ -507,6 +507,8 @@ impl App {
                 m.items[at..].rotate_right(1);
                 m.add(migration::handbook::COMMAND, migration::handbook::title(l));
                 m.items[at+1..].rotate_right(1);
+                m.add("device.setup",migration::tr(l,["開始學習…","开始学习…","初期設定をやり直す…","Start learning…","초기 설정 다시 실행…"]));
+                m.items[at+2..].rotate_right(1);
                 m.add("menu.print", &print.title).divider = true;
                 m.add("file.print", printing::print_title(l)).shortcut = "Ctrl+P".into();
                 m.add("file.print_order", printing::order_title(l)).enabled =
@@ -572,6 +574,8 @@ impl App {
             }
         }
         let mut help=migration::handbook::menu(l);
+        help.add(pen_keys::guide::COMMAND, pen_keys::guide::title(l));
+        help.items[1..].rotate_right(1);
         self.updates.menu(&mut help,l);
         menus.push(help);
         menus.extend([win, copies, import, print, correction, cursor]);

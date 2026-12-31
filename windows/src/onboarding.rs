@@ -1,6 +1,33 @@
-use super::{App, HWND, Lang, is_rc};
+use super::{App, HWND, Lang, is_rc, Mode, Preferences, calibration, pen_keys, gesture_setup};
 
-/// Both setup pages are modal. Show transfer progress in the existing title
+pub(super) unsafe fn present<T:crate::publishing::Panel>(h:HWND, form:crate::publishing::Form, ui:&mut T)->Result<isize,String>{
+
+    form.show(h,true,ui)
+}
+
+pub(super) fn replay_title(l:Lang)->&'static str {
+    super::migration::tr(l,["重新執行初始設定（筆壓與快捷鍵）…","重新运行初始设置（笔压与快捷键）…",
+        "初期設定をやり直す（筆圧・ショートカット）…","Run initial setup again (pressure and shortcuts)…",
+        "초기 설정 다시 실행 (필압 및 단축키)…"])
+}
+
+// Both first launch and Start learning enter this same sequence. Nested
+// runs work exclusively on the owning settings dialog's unsaved values.
+pub(super) unsafe fn run(
+    h: HWND, prefs:&mut Preferences, pen:&mut pen_keys::Bindings, profile:&mut calibration::Profile,
+    mode:Mode, nested:bool, progress:impl Fn()->LibraryTitle,
+) -> Result<bool,String> {
+    let original=(*profile,prefs.gamma);
+    let old_keys=prefs.keys.clone();
+    let previous=pen.clone();
+    if calibration::pressure_page(h,prefs,pen,profile,mode,progress())?
+        && gesture_setup::shortcuts_page(h,prefs,pen,progress())? {
+        gesture_setup::special::edit(h,prefs,pen,mode,nested,progress())?;
+    }
+    Ok(original!=(*profile,prefs.gamma) || *pen!=previous || prefs.keys!=old_keys)
+}
+
+/// Setup pages are modal. Show transfer progress in the existing title
 /// bar without changing pen coordinates, focus, or keyboard capture.
 #[derive(Default)]
 pub(crate) struct LibraryTitle {
@@ -87,11 +114,14 @@ impl App {
         {
             return Ok(());
         }
-        if unsafe { self.pressure_intro(h)? }.is_some() {
-            unsafe {
-                self.gesture_intro(h)?;
-            }
-        }
+        let mut prefs=self.work.prefs.clone();
+        let mut pen=self.spaces.pen.clone();
+        let mut profile=self.spaces.calibration;
+        if let Some(t)=&self.tablet {t.active(false);}
+        let result=run(h,&mut prefs,&mut pen,&mut profile,self.input_mode,false,
+            ||self.updates.guide_progress(self.work.lang()));
+        if let Some(t)=&self.tablet {t.active(true);}
+        if result? { self.apply_setup(prefs,pen,profile)?; }
         if let Some(dir) = self.session.parent() {
             fs::write(marker(dir, is_rc()), b"1").map_err(|e| e.to_string())?;
         }

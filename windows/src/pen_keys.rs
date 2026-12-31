@@ -6,6 +6,11 @@ use std::collections::BTreeMap;
 pub(super) mod chord;
 mod learn;
 mod navigation;
+pub(crate) mod guide;
+const ZOOM_SPEED: i32 = 228;
+const ZOOM_REVERSE: i32 = 229;
+const SHORTCUTS: i32 = 230;
+const SPEEDS: [u16; 8] = [50, 75, 100, 125, 150, 200, 300, 400];
 pub(super) const WHEEL_TIMER: usize = 0x6b51;
 use chord::{Chord, Key, Mods};
 pub(super) const OPEN_QUICK: u32 = WM_APP + 234;
@@ -61,6 +66,8 @@ pub(super) struct Bindings {
     driver_buttons: bool,
     pub(super) pan_wheels: bool,
     pub(super) axis_zoom: bool,
+    zoom_percent: u16,
+    reverse_zoom: bool,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     modified: BTreeMap<u16, Binding>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -77,9 +84,21 @@ impl Default for Bindings {
             driver_buttons: false,
             pan_wheels: false,
             axis_zoom: false,
+            zoom_percent: 100,
+            reverse_zoom: false,
             modified: BTreeMap::new(),
             wheels: BTreeMap::new(),
         }
+    }
+}
+impl Bindings {
+    fn zoom_percent(&self) -> u16 {
+        if SPEEDS.contains(&self.zoom_percent) { self.zoom_percent } else { 100 }
+    }
+    pub(crate) fn wheel_zoom(&self, delta: i32) -> f32 {
+        let sign = if self.reverse_zoom { -1. } else { 1. };
+        let steps = (delta as f32 / 120.) * (self.zoom_percent() as f32 / 100.) * sign;
+        1.15_f32.powf(steps.clamp(-100., 100.))
     }
 }
 #[derive(Default)]
@@ -228,33 +247,32 @@ impl State {
 }
 struct Settings {
     cfg: Bindings,
+    prefs: Preferences,
+    profile: calibration::Profile,
     l: Lang,
     history: String,
     mode: Mode,
 }
-pub(super) unsafe fn edit(
-    h: HWND,
-    l: Lang,
-    cfg: &mut Bindings,
-    history: String,
-) -> Result<(), String> {
-    edit_in_mode(h, l, cfg, history, Mode::Auto)
-}
 pub(super) unsafe fn edit_in_mode(
     h: HWND,
-    l: Lang,
+    prefs: &mut Preferences,
     cfg: &mut Bindings,
+    profile: &mut calibration::Profile,
     history: String,
     mode: Mode,
 ) -> Result<(), String> {
     let mut ui = Settings {
-        l,
+        l:prefs.lang,
+        prefs:prefs.clone(),
+        profile:*profile,
         cfg: cfg.clone(),
         history,
         mode,
     };
     if ui.form().show(h, true, &mut ui)? == 1 {
         *cfg = ui.cfg;
+        *prefs=ui.prefs;
+        *profile=ui.profile;
     }
     Ok(())
 }
@@ -281,15 +299,13 @@ impl Settings {
         );
         f.label(
             69,
-            [10, 8, 320, 22],
+            [10, 8, 193, 20],
             migration::tr(l, [
-                "點選動作即可切換。要偵測按鍵或滾輪，按「開始學習」。",
-                "点击动作即可切换。要检测按键或滚轮，点击“开始学习”。",
-                "操作名をクリックすると割り当てが切り替わります。\r\n実際のボタンを使って設定するには［入力を検出］を押してください。",
-                "Click an action to cycle through options. Choose Start learning to detect a button or wheel.",
-                "동작을 클릭해 변경하세요. 버튼이나 휠을 감지하려면 ‘학습 시작’을 누르세요.",
+                "點選動作即可切換。", "点击动作即可切换。", "操作名をクリックして変更します。",
+                "Click an action to change it.", "동작을 클릭해 변경하세요.",
             ]),
         );
+        f.button(SHORTCUTS, [205, 6, 120, 19], guide::title(l));
         let keys = [
             l.text("右鍵", "右クリック", "Right click"),
             l.text("Ctrl ＋ 右鍵", "Ctrl＋右クリック", "Ctrl + Right"),
@@ -308,23 +324,29 @@ impl Settings {
             f.label(300 + i as i32, [x, y + 3, 70, 15], name);
             f.button(100 + i as i32, [x + 70, y, 85, 19], "");
         }
+        f.label(231,[10,227,88,15],migration::tr(l,[
+            "滾輪縮放速度","滚轮缩放速度","ホイールのズーム速度","Wheel zoom speed","휠 확대/축소 속도"
+        ]));
+        f.control(0x85, ZOOM_SPEED, WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST as u32,
+            [99,224,62,132], "");
+        f.button(ZOOM_REVERSE, [173,223,152,20], "");
         f.label(
             200,
-            [10, 224, 310, 15],
+            [10, 250, 310, 14],
             l.text(
                 "最近的畫布輸入（由舊至新）",
                 "キャンバスでの入力履歴（古い順）",
                 "Recent canvas events · oldest first",
             ),
         );
-        f.label(201, [10, 240, 315, 69], &self.history);
+        f.label(201, [10, 265, 315, 51], &self.history);
         f.button(224, [10, 175, 151, 20], "");
         f.button(225, [173, 175, 152, 20], "");
         f.button(227, [10, 199, 315, 19], "");
         f.button(
             222,
             [10, 150, 151, 20],
-            migration::tr(l, ["開始學習…", "开始学习…", "入力を検出…", "Start learning…", "학습 시작…"]),
+            migration::tr(l, ["開始學習…", "开始学习…", "初期設定をやり直す…", "Start learning…", "초기 설정 다시 실행…"]),
         );
         f.button(
             223,
@@ -389,6 +411,13 @@ impl Settings {
                 "Ambiguous wheel input · Prefer pen button", "휠 입력이 겹칠 때 · 펜 버튼 우선"])
         });
         publishing::enable(h, 227, !self.cfg.pan_wheels && !self.cfg.driver_buttons && self.cfg.wheel == 0);
+        caption(h, ZOOM_REVERSE, migration::tr(l, if self.cfg.reverse_zoom {
+            ["縮放方向 · 反轉","缩放方向 · 反转","ズーム方向・反転","Zoom direction · Reversed","확대/축소 방향 · 반대로"]
+        } else {
+            ["縮放方向 · 標準","缩放方向 · 标准","ズーム方向・標準","Zoom direction · Normal","확대/축소 방향 · 기본"]
+        }));
+        let index = SPEEDS.iter().position(|&s|s == self.cfg.zoom_percent()).unwrap();
+        SendDlgItemMessageW(h,ZOOM_SPEED,CB_SETCURSEL,index,0);
         for i in 105..=107 {
             publishing::enable(h, i, !self.cfg.driver_buttons);
         }
@@ -409,7 +438,16 @@ impl Settings {
 impl Panel for Settings {
     unsafe fn event(&mut self, h: HWND, m: u32, w: usize, _: isize) -> isize {
         match m {
-            WM_INITDIALOG => self.refresh(h),
+            WM_INITDIALOG => {
+                for speed in SPEEDS {
+                    SendDlgItemMessageW(h, ZOOM_SPEED, CB_ADDSTRING, 0, wide(&format!("{speed}%")).as_ptr() as _);
+                }
+                self.refresh(h);
+            }
+            WM_COMMAND if w as u16 as i32 == ZOOM_SPEED && w >> 16 == CBN_SELCHANGE as usize => {
+                let i = SendDlgItemMessageW(h, ZOOM_SPEED, CB_GETCURSEL, 0, 0) as usize;
+                if let Some(&speed) = SPEEDS.get(i) { self.cfg.zoom_percent = speed; }
+            }
             WM_CLOSE => {
                 EndDialog(h, 0);
             }
@@ -435,7 +473,15 @@ impl Panel for Settings {
                             ),
                         );
                     }
-                    222 | 223 => match learn::run(h, self.l, &mut self.cfg, w == 222, self.mode) {
+                    222 => match onboarding::run(h,&mut self.prefs,&mut self.cfg,&mut self.profile,self.mode,true,Default::default) {
+                        Ok(true)=>caption(h,200,migration::tr(self.l,[
+                            "已帶回設定，按「套用」儲存。","设置已带回，按“应用”保存。",
+                            "［適用］で割り当てを保存します。","Press Apply to save the assignments.","적용을 눌러 설정을 저장하세요."
+                        ])),
+                        Ok(false)=>{},
+                        Err(e)=>caption(h,200,&e),
+                    },
+                    223 => match learn::run(h, self.l, &mut self.cfg, false, self.mode) {
                         Ok(Some(note)) => caption(h, 200, &note),
                         Ok(None) => {}
                         Err(e) => caption(h, 200, &e),
@@ -443,6 +489,10 @@ impl Panel for Settings {
                     224 => self.cfg.driver_buttons = !self.cfg.driver_buttons,
                     225 => self.cfg.pan_wheels = !self.cfg.pan_wheels,
                     227 => self.cfg.axis_zoom = !self.cfg.axis_zoom,
+                    ZOOM_REVERSE => self.cfg.reverse_zoom = !self.cfg.reverse_zoom,
+                    SHORTCUTS => {
+                        if let Err(message) = guide::show(h, self.l) { msg(h,&message,MB_ICONERROR); }
+                    }
                     221 => {
                         self.cfg.driver_buttons = false;
                         self.cfg.keys[0] = Pick;
@@ -526,7 +576,7 @@ impl App {
             self.pan_wheel_units(delta);
         } else {
             self.pen_keys.last_zoom = Some(Instant::now());
-            self.zoom_to(x,y,1.15f32.powf(delta as f32 / 120.));
+            self.zoom_to(x,y,self.spaces.pen.wheel_zoom(delta));
             InvalidateRect(h,null_mut(),0);
         }
     }
@@ -663,26 +713,21 @@ impl App {
             };
             format!(
                 "{pressure}\r\n{}",
-                self.pen_keys.trace[self.pen_keys.trace.len().saturating_sub(4)..].join("\r\n")
+                self.pen_keys.trace[self.pen_keys.trace.len().saturating_sub(3)..].join("\r\n")
             )
         };
-        let before = self.spaces.pen.clone();
+        let mut profile=self.spaces.calibration;
+        let mut prefs=self.work.prefs.clone();
+        let mut pen=self.spaces.pen.clone();
         if let Some(t) = &self.tablet {
             t.active(false);
         }
-        let result = match self.input_mode {
-            Mode::Auto => edit(h, l, &mut self.spaces.pen, history),
-            mode => edit_in_mode(h, l, &mut self.spaces.pen, history, mode),
-        };
+        let result = edit_in_mode(h,&mut prefs,&mut pen,&mut profile,history,self.input_mode);
         if let Some(t) = &self.tablet {
             t.active(true);
         }
         result?;
-        if self.spaces.pen != before {
-            self.save_due = true;
-            self.remember();
-        }
-        Ok(())
+        self.apply_setup(prefs,pen,profile)
     }
     pub(super) fn sample_pen(&mut self, x: f32, y: f32) {
         if !self.in_view(x as i32, y as i32) {
@@ -1001,7 +1046,7 @@ impl App {
                 mods,
             }) == 4
         {
-            self.zoom_to(x, y, 1.15f32.powf(delta as f32 / 120.));
+            self.zoom_to(x, y, self.spaces.pen.wheel_zoom(delta));
             return true;
         }
         false

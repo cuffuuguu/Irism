@@ -6,7 +6,7 @@
 
 Illustration workflows on Windows. Usable layer counts depend on memory and artwork. Keep the original and reopen a copy in the receiving application before delivery.
 
-| Feature | Irism 0.1.0 | CLIP STUDIO PAINT PRO / EX |
+| Feature | Irism 0.1.1 | CLIP STUDIO PAINT PRO / EX |
 |---|---|---|
 | Platform | Windows x64 | [Windows, macOS, iPad, Android and others][csp-1] |
 | Layer limit | 2,048 per page, up to 96 megapixels per canvas | [10,000 per file][csp-2] |

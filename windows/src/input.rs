@@ -783,7 +783,12 @@ pub(super) fn key_name(k: u16, ctrl: bool, shift: bool, alt: bool) -> Option<Str
     }
     match k {
         VK_0..=VK_9 | VK_A..=VK_Z => chord.push(k as u8 as char),
-        VK_F1..=VK_F12 => chord.push_str(&format!("F{}", k - VK_F1 + 1)),
+        VK_F1..=VK_F24 => chord.push_str(&format!("F{}", k - VK_F1 + 1)),
+        VK_LEFT => chord.push_str("LEFT"),
+        VK_RIGHT => chord.push_str("RIGHT"),
+        VK_UP => chord.push_str("UP"),
+        VK_DOWN => chord.push_str("DOWN"),
+        VK_NUMPAD1..=VK_NUMPAD9 => chord.push_str(&format!("NUM{}", k - VK_NUMPAD0)),
         VK_OEM_4 => chord.push('['),
         VK_OEM_6 => chord.push(']'),
         VK_DELETE => chord.push_str("DELETE"),

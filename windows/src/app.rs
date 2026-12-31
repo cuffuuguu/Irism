@@ -84,6 +84,7 @@ mod subtools;
 mod stage_brushes;
 mod tablet;
 mod tooltips;
+mod shell_files;
 mod view;
 mod welcome;
 use pen::{Meter, Mode, Source};
@@ -656,6 +657,7 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
     }
     // Device changes can also arrive while Home consumes the timer.
     if m == WM_TIMER && w == 1 {
+        shell_files::deliver(a,h);
         a.refresh_tablet(h);
         a.refresh_download_progress(h);
         a.settle_camera(h);
@@ -1048,17 +1050,22 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
                 ) as usize;
             } else {
                 if a.defer_axis_zoom(h,w,x as i32,y as i32,delta) { return Some(0); }
-                a.zoom_to(x as _, y as _, 1.15f32.powf(delta as f32 / 120.))
+                a.zoom_to(x as _, y as _, a.spaces.pen.wheel_zoom(delta))
             }
         }
         WM_KEYDOWN | WM_SYSKEYDOWN
-            if matches!(w as u16, VK_F13 | VK_F14)
+            if (VK_F13..=VK_F24).contains(&(w as u16))
                 && (pressed(VK_MENU) || (m == WM_SYSKEYDOWN && l & (1 << 29) != 0))
                 && !pressed(VK_CONTROL) && !pressed(VK_SHIFT)
                 && !a.home.active && a.drag == Drag::Idle && a.coach.is_none()
                 && a.transform_ui.is_none() && a.liquify.is_none() && !a.shapes.reviewing() =>
         {
-            a.rotate_view(if w as u16 == VK_F13 { -5. } else { 5. });
+            let key = format!("ALT+F{}",w as u16 - VK_F1 + 1);
+            if let Some(cmd) = a.work.prefs.keys.get(&key).cloned() {
+                if !cmd.is_empty() { a.invoke(h,&cmd); }
+            } else if matches!(w as u16, VK_F13 | VK_F14) {
+                a.rotate_view(if w as u16 == VK_F13 { -5. } else { 5. });
+            } else { return None; }
             InvalidateRect(h, null_mut(), 0);
             return Some(0);
         }
@@ -1300,6 +1307,7 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
     Some(0)
 }
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    if m == WM_COPYDATA {return shell_files::receive(l);}
     if m == WM_NCCALCSIZE {
         return canvas_scroll::size_frame(h, w, l);
     }
@@ -1382,6 +1390,7 @@ fn workspace_id(separate: bool) -> (&'static str, String) {
     }
 }
 fn main() {
+    if let Some(code)=shell_files::registration(){std::process::exit(code);}
     if is_rc() {
         if std::env::args_os().any(|v| v == "--irism-apply-release") { return; }
     } else if updates::installer_entry(){return;}
@@ -1416,6 +1425,11 @@ fn main() {
             if !old.is_null() {
                 ShowWindow(old, SW_RESTORE);
                 SetForegroundWindow(old);
+                if let Some(path)=std::env::args_os().skip(1).map(PathBuf::from)
+                    .find(|p|shell_files::native(p) && p.is_file())
+                    && !shell_files::forward(old,&path){
+                    msg(old,initial.text("無法將檔案交給已開啟的 Irism，請從檔案選單開啟。","起動中の Irism に渡せませんでした。ファイルメニューから開いてください。","Open the drawing using the File menu in the running Irism window."),MB_ICONINFORMATION);
+                }
                 if csp_import {
                     msg(old,migration::tr(initial,["請先儲存作品並關閉 Irism，再匯入 CSP 設定。","请先保存作品并关闭 Irism，再导入 CSP 设置。","作品を保存して Irism を終了してから、CSP の設定を読み込んでください。","Save your work and close Irism before importing CSP settings.","작품을 저장하고 Irism을 종료한 후 CSP 설정을 가져오세요."]),MB_OK|MB_ICONINFORMATION);
                 }

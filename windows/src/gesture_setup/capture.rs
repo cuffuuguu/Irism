@@ -93,7 +93,7 @@ impl Setup {
         } else if let Trigger::Pointer(c) = t
             && c.key.wheel()
         {
-            self.preview.wheel(a, delta, c.key == Key::Horizontal);
+            self.preview.wheel(a, delta, c.key == Key::Horizontal, &self.draft.pen);
         } else if matches!(t, Trigger::Keyboard(_)) {
             self.preview.key(a, delta);
         }

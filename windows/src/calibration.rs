@@ -50,6 +50,7 @@ struct Pad {
     lang: Lang,
     profile: Profile,
     bindings: pen_keys::Bindings,
+    shortcut_prefs: Preferences,
     gamma: f32,
     trace: pen_keys::State,
     mode: Mode,
@@ -90,18 +91,22 @@ fn target(r: RECT, i: usize) -> POINT {
 }
 impl Pad {
     fn new(a: &App) -> Self {
+        Self::from_settings(&a.work.prefs,&a.spaces.pen,a.spaces.calibration,a.input_mode)
+    }
+    fn from_settings(prefs:&Preferences,bindings:&pen_keys::Bindings,profile:Profile,mode:Mode) -> Self {
         Self {
             first_page: false,
             expanded: true,
             selected: None,
             finished_tip: false,
             peak: 0.,
-            lang: a.work.lang(),
-            profile: a.spaces.calibration,
-            bindings: a.spaces.pen.clone(),
-            gamma: a.work.prefs.gamma,
+            lang: prefs.lang,
+            profile,
+            bindings: bindings.clone(),
+            shortcut_prefs: prefs.clone(),
+            gamma: prefs.gamma,
             trace: Default::default(),
-            mode: a.input_mode,
+            mode,
             tablet: None,
             active: None,
             pointer: None,
@@ -702,8 +707,12 @@ impl Panel for Pad {
                         t.active(false);
                     }
                     let history = self.trace.trace.join("\r\n");
-                    let res =
-                        pen_keys::edit_in_mode(h, lang, &mut self.bindings, history, self.mode);
+                    self.shortcut_prefs.gamma=self.gamma;
+                    let res = pen_keys::edit_in_mode(h, &mut self.shortcut_prefs, &mut self.bindings,
+                        &mut self.profile,history, self.mode);
+                    self.gamma=self.shortcut_prefs.gamma;
+                    self.selected=None;
+                    InvalidateRect(h,null_mut(),0);
                     if let Some(t) = &self.tablet {
                         t.active(true);
                     }
@@ -849,22 +858,15 @@ impl Panel for Pad {
         1
     }
 }
+pub(super) unsafe fn pressure_page(h:HWND,prefs:&mut Preferences,pen:&pen_keys::Bindings,
+    profile:&mut Profile,mode:Mode,progress:onboarding::LibraryTitle)->Result<bool,String>{
+    let pad=Pad::from_settings(prefs,pen,*profile,mode);
+    let mut page=intro::Intro::from_pad(pad,progress);
+    let result=onboarding::present(h,page.form(),&mut page)?;
+    page.pad.tablet=None;
+    Ok(page.finish(profile,&mut prefs.gamma,result).is_some())
+}
 impl App {
-    pub(super) unsafe fn pressure_intro(&mut self, h: HWND) -> Result<Option<bool>, String> {
-        if self.drag != Drag::Idle || self.pointer.is_some() || self.tablet_down || self.work.busy() {
-            return Ok(None);
-        }
-        let mut page = intro::Intro::new(self);
-        if let Some(t) = &self.tablet {
-            t.active(false);
-        }
-        let result = page.form().show(h, true, &mut page);
-        page.pad.tablet = None;
-        if let Some(t) = &self.tablet {
-            t.active(true);
-        }
-        Ok(page.finish(self, result?))
-    }
     pub(super) unsafe fn pen_client(&self, h: HWND, p: POINT, src: Source) -> (f32, f32) {
         let profile = &self.spaces.calibration;
         let point = if profile.correction.is_some() {
@@ -891,6 +893,7 @@ impl App {
         if apply {
             self.spaces.calibration = pad.profile;
             self.spaces.pen = pad.bindings;
+            self.work.prefs.keys = pad.shortcut_prefs.keys;
             self.work.prefs.gamma = pad.gamma;
             if self.input_mode != pad.mode {
                 self.set_pen(h, pad.mode, true);

@@ -11,6 +11,7 @@ use windows_sys::Win32::UI::Controls::DRAWITEMSTRUCT;
 mod capture;
 mod model;
 mod preview;
+pub(crate) mod special;
 
 mod words;
 use model::{ACTIONS, Action, Draft, Issue, PROFILES, Trigger};
@@ -167,7 +168,7 @@ impl Setup {
             &mut f,
             IDOK,
             [344, 268, 74, 22],
-            tr(l, ["儲存", "保存", "保存", "Save", "저장"]),
+            tr(l, ["下一步", "下一步", "次へ", "Next step", "다음 단계"]),
         );
         f
     }
@@ -230,7 +231,7 @@ impl Setup {
         enable(
             h,
             IDOK,
-            self.draft.count() > 0 && self.pending.is_none() && !self.waiting,
+            self.pending.is_none() && !self.waiting,
         );
         for id in [ARM, NEXT, PAD, IDOK] {
             InvalidateRect(GetDlgItem(h, id), null_mut(), 0);
@@ -256,11 +257,11 @@ impl Setup {
             h,
             EXPLAIN,
             tr(l, [
-                "設定鍵盤和滑鼠，僅套用打勾的項目。筆側鍵請在環境設定中調整。",
-                "设置键盘和鼠标，仅应用勾选的项目。笔侧键请在环境设置中调整。",
-                "キーボードとマウスの設定です。チェックした項目だけを保存します。ペンのサイドボタンは環境設定で変更できます。",
-                "Only checked keyboard and mouse shortcuts are saved. Set pen buttons in Preferences.",
-                "선택한 키보드와 마우스 설정만 저장합니다. 펜 버튼은 환경 설정에서 변경하세요.",
+                "只套用打勾的鍵盤和滑鼠設定。下一步可試按筆側鍵和觸控圈。",
+                "只应用勾选的键盘和鼠标设置。下一步可测试笔侧键和触控环。",
+                "チェックした項目だけを保存します。次の画面でペンのボタンやホイールを試せます。",
+                "Only checked shortcuts are saved. Test pen buttons and dials on the next page.",
+                "선택한 단축키만 저장합니다. 다음 단계에서 펜 버튼과 터치 링을 테스트하세요.",
             ]),
         );
         for (i, &act) in ACTIONS.iter().enumerate() {
@@ -340,7 +341,7 @@ impl Setup {
     }
     unsafe fn command(&mut self, h: HWND, id: i32) -> isize {
         match id {
-            IDOK if self.draft.count() > 0 && self.pending.is_none() && !self.waiting => {
+            IDOK if self.pending.is_none() && !self.waiting => {
                 EndDialog(h, 1);
             }
             IDCANCEL | SKIP_ALL => {
@@ -503,31 +504,24 @@ impl Panel for Setup {
     }
 }
 
+pub(super) unsafe fn shortcuts_page(h:HWND,prefs:&mut Preferences,pen:&mut Bindings,progress:onboarding::LibraryTitle)->Result<bool,String>{
+    let mut ui = Setup::new(prefs,pen);
+    ui.download=progress;
+    if onboarding::present(h,ui.form(),&mut ui)? != 1 { return Ok(false); }
+    (*prefs,*pen)=ui.draft.result();
+    Ok(true)
+}
 impl App {
-    pub(super) unsafe fn gesture_intro(&mut self, h: HWND) -> Result<bool, String> {
-        let mut ui = Setup::new(&self.work.prefs, &self.spaces.pen);
-        ui.download = self.updates.guide_progress(self.work.lang());
-        if let Some(t) = &self.tablet {
-            t.active(false);
-        }
-        let out = ui.form().show(h, true, &mut ui);
-        if let Some(t) = &self.tablet {
-            t.active(true);
-        }
-        if out? != 1 {
-            return Ok(false);
-        }
-        self.apply_gestures(&ui.draft)?;
-        Ok(true)
-    }
-    fn apply_gestures(&mut self, draft: &Draft) -> Result<(), String> {
-        let (prefs, pen) = draft.result();
+
+    pub(super) fn apply_setup(&mut self,prefs:Preferences,pen:Bindings,profile:calibration::Profile)->Result<(),String>{
         let keyboard_changed = prefs.keys != self.work.prefs.keys;
-        let pen_changed = pen != self.spaces.pen;
+        let pen_changed = pen != self.spaces.pen || profile!=self.spaces.calibration || prefs.gamma!=self.work.prefs.gamma;
         if !keyboard_changed && !pen_changed {
             return Ok(());
         }
         self.work.prefs.keys = prefs.keys;
+        self.work.prefs.gamma=prefs.gamma;
+        self.spaces.calibration=profile;
         self.spaces.pen = pen;
         self.save_due = true;
         self.remember();
@@ -544,7 +538,7 @@ impl App {
             || (pen_changed
                 && !stored("workspace.json")
                     .and_then(|b| Workspaces::from_data(&b))
-                    .is_some_and(|s| s.pen == self.spaces.pen))
+                    .is_some_and(|s| s.pen == self.spaces.pen && s.calibration==self.spaces.calibration))
         {
             return Err(tr(self.work.lang(),[
                 "已套用，但未能儲存所有快捷鍵。請檢查設定資料夾。",

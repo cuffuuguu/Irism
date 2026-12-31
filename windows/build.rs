@@ -1,5 +1,7 @@
 //! Embed original multiresolution icon and Windows Explorer metadata.
-//! The drawing executable does not need a resource folder at runtime.
+#[path = "assets/document_icon.rs"]
+mod document_icon;
+// The drawing executable does not need a resource folder at runtime.
 use std::{
     env, fs,
     path::{Path, PathBuf},
@@ -55,15 +57,18 @@ fn main() {
     println!("cargo:rustc-env=IRISM_RC={rc}");
     println!("cargo:rustc-env=IRISM_PRODUCT_VERSION={product}");
     println!("cargo:rerun-if-changed=assets/irism.ico");
+    println!("cargo:rerun-if-changed=assets/document_icon.rs");
     println!("cargo:rerun-if-env-changed=RC");
     if !env::var("TARGET").unwrap().ends_with("windows-msvc") {
         return;
     }
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     fs::write(out.join("irism.ico"), include_bytes!("assets/irism.ico")).unwrap();
+    fs::write(out.join("irsp.ico"), document_icon::create()).unwrap();
     fs::write(
         out.join("irism.rc"),
         r#"1 ICON "irism.ico"
+2 ICON "irsp.ico"
 1 VERSIONINFO
  FILEVERSION {numeric}
  PRODUCTVERSION {numeric}
@@ -106,6 +111,7 @@ END
         .status()
         .expect("Windows SDK resource compiler");
     assert!(status.success(), "rc.exe failed to embed version and icon");
+    println!("cargo:rustc-link-arg-cdylib={}",out.join("irism.res").display());
     println!(
         "cargo:rustc-link-arg-bin=Irism={}",
         out.join("irism.res").display()

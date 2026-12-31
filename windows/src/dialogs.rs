@@ -279,6 +279,10 @@ impl App {
             return;
         }
         self.pending_layer_pick = None;
+        if id == pen_keys::guide::COMMAND {
+            if let Err(error) = pen_keys::guide::show(h,l) { msg(h,&error,MB_ICONERROR); }
+            return;
+        }
         if id==migration::handbook::COMMAND {
             match migration::handbook::show(h,l) {
                 Ok(Some(action)) => self.invoke(h, action),

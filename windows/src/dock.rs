@@ -149,7 +149,7 @@ impl App {
             }
             Some(Pane::Navigator) => {
                 let (cx, cy) = self.center();
-                self.zoom_to(cx, cy, 1.15f32.powf(delta as f32 / 120.))
+                self.zoom_to(cx, cy, self.spaces.pen.wheel_zoom(delta))
             }
             Some(Pane::Sizes) => {
                 self.size_scroll = (self.size_scroll as i32 - up)

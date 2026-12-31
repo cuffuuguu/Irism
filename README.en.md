@@ -2,13 +2,33 @@
 
 **Now is the time to reclaim our place and restore the glory of illustrators — Irism, a drawing app born for humans in the age of AI.**
 
+### Recommended tablet and pen display settings
+
+Create a driver profile for `Irism.exe` so other apps keep their settings. If both pen buttons and the ring send scroll events, give them distinct bindings.
+
+| Control and action | Driver binding |
+|---|---|
+| Pen button 1 (sample color) | Right mouse button |
+| Pen button 2 (pan) | Hold the middle mouse button or `Space` and drag |
+| Ring zoom in / out | Number pad `Ctrl + Num +` / `Ctrl + Num -` |
+| Ring rotate left / right | `Alt + F13` / `Alt + F14` |
+| Undo / redo | `Ctrl + Z` / `Ctrl + Y` |
+
+Swap the pair if the direction feels reversed. If your driver lacks F13 and F14, press `R` and drag to rotate.
+
+**File → Start learning…** replays pressure, shortcut and device button setup. [All shortcuts](./SHORTCUTS.en.md)
+
+**Windows File Explorer**　Move the extracted folder to its permanent location. Run `Enable-IRSP.cmd` for `.irsp` opening, file icons and thumbnails. If Windows asks which app to use, select `Irism.exe`. Run `Disable-IRSP.cmd` before removing the folder.
+
+---
+
 Our goal is for Irism to stand alongside CLIP STUDIO PAINT as a professional tool for illustrators and comic artists, even with every assist turned off. Irism opens PSD, CLIP and Procreate files. Keep your originals, as some layers and effects may be converted or merged on import.
 
 Irism is short for IriSpectrum. Every feature is free and will stay free. We’ll keep updating Irism based on feedback from artists.
 
 Irism supports Windows x64.
 
-[Tested tablets](./PEN-RESULTS.en.md) · [Compare with CSP](./CSP-COMPARISON.en.md)
+[Tested tablets](./PEN-RESULTS.en.md) · [Compare with CSP](./CSP-COMPARISON.en.md) · [Tablet shortcut guide](./SHORTCUTS.en.md)
 
 One ZIP includes everything you need to draw offline and pose a figure from text. On first launch, you can let Irism download the optional lighting and pose library (8.43 GB) from GitHub while you set up pen pressure and shortcuts. Both drawing and text-based posing work offline even if you skip the download.
 

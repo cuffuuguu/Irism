@@ -149,8 +149,8 @@ impl Secondary {
         }
         self.request()
     }
-    unsafe fn wheel(&mut self, l: Layout, p: [i32; 2], steps: f32, rotate: bool) {
-        if steps == 0. {
+    unsafe fn wheel(&mut self, l: Layout, p: [i32; 2], delta: i32, rotate: bool, pen: &pen_keys::Bindings) {
+        if delta == 0 {
             return;
         }
         let anchor = if l.inside(p) {
@@ -159,10 +159,9 @@ impl Secondary {
             l.center()
         };
         if rotate {
-            self.lens.at(l.area, anchor, 1., steps * 5.)
+            self.lens.at(l.area, anchor, 1., delta as f32 / 120. * 5.)
         } else {
-            self.lens
-                .at(l.area, anchor, 1.15_f32.powf(steps.clamp(-24., 24.)), 0.)
+            self.lens.at(l.area, anchor, pen.wheel_zoom(delta), 0.)
         }
         self.request()
     }
@@ -331,8 +330,9 @@ impl App {
             self.secondary.wheel(
                 Layout::window(h),
                 [pt.x, pt.y],
-                ((w >> 16) as i16) as f32 / 120.,
+                (w >> 16) as i16 as i32,
                 matches!(m, WM_MOUSEHWHEEL | WM_POINTERHWHEEL) || pressed(VK_SHIFT),
+                &self.spaces.pen,
             );
         }
         true

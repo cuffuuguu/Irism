@@ -28,7 +28,7 @@ pub(crate) unsafe fn heading(h: HWND, dc: HDC, title: &str, step: u8) {
     label(
         dc,
         tag,
-        &format!("{step} / 2"),
+        &format!("{step} / 3"),
         ACCENT,
         px(h, 8),
         true,
