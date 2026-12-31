@@ -6,6 +6,8 @@
 *.cmd text eol=crlf
 *.swift text eol=lf
 *.tsv text eol=lf
+tools/licenses/native/*.txt text eol=lf
+tools/licenses/libffi-3.8.3.txt text eol=lf
 # Final-field spaces can separate a localized prefix from the next value.
 core/resources/locales.tsv whitespace=-blank-at-eol
 *.bin binary
