@@ -1215,7 +1215,11 @@ unsafe fn items(a: &App, dc: HDC, d: &Dock, elements: Vec<Element>, floating: bo
                         };
                         fill(dc, r, bg);
                         let icon_id = match id {
-                            "favorite.add" => "plus",
+                            "favorite.add" | "brush.new" => "plus",
+                            "brush.duplicate"=>"copy",
+                            "brush.export"=>"file.export",
+                            "brush.studio"=>"brush.options",
+                            "brush.delete"=>"layer.remove",
                             _ => id,
                         };
                         icon(

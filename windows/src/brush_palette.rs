@@ -3,7 +3,7 @@
 use super::*;
 mod creator;
 mod reset;
-pub(crate) use reset::{editor_title,title as reset_title};
+pub(crate) use reset::{ACTIONS,action_name,editor_title,title as reset_title};
 mod exchange;
 pub(crate) mod details;
 use std::{
@@ -198,6 +198,10 @@ unsafe fn import(h: HWND, work: &Studio) -> Result<Option<ImportResult>, String>
     let Some(path) = dialogs::choose_file(h, true, &filter, "sut", "") else {
         return Ok(None);
     };
+    import_path(h,work,path)
+}
+unsafe fn import_path(h: HWND,work:&Studio,path:PathBuf)->Result<Option<ImportResult>,String>{
+    let l=work.lang();
     let db = work.brush_library().map_err(|e| e.message(l))?;
     let progress = Arc::new(Progress::default());
     let task = progress.clone();
@@ -657,6 +661,35 @@ unsafe extern "system" fn picker_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> 
 }
 
 impl App {
+    pub(crate) unsafe fn drop_materials(&mut self,h:HWND,files:&[PathBuf],panel:bool){
+        let (tips,images):(Vec<_>,Vec<_>)=files.iter().cloned().partition(|path|{
+            let ext=path.extension().and_then(|v|v.to_str()).unwrap_or_default().to_ascii_lowercase();
+            matches!(ext.as_str(),"irbrush"|"irbrushset"|"sut"|"abr"|"brush"|"brushset") || panel && ext=="png"
+        });
+        if !tips.is_empty() && self.painter() && !self.home.active && self.coach.is_none() && !self.work.busy() && self.transform_ui.is_none() && self.liquify.is_none(){
+            let mut first=None;
+            for path in tips {
+                match import_path(h,&self.work,path){
+                    Ok(Some(info))=>{
+                        first.get_or_insert(info.first);
+                        if info.partial+info.skipped>0{
+                            let l=self.work.lang();
+                            let details=info.notices.iter().map(|n|n.label(l)).collect::<Vec<_>>().join("\n");
+                            msg(h,&format!("{} {} · {} {}\n{details}",l.text("近似","近似","Approx."),info.partial,l.text("略過","スキップ","Skipped"),info.skipped),MB_ICONINFORMATION);
+                        }
+                    }
+                    Ok(None)=>break,
+                    Err(e)=>{msg(h,&e,MB_ICONWARNING);break}
+                }
+            }
+            if let Some(i)=first{
+                if let Ok(entries)=self.work.brush_library().and_then(|db|db.catalogue()){self.shelf.install(entries);}
+                self.select_tip(i);
+                self.reload_subtools();
+            }
+        }
+        if !images.is_empty(){self.drop_images(h,&images);}
+    }
     pub(super) unsafe fn manage_brushes(
         &mut self,
         h: HWND,
@@ -882,7 +915,7 @@ impl App {
                         MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2,
                     ) == IDYES
                     {
-                        self.work.remove_library_brush(id).map_err(error)?;
+                        self.forget_tip(id).map_err(error)?;
                         selected = None;
                     }
                 }

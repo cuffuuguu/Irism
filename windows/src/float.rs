@@ -90,7 +90,7 @@ impl App {
                 )
             }
             let h = CreateWindowExW(
-                WS_EX_TOOLWINDOW | if matches!(p, Pane::Layers | Pane::SubView) { WS_EX_ACCEPTFILES } else { 0 },
+                WS_EX_TOOLWINDOW | if matches!(p, Pane::Layers | Pane::SubView | Pane::Brush) { WS_EX_ACCEPTFILES } else { 0 },
                 name.as_ptr(),
                 title.as_ptr(),
                 style,
@@ -228,7 +228,7 @@ unsafe extern "system" fn palette_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) ->
                 if p == Pane::SubView {
                     a.subview_import(files);
                 } else {
-                    a.drop_images(a.hwnd, &files);
+                    a.drop_materials(a.hwnd, &files,p==Pane::Brush);
                 }
             }
             WM_SIZE | WM_MOVE => {
@@ -277,7 +277,7 @@ unsafe extern "system" fn palette_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) ->
                     ReleaseCapture();
                 }
             }
-            WM_RBUTTONDOWN => a.pane_action(a.hwnd, p),
+            WM_RBUTTONDOWN => if p!=Pane::Brush || !a.brush_row_menu(a.hwnd,x,y){a.pane_action(a.hwnd, p)},
             WM_MOUSEWHEEL => {
                 if a.drag == Drag::Idle {
                     let pos = client(

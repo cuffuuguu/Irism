@@ -12,16 +12,7 @@ const NOTE: i32 = 505;
 const USE_ACTIVE: i32 = 506;
 
 pub(super) fn create_title(l: Lang) -> &'static str {
-    tr(
-        l,
-        [
-            "從圖層建立筆尖…",
-            "从图层创建笔尖…",
-            "レイヤーから先端を作成…",
-            "Tip from layer…",
-            "레이어에서 펜촉 만들기…",
-        ],
-    )
+    super::action_name(l,"brush.new")
 }
 pub(super) fn variant_title(l: Lang) -> &'static str {
     tr(
@@ -83,7 +74,7 @@ fn issue(l: Lang, e: BrushIssue) -> &'static str {
     }
 }
 enum Origin {
-    Artwork(Clipboard),
+    Artwork(Result<Clipboard,BrushIssue>),
     Copy(Box<ImportedBrush>),
 }
 struct Draft<'a> {
@@ -111,7 +102,7 @@ impl Draft<'_> {
         f.label(510,[10,9,312,27],if copy{
             tr(l,["保留原筆刷。另存後可在筆刷庫中重新命名、試畫或匯出。","保留原画笔。另存后可在画笔库中重命名、试画或导出。","元のブラシを残し、新しいブラシとして登録します。登録後に試し描きや書き出しができます。","The original stays intact. Register a separate brush to test, rename or export.","원본을 보존하고 별도 브러시로 등록합니다. 등록 후 테스트하거나 내보낼 수 있습니다."])
         }else{
-            tr(l,["只取目前圖層的選取範圍。未選取時裁去外圍透明區。請使用有權製成筆刷的圖案。","只读取当前图层的选区。无选区时裁掉透明边缘。请使用有权制成画笔的图案。","現在のレイヤーの選択範囲を使用します。未選択なら周囲の透明部分を除きます。ブラシに利用できる絵柄を選んでください。","Uses this layer’s selection or trims transparent margins. Use artwork you have permission to use as a brush.","현재 레이어의 선택 영역을 사용합니다. 선택하지 않으면 투명 여백을 자릅니다. 사용 권한이 있는 그림을 사용하세요."])
+            tr(l,["選擇筆尖形狀，或從目前圖層的選取範圍取樣。","选择笔尖形状，或从当前图层的选区取样。","ブラシ先端の形を選ぶか、現在のレイヤーの選択範囲から取り込みます。","Choose a tip shape or sample the selection on the current layer.","브러시 끝 모양을 선택하거나 현재 레이어의 선택 영역을 사용하세요."])
         });
         let name = match &self.origin {
             Origin::Artwork(_) => tr(
@@ -136,7 +127,7 @@ impl Draft<'_> {
         f.label(
             512,
             [10, 64, 68, 14],
-            tr(l, ["取樣", "取样", "抽出方法", "Tip source", "추출 방식"]),
+            tr(l, ["筆尖", "笔尖", "ブラシ先端", "Tip", "브러시 끝"]),
         );
         f.label(
             513,
@@ -204,6 +195,10 @@ impl Draft<'_> {
             );
         } else {
             for labels in [
+                ["圓頭","圆头","丸型","Round","원형"],
+                ["扁頭","扁头","平型","Flat","평붓"],
+                ["榛形","榛形","フィルバート","Filbert","필버트"],
+                ["斜切","斜切","斜め平型","Angled","사선"],
                 [
                     "自動（透明度或明暗）",
                     "自动（透明度或明暗）",
@@ -288,14 +283,19 @@ impl Draft<'_> {
             .filter(|_| SendDlgItemMessageW(h, USE_ACTIVE, BM_GETCHECK, 0, 0) == 1);
         let (brush, has_grain) = match &self.origin {
             Origin::Artwork(art) => {
-                let source = match SendDlgItemMessageW(h, SOURCE, CB_GETCURSEL, 0, 0) {
+                let index=(SendDlgItemMessageW(h, SOURCE, CB_GETCURSEL, 0, 0)+4)%8;
+                let source = match index {
                     1 => TipSource::Alpha,
                     2 => TipSource::DarkInk,
                     3 => TipSource::Colour,
                     _ => TipSource::Auto,
                 };
                 (
-                    ImportedBrush::from_artwork("draft", art, source, current)?,
+                    if (4..=7).contains(&index) {
+                        ImportedBrush::from_shape("draft",(index-4) as u8,current)?
+                    } else {
+                        ImportedBrush::from_artwork("draft",art.as_ref().map_err(|e|e.clone())?,source,current)?
+                    },
                     false,
                 )
             }
@@ -438,7 +438,7 @@ pub(super) unsafe fn create(
         }) {
             active = None;
         }
-        Origin::Artwork(work.brush_artwork().map_err(|e| issue(l, e))?)
+        Origin::Artwork(work.brush_artwork())
     };
     let mut draft = Draft {
         l,

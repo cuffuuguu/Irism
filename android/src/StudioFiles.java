@@ -666,7 +666,26 @@ final class StudioFiles {
         }
         throw new IOException("Unsupported format");
     }
-    private void load(Uri uri,int action,Runnable refresh){
+    void brushDrop(android.view.View view,AlertDialog sheet){
+        view.setOnDragListener((v,e)->{
+            switch(e.getAction()){
+            case android.view.DragEvent.ACTION_DRAG_STARTED:
+                return app.ready() && requested==0 && e.getClipDescription()!=null;
+            case android.view.DragEvent.ACTION_DROP:
+                android.content.ClipData clip=e.getClipData();
+                if(!app.ready() || requested!=0 || clip==null || clip.getItemCount()!=1)return false;
+                Uri uri=clip.getItemAt(0).getUri();
+                if(uri==null || !"content".equals(uri.getScheme()))return false;
+                android.view.DragAndDropPermissions grant=app.requestDragAndDropPermissions(e);
+                if(sheet!=null)sheet.dismiss();
+                load(uri,BRUSH,null,grant);
+                return true;
+            default:return true;
+            }
+        });
+    }
+    private void load(Uri uri,int action,Runnable refresh){load(uri,action,refresh,null);}
+    private void load(Uri uri,int action,Runnable refresh,android.view.DragAndDropPermissions grant){
         final int cap=action==BRUSH || action==MODEL?8*MiB:action==PHOTO?32*MiB:MemoryBudget.inputBytes();
         final long document=app.doc;
         final boolean replace=replaceModel;
@@ -697,7 +716,7 @@ final class StudioFiles {
                     action==PHOTO?L10n.t("請選擇 32 MiB 內的 PNG、JPEG、WebP 或 TIFF"):
                     L10n.t("無法讀取，請確認格式和檔案大小")+" ≤ "+(cap/MiB)+" MiB");});
                 return;
-            }
+            }finally{if(grant!=null)main.post(grant::release);}
             File imported=temp;
             if(action==IMPORT){
                 long next;
@@ -735,6 +754,7 @@ final class StudioFiles {
         });
     }
     private void loadBrushes(String path){
+        int previous=Workspace.info(app.doc,17);
         boolean loaded=Workspace.loadBrushes(app.doc,path);
         int status=Workspace.info(app.doc,421);
         if(!loaded){
@@ -742,7 +762,7 @@ final class StudioFiles {
                 status==2?L10n.t("尚不支援此筆刷格式或內容，保留目前筆刷"):L10n.t("筆刷載入失敗，保留目前筆刷"));
             return;
         }
-        app.loadedBrushes();
+        app.loadedBrushes(previous);
         if(status==1){
             app.notice((L10n.t("筆刷轉換有差異") + " ")+Workspace.info(app.doc,422)+(" " + L10n.t("支，略過") + " ")+Workspace.info(app.doc,423)+(" " + L10n.t("支")));
         }

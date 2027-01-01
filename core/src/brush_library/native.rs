@@ -80,6 +80,37 @@ impl crate::Studio {
 }
 
 impl ImportedBrush {
+    /// Duplicate the effective brush without inheriting its stock identity.
+    /// Import provenance is retained, including the restriction on re-export.
+    pub fn duplicate_named(&self, name: &str, edited: Option<&StoredBrush>) -> Result<Self> {
+        let mut copy = self.clone();
+        if let Some(p) = edited {
+            if p.library_id != self.preset.library_id || self.preset.library_id.is_none()
+                || p.tool != self.preset.tool || !p.valid() { return Err(BrushIssue::Invalid); }
+            copy.preset = p.clone();
+        }
+        copy.preset.library_id = None;
+        copy.preset.name = clean_name(name);
+        copy.mapping.stock_slot = None;
+        copy.mapping.user_named = true;
+        copy.mapping.collection = None;
+        copy.mapping.installed_schema = None;
+        if !copy.valid() { return Err(BrushIssue::Invalid); }
+        Ok(copy)
+    }
+
+    pub fn from_tool_settings(name: &str, preset: &StoredBrush) -> Result<Self> {
+        if preset.library_id.is_some() || preset.tip_controls.is_some() || !preset.valid() {
+            return Err(BrushIssue::Invalid);
+        }
+        let mut brush = Self::new(name, BrushFormat::Irism);
+        brush.mapping.created_here = true;
+        brush.preset = preset.clone();
+        brush.preset.name = clean_name(name);
+        if !brush.valid() {return Err(BrushIssue::Invalid)}
+        Ok(brush)
+    }
+
     pub fn is_local_original(&self) -> bool {
         self.format == BrushFormat::Irism && self.mapping.created_here
     }
@@ -90,6 +121,26 @@ impl ImportedBrush {
             return Err(BrushIssue::Invalid);
         }
         Ok(self.render_preview().0)
+    }
+
+    /// Four recolourable tip masks. Shape IDs are shared by the three creation dialogs.
+    pub fn from_shape(name: &str, shape: u8, settings: Option<&StoredBrush>) -> Result<Self> {
+        if shape > 3 {return Err(BrushIssue::Invalid);}
+        const N: usize = 128;
+        let mut rgba=vec![0;N*N*4];
+        for (i,p) in rgba.chunks_exact_mut(4).enumerate(){
+            let x=(i%N) as f32-63.5;
+            let y=(i/N) as f32-63.5;
+            let distance=match shape{
+                0=>x.hypot(y)-62.,
+                1=>x.abs().max(y.abs()*2.)-62.,
+                2=>(x.abs()-28.).max(0.).hypot(y)-34.,
+                _=>(x.abs()-61.).max((y+0.48*x).abs()-21.),
+            };
+            p[3]=((0.5-distance).clamp(0.,1.)*255.).round() as u8;
+        }
+        let art=crate::Clipboard{x:0,y:0,w:N,h:N,rgba:std::sync::Arc::new(rgba)};
+        Self::from_artwork(name,&art,TipSource::Alpha,settings)
     }
 
     /// Register pixels explicitly chosen by the artist. Never inherit

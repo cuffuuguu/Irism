@@ -320,7 +320,7 @@ impl ImportedBrush {
                 },
             )
     }
-    fn memory(&self) -> usize {
+    pub(crate) fn memory(&self) -> usize {
         self.shapes
             .iter()
             .chain(self.grain.iter())

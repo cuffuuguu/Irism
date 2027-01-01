@@ -298,12 +298,13 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         install(next)
         return true
     }
-    func reloadImportedBrushes() {
+    func reloadImportedBrushes(starting: Int) {
+        brushSearch.stringValue=""
         rebuildBrushes()
         guard doc.info(17) > 0 else { return }
         doc.setBrush(0)
         brushSize.doubleValue = tipSizes[0] ?? 16
-        useBrush(20)
+        useBrush(UInt32(20 + starting))
         saveBrushPreferences()
     }
     @discardableResult
@@ -1041,6 +1042,110 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         canvas.report(sender.title)
     }
 
+    private static let brushActions = [
+        ("plus","新增自訂筆刷…"), ("plus.square.on.square","複製筆刷…"),
+        ("square.and.arrow.down","匯入筆刷…"), ("square.and.arrow.up","匯出筆刷…"),
+        ("slider.horizontal.3","筆刷編輯器…"), ("trash","刪除筆刷…")
+    ]
+    private func brushActionsBar() -> NSStackView {
+        let items = Self.brushActions.enumerated().map { i, def -> NSView in
+            let b=icon(def.0,L10n.t(def.1),#selector(brushButton(_:)),width:23)
+            b.tag=i
+            return b
+        }
+        let line=bar(items)
+        line.spacing=1
+        line.distribution = .equalSpacing
+        return line
+    }
+    @objc private func brushButton(_ sender:NSButton) { runBrushAction(sender.tag) }
+    @objc private func brushMenuAction(_ item:NSMenuItem) {
+        let row = brushList.clickedRow
+        if presetRows.indices.contains(row) {
+            let index=presetRows[row]
+            if index != brushes.indexOfSelectedItem { brushes.selectItem(at:index); tool() }
+        }
+        runBrushAction(item.tag)
+    }
+    private func runBrushAction(_ tag:Int) {
+        canvas.finish()
+        let id=doc.brushID
+        switch tag {
+        case 0,1:
+            let create = tag == 0
+            let panel=NSAlert()
+            panel.messageText=L10n.t(Self.brushActions[tag].1)
+            let field=NSTextField(string: create ? L10n.t("新筆刷") : tipName(id)+" "+L10n.t("副本"))
+            let choices=NSPopUpButton(frame:.zero, pullsDown:false)
+            let accessory=NSView(frame:NSRect(x:0,y:0,width:320,height:create ? 64 : 26))
+            if create {
+                choices.addItems(withTitles:[L10n.t("圓形"),L10n.t("扁頭"),L10n.t("榛形"),L10n.t("斜切"),L10n.t("自動"),L10n.t("透明度"),L10n.t("深色"),L10n.t("彩色")])
+                choices.frame=NSRect(x:0,y:0,width:320,height:26)
+                accessory.addSubview(choices)
+                panel.informativeText=L10n.t("筆尖形狀")+" / "+L10n.t("從圖層建立筆尖")
+            }
+            field.frame=NSRect(x:0,y:create ? 36 : 0,width:320,height:26)
+            accessory.addSubview(field)
+            panel.accessoryView=accessory
+            panel.addButton(withTitle:L10n.t("建立"))
+            panel.addButton(withTitle:L10n.t("取消"))
+            panel.window.initialFirstResponder=field
+            guard panel.runModal() == .alertFirstButtonReturn else{return}
+            let name=field.stringValue.trimmingCharacters(in:.whitespacesAndNewlines)
+            let packed=Int(id) | (Int(doc.size.rounded()) << 8) | (Int(doc.opacity) << 20)
+            guard !name.isEmpty, name.utf8.count <= 180, !name.utf8.contains(0),
+                brushCommand(create ? 944 : 949,create ? (choices.indexOfSelectedItem + 4) % 8 : packed,name) else {
+                alert(panel.messageText,L10n.t(create ? "請先選取有圖案的點陣圖層。" : "無法加入筆刷，請確認檔案、名稱或可用空間。"))
+                return
+            }
+            let size=Int(doc.size.rounded()), opacityPercent=opacity.integerValue
+            let next=UInt32(19+doc.info(17))
+            brushSearch.stringValue=""
+            applyEditedBrush(next,size:create ? doc.defaultDiameter(next) : size,
+                             opacityPercent:create ? 100 : opacityPercent,rebuild:true)
+            if create { editBrush() }
+        case 2: loadBrushes()
+        case 3:
+            guard id>=10, doc.info(940 + id) & 4 != 0 else {
+                alert(L10n.t("匯出筆刷…"),L10n.t("這支筆刷無法匯出。")); return
+            }
+            let panel=NSSavePanel()
+            panel.allowedContentTypes=[UTType(filenameExtension:"irbrush") ?? .data]
+            panel.nameFieldStringValue=tipName(id).replacingOccurrences(of:"/",with:"-")+".irbrush"
+            panel.message=L10n.t("僅限內建或自製筆刷，不包含尺寸與不透明度")
+            guard panel.runModal() == .OK, let url=panel.url else{return}
+            if !brushCommand(947,Int(id),url.path){alert(L10n.t("匯出筆刷…"),L10n.t("無法匯出筆刷，請確認素材與檔名"))}
+        case 4: editBrush()
+        case 5:
+            guard doc.extraTip != nil else {
+                alert(L10n.t("刪除筆刷…"),L10n.t("內建筆刷請先複製再編輯副本。")); return
+            }
+            let item=NSMenuItem(title:L10n.t("移除目前筆刷…"),action:nil,keyEquivalent:"")
+            item.tag=130700
+            favouriteAction(item)
+        default:break
+        }
+    }
+    private func droppedBrushURLs(_ info:NSDraggingInfo) -> [URL] {
+        let paths=info.draggingPasteboard.readObjects(forClasses:[NSURL.self],options:[.urlReadingFileURLsOnly:true]) as? [URL] ?? []
+        guard paths.count<=32, paths.allSatisfy({ ["irbrush","irbrushset","sut","abr","brush","brushset","png"].contains($0.pathExtension.lowercased()) }) else{return []}
+        return paths
+    }
+    func tableView(_ tableView:NSTableView,validateDrop info:NSDraggingInfo,proposedRow row:Int,
+                   proposedDropOperation dropOperation:NSTableView.DropOperation) -> NSDragOperation {
+        guard tableView === brushList, !droppedBrushURLs(info).isEmpty, !canvas.interacting else{return []}
+        tableView.setDropRow(-1,dropOperation:.on)
+        return .copy
+    }
+    func tableView(_ tableView:NSTableView,acceptDrop info:NSDraggingInfo,row:Int,
+                   dropOperation:NSTableView.DropOperation) -> Bool {
+        guard tableView === brushList, !canvas.interacting else{return false}
+        let before=doc.info(17)
+        for url in droppedBrushURLs(info) { MacFiles.loadBrushFile(self,url) }
+        return doc.info(17)>before
+    }
+
+
     @objc private func editBrush() {
         canvas.finish()
         BrushEditor.show(self)
@@ -1406,6 +1511,15 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         brushList.delegate = self
         brushList.target = self
         brushList.action = #selector(choosePreset)
+        brushList.registerForDraggedTypes([.fileURL])
+        let commands = NSMenu()
+        for (i,item) in Self.brushActions.enumerated() {
+            let action = commands.addItem(withTitle:L10n.t(item.1), action:#selector(brushMenuAction(_:)), keyEquivalent:"")
+            action.target=self
+            action.tag=i
+        }
+        brushList.menu=commands
+        brushList.doubleAction = #selector(editBrush)
         scroll.documentView = brushList
         func setting(_ name: String, _ value: NSTextField, _ slider: NSSlider) -> NSStackView {
             let caption = NSTextField(labelWithString: name)
@@ -1460,6 +1574,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         add(brushes, 23)
         add(find, 23)
         add(scroll, 0, inset: 4)
+        add(brushActionsBar(), 23, inset: 4)
         add(favourites, 22)
         group = "Properties"
         add(props, 0, inset: 1)
@@ -2760,13 +2875,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
     }
     @objc private func loadBrushes() {
         canvas.finish()
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = ["irbrush","irbrushset"].map { UTType(filenameExtension: $0) ?? .data }
-        panel.message = L10n.t("本畫布暫用，載入後替換上次加入的筆刷。")
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        tipSizes[doc.brushID] = brushSize.doubleValue
-        guard doc.loadBrushes(url) else { alert(L10n.t("無法載入筆刷"), L10n.t("請選擇有效的 .irbrush 或 .irbrushset。")); return }
-        reloadImportedBrushes()
+        MacFiles.brushes(self)
     }
     @objc private func smaller() { brushSize.doubleValue = max(1, (brushSize.doubleValue / 1.2).rounded(.down)); settings() }
     @objc private func bigger() {

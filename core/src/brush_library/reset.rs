@@ -29,6 +29,16 @@ CREATE TABLE IF NOT EXISTS irism_undo_mask(g INTEGER, brush INTEGER, frame INTEG
 CREATE TABLE IF NOT EXISTS irism_pending(id INTEGER PRIMARY KEY CHECK(id=1), state BLOB NOT NULL);";
 
 impl BrushLibrary {
+    pub fn remove_with_settings(&mut self,id:i64,state:&[u8])->Result<()> {
+        if state.is_empty() || state.len()>24*MIB{return Err(BrushIssue::Invalid)}
+        let tx=self.0.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute_batch(BACKUP)?;
+        tx.execute("INSERT INTO irism_pending VALUES(1,?)",[state])?;
+        if tx.execute("DELETE FROM brush WHERE id=?",[id])?!=1{return Err(BrushIssue::Storage)}
+        tx.commit()?;
+        Ok(())
+    }
+
     // Old installations seeded the original ten tips as a single contiguous
     // block. Match the original tool, dynamics and slot, not the visible name.
     // Later copies of a factory tip can inherit its collection string.

@@ -664,8 +664,12 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
     if a.pen_before_message(h,m,w,l){return Some(0);}
     if m==WM_DROPFILES{
         if !a.drop_to_subview(w) {
+            let mut pt=POINT::default();
+            let logical=|v:i32|(v as f32 * 96. / a.dpi.max(1) as f32).floor() as i32;
+            let brushes=windows_sys::Win32::UI::Shell::DragQueryPoint(w as _,&mut pt)!=0 && a.painter() && !a.home.active && !a.focus
+                && a.regions().area(Pane::Brush).is_some_and(|r|hit(r,logical(pt.x),logical(pt.y)));
             let files = file_drop::take(w);
-            a.drop_images(h, &files);
+            a.drop_materials(h, &files,brushes);
         }
         InvalidateRect(h,null_mut(),0);
         return Some(0);

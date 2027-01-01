@@ -66,7 +66,7 @@ impl Record {
     fn category(&self) -> Tool {
         let d = self.preset.dynamics;
         let native = self.preset.tool;
-        if native == Tool::Erase {
+        if native == Tool::Erase || self.mapping.stock_slot.is_some() || self.format == BrushFormat::Irism {
             return native;
         }
         let icon = self

@@ -463,13 +463,15 @@ final class BrushEditor {
         text.setHint(L10n.t("筆尖名稱"));
         text.setFilters(new InputFilter[]{new InputFilter.LengthFilter(60)});
         box.addView(text,-1,-2);
-        int[] mode={0};
-        app.options(box,new String[]{L10n.t("自動"),L10n.t("透明度"),L10n.t("深色"),L10n.t("彩色")},0,i->mode[0]=i);
+        text.setText(L10n.t("新筆刷"));
+        android.widget.Spinner shape=new android.widget.Spinner(app);
+        shape.setAdapter(new android.widget.ArrayAdapter<String>(app,android.R.layout.simple_spinner_dropdown_item,Studio.tipSources()));
+        box.addView(shape,-1,app.dp(48));
         AlertDialog add=new AlertDialog.Builder(app).setTitle(L10n.t("新增筆尖")).setView(box)
                 .setNegativeButton(L10n.t("取消"),null).setPositiveButton(L10n.t("建立"),null).show();
         add.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             if(!live())return;
-            if(!Workspace.command(doc,944,mode[0],text.getText().toString().trim())){
+            if(!Workspace.command(doc,944,(shape.getSelectedItemPosition()+4)%8,text.getText().toString().trim())){
                 app.notice(L10n.t("無法從目前圖層或選區建立筆尖"));return;
             }
             add.dismiss();

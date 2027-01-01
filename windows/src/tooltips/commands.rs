@@ -179,6 +179,9 @@ pub(super) fn tool(a: &App, t: Tool) -> Tip {
 
 pub(super) fn command(a: &App, id: &str) -> Option<Tip> {
     let l = a.work.lang();
+    if brush_palette::ACTIONS.contains(&id) {
+        return Some(Tip::new(brush_palette::action_name(l,id),"").with_key(a,id));
+    }
     if let Some((name, hint)) = selection_tools::controls::hint(l, id) {
         return Some(Tip::new(name, hint).with_key(a, id));
     }

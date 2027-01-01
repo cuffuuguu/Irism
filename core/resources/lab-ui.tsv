@@ -135,6 +135,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 光影	光と影	Lighting	光影	조명
 光源	光源	Light	光源	광원
 光源強度	光源の強さ	Light intensity	光源强度	광원 강도
+內建筆刷請先複製再編輯副本。	初期ブラシを複製してから編集してください。	Duplicate a built-in brush to edit a copy.	请先复制内置画笔，再编辑副本。	기본 브러시를 복제한 뒤 편집하세요.
 全解鎖	すべて解除	Unlock all	全解锁	모두 잠금 해제
 全身	全身	Full body	全身	전신
 全選	すべてを選択	Select all	全选	모두 선택
@@ -162,6 +163,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 刪除圖層…	レイヤーを削除…	Delete layer…	删除图层…	레이어 삭제…
 刪除控制點	制御点を削除	Delete control point	删除控制点	제어점 삭제
 刪除此頁	このページを削除	Delete page	删除此页	현재 페이지 삭제
+刪除筆刷…	ブラシを削除…	Delete brush…	删除画笔…	브러시 삭제…
 刪除設定	設定を削除	Delete settings	删除设置	설정 삭제
 前景色容許值	描画色の誤差	Foreground tolerance	前景色容许值	전경색 허용 오차
 剪下	切り取り	Cut	剪切	잘라내기
@@ -169,12 +171,13 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 剪裁至下層	下のレイヤーでクリッピング	Clip to layer below	剪裁至下层	아래 레이어에 클리핑
 剪貼簿	クリップボード	Clipboard	剪贴板	클립보드
 剪貼簿忙碌，請重試。	クリップボードが使用中です。もう一度お試しください。	Clipboard busy. Try again.	剪贴板忙碌，请重试。	클립보드가 사용 중입니다. 다시 시도하세요.
-副本	のコピー	copy	副本	사본
+副本	コピー	Copy	副本	복사본
 副本？	のコピーを作成しますか？	copy?	副本？	사본을 내보내시겠습니까?
 副檔名。	のままにしてください。	extension.	扩展名。	확장자를 유지하세요.
 副筆尖	第2先端	Second tip	副笔尖	보조 펜촉
 力道	強さ	Strength	力道	강도
 加上旋轉	回転も有効にする	Allow rotation too	加上旋转	회전도 사용
+加入筆刷庫，保留原有筆刷。外部格式僅支援部分設定。	既存のブラシを残して追加します。他形式の設定は一部のみ対応します。	Add to your library. Some settings from other formats may differ.	添加到画笔库，保留现有画笔。外部格式只支持部分设置。	기존 브러시를 유지하고 추가합니다. 타 형식은 일부 설정만 지원합니다.
 加強筆	効果を強める	Strengthen brush	加强笔	선 강화 펜
 加強筆刷	効果を強めるブラシ	Strengthen brush	加强画笔	선 강화 브러시
 加粗	太くする	Thicken	加粗	굵게
@@ -183,6 +186,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 包含向量中心線	ベクターの中心線を含める	Include vector centrelines	包含矢量中心线	벡터 중심선 포함
 匯入 3D 模型	3Dモデルを読み込む	Import 3D model	导入 3D 模型	3D 모델 가져오기
 匯入模型	モデルを読み込む	Import model	导入模型	모델 가져오기
+匯入筆刷…	ブラシを読み込む…	Import brushes…	导入画笔…	브러시 가져오기…
 匯入筆刷或筆刷組	ブラシまたはブラシセットを読み込む	Import brush or brush set	导入画笔或画笔组	브러시 또는 브러시 세트 가져오기
 匯入筆刷或筆刷組…	ブラシまたはブラシセットを読み込む…	Import brush or brush set…	导入画笔或画笔组…	브러시 또는 브러시 세트 가져오기…
 匯出	書き出し	Export	导出	내보내기
@@ -197,17 +201,14 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 匯出白底 JPEG…	白背景でJPEGを書き出し…	Export JPEG on white…	导出白底 JPEG…	흰 배경 JPEG 내보내기…
 匯出白底 PNG	白背景の PNG を書き出す	Export PNG on white	导出白底 PNG	흰 배경 PNG 내보내기
 匯出白底 PNG…	白背景の PNG を書き出す…	Export PNG on white…	导出白底 PNG…	흰 배경 PNG 내보내기…
-匯出筆刷…	ブラシを書き出し…	Export brush…	导出画笔…	브러시 내보내기…
+匯出筆刷…	ブラシを書き出す…	Export brush…	导出画笔…	브러시 내보내기…
 匯出筆刷組	ブラシセットを書き出し	Export brush set	导出画笔组	브러시 세트 내보내기
 匯出透明 PNG…	透過PNGを書き出し…	Export transparent PNG…	导出透明 PNG…	투명 PNG 내보내기…
 匯出透明 TIFF…	透過TIFFを書き出し…	Export transparent TIFF…	导出透明 TIFF…	투명 TIFF 내보내기…
 匯出透明 WebP…	透過WebPを書き出し…	Export transparent WebP…	导出透明 WebP…	투명 WebP 내보내기…
 區域擴縮	領域拡縮	Area scaling	区域缩放	영역 확대·축소
 厚塗	厚塗り	Impasto	厚涂	두껍게 칠하기
-厚塗圓頭・堆色	厚塗り丸筆・重ね塗り	Impasto round	厚涂圆头·堆色	두꺼운 둥근붓
 厚塗平筆	厚塗り平筆	Flat paintbrush	厚涂平头笔	채색 평붓
-厚塗榛形・揉色	厚塗りフィルバート・なじませ	Impasto filbert	厚涂榛形·揉色	두꺼운 필버트 붓
-厚塗鬃毛・乾刷	厚塗り豚毛・かすれ	Dry hog bristle	厚涂鬃毛·干刷	거친 돼지털 붓
 厚度	厚み	Thickness	厚度	두께
 原圖	元画像	Original	原图	원본
 原始檔未變更。	元のファイルは変更されていません。	Original file unchanged.	原文件未变更。	원본 파일은 그대로입니다.
@@ -303,6 +304,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 圓筆	丸ペン	Maru pen	圆笔	둥근 펜
 圓筆尖	丸筆	Round tip	圆笔尖	둥근 끝
 圓角	角丸	Rounded	圆角	둥근 모서리
+圓頭筆	丸筆	Round	圆头笔	둥근붓
 圖層	レイヤー	Layers	图层	레이어
 圖層不透明度	レイヤーの不透明度	Layer opacity	图层不透明度	레이어 불투명도
 圖層屬性	レイヤープロパティ	Layer properties	图层属性	레이어 속성
@@ -466,8 +468,10 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 彩度	彩度	Saturation	饱和度	채도
 彩度 × 1000	彩度 × 1000	Chroma × 1000	彩度 × 1000	채도 × 1000
 彩色	カラー	Colour	彩色	컬러
+從圖層建立筆尖	レイヤーから先端を作成	Create tip from layer	从图层创建笔尖	레이어에서 펜촉 만들기
 從圖層建立選區	レイヤーから選択範囲を作成	Selection from layer	从图层创建选区	레이어에서 선택 영역 만들기
 從目前圖層或選區建立筆尖	選択範囲または編集中のレイヤーからブラシ先端を作成	Create a tip from the selection or current layer	从当前图层或选区创建笔尖	선택 영역 또는 현재 레이어에서 펜촉 만들기
+從空白筆刷開始	新規ブラシから始める	Start with a blank brush	从空白画笔开始	새 브러시로 시작
 從線稿新增底色層	線画から下塗りレイヤーを作成	New flats layer from line art	从线稿新建底色层	선화에서 밑색 레이어 추가
 從蒙版建立選區	マスクから選択範囲を作成	Select from mask	从蒙版建立选区	마스크에서 선택 영역 만들기
 從選取範圍或目前圖層建立筆尖	選択範囲または編集中のレイヤーからブラシ先端を作成	Create a tip from the selection or current layer	从选区或当前图层创建笔尖	선택 영역 또는 현재 레이어에서 펜촉 만들기
@@ -602,8 +606,14 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 新增筆尖…	ブラシ先端を追加…	Add tip…	新建笔尖…	펜촉 추가…
 新增純色圖層	べた塗りレイヤーを作成	New solid colour layer	新建纯色图层	새 단색 레이어
 新增純色層	べた塗りレイヤーを作成	New solid colour layer	新建纯色层	새 단색 레이어
+扁頭	平型	Flat	扁头	평붓
+榛形	フィルバート	Filbert	榛形	필버트
+斜切	斜め平型	Angled	斜切	사선
+筆尖形狀	ブラシ先端形状	Tip shape	笔尖形状	브러시 끝 모양
+新增自訂筆刷…	カスタムブラシを作成…	New brush…	新建自定义画笔…	사용자 브러시 만들기…
 新增黑色蒙版	黒いマスクを追加	New black mask	新建黑色蒙版	검은색 마스크 추가
 新增點陣圖層	新規ラスターレイヤー	New raster layer	新建栅格图层	새 래스터 레이어
+新筆刷	新しいブラシ	New brush	新画笔	새 브러시
 方向	方向	Direction	方向	방향
 方形	矩形	Square	方形	사각형
 旋轉	回転	Rotate	旋转	회전
@@ -615,6 +625,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 智慧鋪色	スマート下塗り	Smart flats	智能铺色	스마트 밑색
 智慧鋪色模式	スマート下塗りのモード	Smart flats mode	智能铺色模式	스마트 밑색 모드
 智慧鋪色筆	スマート下塗りブラシ	Smart flats brush	智能铺色笔	스마트 밑색 펜
+暈染水彩	ぼかし水彩	Wet-edge wash	晕染水彩	번짐 수채
 曲線圖	トーンカーブ	Curve graph	曲线图	곡선 그래프
 更多輸出格式…	その他の書き出し形式…	More export formats…	更多输出格式…	다른 내보내기 형식…
 更換光源	光源を変更	Change light	更换光源	광원 변경
@@ -653,6 +664,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 條	本	lines	条	개
 森林	森	Forest	森林	숲
 椅子	椅子	Chair	椅子	의자
+榛形筆	フィルバート	Filbert	榛形笔	필버트
 構圖	構図	Composition	构图	구도
 構圖候選 · MiniLM + DDIM	構図案 · MiniLM + DDIM	Studies · MiniLM + DDIM	构图候选 · MiniLM + DDIM	구도 후보 · MiniLM + DDIM
 構圖候選 · 本機規則	構図案 · ルール処理	Studies · Local rules	构图候选 · 本地规则	구도 후보 · 로컬 규칙
@@ -734,7 +746,6 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 漸層類型	グラデーションの種類	Gradient type	渐变类型	그라데이션 종류
 濃度筆壓	筆圧濃度	Opacity pressure	浓度笔压	불투명도 필압
 濕潤水彩	にじみ水彩	Wet watercolour	湿润水彩	번지는 수채
-濕邊水彩・暈染	水彩・にじみ縁	Wet-edge watercolour	湿边水彩·晕染	물 번짐 수채
 濾鏡	フィルター	Filter	滤镜	필터
 濾鏡…	フィルター…	Filters…	滤镜…	필터…
 瀏覽歷史版本…	バージョン履歴を表示…	Browse versions…	浏览历史版本…	버전 기록 보기…
@@ -749,6 +760,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 無法使用此設定	この設定は使用できません	Setting unavailable	无法使用此设置	이 설정을 사용할 수 없습니다
 無法加入圖片。請檢查 PNG 尺寸、圖層數和鎖定狀態。	画像を追加できません。PNG のサイズ、レイヤー数、ロック状態を確認してください。	Cannot add image. Check PNG size, layer count and locks.	无法加入图片。请检查 PNG 尺寸、图层数和锁定状态。	이미지를 추가할 수 없습니다. PNG 크기, 레이어 수, 잠금 상태를 확인하세요.
 無法加入收藏	お気に入りに追加できません	Could not add to favourites	无法加入收藏	즐겨찾기에 추가할 수 없습니다
+無法加入筆刷，請確認檔案、名稱或可用空間。	ブラシを追加できません。ファイル、名前、空き容量を確認してください。	Unable to add brush. Check the file, name or available space.	无法添加画笔，请检查文件、名称或可用空间。	브러시를 추가할 수 없습니다. 파일, 이름 또는 저장 공간을 확인하세요.
 無法匯入模型	モデルを読み込めません	Could not import model	无法导入模型	모델을 가져올 수 없습니다
 無法匯出	書き出せません	Cannot export	无法导出	내보낼 수 없습니다
 無法匯出筆刷，請確認素材與檔名	ブラシを書き出せません。素材とファイル名を確認してください。	Could not export the brush. Check the materials and file name.	无法导出画笔，请确认素材与文件名	브러시를 내보낼 수 없습니다. 소재와 파일 이름을 확인하세요.
@@ -931,6 +943,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 筆跡預覽	ストロークプレビュー	Stroke preview	笔迹预览	필선 미리 보기
 等待落筆	ペン入力待ち	Waiting for a stroke	等待落笔	펜 입력 대기 중
 等比縮放	縦横比を維持して拡大・縮小	Scale proportionally	等比缩放	비율 유지 확대·축소
+管理筆刷	ブラシを管理	Manage brushes	管理画笔	브러시 관리
 範圍	範囲	Range	范围	범위
 簡化五官	顔を簡略化	Simplify face	简化五官	얼굴 단순화
 簡化控制點	制御点を減らす	Simplify control points	简化控制点	제어점 단순화
@@ -1034,6 +1047,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 複製圖層	レイヤーを複製	Duplicate layer	复制图层	레이어 복제
 複製圖層 ⌘J	レイヤーを複製 ⌘J	Duplicate layer ⌘J	复制图层 ⌘J	레이어 복제 ⌘J
 複製此頁	このページを複製	Duplicate page	复制此页	현재 페이지 복제
+複製筆刷…	ブラシを複製…	Duplicate brush…	复制画笔…	브러시 복제…
 褲寬	パンツ幅	Leg width	裤宽	바지통
 褶數	ひだの数	Pleats	褶数	주름 수
 襯衫	シャツ	Shirt	衬衫	셔츠
@@ -1074,6 +1088,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 請先完成目前的筆觸。	描画中の線を確定してください。	Finish the current stroke first.	请先完成当前的笔触。	현재 획을 먼저 마치세요.
 請先建立資料夾	先にフォルダーを作成してください	Create a folder first	请先创建文件夹	먼저 폴더를 만드세요
 請先確認選取範圍、圖層及本畫布剪貼內容。	選択範囲、レイヤー、このキャンバスのクリップボードの内容を確認してください。	Check the selection, layer and local clipboard.	请先确认选区、图层及本画布剪贴内容。	먼저 선택 범위, 레이어, 이 캔버스에서 복사한 내용을 확인하세요.
+請先選取有圖案的點陣圖層。	描画のあるラスターレイヤーを選択してください。	Select a raster layer with painted pixels.	请先选择有图案的栅格图层。	그림이 있는 래스터 레이어를 선택하세요.
 請先關閉一份文件，再開啟新的稿件。	新しい原稿を開く前に、ドキュメントを1件閉じてください。	Close a document before opening another.	请先关闭一个文档，再打开新稿件。	새 원고를 열려면 먼저 문서를 하나 닫으세요.
 請先關閉一份文件，草稿會保留在本機	先にドキュメントを1件閉じてください。下書きは端末に残ります	Close a document first. Its draft stays on this device.	请先关闭一个文档，草稿会保留在本地	먼저 문서를 하나 닫으세요. 초안은 기기에 남습니다.
 請另取一個未使用的檔名，副檔名為 .	未使用のファイル名を指定してください。拡張子は .	Choose an unused file name ending in .	请另取一个未使用的文件名，扩展名为 .	사용하지 않은 파일 이름으로 바꾸세요. 확장자는 .
@@ -1164,7 +1179,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 透明 WebP	透過 WebP	Transparent WebP	透明 WebP	투명 WebP
 透明度	透明度	Alpha	透明度	투명도
 透明提示	透明のヒント	Transparent hint	透明提示	투명 힌트
-透明水彩・疊色	透明水彩・重ね塗り	Transparent wash	透明水彩·叠色	투명 수채
+透明水彩	透明水彩	Transparent wash	透明水彩	투명 수채
 透明與白	透明と白	Transparent and white	透明与白	투명 및 흰색
 透視尺	パース定規	Perspective ruler	透视尺	퍼스자
 透視方式	透視図法	Perspective type	透视方式	투시 방식
@@ -1175,6 +1190,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 這個字體不提供目前的字重，請換一個字體或取消粗體。	このフォントには指定した太さがありません。別のフォントを選択するか太字を解除してください。	This font does not support the selected weight. Change fonts or turn off bold.	该字体不支持当前字重，请更换字体或取消加粗。	이 글꼴은 현재 굵기를 지원하지 않습니다. 다른 글꼴을 선택하거나 굵게를 해제하세요.
 這個階段還沒有收藏	この工程のお気に入りはまだありません	No favourites for this stage yet	这个阶段还没有收藏	이 단계에는 아직 즐겨찾기가 없습니다
 這支筆刷無法使用	このブラシは使用できません	This brush is unavailable	这支画笔无法使用	이 브러시를 사용할 수 없습니다
+這支筆刷無法匯出。	このブラシは書き出せません。	This brush cannot be exported.	这支画笔无法导出。	이 브러시는 내보낼 수 없습니다.
 通道	チャンネル	Channel	通道	채널
 速度線	流線	Speed lines	速度线	속도선
 速度線跨度	流線の幅	Speed line span	速度线跨度	속도선 폭
@@ -1348,7 +1364,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 頭身	頭身	Heads tall	头身	등신
 頭部	頭	Head	头部	머리
 頸部	首	Neck	颈部	목
-顆粒水彩・乾刷	粒状水彩・ドライ	Granulating watercolour	颗粒水彩·干刷	입자 수채
+顆粒水彩	粒状水彩	Granulating wash	颗粒水彩	입자 수채
 顏色容許值	色の誤差	Colour tolerance	颜色容许值	색상 허용 오차
 顏色誤差	色の誤差	Colour tolerance	颜色容差	색 허용 오차
 類似色	類似色	Analogous	类似色	유사색
@@ -1377,6 +1393,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 高	高さ	Height	高	높이
 高度 (px)	高さ (px)	Height (px)	高度 (px)	높이 (px)
 高度 px	高さ px	Height (px)	高度 px	높이 px
+鬃毛筆	豚毛筆	Bristle	鬃毛笔	돼지털 붓
 鬆量	ゆとり	Ease	松量	여유분
 魔術棒	自動選択	Magic wand	魔术棒	자동 선택
 魔術棒 W	自動選択 W	Magic wand W	魔术棒 W	자동 선택 W

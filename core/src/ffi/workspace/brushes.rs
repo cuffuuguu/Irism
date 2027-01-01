@@ -574,6 +574,22 @@ impl Brushes {
         }
         self.advanced.apply(d);
     }
+    pub(super) fn append(&mut self, path: &Path) -> bool {
+        let mut incoming = Self::default();
+        let ok = incoming.load(path);
+        self.status = incoming.status;
+        self.partial = incoming.partial;
+        self.skipped = incoming.skipped;
+        if !ok || incoming.imports.is_empty() { return false; }
+        if self.imports.len() + incoming.imports.len() > IMPORT_COUNT
+            || self.imports.iter().chain(&incoming.imports).map(|t| t.memory()).sum::<usize>() > 64 * 1024 * 1024 {
+            self.status = 3;
+            return false;
+        }
+        self.imports.append(&mut incoming.imports);
+        self.material_revision = self.material_revision.wrapping_add(1);
+        true
+    }
     pub(super) fn load(&mut self, path: &Path) -> bool {
         self.partial = 0;
         self.skipped = 0;

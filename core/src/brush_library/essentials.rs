@@ -70,102 +70,13 @@ fn stamp(shape: Shape) -> Result<Mask> {
     Mask::new(N, N, pixels)
 }
 
-const LABELS: [[&str; 5]; 16] = [
-    ["G 筆", "G 笔", "Gペン", "G pen", "G펜"],
-    ["圓筆", "圆笔", "丸ペン", "Maru pen", "둥근 펜"],
-    [
-        "粗糙沾水筆",
-        "粗糙蘸水笔",
-        "ざらつきペン",
-        "Rough pen",
-        "거친 펜",
-    ],
-    ["2B 鉛筆", "2B 铅笔", "2B鉛筆", "2B pencil", "2B 연필"],
-    [
-        "自動鉛筆",
-        "自动铅笔",
-        "シャープペンシル",
-        "Mechanical pencil",
-        "샤프펜슬",
-    ],
-    ["代針筆", "针管笔", "ミリペン", "Fineliner", "밀리펜"],
-    [
-        "柔邊噴槍",
-        "柔边喷枪",
-        "ソフトエアブラシ",
-        "Soft airbrush",
-        "부드러운 에어브러시",
-    ],
-    [
-        "濕潤水彩",
-        "湿润水彩",
-        "にじみ水彩",
-        "Wet wash",
-        "번지는 수채",
-    ],
-    [
-        "乾筆不透明水彩",
-        "干笔不透明水彩",
-        "かすれ不透明水彩",
-        "Dry opaque watercolour",
-        "건식 불투명 수채",
-    ],
-    [
-        "厚塗平筆",
-        "厚涂平笔",
-        "厚塗り平筆",
-        "Bristle flat",
-        "채색 평붓",
-    ],
-    [
-        "厚塗圓頭・堆色",
-        "厚涂圆头·堆色",
-        "厚塗り丸筆・重ね塗り",
-        "Impasto round",
-        "두꺼운 둥근붓",
-    ],
-    [
-        "厚塗榛形・揉色",
-        "厚涂榛形·揉色",
-        "厚塗りフィルバート・なじませ",
-        "Impasto filbert",
-        "두꺼운 필버트 붓",
-    ],
-    [
-        "厚塗鬃毛・乾刷",
-        "厚涂鬃毛·干刷",
-        "厚塗り豚毛・かすれ",
-        "Dry hog bristle",
-        "거친 돼지털 붓",
-    ],
-    [
-        "透明水彩・疊色",
-        "透明水彩·叠色",
-        "透明水彩・重ね塗り",
-        "Transparent wash",
-        "투명 수채",
-    ],
-    [
-        "濕邊水彩・暈染",
-        "湿边水彩·晕染",
-        "水彩・にじみ縁",
-        "Wet-edge watercolour",
-        "물 번짐 수채",
-    ],
-    [
-        "顆粒水彩・乾刷",
-        "颗粒水彩·干刷",
-        "粒状水彩・ドライ",
-        "Granulating watercolour",
-        "입자 수채",
-    ],
-];
-
+const LABELS: [[&str; 5]; 16] = [["G 筆", "G 笔", "Gペン", "G pen", "G펜"], ["圓筆", "圆笔", "丸ペン", "Maru pen", "둥근 펜"], ["粗糙沾水筆", "粗糙蘸水笔", "ざらつきペン", "Rough pen", "거친 펜"], ["2B 鉛筆", "2B 铅笔", "2B鉛筆", "2B pencil", "2B 연필"], ["自動鉛筆", "自动铅笔", "シャープペンシル", "Mechanical pencil", "샤프펜슬"], ["代針筆", "针管笔", "ミリペン", "Fineliner", "밀리펜"], ["柔邊噴槍", "柔边喷枪", "ソフトエアブラシ", "Soft airbrush", "부드러운 에어브러시"], ["濕潤水彩", "湿润水彩", "にじみ水彩", "Wet wash", "번지는 수채"], ["乾筆不透明水彩", "干笔不透明水彩", "かすれ不透明水彩", "Dry opaque watercolour", "건식 불투명 수채"], ["厚塗平筆", "厚涂平笔", "厚塗り平筆", "Bristle flat", "채색 평붓"], ["圓頭筆", "圆头笔", "丸筆", "Round", "둥근붓"], ["榛形筆", "榛形笔", "フィルバート", "Filbert", "필버트"], ["鬃毛筆", "鬃毛笔", "豚毛筆", "Bristle", "돼지털 붓"], ["透明水彩", "透明水彩", "透明水彩", "Transparent wash", "투명 수채"], ["暈染水彩", "晕染水彩", "ぼかし水彩", "Wet-edge wash", "번짐 수채"], ["顆粒水彩", "颗粒水彩", "粒状水彩", "Granulating wash", "입자 수채"]];
+const PREVIOUS: [[&str;5];6] = [["厚塗圓頭・堆色", "厚涂圆头·堆色", "厚塗り丸筆・重ね塗り", "Impasto round", "두꺼운 둥근붓"], ["厚塗榛形・揉色", "厚涂榛形·揉色", "厚塗りフィルバート・なじませ", "Impasto filbert", "두꺼운 필버트 붓"], ["厚塗鬃毛・乾刷", "厚涂鬃毛·干刷", "厚塗り豚毛・かすれ", "Dry hog bristle", "거친 돼지털 붓"], ["透明水彩・疊色", "透明水彩·叠色", "透明水彩・重ね塗り", "Transparent wash", "투명 수채"], ["濕邊水彩・暈染", "湿边水彩·晕染", "水彩・にじみ縁", "Wet-edge watercolour", "물 번짐 수채"], ["顆粒水彩・乾刷", "颗粒水彩·干刷", "粒状水彩・ドライ", "Granulating watercolour", "입자 수채"]];
 pub(super) fn display_name<'a>(slot: Option<u8>, name: &'a str, lang: Lang) -> &'a str {
     let Some(names) = slot.and_then(|slot| LABELS.get(slot as usize)) else {
         return name;
     };
-    if names.contains(&name) {
+    if names.contains(&name) || slot.and_then(|n|n.checked_sub(10)).and_then(|i|PREVIOUS.get(i as usize)).is_some_and(|old|old.contains(&name)) {
         names[locale(lang)]
     } else {
         name

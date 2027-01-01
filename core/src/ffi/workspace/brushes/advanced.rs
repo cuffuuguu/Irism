@@ -312,7 +312,52 @@ impl Brushes {
         Some(tip)
     }
 
+    // Packed as tip | (diameter << 8) | (opacity << 20), as for shelf recovery.
+    fn duplicate(&mut self, args: u32, name: &str, controls: [i32; 2]) -> Option<()> {
+        let kind = args & 255;
+        let size = (args >> 8) & 4095;
+        let opacity = (args >> 20) as u8;
+        if self.imports.len() >= IMPORT_COUNT || name.trim().is_empty() || name.len() > 180
+            || !(1..=2048).contains(&size) || opacity == 0 {return None;}
+        let mut copy = match kind {
+            0..=5 => {
+                let tool = [Tool::Ink, Tool::Pencil, Tool::Erase, Tool::Glaze, Tool::Smudge, Tool::Blur][kind as usize];
+                let mut studio=Studio::new(Engine::new(1,1,1)?);
+                studio.choose(tool);
+                let preset=studio.brush_snapshot()?;
+                ImportedBrush::from_tool_settings(name,&preset).ok()?
+            }
+            10..=153 => self.material(kind - 10)?.duplicate_named(name,None).ok()?,
+            _ => return None,
+        };
+        copy.preset.size = size as f32;
+        copy.preset.opacity = opacity;
+        let d = &mut copy.preset.dynamics;
+        self.apply(d);
+        if controls[0] >= 0 { d.stabilizer = controls[0] as f32 / 100.; }
+        if controls[1] >= 0 { d.flow = controls[1] as f32 / 100.; }
+        if !copy.preset.valid() || self.imports.iter().map(|t| t.memory()).sum::<usize>() + copy.memory() > 64*1024*1024 {
+            return None;
+        }
+        let cost = if copy.is_local_original() {copy.memory()} else {0};
+        if self.advanced.created_bytes + cost > EXPANDED_LIMIT {return None;}
+        self.imports.push(Arc::new(copy));
+        self.material_revision = self.material_revision.wrapping_add(1);
+        self.advanced.created_bytes += cost;
+        Some(())
+    }
+
     fn create(&mut self, e: &Engine, source: i32, name: &str) -> bool {
+        if (4..=7).contains(&source){
+            if self.imports.len()>=IMPORT_COUNT || name.trim().is_empty(){return false}
+            let Ok(tip)=ImportedBrush::from_shape(name.trim(),(source-4) as u8,None) else{return false};
+            let cost=tip.memory();
+            if self.advanced.created_bytes+cost>EXPANDED_LIMIT{return false}
+            self.imports.push(Arc::new(tip));
+            self.material_revision=self.material_revision.wrapping_add(1);
+            self.advanced.created_bytes+=cost;
+            return true
+        }
         if self.imports.len() >= IMPORT_COUNT
             || e.quick_mask()
             || e.target() != Target::Pixels
@@ -442,6 +487,7 @@ pub(super) fn action(s: &mut Session, op: u32, arg: i32, text: &str) -> bool {
             }
             true
         }
+        949 => b.duplicate(arg as u32,text,w.controls).is_some(),
         944 => b.create(&s.engine, arg, text),
         945 | 946 => {
             let kind = if arg == -1 {

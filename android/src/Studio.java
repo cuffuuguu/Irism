@@ -15,8 +15,8 @@ public final class Studio extends Activity {
     static final int MINT=0xff8fdfd1, TEXT=0xffe5e8ec, BAR=0xff23262c, DIM=0xffaeb6bd;
     private final String[] CURVES={L10n.t("線性"),L10n.t("輕柔"),L10n.t("用力"),L10n.t("固定")};
     private final String[] INKS={L10n.t("墨筆"),L10n.t("鉛筆"),L10n.t("G 筆"),L10n.t("圓筆"),L10n.t("粗糙沾水筆"),L10n.t("2B 鉛筆"),L10n.t("自動鉛筆"),
-            L10n.t("代針筆"),L10n.t("柔邊噴槍"),L10n.t("濕潤水彩"),L10n.t("乾筆不透明水彩"),L10n.t("厚塗平筆"),L10n.t("厚塗圓頭・堆色"),L10n.t("厚塗榛形・揉色"),L10n.t("厚塗鬃毛・乾刷"),
-            L10n.t("透明水彩・疊色"),L10n.t("濕邊水彩・暈染"),L10n.t("顆粒水彩・乾刷")};
+            L10n.t("代針筆"),L10n.t("柔邊噴槍"),L10n.t("濕潤水彩"),L10n.t("乾筆不透明水彩"),L10n.t("厚塗平筆"),L10n.t("圓頭筆"),L10n.t("榛形筆"),L10n.t("鬃毛筆"),
+            L10n.t("透明水彩"),L10n.t("暈染水彩"),L10n.t("顆粒水彩")};
     private final String[] SELECT={L10n.t("矩形"),L10n.t("橢圓"),L10n.t("套索"),L10n.t("魔術棒")};
     private final String[] COMBINE={L10n.t("重選"),L10n.t("加選"),L10n.t("減選"),L10n.t("交集")};
     long doc;
@@ -700,7 +700,7 @@ public final class Studio extends Activity {
                 .setNeutralButton(L10n.t("載入…"),(d,i)->files.choose(StudioFiles.BRUSH)).create();
         list.setOnItemLongClickListener((p,v,i,id)->{
             if(!ready() || i>=ids.size())return false;
-            useInk(ids.get(i));sheet.dismiss();BrushEditor.show(this);return true;
+            useInk(ids.get(i));sheet.dismiss();brushCommands();return true;
         });
         list.setOnItemClickListener((p,v,i,id)->{
             if(ready() && i<ids.size()){useInk(ids.get(i));sheet.dismiss();}
@@ -829,6 +829,9 @@ public final class Studio extends Activity {
         panel.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout pens=new LinearLayout(this);pens.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(pens,-1,-2);
+        LinearLayout brushBar=brushButtons(panel,null);
+        files.brushDrop(scroll,null);
+        if(!workflow.visible("Brush"))brushBar.setVisibility(View.GONE);
         if(!workflow.visible("Brush")){
             header.setVisibility(View.GONE);search.setVisibility(View.GONE);scroll.setVisibility(View.GONE);
             if(!workflow.visible("Properties") && !workflow.visible("Sizes"))panel.setVisibility(View.GONE);
@@ -843,7 +846,7 @@ public final class Studio extends Activity {
         for(int i=0;i<order.length;i++){
             int id=order[i];
             Button b=dockButton(pens,brushName(id),()->useInk(id),34);
-            b.setOnLongClickListener(v->{useInk(id);BrushEditor.show(this);return true;});
+            b.setOnLongClickListener(v->{useInk(id);brushCommands();return true;});
             b.setGravity(Gravity.CENTER_VERTICAL);
             b.setEllipsize(android.text.TextUtils.TruncateAt.END);
             b.setCompoundDrawablesWithIntrinsicBounds(new BrushMark(dp(33),dp(19),id),null,null,null);
@@ -1227,22 +1230,100 @@ public final class Studio extends Activity {
         scroll.addView(content);
         return new AlertDialog.Builder(this).setTitle(title).setView(scroll);
     }
-    void loadedBrushes(){
-        if(Workspace.info(doc,17)<=0)return;
-        ink=20;inkSize=defaultSize(ink);saveBrushLibrary();
-        draw(ink);
-        if(desktop)workspace();
-        brushes();
+    private static final String[] ACTION_KEYS={"新增自訂筆刷…","複製筆刷…","匯入筆刷…","匯出筆刷…","筆刷編輯器…","刪除筆刷…"};
+    private void brushCommands(){
+        String[] labels=new String[ACTION_KEYS.length];
+        for(int i=0;i<labels.length;i++)labels[i]=L10n.t(ACTION_KEYS[i]);
+        new AlertDialog.Builder(this).setTitle(brushName(ink)).setItems(labels,(dlg,i)->brushCommand(i)).show();
+    }
+    private LinearLayout brushButtons(LinearLayout box,AlertDialog sheet){
+        LinearLayout row=strip(box,sheet==null?34:46);
+        int[] icons={DockIcon.PLUS,DockIcon.COPY,DockIcon.DOWN,DockIcon.EXPORT,DockIcon.SETTINGS,DockIcon.CLEAR};
+        for(int i=0;i<icons.length;i++){
+            int which=i;
+            DockIcon button=glyph(row,icons[i],L10n.t(ACTION_KEYS[i]),()->{
+                if(sheet!=null)sheet.dismiss();
+                brushCommand(which);
+            },32,32);
+            button.setLayoutParams(new LinearLayout.LayoutParams(0,-1,1));
+            button.setTooltipText(L10n.t(ACTION_KEYS[i]));
+        }
+        return row;
+    }
+    static String[] tipSources(){
+        return new String[]{L10n.t("圓形"),L10n.t("扁頭"),L10n.t("榛形"),L10n.t("斜切"),
+            L10n.t("從圖層建立筆尖")+" · "+L10n.t("自動"),L10n.t("透明度"),L10n.t("深色"),L10n.t("彩色")};
+    }
+    private void brushCommand(int op){
+        if(!ready())return;
+        int id=ink;
+        long document=doc;
+        if(op==2){files.choose(StudioFiles.BRUSH);return;}
+        if(op==3){
+            if(id<10 || (Workspace.info(doc,940+id)&4)==0)notice(L10n.t("這支筆刷無法匯出。"));
+            else exportBrush(id);
+            return;
+        }
+        if(op==4){if(tip!=ink)draw(ink);BrushEditor.show(this);return;}
+        if(op==5){
+            if(id<20 || id>=148){notice(L10n.t("內建筆刷請先複製再編輯副本。"));return;}
+            new AlertDialog.Builder(this).setTitle(L10n.t("刪除筆刷…")).setMessage(brushName(id))
+                .setNegativeButton(L10n.t("取消"),null).setPositiveButton(L10n.t("移除"),(d,i)->{
+                    if(!ready() || doc!=document || !Workspace.action(doc,1307,id))return;
+                    useInk(10);brushLibraryChanged();
+                }).show();
+            return;
+        }
+        LinearLayout fields=panel();
+        EditText name=new EditText(this);name.setSingleLine(true);
+        name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(60)});
+        name.setText(op==0?L10n.t("新筆刷"):brushName(id)+" "+L10n.t("副本"));
+        name.setSelectAllOnFocus(true);fields.addView(name,-1,-2);
+        Spinner choice=new Spinner(this);
+        if(op==0){
+            label(fields,L10n.t("筆尖形狀"));
+            choice.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,tipSources()));
+            fields.addView(choice,-1,dp(48));
+        }
+        AlertDialog form=new AlertDialog.Builder(this).setTitle(L10n.t(ACTION_KEYS[op])).setView(fields)
+            .setNegativeButton(L10n.t("取消"),null).setPositiveButton(L10n.t("建立"),null).show();
+        form.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            if(!ready() || doc!=document)return;
+            String text=name.getText().toString().trim();
+            int arg=op==0?(choice.getSelectedItemPosition()+4)%8:id|(inkSize<<8)|(opacity<<20);
+            if(text.isEmpty() || !Workspace.command(doc,op==0?944:949,arg,text)){
+                notice(L10n.t(op==0 && arg<4?"請先選取有圖案的點陣圖層。":"無法加入筆刷，請確認檔案、名稱或可用空間。"));return;
+            }
+            form.dismiss();
+            int next=19+Workspace.info(doc,17);
+            applyEditedBrush(next,op==0?defaultSize(next):inkSize,op==0?255:opacity,curve);
+            brushLibraryChanged();
+            if(op==0)BrushEditor.show(this);
+        });
+    }
+    void loadedBrushes(int previous){
+        if(Workspace.info(doc,17)<=previous)return;
+        useInk(20+previous);
+        brushLibraryChanged();
     }
     private void brushes(){
-        if(tool!=Board.DRAW || tip==2){draw(ink);return;}
         String[] names=new String[brushCount()];
         for(int i=0;i<names.length;i++)names[i]=brushName(tipId(i));
-        new AlertDialog.Builder(this).setTitle(L10n.t("畫筆")).setSingleChoiceItems(names,brushIndex(ink),
-            (d,i)->{
-                useInk(tipId(i));d.dismiss();
-            }).setNeutralButton(L10n.t("筆刷設定"),(d,n)->brushSettings())
-              .setPositiveButton(L10n.t("載入…"),(d,n)->files.choose(StudioFiles.BRUSH)).show();
+        LinearLayout box=panel();
+        ListView list=new ListView(this);
+        list.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
+        list.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_list_item_single_choice,names));
+        list.setItemChecked(brushIndex(ink),true);
+        list.setSelection(brushIndex(ink));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(L10n.t("畫筆")).setView(box)
+            .setNeutralButton(L10n.t("筆刷設定"),(d,n)->brushSettings())
+            .setNegativeButton(L10n.t("取消"),null).create();
+        brushButtons(box,dialog);
+        box.addView(list,-1,Math.min(dp(350),getResources().getDisplayMetrics().heightPixels/2));
+        list.setOnItemClickListener((p,v,i,id)->{useInk(tipId(i));dialog.dismiss();});
+        list.setOnItemLongClickListener((p,v,i,id)->{useInk(tipId(i));dialog.dismiss();brushCommands();return true;});
+        files.brushDrop(list,dialog);
+        dialog.show();
     }
     void applyEditedBrush(int nextTip,int nextSize,int nextOpacity,int nextCurve){
         if(!ready())return;

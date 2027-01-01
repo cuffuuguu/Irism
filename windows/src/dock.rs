@@ -197,6 +197,7 @@ impl Dock {
         };
         // A minimum-height dock still has room for a single compact brush.
         let space = height(Pane::Brush) - a.subtool_top() - if a.work.tool.selection() { 31 } else { 24 };
+        let space = if a.work.tool.paints() && space>=46 {space-26} else {space};
         let sub_row = sub_row.min(space.max(20));
         let brush_rows = if a.work.tool == Tool::Bucket {
             BucketMode::ALL.len()
@@ -487,6 +488,13 @@ impl Dock {
                 if a.work.tool == Tool::Lasso && h >= 78 {
                     let after = y + a.subtool_top() + self.brush_rows.min(count) as i32 * self.sub_row;
                     selection_tools::buttons(rect(x + 4, after + 2, w - 8, 24), v);
+                }
+                if a.work.tool.paints() && h>=a.subtool_top()+70 {
+                    for (n,command) in brush_palette::ACTIONS.into_iter().enumerate(){
+                        let left=|i:i32|x+3+(w-6)*i/6;
+                        let i=n as i32;
+                        v.push((rect(left(i),r.bottom-50,left(i+1)-left(i)-1,23),Click::Cmd(command)));
+                    }
                 }
                 if h > 75 && !a.work.tool.selection() {
                     v.push((

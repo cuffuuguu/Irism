@@ -3,6 +3,77 @@ use crate::migration::tr;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, io::Write};
 
+pub(crate) const ACTIONS: [&str; 6] = [
+    "brush.new","brush.duplicate","brush.import","brush.export","brush.studio","brush.delete"
+];
+pub(crate) fn action_name(l:Lang,id:&str)->&'static str {
+    tr(l, match id {
+        "brush.new"=>["新增自訂筆刷…","新建自定义画笔…","カスタムブラシを作成…","New custom brush…","사용자 지정 브러시 만들기…"],
+        "brush.duplicate"=>["複製筆刷…","复制画笔…","ブラシを複製…","Duplicate brush…","브러시 복제…"],
+        "brush.import"=>["匯入筆刷…","导入画笔…","ブラシを読み込み…","Import brushes…","브러시 가져오기…"],
+        "brush.export"=>["匯出筆刷…","导出画笔…","ブラシを書き出し…","Export brushes…","브러시 내보내기…"],
+        "brush.delete"=>["刪除筆刷…","删除画笔…","ブラシを削除…","Delete brush…","브러시 삭제…"],
+        _=>return editor_title(l),
+    })
+}
+
+impl App {
+    pub(crate) fn forget_tip(&mut self,id:i64)->Result<(),BrushIssue>{
+        let dir=self.session.parent().ok_or(BrushIssue::Storage)?.to_path_buf();
+        let mut db=self.work.brush_library()?;
+        let state=Snapshot::capture(self,&dir)?.update(BrushResetChange::Removed([id].into()))?;
+        db.remove_with_settings(id,&state)?;
+        if self.work.imported_id()==Some(id){self.work.choose(self.work.tool);}
+        self.reload_subtools();
+        self.apply_brush_state(&dir,&db,&state)
+    }
+    pub(crate) unsafe fn quick_brush(&mut self,h:HWND,command:&str,id:Option<i64>)->Result<(),String>{
+        let l=self.work.lang();
+        if self.work.busy() || self.transform_ui.is_some() || self.liquify.is_some(){return Ok(())}
+        if command=="brush.import"{return self.manage_brushes(h,true)}
+        let error=|e:BrushIssue|e.message(l).to_owned();
+        let mut db=self.work.brush_library().map_err(error)?;
+        let entries=db.catalogue().map_err(error)?;
+        let active=self.work.brush_snapshot().filter(|p| p.library_id==id);
+        let name=entries.iter().find(|b|Some(b.id)==id).map(|b|b.name.as_str()).unwrap_or(self.work.brush_title());
+        let next=match command{
+            "brush.new"=>creator::create(h,&self.work,&mut db,&entries,None)?,
+            "brush.duplicate"=>{
+                let suffix=tr(l,["副本","副本","コピー","copy","사본"]);
+                let Some(label)=dialogs::prompt(h,l,action_name(l,command),&format!("{name} {suffix}"))else{return Ok(())};
+                let tip=if let Some(i)=id{
+                    db.get(i).map_err(error)?.duplicate_named(label.trim(),active.as_ref())
+                }else{
+                    ImportedBrush::from_tool_settings(label.trim(),active.as_ref().ok_or_else(||error(BrushIssue::Invalid))?)
+                }.map_err(error)?;
+                let mut pack=BrushPack::default();
+                pack.brushes.push(tip);
+                db.add_pack(&pack).map_err(error)?.first().copied()
+            }
+            "brush.export"=>{
+                if let Some(i)=id && !db.get(i).map_err(error)?.is_local_original(){return Err(creator::original_only(l).into())}
+                if let Some(path)=exchange::export(h,&self.work,&entries,id)?{self.status=path.display().to_string();}
+                return Ok(())
+            }
+            "brush.delete"=>{
+                let Some(i)=id else{return Err(tr(l,["無法刪除基本工具。","无法删除基本工具。","基本ツールは削除できません。","The base tool cannot be deleted.","기본 도구는 삭제할 수 없습니다."]).into())};
+                let prompt=tr(l,["刪除這支筆刷與相關收藏？","删除此画笔及相关收藏？","このブラシと関連するお気に入りを削除しますか？","Delete this brush and its favourites?","이 브러시와 관련 즐겨찾기를 삭제할까요?"]);
+                if msg(h,&format!("{name}\n\n{prompt}"),MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES{
+                    self.forget_tip(i).map_err(error)?;
+                }
+                return Ok(())
+            }
+            _=>return Ok(())
+        };
+        if let Some(i)=next{
+            self.shelf.install(db.catalogue().map_err(error)?);
+            self.select_tip(i);
+            self.reload_subtools();
+        }
+        Ok(())
+    }
+}
+
 pub(crate) fn editor_title(l: Lang) -> &'static str {
     tr(
         l,
@@ -452,6 +523,7 @@ impl App {
         };
         let l = self.work.lang();
         let mut m = Menu::new("brush.row", editor_title(l));
+        for key in ACTIONS { if key!="brush.studio" {m.add(key,action_name(l,key));} }
         m.add(
             "edit",
             tr(
@@ -489,6 +561,10 @@ impl App {
         };
         let result = (|| -> Result<(), String> {
             match item.key.as_str() {
+                key if ACTIONS.contains(&key) => {
+                    if key=="brush.duplicate" && let Some(t)=tool {self.choose_group(t,false);}
+                    self.quick_brush(h,key,id)?;
+                }
                 "library" => self.invoke(h, "brush.library"),
                 "backups" => {
                     self.brush_reset_menu(h)?;

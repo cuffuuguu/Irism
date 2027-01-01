@@ -27,12 +27,12 @@ final class Drawing {
             case .wash: return L10n.t("濕潤水彩")
             case .gouache: return L10n.t("乾筆不透明水彩")
             case .flat: return L10n.t("厚塗平筆")
-            case .bodyRound: return L10n.t("厚塗圓頭・堆色")
-            case .filbert: return L10n.t("厚塗榛形・揉色")
-            case .bristle: return L10n.t("厚塗鬃毛・乾刷")
-            case .transparentWash: return L10n.t("透明水彩・疊色")
-            case .bloom: return L10n.t("濕邊水彩・暈染")
-            case .sediment: return L10n.t("顆粒水彩・乾刷")
+            case .bodyRound: return L10n.t("圓頭筆")
+            case .filbert: return L10n.t("榛形筆")
+            case .bristle: return L10n.t("鬃毛筆")
+            case .transparentWash: return L10n.t("透明水彩")
+            case .bloom: return L10n.t("暈染水彩")
+            case .sediment: return L10n.t("顆粒水彩")
             }
         }
     }

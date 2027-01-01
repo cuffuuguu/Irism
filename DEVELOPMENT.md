@@ -1,4 +1,4 @@
-# Building Irism 0.1.6 on Windows
+# Building Irism 0.1.7 on Windows
 
 Use the x64 MSVC Rust toolchain with Visual Studio C++ Build Tools and the Windows SDK. Build from the repository root in PowerShell.
 
@@ -9,7 +9,7 @@ cargo build --locked --release -p irism-win --bin Irism --lib
 
 The editor is written to `target/release/Irism.exe`. The drawing engine is in [core/src](core/src), the Windows application is in [windows/src](windows/src), and the local pose runtime scripts are in [tools/pose_lab](tools/pose_lab).
 
-A source build works for manual drawing without the pose models. To enable the local pose tools, place the complete `pose` directory from the matching [Windows release](https://github.com/cuffuuguu/Irism/releases/tag/v0.1.6) next to the executable. See [model notices](tools/pose_lab/MODEL-NOTICES.md) for attribution. The optional lighting and pose reference library is separate. Irism can fetch it after you opt in.
+A source build works for manual drawing without the pose models. To enable the local pose tools, place the complete `pose` directory from the matching [Windows release](https://github.com/cuffuuguu/Irism/releases/tag/v0.1.7) next to the executable. See [model notices](tools/pose_lab/MODEL-NOTICES.md) for attribution. The optional lighting and pose reference library is separate. Irism can fetch it after you opt in.
 
 A first build needs the locked dependencies. Once they are cached, add `--offline` to build without contacting the registry. For a separate workspace during development, launch `Irism.exe --separate-workspace`. This disables automatic program replacement in that instance.
 
@@ -19,4 +19,4 @@ To opt into Explorer integration, put irism_thumbnail.dll beside Irism.exe in a 
 
 ## Experimental platforms
 
-The [macOS and Android preview](https://github.com/cuffuuguu/Irism/releases/tag/v0.1.6-experiment) uses the same drawing core with the experimental-workspace feature. See the [Mac build](macos/README.md) and [Android build](android/README.md). For the portable model exporters, keep the original Windows v0.1.3 ZIP in dist/github-v0.1.3. The exporters verify the exact upstream model release. Windows v0.1.6 provides the dependency notices for the current Android package. Use your own signing identity for local builds.
+The [macOS and Android preview](https://github.com/cuffuuguu/Irism/releases/tag/v0.1.7-experiment) uses the same drawing core with the experimental-workspace feature. See the [Mac build](macos/README.md) and [Android build](android/README.md). For the portable model exporters, keep the original Windows v0.1.3 ZIP in dist/github-v0.1.3. The exporters verify the exact upstream model release. Windows v0.1.7 provides the dependency notices for the current Android package. Use your own signing identity for local builds.

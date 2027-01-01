@@ -424,14 +424,10 @@ unsafe extern "C" fn iw_load_brushes(ptr: *mut Session, file: *const c_char) -> 
     let Some(s) = (unsafe { ptr.as_mut() }) else {
         return false;
     };
-    let ok = !editing_figure(s)
+    !editing_figure(s)
         && !s.engine.is_drawing()
         && !s.workspace.busy()
-        && unsafe { path(file) }.is_some_and(|p| s.workspace.brushes.load(&p));
-    if ok {
-        library::replaced(s);
-    }
-    ok
+        && unsafe { path(file) }.is_some_and(|p| s.workspace.brushes.append(&p))
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn iw_brush_name(

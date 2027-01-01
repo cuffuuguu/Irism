@@ -52,15 +52,6 @@ impl Favorite {
     }
 }
 
-pub(super) fn replaced(s: &mut Session) {
-    for stage in &mut s.workspace.library.favorites {
-        stage.retain_mut(|f| {
-            f.settings.forget(None);
-            !(20..148).contains(&f.kind)
-        });
-    }
-}
-
 fn remove(s: &mut Session, kind: u32) {
     s.workspace.brushes.delete_tip(kind);
     for stage in &mut s.workspace.library.favorites {

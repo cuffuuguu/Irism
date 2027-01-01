@@ -385,6 +385,7 @@ impl App {
                 "brush.reset" => { self.confirm_reset(h,BrushReset::Current(self.work.imported_id()))?; }
                 "brush.manage_reset" => {self.brush_reset_menu(h)?;}
                 "brush.studio" => self.edit_brush(h)?,
+                "brush.new"|"brush.duplicate"|"brush.export"|"brush.delete"=>self.quick_brush(h,id,self.work.imported_id())?,
                 "brush.import" | "brush.library" => self.manage_brushes(h, id == "brush.import")?,
                 "layer.pick_here" => self.arm_layer_pick(),
                 "layer.find" | "layer.properties" | "layer.flatten" | "glaze.tune" => {

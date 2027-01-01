@@ -269,12 +269,16 @@ enum MacFiles {
         return true
     }
 
-    private static func brushes(_ studio: Studio) {
+    static func brushes(_ studio: Studio) {
         guard let url = select(L10n.t("匯入筆刷或筆刷組"),
                                types: ["irbrush","irbrushset","sut","abr","brush","brushset","png"],
-                               message: L10n.t("僅本畫布使用。匯入成功後會替換上次加入的筆刷。外部格式只支援部分設定。"))
+                               message: L10n.t("加入筆刷庫，保留原有筆刷。外部格式僅支援部分設定。"))
         else { return }
+        loadBrushFile(studio,url)
+    }
+    static func loadBrushFile(_ studio:Studio,_ url:URL) {
         let doc = studio.activeDrawing
+        let before = doc.info(17)
         guard url.path.withCString({ iw_load_brushes(doc.paletteSession, $0) }) else {
             let reason: String
             switch doc.info(421) {
@@ -285,10 +289,10 @@ enum MacFiles {
             problem(L10n.t("未匯入筆刷"), reason + " \(L10n.t("原有筆刷已保留。"))")
             return
         }
-        studio.reloadImportedBrushes()
+        studio.reloadImportedBrushes(starting:before)
         if doc.info(421) == 1 {
             problem(L10n.t("部分筆刷無法完整轉換"),
-                    "\(L10n.t("已載入")) \(doc.info(17)) \(L10n.t("支，"))\(doc.info(422)) \(L10n.t("支設定有差異，略過")) \(doc.info(423)) \(L10n.t("支。請先試畫。"))")
+                    "\(L10n.t("已載入")) \(doc.info(17) - before) \(L10n.t("支，"))\(doc.info(422)) \(L10n.t("支設定有差異，略過")) \(doc.info(423)) \(L10n.t("支。請先試畫。"))")
         }
     }
 
