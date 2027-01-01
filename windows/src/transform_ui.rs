@@ -417,7 +417,7 @@ impl App {
             return;
         }
         if pressed(VK_SPACE) {
-            self.drag = Drag::Pan(u, v);
+            self.begin_hand_pan(u, v);
             return;
         }
         let s = self.transform_ui.as_ref().unwrap();

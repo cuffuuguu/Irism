@@ -123,6 +123,7 @@ impl App {
     // All per-canvas host state crosses this one boundary. Other tools can
     // extend Canvas and swap their document-scoped overlays here.
     fn exchange_document(&mut self, tab: &mut Canvas) {
+        self.stop_scroll();
         self.reduction.clear();
         self.navigation=Default::default();
         debug_assert!(!self.work.busy());

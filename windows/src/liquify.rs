@@ -5,6 +5,7 @@ use LiquifyMode::*;
 mod scope;
 mod strip;
 
+
 pub(super) struct LiquifyUi {
     session: LiquifySession,
     before: bool,
@@ -326,7 +327,7 @@ impl App {
             return;
         }
         if pressed(VK_SPACE) {
-            self.drag = Drag::Pan(u, v);
+            self.begin_hand_pan(u, v);
             return;
         }
         if let Some((r, command)) = self.liquify_hit(u, v) {

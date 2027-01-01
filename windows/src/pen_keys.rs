@@ -121,11 +121,13 @@ pub(super) struct State {
     last_zoom: Option<Instant>,
     pen_pan: Option<Source>,
     pan_motion: bool,
-    wheel_remainder: i32,
-    horizontal_remainder: i32,
+    pan_axes: [routes::PanAxis; 2],
     pub trace: Vec<String>,
 }
 impl State {
+    pub(super) fn reset_pan(&mut self) {
+        self.pan_axes = Default::default();
+    }
     fn horizontal_pulse(&mut self, x: i32, y: i32) {
         self.navigation.horizontal(x, y);
         self.last_zoom = None;
@@ -222,6 +224,7 @@ impl State {
         if self.pen_pan == Some(source) {
             self.pen_pan = None;
         }
+        self.reset_pan();
         self.navigation.left(source);
         self.once[usize::from(source == Source::WinTab)] = None;
         if self.recent.is_some_and(|(_, s, _, _)| s == source) {
@@ -608,9 +611,19 @@ impl App {
         }
     }
     fn pan_wheel_units(&mut self, delta: i32) {
-        let (pixels, remainder) = routes::fractional_pan(delta, self.pen_keys.wheel_remainder);
-        self.pen_keys.wheel_remainder = remainder;
+        let pixels = self.pen_keys.pan_axes[1].wheel(delta, Instant::now());
         self.pan.1 = self.pan.1.saturating_add(pixels);
+    }
+    pub(super) fn begin_hand_pan(&mut self, x: i32, y: i32) {
+        self.stop_scroll();
+        self.pen_keys.reset_pan();
+        self.drag = Drag::Pan(x, y);
+    }
+    pub(super) fn hand_pan(&mut self, dx: i32, dy: i32) {
+        let now = Instant::now();
+        let [x, y] = &mut self.pen_keys.pan_axes;
+        self.pan.0 = self.pan.0.saturating_add(x.drag(dx, now));
+        self.pan.1 = self.pan.1.saturating_add(y.drag(dy, now));
     }
     // An unplug can lose the release for a hover gesture with no captured
     // pointer. Require both a removal notification and silence from its owner.
@@ -784,7 +797,7 @@ impl App {
                 self.drag = Drag::Sample;
                 self.sample_pen(x, y);
             }
-            Pan => self.drag = Drag::Pan(x as i32, y as i32),
+            Pan => self.begin_hand_pan(x as i32, y as i32),
             Zoom => self.drag = Drag::Zoom(x as i32, y as i32, x as i32),
             Rotate => self.drag = Drag::Rotate(x as i32, y as i32),
             Quick => {
@@ -855,8 +868,7 @@ impl App {
                 self.pen_keys.recent = None;
                 self.pen_keys.navigation = Default::default();
                 self.pen_keys.pen_pan = None;
-                self.pen_keys.wheel_remainder = 0;
-                self.pen_keys.horizontal_remainder = 0;
+                self.pen_keys.reset_pan();
             }
             WM_POINTERLEAVE => self.pen_keys.left(Source::Ink),
             tablet::PROXIMITY if l & 65535 == 0 => self.pen_keys.left(Source::WinTab),
@@ -1081,16 +1093,11 @@ impl App {
         match routes::direct_wheel(option, horizontal) {
             routes::WheelAction::Rotate => self.rotate_view(self.spaces.pen.ring_rotation(delta as f32 / 8.)),
             routes::WheelAction::Ignore => (),
-            routes::WheelAction::PanY => self.pan.1 = self.pan.1.saturating_add(routes::rounded_pan(delta)),
-            routes::WheelAction::PanX if !horizontal => {
-                self.pan.0 = self.pan.0.saturating_add(routes::rounded_pan(delta))
-            }
+            routes::WheelAction::PanY => self.pan_wheel_units(delta),
             routes::WheelAction::PanX => {
-                // Match rc4.4's vertical gain. A single horizontal line
-                // pulse is smaller than one pixel, so carry its fraction.
-                let (pixels, remainder) = routes::fractional_pan(delta, self.pen_keys.horizontal_remainder);
-                self.pen_keys.horizontal_remainder = remainder;
-                self.pan.0 = self.pan.0.saturating_sub(pixels);
+                let dx = if horizontal { delta.saturating_neg() } else { delta };
+                let pixels = self.pen_keys.pan_axes[0].wheel(dx, Instant::now());
+                self.pan.0 = self.pan.0.saturating_add(pixels);
             }
             routes::WheelAction::Zoom => return false,
         }

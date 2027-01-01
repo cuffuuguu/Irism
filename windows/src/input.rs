@@ -79,6 +79,7 @@ impl App {
         eraser: bool,
         source: Source,
     ) {
+        self.stop_scroll();
         tooltips::dismiss_all();
         self.end_narrative(h,false);
         if self.drag != Drag::Idle {
@@ -333,7 +334,7 @@ impl App {
             return;
         }
         if !eraser && (pressed(VK_SPACE) || self.work.tool == Tool::Pan) {
-            self.drag = Drag::Pan(u, v);
+            self.begin_hand_pan(u, v);
             return;
         }
         if !eraser && self.work.tool == Tool::Rotate {
@@ -485,8 +486,7 @@ impl App {
                 }
             }
             Drag::Pan(px, py) => {
-                self.pan.0 += u - px;
-                self.pan.1 += v - py;
+                self.hand_pan(u.saturating_sub(px), v.saturating_sub(py));
                 self.drag = Drag::Pan(u, v)
             }
             Drag::Zoom(ax, ay, previous) => {
@@ -571,6 +571,7 @@ impl App {
         self.work.doc().current().opacity
     }
     pub(super) fn finish(&mut self, cancel: bool) {
+        if matches!(self.drag, Drag::Pan(..)) { self.pen_keys.reset_pan(); }
         self.packet.end(cancel);
         let contact = self.packet.line.take();
         let ver = self.work.doc().version();
@@ -768,6 +769,8 @@ impl App {
 pub(super) fn drag_zoom(dx: i32) -> f32 {
     (dx as f32 / 144.).clamp(-8., 8.).exp2()
 }
+
+
 
 // The setup pad and the editor must share the same canonical key names.
 pub(super) fn key_name(k: u16, ctrl: bool, shift: bool, alt: bool) -> Option<String> {

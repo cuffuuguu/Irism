@@ -138,7 +138,8 @@ impl App {
         }
         if self.zoom != before.1 || self.work.angle != before.2 {
             InvalidateRect(h, null_mut(), 0);
-        } else if self.pan != before.0 {
+        } else if self.pan != before.0 && !matches!(code, SB_LINELEFT | SB_LINERIGHT) {
+            self.stop_scroll();
             self.pan_changed(h);
         }
         Some(0)

@@ -241,6 +241,55 @@ pub fn fractional_pan(delta: i32, remainder: i32) -> (i32, i32) {
 pub fn rounded_pan(delta: i32) -> i32 {
     (delta as f32 * 0.4).round() as i32
 }
+
+/// Per-axis hysteresis for a pan that the host has already identified.
+/// A direction change must travel two logical pixels. Once moving, pass
+/// through every same-direction sample, including single driver pulses.
+#[derive(Default)]
+pub struct PanAxis {
+    pending: i32,
+    direction: i32,
+    last: Option<std::time::Instant>,
+    remainder: i32,
+}
+impl PanAxis {
+    fn take(&mut self, step: i32, threshold: i32, now: std::time::Instant) -> i32 {
+        if step == 0 {
+            return 0;
+        }
+        if self.last.is_some_and(|last| now.saturating_duration_since(last) >= Duration::from_millis(90)) {
+            self.direction = 0;
+        }
+        self.last = Some(now);
+        self.pending = self.pending.saturating_add(step);
+        if self.pending.signum() != self.direction && self.pending.unsigned_abs() < threshold as u32 {
+            return 0;
+        }
+        if self.pending != 0 {
+            self.direction = self.pending.signum();
+        }
+        std::mem::take(&mut self.pending)
+    }
+
+    /// Absolute hand drags have a defined beginning and end. Keep small
+    /// deltas even when the artist pauses between two slow movements.
+    pub fn drag(&mut self, pixels: i32, now: std::time::Instant) -> i32 {
+        self.take(pixels, 2, now)
+    }
+
+    /// Wheel packets have no end event. A new burst cannot inherit an
+    /// unconfirmed displacement or a fractional pixel from an old burst.
+    pub fn wheel(&mut self, units: i32, now: std::time::Instant) -> i32 {
+        if self.last.is_some_and(|last| now.saturating_duration_since(last) >= HOVER_GRACE) {
+            *self = Self::default();
+        }
+        // Five units at the existing 2/5 gain make two logical pixels.
+        let committed = self.take(units, 5, now);
+        let (pixels, carry) = fractional_pan(committed, self.remainder);
+        self.remainder = carry;
+        pixels
+    }
+}
 pub fn speed(percent: u16) -> u16 {
     if SPEEDS.contains(&percent) {
         percent

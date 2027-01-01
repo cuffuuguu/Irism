@@ -8,6 +8,8 @@ pub(super) use perspective::PointDrag;
 mod symmetry;
 pub(super) use symmetry::AxisDrag;
 
+
+
 pub(super) const RULER: i32 = 21;
 pub(super) const SCROLL: i32 = 14;
 #[derive(Clone, Copy)]
@@ -153,6 +155,8 @@ impl App {
         self.projection().unproject(x as f32, y as f32)
     }
     pub(super) fn rotate_view(&mut self, delta: f32) {
+        self.stop_scroll();
+        self.pen_keys.reset_pan();
         let anchor = self.center_point();
         self.work.angle = (self.work.angle + delta + 180.).rem_euclid(360.) - 180.;
         self.place_at(anchor, self.center());

@@ -146,6 +146,8 @@ impl App {
         self.projection().project(p)
     }
     pub fn zoom_to(&mut self, x: i32, y: i32, factor: f32) {
+        self.stop_scroll();
+        self.pen_keys.reset_pan();
         let proj = self.projection();
         let anchor = proj.unproject(x as f32, y as f32);
         let physical = self.dpi as f32 / 96.;

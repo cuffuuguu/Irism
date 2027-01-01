@@ -29,6 +29,8 @@ mod colors_panel;
 mod subview;
 mod spectrum_ui;
 
+
+
 mod dialogs;
 mod framing;
 mod file_drop;
@@ -101,7 +103,6 @@ unsafe fn msg(h: HWND, s: &str, flags: u32) -> i32 {
     )
 }
 fn pressed(v: u16) -> bool {
-
     unsafe { GetKeyState(v as i32) < 0 }
 }
 unsafe fn apply_frame_theme(h: HWND, dark: bool) {
@@ -976,7 +977,7 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
                         return Some(0);
                     }
                     if m == WM_MBUTTONDOWN {
-                        a.drag = Drag::Pan(x, y)
+                        a.begin_hand_pan(x, y)
                     } else {
                         a.down(h, mx, my, 1., false, Source::Mouse)
                     }
@@ -1020,7 +1021,6 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
                     a.pan_companion(h,x as i32,y as i32);
                 }
                 if a.zoom!=before.1 || a.work.angle!=before.2 {InvalidateRect(h,null_mut(),0);}
-                else if a.pan!=before.0 {a.pan_changed(h);}
                 return Some(0);
             }
             if m == WM_POINTERWHEEL && a.coach.is_none() && a.transform_ui.is_none()
@@ -1055,7 +1055,6 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
                     a.pan_companion(h,x as i32,y as i32);
                 }
                 if a.zoom!=before.1 || a.work.angle!=before.2 {InvalidateRect(h,null_mut(),0);}
-                else if a.pan!=before.0 {a.pan_changed(h);}
                 return Some(0);
             }else if m==WM_MOUSEHWHEEL{return None;}
             else if a.document_hit(x as i32, y as i32).is_some() {
@@ -1386,9 +1385,21 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             return if m == WM_CLOSE { Some(0) } else { None };
         };
         app.as_mut().and_then(|a| {
+            let relative = matches!(m, WM_MOUSEWHEEL | WM_MOUSEHWHEEL | WM_POINTERWHEEL | WM_POINTERHWHEEL)
+                || (matches!(m, WM_HSCROLL | WM_VSCROLL) && l == 0 && w as u16 <= 1);
+            if matches!(m, WM_KILLFOCUS | WM_CANCELMODE | WM_SIZE | WM_KEYDOWN | WM_COMMAND
+                | WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN | WM_POINTERDOWN)
+                || (m == WM_ACTIVATE && w as u16 == 0)
+            {
+                a.stop_scroll();
+            }
+            let before = (a.pan, a.zoom, a.work.angle);
             let result = handle(a, h, m, w, l);
             stroke_due = a.stroke_feedback_due(m);
-            if matches!(m, WM_HSCROLL | WM_VSCROLL | WM_MOUSEWHEEL | WM_MOUSEHWHEEL | WM_POINTERWHEEL | WM_POINTERHWHEEL) {
+            if relative && result == Some(0) && a.drag == Drag::Idle && !a.home.active {
+                if a.pan != before.0 && a.zoom == before.1 && a.work.angle == before.2 {
+                    a.queue_scroll(h, before.0, Instant::now());
+                }
                 pan_due = a.pan_preview.get_mut().due();
             }
             if m == WM_PAINT && a.hwnd == h {

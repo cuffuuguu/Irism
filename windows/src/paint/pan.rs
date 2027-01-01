@@ -1,6 +1,7 @@
 //! Transient viewport cache for relative panning. The live surface and
 //! document stay sharp. A full redraw restores the stationary view.
 use super::*;
+mod cadence;
 use pointer_preview::Frame;
 use std::time::Duration;
 
@@ -10,7 +11,7 @@ const BORDER: i32 = 12;
 
 #[derive(Default)]
 pub(crate) struct Preview {
-
+    cadence: cadence::Cadence,
     last: Option<Instant>,
     presented: Option<Instant>,
     dirty: bool,
@@ -29,9 +30,38 @@ impl App {
             bottom: physical(self.bottom()),
         }
     }
+    pub(crate) fn stop_scroll(&mut self) {
+        self.pan_preview.get_mut().cadence.clear();
+    }
+
+    // Only the host window schedules relative motion. The input mapper
+    // resolves zoom vs pan and preserves fractional pulses before this step.
+    pub(crate) unsafe fn queue_scroll(&mut self, h: HWND, before: (i32, i32), now: Instant) {
+        let preview = self.pan_preview.get_mut();
+        if preview.last.is_none() && SetTimer(h, TIMER, 10, None) == 0 {
+            InvalidateRect(h, null_mut(), 0);
+            return;
+        }
+        preview.last = Some(now);
+        preview.cadence.feed(now, before, self.pan);
+        self.pan = before;
+        // Timer messages are low priority. Advance here too during a flood
+        // of posted horizontal scrolls, but never draw each individual pulse.
+        self.advance_scroll(h, now);
+    }
+
+    unsafe fn advance_scroll(&mut self, h: HWND, now: Instant) {
+        let preview = self.pan_preview.get_mut();
+        if self.drag != Drag::Idle || self.home.active || self.work.busy() {
+            preview.cadence.clear();
+        } else if preview.cadence.advance(now, &mut self.pan) {
+            self.pan_changed(h);
+        }
+    }
+
     pub(crate) unsafe fn pan_changed(&mut self, h: HWND) {
         let preview = self.pan_preview.get_mut();
-        if preview.last.is_none() && SetTimer(h, TIMER, 32, None) == 0 {
+        if preview.last.is_none() && SetTimer(h, TIMER, 10, None) == 0 {
             InvalidateRect(h, null_mut(), 0);
             return;
         }
@@ -46,6 +76,7 @@ impl App {
         }
     }
     pub(crate) unsafe fn pan_idle(&mut self, h: HWND) {
+        self.advance_scroll(h, Instant::now());
         if self
             .pan_preview
             .get_mut()
@@ -119,7 +150,6 @@ impl Preview {
             a.display_bitmap(cache.dc,rect(pad,pad,w,h),image,size,smooth,divisor);
             self.key = Some(key);
             self.cache = Some(cache);
-
         }
         let cache = self.cache.as_ref().unwrap();
         let (x, y) = (area.left, area.top);
