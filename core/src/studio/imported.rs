@@ -19,6 +19,7 @@ impl Studio {
     }
     pub fn brush_library(&self) -> Result<BrushLibrary, BrushIssue> {
         BrushLibrary::open(self.library_path.as_deref().ok_or(BrushIssue::Storage)?)
+            .map(|db| db.in_language(self.lang()))
     }
     pub fn imported_id(&self) -> Option<i64> {
         self.imported.as_ref().and_then(|b| b.preset.library_id)
@@ -26,7 +27,7 @@ impl Studio {
     pub fn brush_title(&self) -> &str {
         self.imported
             .as_ref()
-            .map_or(self.tool.title(self.lang()), |v| v.preset.name.as_str())
+            .map_or(self.tool.title(self.lang()), |v| v.title_in(self.lang()))
     }
     pub fn select_brush(&mut self, brush: ImportedBrush) -> Result<(), BrushIssue> {
         if self.busy() || !brush.preset.valid() {

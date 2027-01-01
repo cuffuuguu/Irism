@@ -70,14 +70,118 @@ fn stamp(shape: Shape) -> Result<Mask> {
     Mask::new(N, N, pixels)
 }
 
-pub(super) fn essentials(lang: Lang) -> Result<BrushPack> {
-    let locale = match lang {
+const LABELS: [[&str; 5]; 16] = [
+    ["G 筆", "G 笔", "Gペン", "G pen", "G펜"],
+    ["圓筆", "圆笔", "丸ペン", "Maru pen", "둥근 펜"],
+    [
+        "粗糙沾水筆",
+        "粗糙蘸水笔",
+        "ざらつきペン",
+        "Rough pen",
+        "거친 펜",
+    ],
+    ["2B 鉛筆", "2B 铅笔", "2B鉛筆", "2B pencil", "2B 연필"],
+    [
+        "自動鉛筆",
+        "自动铅笔",
+        "シャープペンシル",
+        "Mechanical pencil",
+        "샤프펜슬",
+    ],
+    ["代針筆", "针管笔", "ミリペン", "Fineliner", "밀리펜"],
+    [
+        "柔邊噴槍",
+        "柔边喷枪",
+        "ソフトエアブラシ",
+        "Soft airbrush",
+        "부드러운 에어브러시",
+    ],
+    [
+        "濕潤水彩",
+        "湿润水彩",
+        "にじみ水彩",
+        "Wet wash",
+        "번지는 수채",
+    ],
+    [
+        "乾筆不透明水彩",
+        "干笔不透明水彩",
+        "かすれ不透明水彩",
+        "Dry opaque watercolour",
+        "건식 불투명 수채",
+    ],
+    [
+        "厚塗平筆",
+        "厚涂平笔",
+        "厚塗り平筆",
+        "Bristle flat",
+        "채색 평붓",
+    ],
+    [
+        "厚塗圓頭・堆色",
+        "厚涂圆头·堆色",
+        "厚塗り丸筆・重ね塗り",
+        "Impasto round",
+        "두꺼운 둥근붓",
+    ],
+    [
+        "厚塗榛形・揉色",
+        "厚涂榛形·揉色",
+        "厚塗りフィルバート・なじませ",
+        "Impasto filbert",
+        "두꺼운 필버트 붓",
+    ],
+    [
+        "厚塗鬃毛・乾刷",
+        "厚涂鬃毛·干刷",
+        "厚塗り豚毛・かすれ",
+        "Dry hog bristle",
+        "거친 돼지털 붓",
+    ],
+    [
+        "透明水彩・疊色",
+        "透明水彩·叠色",
+        "透明水彩・重ね塗り",
+        "Transparent wash",
+        "투명 수채",
+    ],
+    [
+        "濕邊水彩・暈染",
+        "湿边水彩·晕染",
+        "水彩・にじみ縁",
+        "Wet-edge watercolour",
+        "물 번짐 수채",
+    ],
+    [
+        "顆粒水彩・乾刷",
+        "颗粒水彩·干刷",
+        "粒状水彩・ドライ",
+        "Granulating watercolour",
+        "입자 수채",
+    ],
+];
+
+pub(super) fn display_name<'a>(slot: Option<u8>, name: &'a str, lang: Lang) -> &'a str {
+    let Some(names) = slot.and_then(|slot| LABELS.get(slot as usize)) else {
+        return name;
+    };
+    if names.contains(&name) {
+        names[locale(lang)]
+    } else {
+        name
+    }
+}
+fn locale(lang: Lang) -> usize {
+    match lang {
         Lang::Zh => 0,
         Lang::ZhHans => 1,
         Lang::Ja => 2,
         Lang::En => 3,
         Lang::Ko => 4,
-    };
+    }
+}
+pub(super) fn essentials(lang: Lang) -> Result<BrushPack> {
+    let locale = locale(lang);
     let mut pack = BrushPack::default();
     let mut add = |names: [&str; 5], tool, size, shape, dynamics: Dynamics| -> Result<()> {
         let mut tip = ImportedBrush::new(names[locale], BrushFormat::Irism);
@@ -100,26 +204,14 @@ pub(super) fn essentials(lang: Lang) -> Result<BrushPack> {
     let mut g = ink;
     g.feel.antialias = 3;
     g.gamma = 1.04;
-    add(
-        ["G 筆", "G 笔", "Gペン", "G pen", "G펜"],
-        Tool::Ink,
-        15.,
-        Shape::Round,
-        g,
-    )?;
+    add(LABELS[0], Tool::Ink, 15., Shape::Round, g)?;
     let fine = Dynamics {
         gamma: 1.9,
         min_size: 0.07,
         stabilizer: 0.18,
         ..g
     };
-    add(
-        ["圓筆", "圆笔", "丸ペン", "Maru pen", "둥근 펜"],
-        Tool::Ink,
-        9.,
-        Shape::Round,
-        fine,
-    )?;
+    add(LABELS[1], Tool::Ink, 9., Shape::Round, fine)?;
     let mut rough = Dynamics {
         min_size: 0.16,
         spacing: 0.11,
@@ -128,19 +220,7 @@ pub(super) fn essentials(lang: Lang) -> Result<BrushPack> {
     };
     rough.feel.grain = 0.28;
     rough.feel.period = 2.6;
-    add(
-        [
-            "粗糙沾水筆",
-            "粗糙蘸水笔",
-            "ざらつきペン",
-            "Rough pen",
-            "거친 펜",
-        ],
-        Tool::Ink,
-        22.,
-        Shape::Broken,
-        rough,
-    )?;
+    add(LABELS[2], Tool::Ink, 22., Shape::Broken, rough)?;
     let mut graphite = Dynamics {
         tilt: true,
         min_size: 0.4,
@@ -153,13 +233,7 @@ pub(super) fn essentials(lang: Lang) -> Result<BrushPack> {
     };
     graphite.feel.grain = 0.55;
     graphite.feel.period = 3.4;
-    add(
-        ["2B 鉛筆", "2B 铅笔", "2B鉛筆", "2B pencil", "2B 연필"],
-        Tool::Pencil,
-        14.,
-        Shape::Graphite,
-        graphite,
-    )?;
+    add(LABELS[3], Tool::Pencil, 14., Shape::Graphite, graphite)?;
     let lead = Dynamics {
         min_size: 0.7,
         opacity_pressure: 0.7,
@@ -169,31 +243,13 @@ pub(super) fn essentials(lang: Lang) -> Result<BrushPack> {
         stabilizer: 0.07,
         ..g
     };
-    add(
-        [
-            "自動鉛筆",
-            "自动铅笔",
-            "シャープペンシル",
-            "Mechanical pencil",
-            "샤프펜슬",
-        ],
-        Tool::Pencil,
-        3.,
-        Shape::Round,
-        lead,
-    )?;
+    add(LABELS[4], Tool::Pencil, 3., Shape::Round, lead)?;
     let liner = Dynamics {
         min_size: 1.,
         stabilizer: 0.08,
         ..g
     };
-    add(
-        ["代針筆", "针管笔", "ミリペン", "Fineliner", "밀리펜"],
-        Tool::Marker,
-        4.,
-        Shape::Round,
-        liner,
-    )?;
+    add(LABELS[5], Tool::Marker, 4., Shape::Round, liner)?;
     let mist = Dynamics {
         tilt: false,
         flow: 0.085,
@@ -203,19 +259,7 @@ pub(super) fn essentials(lang: Lang) -> Result<BrushPack> {
         hardness: 1.,
         ..Dynamics::preset(Nib::Airbrush)
     };
-    add(
-        [
-            "柔邊噴槍",
-            "柔边喷枪",
-            "ソフトエアブラシ",
-            "Soft airbrush",
-            "부드러운 에어브러시",
-        ],
-        Tool::Airbrush,
-        120.,
-        Shape::Mist,
-        mist,
-    )?;
+    add(LABELS[6], Tool::Airbrush, 120., Shape::Mist, mist)?;
     let mut wash = Dynamics {
         min_size: 0.22,
         opacity_pressure: 0.78,
@@ -234,19 +278,7 @@ pub(super) fn essentials(lang: Lang) -> Result<BrushPack> {
     wash.feel.period = 5.;
     wash.feel.edge = 1.2;
     wash.feel.edge_power = 0.18;
-    add(
-        [
-            "濕潤水彩",
-            "湿润水彩",
-            "にじみ水彩",
-            "Wet wash",
-            "번지는 수채",
-        ],
-        Tool::Water,
-        72.,
-        Shape::Wash,
-        wash,
-    )?;
+    add(LABELS[7], Tool::Water, 72., Shape::Wash, wash)?;
     let mut dry = Dynamics {
         min_size: 0.35,
         flow: 0.92,
@@ -264,19 +296,7 @@ pub(super) fn essentials(lang: Lang) -> Result<BrushPack> {
     });
     dry.feel.grain = 0.45;
     dry.feel.period = 3.;
-    add(
-        [
-            "乾筆不透明水彩",
-            "干笔不透明水彩",
-            "かすれ不透明水彩",
-            "Dry opaque watercolour",
-            "건식 불투명 수채",
-        ],
-        Tool::Water,
-        48.,
-        Shape::Dry,
-        dry,
-    )?;
+    add(LABELS[8], Tool::Water, 48., Shape::Dry, dry)?;
     let flat = Dynamics {
         build_up: true,
         opacity_pressure: 0.39,
@@ -287,19 +307,7 @@ pub(super) fn essentials(lang: Lang) -> Result<BrushPack> {
         spacing: 0.045,
         ..Dynamics::preset(Nib::Flat)
     };
-    add(
-        [
-            "厚塗平筆",
-            "厚涂平笔",
-            "厚塗り平筆",
-            "Bristle flat",
-            "채색 평붓",
-        ],
-        Tool::Flat,
-        56.,
-        Shape::Bristle,
-        flat,
-    )?;
+    add(LABELS[9], Tool::Flat, 56., Shape::Bristle, flat)?;
     let mut body = Dynamics {
         build_up: true,
         min_size: 0.32,
@@ -311,19 +319,7 @@ pub(super) fn essentials(lang: Lang) -> Result<BrushPack> {
         ..Dynamics::preset(Nib::Round)
     };
     body.feel.grain = 0.075;
-    add(
-        [
-            "厚塗圓頭・堆色",
-            "厚涂圆头·堆色",
-            "厚塗り丸筆・重ね塗り",
-            "Impasto round",
-            "두꺼운 둥근붓",
-        ],
-        Tool::Flat,
-        44.,
-        Shape::Body,
-        body,
-    )?;
+    add(LABELS[10], Tool::Flat, 44., Shape::Body, body)?;
     let mut filbert = Dynamics {
         build_up: true,
         min_size: 0.38,
@@ -342,19 +338,7 @@ pub(super) fn essentials(lang: Lang) -> Result<BrushPack> {
     });
     filbert.feel.fine_blend = true;
     filbert.feel.grain = 0.1;
-    add(
-        [
-            "厚塗榛形・揉色",
-            "厚涂榛形·揉色",
-            "厚塗りフィルバート・なじませ",
-            "Impasto filbert",
-            "두꺼운 필버트 붓",
-        ],
-        Tool::Flat,
-        62.,
-        Shape::Filbert,
-        filbert,
-    )?;
+    add(LABELS[11], Tool::Flat, 62., Shape::Filbert, filbert)?;
     let mut rake = Dynamics {
         build_up: true,
         min_size: 0.52,
@@ -368,19 +352,7 @@ pub(super) fn essentials(lang: Lang) -> Result<BrushPack> {
     };
     rake.feel.grain = 0.52;
     rake.feel.period = 3.3;
-    add(
-        [
-            "厚塗鬃毛・乾刷",
-            "厚涂鬃毛·干刷",
-            "厚塗り豚毛・かすれ",
-            "Dry hog bristle",
-            "거친 돼지털 붓",
-        ],
-        Tool::Flat,
-        68.,
-        Shape::Rake,
-        rake,
-    )?;
+    add(LABELS[12], Tool::Flat, 68., Shape::Rake, rake)?;
     let mut glaze = Dynamics {
         build_up: false,
         min_size: 0.65,
@@ -397,19 +369,7 @@ pub(super) fn essentials(lang: Lang) -> Result<BrushPack> {
         bleed: 0.12,
     });
     glaze.feel.grain = 0.08;
-    add(
-        [
-            "透明水彩・疊色",
-            "透明水彩·叠色",
-            "透明水彩・重ね塗り",
-            "Transparent wash",
-            "투명 수채",
-        ],
-        Tool::Water,
-        92.,
-        Shape::Glaze,
-        glaze,
-    )?;
+    add(LABELS[13], Tool::Water, 92., Shape::Glaze, glaze)?;
     let mut bleed = Dynamics {
         min_size: 0.46,
         flow: 0.46,
@@ -427,19 +387,7 @@ pub(super) fn essentials(lang: Lang) -> Result<BrushPack> {
     bleed.feel.edge = 2.4;
     bleed.feel.edge_power = 0.42;
     bleed.feel.grain = 0.23;
-    add(
-        [
-            "濕邊水彩・暈染",
-            "湿边水彩·晕染",
-            "水彩・にじみ縁",
-            "Wet-edge watercolour",
-            "물 번짐 수채",
-        ],
-        Tool::Water,
-        84.,
-        Shape::Bloom,
-        bleed,
-    )?;
+    add(LABELS[14], Tool::Water, 84., Shape::Bloom, bleed)?;
     let mut sediment = Dynamics {
         min_size: 0.28,
         flow: 0.72,
@@ -458,19 +406,7 @@ pub(super) fn essentials(lang: Lang) -> Result<BrushPack> {
     sediment.feel.grain = 0.78;
     sediment.feel.period = 5.5;
     sediment.feel.relief = 0.42;
-    add(
-        [
-            "顆粒水彩・乾刷",
-            "颗粒水彩·干刷",
-            "粒状水彩・ドライ",
-            "Granulating watercolour",
-            "입자 수채",
-        ],
-        Tool::Water,
-        54.,
-        Shape::Sediment,
-        sediment,
-    )?;
+    add(LABELS[15], Tool::Water, 54., Shape::Sediment, sediment)?;
     if pack.skipped != 0 {
         return Err(BrushIssue::Invalid);
     }

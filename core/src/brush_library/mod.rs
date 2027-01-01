@@ -186,6 +186,8 @@ struct Mapping {
     stock_slot: Option<u8>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     paired_here: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    user_named: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     collection: Option<String>,
     // Only the installed profile reader sets this. Old SUT files and hand-made

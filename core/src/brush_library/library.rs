@@ -9,10 +9,10 @@ mod batch;
 mod essentials;
 #[path = "reset.rs"]
 mod reset;
-pub use reset::{BrushReset, BrushResetChange};
 pub use batch::BrushBatch;
+pub use reset::{BrushReset, BrushResetChange};
 
-pub struct BrushLibrary(Connection, RefCell<CatalogueCache>);
+pub struct BrushLibrary(Connection, RefCell<CatalogueCache>, Option<Lang>);
 
 // One per database handle, owned by its reader thread. SQLite's data_version
 // sees writes from other connections, total_changes sees this connection.
@@ -260,7 +260,20 @@ impl BrushLibrary {
                 data BLOB NOT NULL, PRIMARY KEY(brush,frame)
             );",
         )?;
-        Ok(Self(conn, RefCell::default()))
+        Ok(Self(conn, RefCell::default(), None))
+    }
+    pub fn in_language(mut self, lang: Lang) -> Self {
+        self.2 = Some(lang);
+        self.1 = RefCell::default();
+        self
+    }
+    fn translate(&self, v: &mut Record) {
+        if let Some(lang) = self.2
+            && !v.mapping.user_named
+        {
+            v.preset.name =
+                essentials::display_name(v.mapping.stock_slot, &v.preset.name, lang).to_owned();
+        }
     }
     pub fn add_pack(&mut self, pack: &BrushPack) -> Result<Vec<i64>> {
         self.add_pack_while(pack, |_, _| true)?
@@ -322,7 +335,9 @@ impl BrushLibrary {
         pack: &BrushPack,
         progress: impl FnMut(usize, usize) -> bool,
     ) -> Result<Option<Vec<i64>>> {
-        let Some(ids) = Self::insert_pack(&tx, pack, progress)? else { return Ok(None) };
+        let Some(ids) = Self::insert_pack(&tx, pack, progress)? else {
+            return Ok(None);
+        };
         tx.commit()?;
         Ok(Some(ids))
     }
@@ -392,7 +407,8 @@ impl BrushLibrary {
         let mut rows = q.query([])?;
         let mut output = vec![];
         while let Some(row) = rows.next()? {
-            let v = Record::parse(&row.get::<_, Vec<u8>>(1)?)?;
+            let mut v = Record::parse(&row.get::<_, Vec<u8>>(1)?)?;
+            self.translate(&mut v);
             output.push(BrushSummary {
                 category: v.category(),
                 id: row.get(0)?,
@@ -443,6 +459,7 @@ impl BrushLibrary {
     }
     pub fn get(&self, id: i64) -> Result<ImportedBrush> {
         let mut v = self.record(id)?;
+        self.translate(&mut v);
         if v.paint_override.is_some() {
             v.preset.tip_controls = Some(v.controls());
         }
@@ -528,8 +545,9 @@ impl BrushLibrary {
             record.preset.size = source.preset.size;
         }
         record.preset.dynamics.tilt = source.preset.dynamics.tilt;
-        if source.mapping.installed_schema==Some(3) && record.preset.dynamics.feel.antialias==2 {
-            record.preset.dynamics.feel.antialias=source.preset.dynamics.feel.antialias;
+        if source.mapping.installed_schema == Some(3) && record.preset.dynamics.feel.antialias == 2
+        {
+            record.preset.dynamics.feel.antialias = source.preset.dynamics.feel.antialias;
         }
         record.preset.dynamics.build_up = source.preset.dynamics.build_up;
         let mut preview = source.clone();
@@ -598,6 +616,7 @@ impl BrushLibrary {
         }
         let mut v = self.record(id)?;
         v.preset.name = name;
+        v.mapping.user_named = true;
         self.0.execute(
             "UPDATE brush SET profile=? WHERE id=?",
             params![v.bytes()?, id],
@@ -613,6 +632,13 @@ impl BrushLibrary {
 }
 
 impl ImportedBrush {
+    pub(crate) fn title_in(&self, lang: Lang) -> &str {
+        if self.mapping.user_named {
+            &self.preset.name
+        } else {
+            essentials::display_name(self.mapping.stock_slot, &self.preset.name, lang)
+        }
+    }
     pub(crate) fn original_csp(&self) -> Option<CspPaint> {
         self.mapping.controls.csp
     }

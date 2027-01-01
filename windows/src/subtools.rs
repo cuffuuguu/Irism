@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, mpsc};
 pub(crate) mod bucket;
 
+
 pub(super) const READY: u32 = WM_APP + 153;
 const CAPACITY: usize = 256;
 
@@ -40,7 +41,7 @@ fn group(tool: Tool) -> usize {
 }
 
 impl Shelf {
-    fn open(path: PathBuf, hwnd: HWND, starter: Option<Lang>) -> Self {
+    fn open(path: PathBuf, hwnd: HWND, starter: Option<Lang>, language:Lang) -> Self {
         if starter.is_none() && !path.is_file() {
             return Self::default();
         }
@@ -58,6 +59,7 @@ impl Shelf {
                 if let Some(lang) = starter {
                     let _ = db.install_essentials(lang);
                 }
+                let db=db.in_language(language);
                 let Ok(entries) = db.catalogue() else {
                     return;
                 };
@@ -191,7 +193,7 @@ impl App {
         self.load_subtools(None);
     }
     pub(super) fn load_subtools(&mut self, starter: Option<Lang>) {
-        let mut next = Shelf::open(self.session.with_file_name("brushes.sqlite3"), self.hwnd, starter);
+        let mut next = Shelf::open(self.session.with_file_name("brushes.sqlite3"), self.hwnd, starter, starter.unwrap_or_else(||self.work.lang()));
         // Keep the current rows clickable while refreshing after an import.
         if next.loader.is_some() {
             next.entries = std::mem::take(&mut self.shelf.entries);

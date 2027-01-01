@@ -779,7 +779,7 @@ impl App {
         if self.session == before_session {
             self.reconcile(size, version);
         }
-        if matches!(id,"brush.library"|"brush.import"|"brush.studio"|migration::COMMAND){
+        if id.starts_with("lang.") || matches!(id,"brush.library"|"brush.import"|"brush.studio"|migration::COMMAND){
             self.reload_subtools();
         }else if id.starts_with("favorite.") || id.starts_with("desk.") || id.starts_with("tool."){
             self.reveal_subtool();
