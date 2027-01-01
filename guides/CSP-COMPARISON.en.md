@@ -2,7 +2,7 @@
 
 # Compare with CSP
 
-[Irism](./README.en.md) · [Tested tablets](./PEN-RESULTS.en.md)
+[Irism](../README.en.md) · [Tested tablets](./PEN-RESULTS.en.md)
 
 Illustration workflows on Windows. Usable layer counts depend on memory and artwork. Keep the original and reopen a copy in the receiving application before delivery.
 

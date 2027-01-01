@@ -2,7 +2,7 @@
 
 # 與 CSP 的規格比較
 
-[Irism](./README.md) · [裝置實測](./PEN-RESULTS.md)
+[Irism](../README.md) · [裝置實測](./PEN-RESULTS.md)
 
 Windows 插畫工作流程。表中的上限還會受記憶體和畫稿內容影響。請保留原稿，轉檔後在交付端重開副本。
 

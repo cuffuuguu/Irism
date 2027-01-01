@@ -46,7 +46,7 @@ impl Dialog {
         let l = self.panel.borrow().lang;
         words.extend(wide(&format!(
             "Irism   ·   {}",
-            l.text("筆刷工作室", "ブラシスタジオ", "Brush studio")
+            crate::brush_palette::editor_title(l).trim_end_matches('…')
         )));
         words
             .chunks(2)
@@ -74,7 +74,7 @@ impl Dialog {
             CopyInput => {
                 let stats = self.panel.borrow().report.statistics();
                 let tablet=self.tablet.borrow().as_ref().map(|t|(t.low,t.max,t.tilt_range.is_some()));
-                match issue::show(h,l,self.mode,tablet,"Brush Studio (live only)",stats){
+                match issue::show(h,l,self.mode,tablet,"Brush Editor (live only)",stats){
                     Ok(copied)=>self.panel.borrow_mut().report.copied=copied,
                     Err(error)=>{msg(h,&error,MB_ICONERROR);}
                 }

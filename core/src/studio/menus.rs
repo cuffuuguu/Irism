@@ -538,7 +538,7 @@ impl Studio {
         m.add("coach.brush", brush_study);
         m.add(
             "brush.studio",
-            tr!("筆刷工作室…", "ブラシスタジオ…", "Brush studio…"),
+            match l { Lang::ZhHans => "画笔编辑器…", Lang::Ko => "브러시 편집기…", _ => tr!("筆刷編輯器…", "ブラシエディター…", "Brush editor…") },
         )
         .enabled = self.tool.paints();
         m.mark("brush.overflow", self.overflow_title(), self.prefs.brush_overflow);

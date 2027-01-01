@@ -15,7 +15,8 @@ public final class Studio extends Activity {
     static final int MINT=0xff8fdfd1, TEXT=0xffe5e8ec, BAR=0xff23262c, DIM=0xffaeb6bd;
     private final String[] CURVES={L10n.t("線性"),L10n.t("輕柔"),L10n.t("用力"),L10n.t("固定")};
     private final String[] INKS={L10n.t("墨筆"),L10n.t("鉛筆"),L10n.t("G 筆"),L10n.t("圓筆"),L10n.t("粗糙沾水筆"),L10n.t("2B 鉛筆"),L10n.t("自動鉛筆"),
-            L10n.t("代針筆"),L10n.t("柔邊噴槍"),L10n.t("濕潤水彩"),L10n.t("乾筆不透明水彩"),L10n.t("厚塗平筆")};
+            L10n.t("代針筆"),L10n.t("柔邊噴槍"),L10n.t("濕潤水彩"),L10n.t("乾筆不透明水彩"),L10n.t("厚塗平筆"),L10n.t("厚塗圓頭・堆色"),L10n.t("厚塗榛形・揉色"),L10n.t("厚塗鬃毛・乾刷"),
+            L10n.t("透明水彩・疊色"),L10n.t("濕邊水彩・暈染"),L10n.t("顆粒水彩・乾刷")};
     private final String[] SELECT={L10n.t("矩形"),L10n.t("橢圓"),L10n.t("套索"),L10n.t("魔術棒")};
     private final String[] COMBINE={L10n.t("重選"),L10n.t("加選"),L10n.t("減選"),L10n.t("交集")};
     long doc;
@@ -348,7 +349,7 @@ public final class Studio extends Activity {
     void refreshWorkspace(){workspaceUpdated();}
     void workspaceUpdated(){
         if(doc==0 || board==null || !alive())return;
-        if(ink>=20 && ink>=20+Workspace.info(doc,17)){ink=0;inkSize=12;tip=0;size=12;}
+        if(ink>=20 && ink<148 && ink>=20+Workspace.info(doc,17)){ink=0;inkSize=12;tip=0;size=12;}
         // Undo/redo, canvas and resolution commands can all change dimensions.
         // Never present a new frame into the previous bitmap or selection mask.
         if(!board.matches(Bridge.info(doc,0),Bridge.info(doc,1))){
@@ -371,7 +372,7 @@ public final class Studio extends Activity {
         if(doc!=0){rememberStage();library.flush();}
         if(board!=null){board.cancel();board.release();board=null;}
         if(doc!=0 && !keepCurrent && next!=doc)Bridge.drop(doc);
-        if(ink>=20){ink=0;inkSize=12;}
+        if(ink>=20 && ink<148){ink=0;inkSize=12;}
         doc=next;tool=Board.DRAW;tip=ink;size=inkSize;
         blends=Workspace.labels(doc,30);
         library.load(resumed);
@@ -513,7 +514,7 @@ public final class Studio extends Activity {
         eraser=button(tools,L10n.t("橡皮擦"),()->draw(2));
         pick=button(tools,L10n.t("滴管"),()->mode(Board.PICK));
         if(compact){
-            button(tools,L10n.t("進階筆刷"),()->BrushEditor.show(this));
+            button(tools,L10n.t("筆刷編輯器"),()->BrushEditor.show(this));
             button(tools,L10n.t("人偶"),()->FigureEditor.show(this));
         }
         fill=button(tools,L10n.t("填色"),()->sampling(Board.BUCKET));
@@ -521,7 +522,7 @@ public final class Studio extends Activity {
         move=button(tools,L10n.t("變形"),this::transform);
         hand=button(tools,L10n.t("平移"),()->mode(Board.PAN));
         if(!compact){
-            button(tools,L10n.t("進階筆刷"),()->BrushEditor.show(this));
+            button(tools,L10n.t("筆刷編輯器"),()->BrushEditor.show(this));
             button(tools,L10n.t("人偶"),()->FigureEditor.show(this));
         }
         button(tools,L10n.t("常用筆刷"),this::favorites);
@@ -697,6 +698,10 @@ public final class Studio extends Activity {
         AlertDialog sheet=new AlertDialog.Builder(this).setView(box)
                 .setNegativeButton(L10n.t("取消"),null)
                 .setNeutralButton(L10n.t("載入…"),(d,i)->files.choose(StudioFiles.BRUSH)).create();
+        list.setOnItemLongClickListener((p,v,i,id)->{
+            if(!ready() || i>=ids.size())return false;
+            useInk(ids.get(i));sheet.dismiss();BrushEditor.show(this);return true;
+        });
         list.setOnItemClickListener((p,v,i,id)->{
             if(ready() && i<ids.size()){useInk(ids.get(i));sheet.dismiss();}
         });
@@ -815,7 +820,7 @@ public final class Studio extends Activity {
         activeBrush.setLayoutParams(new LinearLayout.LayoutParams(0,-1,1));
         activeBrush.setEllipsize(android.text.TextUtils.TruncateAt.END);
         activeBrush.setGravity(Gravity.CENTER_VERTICAL);
-        glyph(header,DockIcon.SETTINGS,L10n.t("進階筆刷"),()->BrushEditor.show(this),30,27);
+        glyph(header,DockIcon.SETTINGS,L10n.t("筆刷編輯器"),()->BrushEditor.show(this),30,27);
         Button search=dockButton(panel,L10n.t("搜尋筆刷"),this::brushSearch,29);
         search.setTextColor(DIM);search.setGravity(Gravity.CENTER_VERTICAL);
         search.getLayoutParams().width=-1;search.setBackgroundColor(0xff202328);
@@ -838,6 +843,7 @@ public final class Studio extends Activity {
         for(int i=0;i<order.length;i++){
             int id=order[i];
             Button b=dockButton(pens,brushName(id),()->useInk(id),34);
+            b.setOnLongClickListener(v->{useInk(id);BrushEditor.show(this);return true;});
             b.setGravity(Gravity.CENTER_VERTICAL);
             b.setEllipsize(android.text.TextUtils.TruncateAt.END);
             b.setCompoundDrawablesWithIntrinsicBounds(new BrushMark(dp(33),dp(19),id),null,null,null);
@@ -996,7 +1002,7 @@ public final class Studio extends Activity {
         buttonInHeader(header,L10n.t("選擇範圍"),this::selection);
         buttonInHeader(header,L10n.t("筆刷"),this::brushes);
         buttonInHeader(header,L10n.t("常用筆刷"),this::favorites);
-        buttonInHeader(header,L10n.t("進階筆刷"),()->BrushEditor.show(this));
+        buttonInHeader(header,L10n.t("筆刷編輯器"),()->BrushEditor.show(this));
         buttonInHeader(header,L10n.t("人偶"),()->FigureEditor.show(this));
         buttonInHeader(header,L10n.t("變形"),this::transform);
         buttonInHeader(header,L10n.t("濾鏡"),()->studioPage(10));
@@ -1035,7 +1041,7 @@ public final class Studio extends Activity {
         undo=glyph(operations,DockIcon.UNDO,L10n.t("復原"),()->command(2,0),34,35);
         redo=glyph(operations,DockIcon.REDO,L10n.t("重做"),()->command(3,0),34,35);
         glyph(operations,DockIcon.PERSON,L10n.t("人偶"),()->FigureEditor.show(this),34,35);
-        glyph(operations,DockIcon.EDIT_PEN,L10n.t("進階筆刷"),()->BrushEditor.show(this),34,35);
+        glyph(operations,DockIcon.EDIT_PEN,L10n.t("筆刷編輯器"),()->BrushEditor.show(this),34,35);
         glyph(operations,DockIcon.CUT,L10n.t("剪下"),()->clipboardCommand(232),34,35);
         glyph(operations,DockIcon.COPY,L10n.t("複製"),()->clipboardCommand(230),34,35);
         glyph(operations,DockIcon.PASTE,L10n.t("貼上為新層"),()->clipboardCommand(233),34,35);
@@ -1249,18 +1255,19 @@ public final class Studio extends Activity {
     void saveBrushLibrary(){if(library!=null && doc!=0)library.schedule();}
     void brushLibraryChanged(){
         if(doc==0 || board==null)return;
-        if(ink>=20 && ink>=20+Workspace.info(doc,17)){ink=10;inkSize=defaultSize(ink);draw(ink);}
+        if(ink>=20 && ink<148 && ink>=20+Workspace.info(doc,17)){ink=10;inkSize=defaultSize(ink);draw(ink);}
         saveBrushLibrary();workspace();
     }
     private int brushCount(){return INKS.length+3+Workspace.info(doc,17);}
-    private int tipId(int index){return index<2?index:index<12?index+8:index<15?index-9:index+5;}
-    private int brushIndex(int id){return id<2?id:id<6?id+9:id<20?id-8:id-5;}
+    private int tipId(int index){return index<2?index:index<12?index+8:index<18?index+136:index<21?index-15:index-1;}
+    private int brushIndex(int id){return id<2?id:id<6?id+15:id<20?id-8:id>=148?id-136:id+1;}
     private void favorites(){library.show(stageTitle());}
+    void brushResets(){library.resets();}
     String brushName(int id){
         if(id==3)return L10n.t("藏色筆");
         if(id==4)return L10n.t("塗抹");
         if(id==5)return L10n.t("模糊");
-        return id==2?L10n.t("橡皮擦"):id>=20?Workspace.brushName(doc,id):INKS[id>=10?id-8:id];
+        return id==2?L10n.t("橡皮擦"):id>=148&&id<=153?INKS[id-136]:id>=20?Workspace.brushName(doc,id):INKS[id>=10?id-8:id];
     }
     int defaultSize(int id){
         return id==2?28:id==3?48:id==4||id==5?36:id<10?12:Math.max(1,Math.min(512,Workspace.info(doc,490+id)));
@@ -1272,7 +1279,7 @@ public final class Studio extends Activity {
         e.putInt("pen."+key,ink).putInt("size."+key,inkSize)
             .putInt("eraser."+key,eraserSize).putInt("opacity."+key,opacity)
             .putInt("smooth."+key,Workspace.info(doc,43)).putInt("flow."+key,Workspace.info(doc,44));
-        if(ink>=20)e.putString("import."+key,brushName(ink));
+        if(ink>=20 && ink<148)e.putString("import."+key,brushName(ink));
         else e.remove("import."+key);
         if(tool>=0 && tool<=30 && tool!=Board.PICK &&
                 (tool<8 || tool==workflow.active.tool))e.putInt("tool."+key,tool);
@@ -1289,7 +1296,7 @@ public final class Studio extends Activity {
         int base=phase.brush;
         int chosen=prefs.getInt("pen."+key,base);
         if(chosen<0 || chosen==2 || (chosen>5 && chosen<10) ||
-            chosen>=20 && (chosen>=20+Workspace.info(doc,17)
+            chosen>153 || chosen>=20 && chosen<148 && (chosen>=20+Workspace.info(doc,17)
                 || !brushName(chosen).equals(prefs.getString("import."+key,""))))chosen=base;
         ink=chosen;
         inkSize=Math.max(1,Math.min(512,prefs.getInt("size."+key,defaultSize(ink))));
@@ -1409,7 +1416,7 @@ public final class Studio extends Activity {
         range(box,L10n.t("流量"),-1,100,flow>100?-1:flow,"%",n->command(44,n));
         range(box,L10n.t("手震修正"),-1,100,smooth>100?-1:smooth,"%",n->command(43,n));
         dialog(L10n.t("筆刷設定"),box).setPositiveButton(L10n.t("完成"),(d,n)->refresh())
-            .setNegativeButton(L10n.t("進階筆刷"),(d,n)->BrushEditor.show(this))
+            .setNegativeButton(L10n.t("筆刷編輯器"),(d,n)->BrushEditor.show(this))
             .setNeutralButton(L10n.t("重設"),(d,i)->{command(43,-1);command(44,-1);opacity=255;}).show();
     }
     private void pressureSettings(){
@@ -1727,7 +1734,7 @@ public final class Studio extends Activity {
         keys.add("smudge",L10n.t("塗抹"),0,()->useInk(4));
         keys.add("blur",L10n.t("模糊"),0,()->useInk(5));
         keys.add("figure",L10n.t("人偶"),0,()->FigureEditor.show(this));
-        keys.add("pens",L10n.t("進階筆刷"),0,()->BrushEditor.show(this));
+        keys.add("pens",L10n.t("筆刷編輯器"),0,()->BrushEditor.show(this));
         keys.add("favorites",L10n.t("常用筆刷"),0,()->favorites());
     }
     private void stepSize(int direction){

@@ -7,6 +7,9 @@ use std::{cell::RefCell, collections::VecDeque, io::Write};
 mod batch;
 #[path = "essentials.rs"]
 mod essentials;
+#[path = "reset.rs"]
+mod reset;
+pub use reset::{BrushReset, BrushResetChange};
 pub use batch::BrushBatch;
 
 pub struct BrushLibrary(Connection, RefCell<CatalogueCache>);
@@ -317,6 +320,15 @@ impl BrushLibrary {
     fn write_pack(
         tx: rusqlite::Transaction<'_>,
         pack: &BrushPack,
+        progress: impl FnMut(usize, usize) -> bool,
+    ) -> Result<Option<Vec<i64>>> {
+        let Some(ids) = Self::insert_pack(&tx, pack, progress)? else { return Ok(None) };
+        tx.commit()?;
+        Ok(Some(ids))
+    }
+    fn insert_pack(
+        tx: &Connection,
+        pack: &BrushPack,
         mut progress: impl FnMut(usize, usize) -> bool,
     ) -> Result<Option<Vec<i64>>> {
         let mut ids = Vec::with_capacity(pack.brushes.len());
@@ -342,12 +354,11 @@ impl BrushLibrary {
             )?;
             let id = tx.last_insert_rowid();
             ids.push(id);
-            Self::write_masks(&tx, id, brush)?;
+            Self::write_masks(tx, id, brush)?;
         }
         if !progress(ids.len(), pack.brushes.len()) {
             return Ok(None);
         }
-        tx.commit()?;
         Ok(Some(ids))
     }
     pub fn list(&self) -> Result<Vec<BrushSummary>> {

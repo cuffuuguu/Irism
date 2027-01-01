@@ -6,11 +6,11 @@ pub(crate) const COMMAND: &str = "device.shortcut_guide";
 const BODY: i32 = 710;
 fn source(l: Lang) -> &'static str {
     match l {
-        Lang::Zh => include_str!("../../../SHORTCUTS.md"),
-        Lang::ZhHans => include_str!("../../../SHORTCUTS.zh-CN.md"),
-        Lang::Ja => include_str!("../../../SHORTCUTS.ja.md"),
-        Lang::Ko => include_str!("../../../SHORTCUTS.ko.md"),
-        Lang::En => include_str!("../../../SHORTCUTS.en.md"),
+        Lang::Zh => include_str!("../../../guides/SHORTCUTS.md"),
+        Lang::ZhHans => include_str!("../../../guides/SHORTCUTS.zh-CN.md"),
+        Lang::Ja => include_str!("../../../guides/SHORTCUTS.ja.md"),
+        Lang::Ko => include_str!("../../../guides/SHORTCUTS.ko.md"),
+        Lang::En => include_str!("../../../guides/SHORTCUTS.en.md"),
     }
 }
 pub(crate) fn title(l: Lang) -> &'static str {

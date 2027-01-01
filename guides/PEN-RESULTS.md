@@ -2,7 +2,7 @@
 
 # 裝置實測
 
-[Irism](./README.md) · [與 CSP 的規格比較](./CSP-COMPARISON.md)
+[Irism](../README.md) · [與 CSP 的規格比較](./CSP-COMPARISON.md)
 
 依歷次實機回報，正常表示基本繪圖可用。
 

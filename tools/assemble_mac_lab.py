@@ -28,7 +28,7 @@ def assemble(source):
             assert all(n.startswith('Irism.app/') and '..' not in n.split('/') for n in z.namelist())
             assert prefix+'_CodeSignature/CodeResources' in z.namelist()
             assert struct.unpack('<II',z.read(prefix+'MacOS/Irism')[:8])==(0xfeedfacf,cpu)
-            assert plistlib.loads(z.read(prefix+'Info.plist'))['CFBundleVersion']=='21'
+            assert plistlib.loads(z.read(prefix+'Info.plist'))['CFBundleVersion']=='22'
             assert z.read(prefix+'Resources/lab-ui.tsv')==(ROOT/'core/resources/lab-ui.tsv').read_bytes()
             for f in sorted(models.iterdir()):
                 z.write(f,'pose/'+f.name,compress_type=ZIP_STORED)

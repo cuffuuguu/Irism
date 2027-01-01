@@ -2,7 +2,7 @@
 
 # 设备实测
 
-[Irism](./README.zh-CN.md) · [与 CSP 的规格比较](./CSP-COMPARISON.zh-CN.md)
+[Irism](../README.zh-CN.md) · [与 CSP 的规格比较](./CSP-COMPARISON.zh-CN.md)
 
 依据历次实机反馈，正常表示基本绘图可用。
 

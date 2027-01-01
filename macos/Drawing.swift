@@ -8,6 +8,7 @@ final class Drawing {
     enum Tip: UInt32, CaseIterable {
         case ink, pencil, eraser, glaze, smudge, blur
         case gPen = 10, maru, rough, graphite, mechanical, fine, airbrush, wash, gouache, flat
+        case bodyRound = 148, filbert, bristle, transparentWash, bloom, sediment
         var title: String {
             switch self {
             case .ink: return L10n.t("墨筆")
@@ -26,6 +27,12 @@ final class Drawing {
             case .wash: return L10n.t("濕潤水彩")
             case .gouache: return L10n.t("乾筆不透明水彩")
             case .flat: return L10n.t("厚塗平筆")
+            case .bodyRound: return L10n.t("厚塗圓頭・堆色")
+            case .filbert: return L10n.t("厚塗榛形・揉色")
+            case .bristle: return L10n.t("厚塗鬃毛・乾刷")
+            case .transparentWash: return L10n.t("透明水彩・疊色")
+            case .bloom: return L10n.t("濕邊水彩・暈染")
+            case .sediment: return L10n.t("顆粒水彩・乾刷")
             }
         }
     }
@@ -83,7 +90,7 @@ final class Drawing {
         return true
     }
     func extraName(_ id: UInt32) -> String {
-        guard id >= 20 else { return Tip(rawValue: id)?.title ?? "" }
+        guard id >= 20 && id < 148 else { return Tip(rawValue: id)?.title ?? "" }
         return "\(id - 19)  " + brushName(id)
     }
     func brushName(_ id: UInt32) -> String {

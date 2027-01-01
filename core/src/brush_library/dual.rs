@@ -6,6 +6,7 @@ mod settings;
 pub(crate) use dab::DualDab;
 pub(super) use settings::DualSettings;
 
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub(super) struct Geometry {
     pub aspect: f32,
@@ -250,6 +251,8 @@ impl ImportedBrush {
         }
         let mask = other.shapes.first().ok_or(BrushIssue::MissingTip)?;
         let mut b = self.clone();
+        b.mapping.stock_slot = None;
+        b.mapping.paired_here = true;
         if b.format == BrushFormat::Irism && !other.is_local_original() {
             // Pairing must not make an imported secondary redistributable.
             b.format = BrushFormat::IrismImport;

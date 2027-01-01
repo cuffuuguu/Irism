@@ -170,7 +170,7 @@ final class BrushEditor: NSObject, NSWindowDelegate {
 
     private func prepare() -> Bool {
         guard !Self.pages.isEmpty, let content = panel.contentView else { NSSound.beep(); return false }
-        panel.title = L10n.t("進階筆刷")
+        panel.title = L10n.t("筆刷編輯器")
         panel.delegate = self
         panel.isReleasedWhenClosed = false
         content.addSubview(preset)

@@ -65,6 +65,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 互補色	補色	Complementary	互补色	보색
 五官	顔	Face	五官	얼굴
 五階	5階調	5 values	五阶	5단계
+交換目前筆刷庫與上次備份。	現在のライブラリとバックアップを入れ替えます。	Swap the current library with the previous backup.	交换当前画笔库和上次备份。	현재 라이브러리와 직전 백업을 맞바꿉니다.
 交替鏡射	交互に反転	Alternating reflection	交替镜像	교차 반사
 交集	共通部分	Intersect	交集	교차 선택
 亮度	明るさ	Brightness	亮度	밝기
@@ -202,7 +203,11 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 匯出透明 TIFF…	透過TIFFを書き出し…	Export transparent TIFF…	导出透明 TIFF…	투명 TIFF 내보내기…
 匯出透明 WebP…	透過WebPを書き出し…	Export transparent WebP…	导出透明 WebP…	투명 WebP 내보내기…
 區域擴縮	領域拡縮	Area scaling	区域缩放	영역 확대·축소
+厚塗	厚塗り	Impasto	厚涂	두껍게 칠하기
+厚塗圓頭・堆色	厚塗り丸筆・重ね塗り	Impasto round	厚涂圆头·堆色	두꺼운 둥근붓
 厚塗平筆	厚塗り平筆	Flat paintbrush	厚涂平头笔	채색 평붓
+厚塗榛形・揉色	厚塗りフィルバート・なじませ	Impasto filbert	厚涂榛形·揉色	두꺼운 필버트 붓
+厚塗鬃毛・乾刷	厚塗り豚毛・かすれ	Dry hog bristle	厚涂鬃毛·干刷	거친 돼지털 붓
 厚度	厚み	Thickness	厚度	두께
 原圖	元画像	Original	原图	원본
 原始檔未變更。	元のファイルは変更されていません。	Original file unchanged.	原文件未变更。	원본 파일은 그대로입니다.
@@ -363,6 +368,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 將 PNG 置入新圖層	PNG を新規レイヤーに配置	Place PNG as new layer	将 PNG 置入新图层	PNG를 새 레이어로 삽입
 將 PNG 置入新圖層…	PNG を新規レイヤーに配置…	Place PNG as new layer…	将 PNG 置入新图层…	PNG를 새 레이어로 삽입…
 將一併移除本頁所有圖層。	このページのすべてのレイヤーも削除されます。	All layers on this page will also be removed.	将一并移除本页所有图层。	이 페이지의 레이어가 모두 삭제됩니다.
+將移除自製、匯入筆刷及所有筆刷收藏。	自作・読み込みブラシとすべてのお気に入りを消去します。	Removes custom and imported brushes and all brush favourites.	将移除自制、导入画笔及全部画笔收藏。	사용자 브러시, 가져온 브러시, 모든 즐겨찾기를 삭제합니다.
 專注模式	集中モード	Focus mode	专注模式	집중 모드
 對稱尺	対称定規	Symmetry ruler	对称尺	대칭자
 對稱方式	対称の種類	Symmetry type	对称方式	대칭 방식
@@ -467,6 +473,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 從選取範圍或目前圖層建立筆尖	選択範囲または編集中のレイヤーからブラシ先端を作成	Create a tip from the selection or current layer	从选区或当前图层创建笔尖	선택 영역 또는 현재 레이어에서 펜촉 만들기
 復原	取り消し	Undo	撤销	실행 취소
 復原 ⌘Z	取り消し ⌘Z	Undo ⌘Z	撤销 ⌘Z	실행 취소 ⌘Z
+復原上次筆刷庫變更	直前のバックアップを復元	Restore last brush backup	恢复上次画笔库更改	최근 브러시 백업 복원
 復原稿寫入失敗，請另存	復元データを書き込めません。別名保存してください	Recovery save failed. Save a copy now.	恢复稿写入失败，请另存副本	복구 파일을 쓰지 못했습니다. 사본을 저장하세요
 復原草稿	下書きを復元	Recover draft	恢复草稿	초안 복구
 快捷鍵	ショートカット	Shortcuts	快捷键	단축키
@@ -619,6 +626,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 最小筆徑	最小サイズ	Minimum size	最小笔径	최소 브러시 크기
 最濃位置	最も濃い位置まで	To darkest pixel	最浓位置	가장 진한 위치까지
 最近鄰	ニアレストネイバー	Nearest neighbour	最近邻	최근접 이웃
+會先備份筆刷庫和收藏，僅保留上一份。	ライブラリとお気に入りを実行前に自動保存します。保存は直前の1件です。	The library and favourites are backed up first. Only the latest backup is kept.	会先备份画笔库和收藏，仅保留上一次。	실행 전 라이브러리와 즐겨찾기를 백업합니다. 최근 백업 한 개만 유지합니다.
 有尚未另存的修改	未保存の変更があります	Unsaved changes	有未保存的更改	저장하지 않은 변경 사항이 있습니다
 有復原草稿 · 檔案 → 開啟復原草稿	復元データあり · ファイル → 復元用の下書きを開く	Recovery draft available · File → Open recovery draft	有恢复草稿 · 文件 → 打开恢复草稿	복구할 초안 있음 · 파일 → 복구용 초안 열기
 有效筆壓樣本不足，請再畫長一些	筆圧のサンプルが不足しています。もう少し長く描いてください	Too few pressure samples. Try a longer stroke.	有效笔压样本不足，请再画长一些	유효한 필압 표본이 부족합니다. 더 길게 그려 주세요
@@ -678,6 +686,8 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 水平角	水平角	Yaw	水平角	수평각
 水彩	水彩	Watercolour	水彩	수채
 水彩邊界	水彩境界	Watercolour edge	水彩边界	수채 경계
+沒有可復原的備份，或筆刷庫已變更。	復元できるバックアップがないか、ライブラリが変更されています。	No usable backup, or the library has changed.	没有可恢复的备份，或画笔库已变更。	백업이 없거나 라이브러리가 변경되었습니다.
+沒有可移除的匯入筆刷。	削除できる読み込みブラシがありません。	No imported brushes to remove.	没有可移除的导入画笔。	삭제할 가져온 브러시가 없습니다.
 沒有可選圖層	選択できるレイヤーがありません	No layers available	没有可选图层	선택 가능한 레이어가 없습니다
 沒有復原稿	復元データなし	No recovery draft	没有恢复稿	복구 파일 없음
 沒有本機草稿	端末に下書きがありません	No local drafts	没有本机草稿	기기에 저장된 초안이 없습니다
@@ -724,6 +734,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 漸層類型	グラデーションの種類	Gradient type	渐变类型	그라데이션 종류
 濃度筆壓	筆圧濃度	Opacity pressure	浓度笔压	불투명도 필압
 濕潤水彩	にじみ水彩	Wet watercolour	湿润水彩	번지는 수채
+濕邊水彩・暈染	水彩・にじみ縁	Wet-edge watercolour	湿边水彩·晕染	물 번짐 수채
 濾鏡	フィルター	Filter	滤镜	필터
 濾鏡…	フィルター…	Filters…	滤镜…	필터…
 瀏覽歷史版本…	バージョン履歴を表示…	Browse versions…	浏览历史版本…	버전 기록 보기…
@@ -871,6 +882,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 移除	削除	Remove	移除	삭제
 移除人偶	人形を削除	Remove figure	移除人偶	인형 삭제
 移除尾巴	しっぽを削除	Remove tail	移除尾巴	꼬리 제거
+移除所有匯入筆刷	読み込んだブラシをすべて削除	Remove all imported brushes	移除所有导入画笔	가져온 브러시 모두 삭제
 移除收藏	お気に入りから削除	Remove from favourites	移除收藏	즐겨찾기에서 제거
 移除最後一次分格	最後のコマ割りを解除	Undo last panel split	移除最后一次分格	마지막 컷 분할 제거
 移除最後分格	最後のコマ割りを解除	Undo last split	移除最后分格	마지막 컷 분할 제거
@@ -895,6 +907,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 第二筆　用平常較重的力道畫一條長線	2本目　普段の強めの筆圧で長い線を引いてください	Second stroke　Draw a long line with your usual firm pressure	第二笔　用平常较重的力道画一条长线	두 번째 획　평소 강하게 그릴 때처럼 긴 선을 그으세요
 筆刷	ブラシ	Brush	画笔	브러시
 筆刷尺寸	ブラシサイズ	Brush size	画笔尺寸	브러시 크기
+筆刷庫恢復原廠設定	ブラシライブラリを出荷時に戻す	Factory reset brush library	画笔库恢复出厂设置	브러시 라이브러리 초기화
 筆刷編輯器	ブラシエディター	Brush editor	画笔编辑器	브러시 편집기
 筆刷編輯器…	ブラシエディター…	Brush editor…	画笔编辑器…	브러시 편집기…
 筆刷設定	ブラシ設定	Brush settings	画笔设置	브러시 설정
@@ -1151,6 +1164,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 透明 WebP	透過 WebP	Transparent WebP	透明 WebP	투명 WebP
 透明度	透明度	Alpha	透明度	투명도
 透明提示	透明のヒント	Transparent hint	透明提示	투명 힌트
+透明水彩・疊色	透明水彩・重ね塗り	Transparent wash	透明水彩·叠色	투명 수채
 透明與白	透明と白	Transparent and white	透明与白	투명 및 흰색
 透視尺	パース定規	Perspective ruler	透视尺	퍼스자
 透視方式	透視図法	Perspective type	透视方式	투시 방식
@@ -1203,6 +1217,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 還原到新草稿，保留目前草稿與歷史版本。	新しい下描きに復元します。現在の下描きと履歴は残ります。	Restore as a new draft. Keep the current draft and saved versions.	还原到新草稿，保留当前草稿与历史版本。	새 초안으로 복원합니다. 현재 초안과 기존 버전은 유지됩니다.
 還原原稿筆	元の線に戻す	Restore original brush	还原原稿笔	원본 복원 펜
 還原原稿筆刷	元の線に戻すブラシ	Restore original brush	还原原稿画笔	원본 복원 브러시
+還原所有內建筆刷	初期ブラシをすべて復元	Restore all built-in brushes	恢复全部内置画笔	기본 브러시 모두 복원
 還原筆刷設定	ブラシ設定を初期化	Reset brush settings	还原画笔设置	브러시 설정 복원
 還原筆刷設定？	ブラシ設定を初期値に戻しますか？	Reset brush settings?	还原画笔设置？	브러시 설정을 초기화할까요?
 還原調整	変更を戻す	Revert changes	还原调整	변경 사항 되돌리기
@@ -1233,8 +1248,11 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 重設所有曲線	すべてのカーブをリセット	Reset all curves	重置所有曲线	모든 곡선 초기화
 重設服裝	衣装をリセット	Reset clothing	重置服装	의상 초기화
 重設此通道	このチャンネルをリセット	Reset this channel	重置此通道	현재 채널 초기화
+重設目前筆刷	現在のブラシを初期化	Reset current brush	重置当前画笔	현재 브러시 초기화
+重設筆刷庫	ブラシライブラリの初期化	Reset brush library	重置画笔库	브러시 라이브러리 초기화
 重設筆尖、流量和手震修正	ブラシ先端、流量、手ブレ補正をリセット	Reset tip, flow and stabilizer	重置笔尖、流量和防抖修正	브러시 끝, 흐름, 손떨림 보정 초기화
 重設臉型	顔の形をリセット	Reset face shape	重置脸型	얼굴형 초기화
+重設與復原	初期化と復元	Reset and restore	重置与恢复	초기화 및 복원
 重設衣著	衣装をリセット	Reset clothing	重置衣着	의상 초기화
 重設透視尺	パース定規をリセット	Reset perspective ruler	重置透视尺	퍼스자 초기화
 重設進階取樣設定	詳細な参照設定をリセット	Reset advanced sampling	重置高级采样设置	고급 샘플링 설정 초기화
@@ -1330,6 +1348,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 頭身	頭身	Heads tall	头身	등신
 頭部	頭	Head	头部	머리
 頸部	首	Neck	颈部	목
+顆粒水彩・乾刷	粒状水彩・ドライ	Granulating watercolour	颗粒水彩·干刷	입자 수채
 顏色容許值	色の誤差	Colour tolerance	颜色容许值	색상 허용 오차
 顏色誤差	色の誤差	Colour tolerance	颜色容差	색 허용 오차
 類似色	類似色	Analogous	类似色	유사색

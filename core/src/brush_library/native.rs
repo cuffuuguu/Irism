@@ -5,6 +5,7 @@ use super::*;
 use flate2::{Compression, bufread::ZlibDecoder, write::ZlibEncoder};
 use std::{collections::HashSet, io::Write, path::PathBuf};
 
+
 const MAGIC: &[u8; 8] = b"IRBR\x01\r\n\x1a";
 const SETTINGS_LIMIT: usize = 16 * 1024;
 
@@ -199,6 +200,7 @@ impl ImportedBrush {
             return Err(BrushIssue::Invalid);
         }
         let mut out = self.clone();
+        out.mapping.stock_slot = None;
         if let Some(p) = edited {
             if !p.valid()
                 || self.preset.library_id.is_none()

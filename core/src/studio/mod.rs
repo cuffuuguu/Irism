@@ -202,7 +202,11 @@ impl Tool {
             Pencil => l.text("鉛筆", "鉛筆", "Pencil"),
             Erase => l.text("橡皮擦", "消しゴム", "Eraser"),
             Airbrush => l.text("噴槍", "エアブラシ", "Airbrush"),
-            Flat => l.text("扁筆", "平筆", "Chisel"),
+            Flat => match l {
+                Lang::ZhHans => "厚涂",
+                Lang::Ko => "두껍게 칠하기",
+                _ => l.text("厚塗", "厚塗り", "Impasto"),
+            },
             Water => l.text("水彩", "水彩", "Watercolour"),
             Smudge => l.text("混色", "色混ぜ", "Smudge"),
             Blur => l.text("模糊筆", "ぼかし", "Blur"),

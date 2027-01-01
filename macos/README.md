@@ -1,4 +1,4 @@
-# Irism 0.1.4-experiment　Mac 繪圖實驗版
+# Irism 0.1.6-experiment　Mac 繪圖實驗版
 
 ## 在 Mac 上啟動
 

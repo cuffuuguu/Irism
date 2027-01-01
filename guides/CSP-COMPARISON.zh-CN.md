@@ -2,7 +2,7 @@
 
 # 与 CSP 的规格比较
 
-[Irism](./README.zh-CN.md) · [设备实测](./PEN-RESULTS.zh-CN.md)
+[Irism](../README.zh-CN.md) · [设备实测](./PEN-RESULTS.zh-CN.md)
 
 以 Windows 插画工作为主。实际可用图层数受内存和画面内容影响。请保留原稿，转换后用交付方的软件重新打开副本。
 

@@ -56,11 +56,13 @@ pub(super) fn tool(a: &App, t: Tool) -> Tip {
             "柔らかなグラデーションを吹き付けます。",
             "Spray a soft wash of colour.",
         ),
-        Flat => l.text(
-            "用扁平筆尖鋪色。",
-            "平筆で色を塗ります。",
-            "Lay down colour with a flat tip.",
-        ),
+        Flat => migration::tr(l, [
+            "用平筆、圓頭、榛形或鬃毛筆堆色與揉色。",
+            "用平笔、圆头、榛形或鬃毛笔堆色与揉色。",
+            "平筆・丸筆・フィルバート・豚毛筆で色を重ねたり、なじませたりします。",
+            "Build up or blend colour with flat, round, filbert or bristle tips.",
+            "평붓, 둥근붓, 필버트, 돼지털 붓으로 색을 쌓거나 섞습니다.",
+        ]),
         Water => l.text(
             "讓筆色與畫布上的顏色混合。",
             "下の色と混ぜながら塗ります。",

@@ -11,6 +11,12 @@ enum Shape {
     Wash,
     Dry,
     Bristle,
+    Body,
+    Filbert,
+    Rake,
+    Glaze,
+    Bloom,
+    Sediment,
 }
 
 fn stamp(shape: Shape) -> Result<Mask> {
@@ -39,6 +45,20 @@ fn stamp(shape: Shape) -> Result<Mask> {
                 Shape::Mist => (1. - r * r).max(0.).powi(3),
                 Shape::Wash => edge(0.98 + n * 0.02, 3.5) * (0.94 - r * 0.3),
                 Shape::Dry => edge(0.86 + 0.14 * n, 10.) * (0.32 + 0.68 * hair),
+                Shape::Body => edge(0.98, 42.) * (0.94 + n * 0.06),
+                Shape::Filbert => {
+                    ((1. - (u * u + v.abs().powi(3))).max(0.) * 5.).min(1.) * (0.78 + 0.22 * hair)
+                }
+                Shape::Rake => {
+                    let gap = ((v * 22. + 1.2 * u * u).sin().abs() * 4. - 1.55).clamp(0., 1.);
+                    edge(0.76 + 0.23 * hair, 22.) * gap * (0.32 + 0.68 * hair)
+                }
+                Shape::Glaze => edge(1., 2.4) * (0.5 + 0.15 * n),
+                Shape::Bloom => {
+                    edge(0.91 + 0.04 * (13. * u + 8. * v).sin() + 0.04 * n, 9.)
+                        * (0.53 + 0.43 * r * r)
+                }
+                Shape::Sediment => edge(0.78 + 0.22 * hair, 5.) * (0.06 + 0.94 * n.powi(3)),
                 Shape::Bristle => {
                     let ends = (1. - u.abs().powi(4) - v.powi(6) - 0.26 * hair).max(0.);
                     (ends * 5.).min(1.) * (0.36 + 0.64 * hair) * (0.85 + 0.15 * n)
@@ -50,7 +70,7 @@ fn stamp(shape: Shape) -> Result<Mask> {
     Mask::new(N, N, pixels)
 }
 
-fn essentials(lang: Lang) -> Result<BrushPack> {
+pub(super) fn essentials(lang: Lang) -> Result<BrushPack> {
     let locale = match lang {
         Lang::Zh => 0,
         Lang::ZhHans => 1,
@@ -62,6 +82,7 @@ fn essentials(lang: Lang) -> Result<BrushPack> {
     let mut add = |names: [&str; 5], tool, size, shape, dynamics: Dynamics| -> Result<()> {
         let mut tip = ImportedBrush::new(names[locale], BrushFormat::Irism);
         tip.mapping.created_here = true;
+        tip.mapping.stock_slot = Some(pack.brushes.len() as u8);
         tip.mapping.collection = Some("Irism Essentials".into());
         tip.preset.tool = tool;
         tip.preset.size = size;
@@ -279,6 +300,177 @@ fn essentials(lang: Lang) -> Result<BrushPack> {
         Shape::Bristle,
         flat,
     )?;
+    let mut body = Dynamics {
+        build_up: true,
+        min_size: 0.32,
+        flow: 0.97,
+        opacity_pressure: 0.2,
+        spacing: 0.055,
+        aspect: 1.,
+        tilt: false,
+        ..Dynamics::preset(Nib::Round)
+    };
+    body.feel.grain = 0.075;
+    add(
+        [
+            "厚塗圓頭・堆色",
+            "厚涂圆头·堆色",
+            "厚塗り丸筆・重ね塗り",
+            "Impasto round",
+            "두꺼운 둥근붓",
+        ],
+        Tool::Flat,
+        44.,
+        Shape::Body,
+        body,
+    )?;
+    let mut filbert = Dynamics {
+        build_up: true,
+        min_size: 0.38,
+        flow: 0.76,
+        opacity_pressure: 0.32,
+        spacing: 0.055,
+        aspect: 0.68,
+        angle: -28.,
+        ..Dynamics::preset(Nib::Water)
+    };
+    filbert.feel.native_paint = Some(CspPaint {
+        amount: 0.34,
+        density: 0.9,
+        stretch: 0.85,
+        bleed: 0.15,
+    });
+    filbert.feel.fine_blend = true;
+    filbert.feel.grain = 0.1;
+    add(
+        [
+            "厚塗榛形・揉色",
+            "厚涂榛形·揉色",
+            "厚塗りフィルバート・なじませ",
+            "Impasto filbert",
+            "두꺼운 필버트 붓",
+        ],
+        Tool::Flat,
+        62.,
+        Shape::Filbert,
+        filbert,
+    )?;
+    let mut rake = Dynamics {
+        build_up: true,
+        min_size: 0.52,
+        flow: 0.84,
+        opacity_pressure: 0.5,
+        spacing: 0.09,
+        aspect: 0.74,
+        angle: -18.,
+        tilt: false,
+        ..Dynamics::preset(Nib::Flat)
+    };
+    rake.feel.grain = 0.52;
+    rake.feel.period = 3.3;
+    add(
+        [
+            "厚塗鬃毛・乾刷",
+            "厚涂鬃毛·干刷",
+            "厚塗り豚毛・かすれ",
+            "Dry hog bristle",
+            "거친 돼지털 붓",
+        ],
+        Tool::Flat,
+        68.,
+        Shape::Rake,
+        rake,
+    )?;
+    let mut glaze = Dynamics {
+        build_up: false,
+        min_size: 0.65,
+        flow: 0.26,
+        opacity_pressure: 0.78,
+        spacing: 0.08,
+        aspect: 0.84,
+        ..Dynamics::preset(Nib::Water)
+    };
+    glaze.feel.native_paint = Some(CspPaint {
+        amount: 0.53,
+        density: 0.36,
+        stretch: 0.32,
+        bleed: 0.12,
+    });
+    glaze.feel.grain = 0.08;
+    add(
+        [
+            "透明水彩・疊色",
+            "透明水彩·叠色",
+            "透明水彩・重ね塗り",
+            "Transparent wash",
+            "투명 수채",
+        ],
+        Tool::Water,
+        92.,
+        Shape::Glaze,
+        glaze,
+    )?;
+    let mut bleed = Dynamics {
+        min_size: 0.46,
+        flow: 0.46,
+        opacity_pressure: 0.51,
+        spacing: 0.065,
+        aspect: 0.94,
+        ..Dynamics::preset(Nib::Water)
+    };
+    bleed.feel.native_paint = Some(CspPaint {
+        amount: 0.46,
+        density: 0.59,
+        stretch: 0.78,
+        bleed: 0.76,
+    });
+    bleed.feel.edge = 2.4;
+    bleed.feel.edge_power = 0.42;
+    bleed.feel.grain = 0.23;
+    add(
+        [
+            "濕邊水彩・暈染",
+            "湿边水彩·晕染",
+            "水彩・にじみ縁",
+            "Wet-edge watercolour",
+            "물 번짐 수채",
+        ],
+        Tool::Water,
+        84.,
+        Shape::Bloom,
+        bleed,
+    )?;
+    let mut sediment = Dynamics {
+        min_size: 0.28,
+        flow: 0.72,
+        opacity_pressure: 0.68,
+        spacing: 0.12,
+        aspect: 0.69,
+        angle: 24.,
+        ..Dynamics::preset(Nib::Water)
+    };
+    sediment.feel.native_paint = Some(CspPaint {
+        amount: 0.86,
+        density: 0.67,
+        stretch: 0.29,
+        bleed: 0.09,
+    });
+    sediment.feel.grain = 0.78;
+    sediment.feel.period = 5.5;
+    sediment.feel.relief = 0.42;
+    add(
+        [
+            "顆粒水彩・乾刷",
+            "颗粒水彩·干刷",
+            "粒状水彩・ドライ",
+            "Granulating watercolour",
+            "입자 수채",
+        ],
+        Tool::Water,
+        54.,
+        Shape::Sediment,
+        sediment,
+    )?;
     if pack.skipped != 0 {
         return Err(BrushIssue::Invalid);
     }
@@ -293,27 +485,31 @@ impl BrushLibrary {
         essentials(Lang::Zh)
     }
 
-    /// Seed each workspace once. The marker and all brush rows commit together.
-    /// Deleting or editing a preset is permanent, including across upgrades.
     pub fn install_essentials(&mut self, lang: Lang) -> Result<Vec<i64>> {
-        self.0
-            .execute_batch("CREATE TABLE IF NOT EXISTS irism_stock(series TEXT PRIMARY KEY)")?;
-        if self.0.query_row(
-            "SELECT EXISTS(SELECT 1 FROM irism_stock WHERE series='essentials-1')",
-            [],
-            |r| r.get::<_, bool>(0),
-        )? {
-            return Ok(vec![]);
-        }
-        let pack = essentials(lang)?;
-        let tx = self.0.transaction()?;
-        if tx.execute(
+        let tx = self
+            .0
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        tx.execute_batch("CREATE TABLE IF NOT EXISTS irism_stock(series TEXT PRIMARY KEY)")?;
+        let first = tx.execute(
             "INSERT OR IGNORE INTO irism_stock VALUES('essentials-1')",
             [],
-        )? == 0
-        {
+        )? == 1;
+        let more = tx.execute("INSERT OR IGNORE INTO irism_stock VALUES('paint-2')", [])? == 1;
+        if !first && !more {
+            tx.commit()?;
             return Ok(vec![]);
         }
+        let mut pack = essentials(lang)?;
+        if !first {
+            Self::tag_legacy(&tx, &pack)?;
+        }
+        pack.brushes.retain(|b| {
+            if b.mapping.stock_slot.unwrap() < 10 {
+                first
+            } else {
+                more
+            }
+        });
         Self::write_pack(tx, &pack, |_, _| true)?.ok_or(BrushIssue::Storage)
     }
 }

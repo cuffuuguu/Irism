@@ -2,7 +2,7 @@
 
 # 태블릿 작동 확인
 
-[Irism](./README.ko.md) · [CSP와 기능 비교](./CSP-COMPARISON.ko.md)
+[Irism](../README.ko.md) · [CSP와 기능 비교](./CSP-COMPARISON.ko.md)
 
 이전 버전을 포함한 실사용 결과입니다. 기본 드로잉이 가능하면 정상으로 표시합니다.
 

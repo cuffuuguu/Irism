@@ -94,6 +94,8 @@ pub(super) fn file_message(l: Lang, action: &str, err: &std::io::Error) -> Strin
     }
 }
 
+
+
 #[derive(Default)]
 struct Input {
     result: Option<String>,
@@ -147,6 +149,7 @@ pub(super) unsafe fn prompt(h: HWND, lang: Lang, title: &str, value: &str) -> Op
         Err(err) => { msg(h, &err, MB_ICONERROR); None }
     }
 }
+
 
 pub(super) unsafe fn choose_file(
     h: HWND,
@@ -379,6 +382,8 @@ impl App {
                 "paste.view" => {
                     self.paste_at_view();
                 }
+                "brush.reset" => { self.confirm_reset(h,BrushReset::Current(self.work.imported_id()))?; }
+                "brush.manage_reset" => {self.brush_reset_menu(h)?;}
                 "brush.studio" => self.edit_brush(h)?,
                 "brush.import" | "brush.library" => self.manage_brushes(h, id == "brush.import")?,
                 "layer.pick_here" => self.arm_layer_pick(),

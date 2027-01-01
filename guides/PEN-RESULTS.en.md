@@ -2,7 +2,7 @@
 
 # Tested tablets
 
-[Irism](./README.en.md) · [Compare with CSP](./CSP-COMPARISON.en.md)
+[Irism](../README.en.md) · [Compare with CSP](./CSP-COMPARISON.en.md)
 
 Based on reports across builds. Working means basic drawing was confirmed.
 

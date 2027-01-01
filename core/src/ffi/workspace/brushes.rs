@@ -64,7 +64,7 @@ pub(super) fn info(s: &super::Session, field: u32) -> u32 {
         421 => b.status,
         422 => b.partial,
         423 => b.skipped,
-        950..=1087 => b.capabilities(field - 950),
+        950..=1093 => b.capabilities(field - 950),
         900..=1099 => b.advanced.info(field),
         _ => 0,
     }
@@ -533,7 +533,9 @@ fn preset(index: u32) -> Option<&'static Arc<ImportedBrush>> {
             .map(|pack| pack.brushes.into_iter().map(Arc::new).collect())
             .unwrap_or_default()
     })
-    .get(index as usize)
+    // 20..147 are already persistent import IDs. Append new native tips
+    // at 148..153 so opening an older shelf never shifts its references.
+    .get(match index { 0..=9 => index, 138..=143 => index-128, _ => return None } as usize)
 }
 
 pub(super) fn size(index: u32) -> u32 {
@@ -544,7 +546,7 @@ impl Brushes {
     pub(super) fn vector_dynamics(&self, kind: u32) -> Option<Dynamics> {
         let mut d = match kind {
             0..=2 => Dynamics::default(),
-            10..=147 => self.resolve(kind - 10)?.preset.dynamics,
+            10..=153 => self.resolve(kind - 10)?.preset.dynamics,
             _ => return None,
         };
         self.apply(&mut d);
@@ -608,7 +610,7 @@ impl Brushes {
     }
 
     fn resolve(&self, index: u32) -> Option<&Arc<ImportedBrush>> {
-        if index < BUILT_INS {
+        if index < BUILT_INS || (138..=143).contains(&index) {
             preset(index)
         } else {
             self.imports.get((index - BUILT_INS) as usize)
@@ -620,7 +622,7 @@ impl Brushes {
     }
 
     pub(super) fn size(&self, index: u32) -> u32 {
-        if index < BUILT_INS {
+        if index < BUILT_INS || (138..=143).contains(&index) {
             return size(index);
         }
         self.resolve(index)
@@ -671,7 +673,7 @@ impl Brushes {
                 };
                 (None, Dynamics::preset(nib))
             }
-            10..=147 => {
+            10..=153 => {
                 let Some(tip) = self.material(kind - 10) else {
                     return false;
                 };

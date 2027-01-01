@@ -22,9 +22,9 @@ impl Slot {
     pub(in crate::ffi::workspace) fn forget(&mut self, removed: Option<u32>) {
         for link in [&mut self.detail.secondary, &mut self.detail.grain] {
             *link = match (*link, removed) {
-                (Some(k), None) if k >= 20 => None,
+                (Some(k), None) if (20..148).contains(&k) => None,
                 (Some(k), Some(old)) if k == old => None,
-                (Some(k), Some(old)) if k > old => Some(k - 1),
+                (Some(k), Some(old)) if k > old && k < 148 => Some(k - 1),
                 (k, _) => k,
             };
         }
@@ -47,11 +47,11 @@ impl Slot {
             && self
                 .detail
                 .secondary
-                .is_none_or(|k| (10..=147).contains(&k) && b.capabilities(k - 10) & 1 != 0)
+                .is_none_or(|k| (10..=153).contains(&k) && b.capabilities(k - 10) & 1 != 0)
             && self
                 .detail
                 .grain
-                .is_none_or(|k| (10..=147).contains(&k) && b.capabilities(k - 10) & 2 != 0)
+                .is_none_or(|k| (10..=153).contains(&k) && b.capabilities(k - 10) & 2 != 0)
     }
 }
 
@@ -68,8 +68,8 @@ pub(super) struct Settings {
 
 impl Detail {
     fn forget_imports(&mut self) {
-        self.secondary = self.secondary.filter(|&k| k < 10 + BUILT_INS);
-        self.grain = self.grain.filter(|&k| k < 10 + BUILT_INS);
+        self.secondary = self.secondary.filter(|&k| k < 10 + BUILT_INS || k >= 148);
+        self.grain = self.grain.filter(|&k| k < 10 + BUILT_INS || k >= 148);
     }
 
     fn mix(self, original: Option<CspPaint>) -> Option<CspPaint> {
@@ -447,7 +447,7 @@ pub(super) fn action(s: &mut Session, op: u32, arg: i32, text: &str) -> bool {
             let kind = if arg == -1 {
                 None
             } else {
-                if !(10..=147).contains(&arg) {
+                if !(10..=153).contains(&arg) {
                     return false;
                 }
                 let Some(tip) = b.resolve(arg as u32 - 10) else {

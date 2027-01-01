@@ -8,11 +8,11 @@ Irism의 정식 명칭은 IriSpectrum입니다. 모든 기능은 앞으로도 �
 
 현재 Windows x64를 지원합니다.
 
-[태블릿 작동 확인](./PEN-RESULTS.ko.md) · [CSP와 기능 비교](./CSP-COMPARISON.ko.md)
+[태블릿 작동 확인](./guides/PEN-RESULTS.ko.md) · [CSP와 기능 비교](./guides/CSP-COMPARISON.ko.md)
 
 설치에 필요한 ZIP 파일 하나에 글로 포즈를 설정하는 데 필요한 모델도 들어 있습니다. 처음 실행할 때 동의하면 필압과 단축키를 설정하는 동안 GitHub에서 빛과 포즈 참고 자료(약 8.43 GB)를 다운로드합니다. 건너뛰어도 오프라인에서 그림을 그리고 글로 포즈를 설정할 수 있습니다.
 
-**파일 → 초기 설정 다시 실행** 에서 필압, 단축키, 터치 링, 특수 버튼을 다시 설정할 수 있습니다. [전체 단축키 표](./SHORTCUTS.ko.md)
+**파일 → 초기 설정 다시 실행** 에서 필압, 단축키, 터치 링, 특수 버튼을 다시 설정할 수 있습니다. [전체 단축키 표](./guides/SHORTCUTS.ko.md)
 
 **Windows 파일 탐색기**　압축을 푼 폴더를 사용할 위치에 두고 `Enable-IRSP.cmd`를 실행하여 `.irsp` 연결, 아이콘 및 미리 보기를 활성화하세요. Windows에서 앱을 선택하라고 하면 `Irism.exe`를 선택하세요. 삭제 전 `Disable-IRSP.cmd`를 실행하세요.
 

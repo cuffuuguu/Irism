@@ -619,7 +619,7 @@ CMYK 校樣	CMYK proof	CMYK 校样	CMYK 교정
 允許練習提示	Allow practice hints	允许练习提示	연습 힌트 허용
 工具	Tools	工具	도구
 筆刷	Brush	画笔	브러시
-筆刷工作室…	Brush studio…	画笔工作室…	브러시 스튜디오…
+筆刷編輯器…	Brush editor…	画笔编辑器…	브러시 편집기…
 筆刷庫…	Brush library…	画笔库…	브러시 라이브러리…
 匯入筆刷…	Import brushes…	导入画笔…	브러시 가져오기…
 尺寸　px	Diameter · px	尺寸　px	크기 · px
@@ -1299,7 +1299,7 @@ UTF-8 TSV，依序填入領域（scene 或 brush）、片語、替換詞。可�
 此筆尖不支援傾斜	Tilt is unavailable for this tip.	此笔尖不支持倾斜	이 브러시 끝은 기울기를 지원하지 않습니다.
 拖曳曲線調整筆壓反應	Drag the curve to adjust pressure.	拖动曲线调整笔压反应	곡선을 드래그해 필압 반응을 조정하세요.
 試畫不會修改原稿	Test strokes stay off the canvas.	试画不会修改原稿	테스트 획은 원고에 영향을 주지 않습니다
-筆刷工作室	Brush studio	画笔工作室	브러시 스튜디오
+筆刷編輯器	Brush editor	画笔编辑器	브러시 편집기
 常用筆刷名稱	Favourite name	常用画笔名称	즐겨찾기 브러시 이름
 請確認輸入範圍。	Check the allowed range.	请确认输入范围。	입력 범위를 확인하세요.
 請先選取筆刷。	Select a brush first.	请先选取画笔。	먼저 브러시를 선택하세요.

@@ -384,6 +384,8 @@ impl Report {
 
 }
 
+
+
 // Only accepted *live* scratch-pad input is aggregated. The diagnostics
 // object owns no coordinates, device identifiers, document or replay data.
 #[derive(Default)]

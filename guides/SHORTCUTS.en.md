@@ -2,7 +2,7 @@
 
 # Tablet shortcut guide
 
-[Irism](./README.en.md)
+[Irism](../README.en.md)
 
 Create an application profile for Irism.exe in the driver. These are the default bindings. For imported or customized keys, check Help → Keyboard shortcuts.
 

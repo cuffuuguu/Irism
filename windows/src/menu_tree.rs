@@ -233,6 +233,8 @@ impl App {
             "brush.library",
             l.text("筆刷庫…", "ブラシライブラリ…", "Brush library…"),
         );
+        win.add("brush.studio", brush_palette::editor_title(l));
+        win.add("brush.manage_reset", brush_palette::reset_title(l));
         let (library, imported) = match l {
             Lang::ZhHans => ("素材库", "导入的素材…"),
             Lang::Ko => ("소재 라이브러리", "가져온 소재…"),

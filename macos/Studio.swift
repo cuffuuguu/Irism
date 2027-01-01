@@ -930,6 +930,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         main.addItem(menu(L10n.t("輔助"), [
             (L10n.t("3D 人偶編輯器…"),"",#selector(editFigure)),
             (L10n.t("筆刷編輯器…"),"",#selector(editBrush)),
+            (L10n.t("重設與復原"),"",#selector(manageBrushes)),
             (L10n.t("上一階段"),"",#selector(previousPhase)),
             (L10n.t("下一階段"),"",#selector(nextPhase))
         ]))
@@ -999,6 +1000,47 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         canvas.finish()
         WorkspacePanel.show(self)
     }
+    @objc private func manageBrushes() {
+        canvas.finish()
+        let menu = NSMenu()
+        for (i,label) in ["重設目前筆刷","還原所有內建筆刷","移除所有匯入筆刷","筆刷庫恢復原廠設定","復原上次筆刷庫變更"].enumerated() {
+            if i >= 3 { menu.addItem(.separator()) }
+            let item = menu.addItem(withTitle: L10n.t(label), action: #selector(resetLibrary(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = i+1312
+        }
+        menu.popUp(positioning:nil, at:NSEvent.mouseLocation, in:nil)
+    }
+
+    @objc private func resetLibrary(_ sender: NSMenuItem) {
+        guard let folder=settingsDirectory, !canvas.interacting else { return }
+        let op=sender.tag
+        let panel=NSAlert()
+        panel.messageText=sender.title
+        let warn = op == 1315 ? L10n.t("將移除自製、匯入筆刷及所有筆刷收藏。") + "\n" : ""
+        panel.informativeText = warn + L10n.t(op == 1316 ? "交換目前筆刷庫與上次備份。" : "會先備份筆刷庫和收藏，僅保留上一份。")
+        panel.addButton(withTitle:L10n.t("取消"))
+        panel.addButton(withTitle:L10n.t("套用"))
+        guard panel.runModal() == .alertSecondButtonReturn else {return}
+        let saved = Int(doc.brushID) | (max(1,Int(doc.size.rounded())) << 8) | (Int(doc.opacity) << 20)
+        guard brushCommand(UInt32(op),saved,folder.path) else {
+            let message = op == 1316 ? "沒有可復原的備份，或筆刷庫已變更。" : "無法套用筆刷設定"
+            alert(sender.title,L10n.t(message))
+            return
+        }
+        let packed=doc.info(1317)
+        let id=UInt32(packed & 255)
+        let diameter=(packed >> 8) & 4095
+        let alpha=(packed >> 20) & 255
+        if op == 1313 || op == 1315 {
+            tipSizes.removeAll()
+        }
+        doc.setBrush(id)
+        _ = brushCommand(1300, currentStageSlot)
+        applyEditedBrush(id,size:diameter,opacityPercent:max(1,(alpha*100+127)/255),rebuild:true)
+        canvas.report(sender.title)
+    }
+
     @objc private func editBrush() {
         canvas.finish()
         BrushEditor.show(self)
@@ -1131,7 +1173,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         prefs.kind = currentWorkflow.key
         prefs.stages[currentWorkflow.key] = currentStage.key
         documentPhases[ObjectIdentifier(doc)] = (currentWorkflow.key, currentStage.key)
-        if item.tip >= 20 {
+        if item.tip >= 20 && item.tip < 148 {
             extrasByStage[stageKey] = item
         } else if item.valid {
             extrasByStage[stageKey] = nil
@@ -1269,6 +1311,9 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             entry(menu, L10n.t("重新命名目前筆刷…"), 1306)
             entry(menu, L10n.t("移除目前筆刷…"), 1307)
         }
+        menu.addItem(.separator())
+        menu.addItem(withTitle:L10n.t("筆刷編輯器…"),action:#selector(editBrush),keyEquivalent:"").target=self
+        menu.addItem(withTitle:L10n.t("重設與復原"),action:#selector(manageBrushes),keyEquivalent:"").target=self
         menu.popUp(positioning: nil, at: CGPoint(x: 0, y: favourites.bounds.height), in: favourites)
     }
 
@@ -2400,8 +2445,8 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         next.opacity = doc.opacity
         let record = OpenDrawing(next, recover: recoveryEnabled)
         record.display = canvas.spectrum.display
-        record.previousPen = previousPen < 20 ? previousPen : 0
-        record.tipSizes = tipSizes.filter { $0.key < 20 }
+        record.previousPen = previousPen < 20 || previousPen >= 148 ? previousPen : 0
+        record.tipSizes = tipSizes.filter { $0.key < 20 || $0.key >= 148 }
         documents.append(record)
         displayDocument(record, fresh: true)
     }
@@ -2684,7 +2729,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         useBrush(index < builtin.count ? builtin[index].rawValue : UInt32(index - builtin.count + 20))
     }
     private func index(_ id: UInt32) -> Int {
-        if id >= 20 { return Drawing.Tip.allCases.count + Int(id - 20) }
+        if id >= 20 && id < 148 { return Drawing.Tip.allCases.count + Int(id - 20) }
         return Drawing.Tip.allCases.firstIndex(where: { $0.rawValue == id }) ?? 0
     }
     private func useBrush(_ id: UInt32) {
@@ -2708,8 +2753,8 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         for i in 0..<doc.info(17) {
             brushes.addItem(withTitle: doc.extraName(UInt32(i + 20)))
         }
-        tipSizes = tipSizes.filter { $0.key < 20 }
-        if previousPen >= 20 { previousPen = 0 }
+        tipSizes = tipSizes.filter { $0.key < 20 || $0.key >= 148 }
+        if previousPen >= 20 && previousPen < 148 { previousPen = 0 }
         brushes.selectItem(at: index(doc.brushID))
         filterPresets()
     }

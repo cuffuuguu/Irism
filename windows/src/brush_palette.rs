@@ -2,6 +2,8 @@
 //! material decoding and database writes off the Windows message thread.
 use super::*;
 mod creator;
+mod reset;
+pub(crate) use reset::{editor_title,title as reset_title};
 mod exchange;
 pub(crate) mod details;
 use std::{
@@ -22,6 +24,8 @@ const IMPORT: i32 = 104;
 const RENAME: i32 = 105;
 const REMOVE: i32 = 106;
 const STAR: i32 = 107;
+const IMPORT_CSP:i32=38268;
+const RESET_MENU: i32 = 38267;
 const PAIR: i32 = 38260;
 const DETAILS: i32 = 38261;
 const TUNE: i32 = 38263;
@@ -464,7 +468,7 @@ impl Picker<'_> {
                 "Local brush library",
             ),
             394,
-            292,
+            316,
         );
         d.item(
             0x82,
@@ -477,14 +481,14 @@ impl Picker<'_> {
             0x81,
             FILTER,
             WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL as u32,
-            [48, 8, 205, 18],
+            [48, 8, 133, 18],
             &self.query.borrow(),
         );
         d.item(
             0x80,
             ONLY_STARS,
             WS_TABSTOP | BS_AUTOCHECKBOX as u32,
-            [264, 8, 120, 18],
+            [187, 8, 92, 18],
             l.text("只顯示已收藏", "お気に入りのみ", "Favourites only"),
         );
         d.item(
@@ -498,6 +502,8 @@ impl Picker<'_> {
             "",
         );
         d.item(0x82, INFO, 0, [10, 185, 374, 21], "");
+        d.button(IMPORT_CSP,10,287,120,migration::menu_title(l));
+        d.button(RESET_MENU,282,7,102,reset::title(l));
         d.button(CREATE,10,212,120,creator::create_title(l));
         d.button(VARIANT,134,212,120,creator::variant_title(l));
         d.button(EXPORT_BRUSH,258,212,126,exchange::title(l));
@@ -531,11 +537,11 @@ impl Picker<'_> {
             262,
             87,
             match l {
-                Lang::Zh => "調整並試畫…",
-                Lang::ZhHans => "调整并试画…",
-                Lang::Ja => "調整・試し描き…",
-                Lang::En => "Edit and test…",
-                Lang::Ko => "조정 및 테스트…",
+                Lang::Zh => "筆刷編輯器…",
+                Lang::ZhHans => "画笔编辑器…",
+                Lang::Ja => "ブラシエディター…",
+                Lang::En => "Brush editor…",
+                Lang::Ko => "브러시 편집기…",
             },
         );
         d.button(
@@ -636,7 +642,7 @@ unsafe extern "system" fn picker_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> 
             if matches!(
                 id,
                 IMPORT | IDOK | STAR | REMOVE | RENAME | IDCANCEL | PAIR | DETAILS | TUNE
-                | CREATE | VARIANT | EXPORT_BRUSH
+                | CREATE | VARIANT | EXPORT_BRUSH | RESET_MENU | IMPORT_CSP
             ) {
                 EndDialog(h, id as isize);
             }
@@ -732,6 +738,23 @@ impl App {
             stars = picker.stars.get();
             query = picker.query.into_inner();
             selected = picker.selected.get();
+            if action == IMPORT_CSP {
+                drop(library);
+                migration::manual(self,h)?;
+                self.reload_subtools();
+                primary=None;query.clear();stars=false;
+                continue;
+            }
+            if action == RESET_MENU {
+                drop(library);
+                if self.brush_reset_menu(h)? {
+                    primary=None;
+                    selected=self.work.imported_id();
+                    query.clear();
+                    stars=false;
+                }
+                continue;
+            }
             if action == IMPORT {
                 importing = true;
                 continue;

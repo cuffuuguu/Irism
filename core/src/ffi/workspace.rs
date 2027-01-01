@@ -331,7 +331,7 @@ unsafe extern "C" fn iw_info(ptr: *const Session, field: u32) -> u32 {
         52..=54 => w.levels[(field - 52) as usize].into(),
         60..=63 => pack(s.palette()[(field - 60) as usize]),
         100..=199 => w.brushes.size(field - 100),
-        500..=637 => w.brushes.size(field - 500),
+        500..=643 => w.brushes.size(field - 500),
         _ => edit::info(&s.engine, field),
     }
 }

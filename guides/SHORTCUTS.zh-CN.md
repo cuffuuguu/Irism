@@ -2,7 +2,7 @@
 
 # 数位板快捷键表
 
-[Irism](./README.zh-CN.md)
+[Irism](../README.zh-CN.md)
 
 在驱动程序中为 Irism.exe 创建单独的配置。下表使用默认键位。导入或自定义过快捷键时，请以帮助菜单中的快捷键设置为准。
 

@@ -8,11 +8,11 @@ Irism 全名 IriSpectrum。所有功能現在免費，未來也會一直免費�
 
 Irism 現已支援 Windows x64。
 
-[裝置實測](./PEN-RESULTS.md) · [與 CSP 的規格比較](./CSP-COMPARISON.md)
+[裝置實測](./guides/PEN-RESULTS.md) · [與 CSP 的規格比較](./guides/CSP-COMPARISON.md)
 
 首次安裝只需一個 ZIP。文字轉姿勢的模型已隨附。初次啟動時，你可以一邊試筆、設定快捷鍵，一邊從 GitHub 背景下載光影與姿勢參考庫（約 8.43 GB）。也可以略過，照常離線繪圖、用文字設定人偶姿勢。
 
-**檔案 → 開始學習**　可重新設定筆壓、快捷鍵、滑動圈和特殊鍵。 [完整快捷鍵表](./SHORTCUTS.md)
+**檔案 → 開始學習**　可重新設定筆壓、快捷鍵、滑動圈和特殊鍵。 [完整快捷鍵表](./guides/SHORTCUTS.md)
 
 **Windows 檔案總管**　將解壓後的資料夾放在固定位置，再執行 `Enable-IRSP.cmd`，啟用 `.irsp` 開檔、文件圖示與縮圖。若 Windows 詢問開啟程式，請選 `Irism.exe`。移除前先執行 `Disable-IRSP.cmd`。
 

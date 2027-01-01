@@ -301,7 +301,7 @@ final class BrushEditor {
                 heading(L10n.t("從目前圖層或選區建立筆尖"));
                 add(row(controls),key(L10n.t("新增筆尖…"),this::createTip),true);
                 heading(L10n.t("目前筆刷"));
-                if(tip>=20){
+                if(tip>=20 && tip<148){
                     add(row(controls),key(L10n.t("重新命名目前筆刷…"),this::renameTip),true);
                     add(row(controls),key(L10n.t("移除目前筆刷…"),this::removeTip),true);
                 }
@@ -372,13 +372,13 @@ final class BrushEditor {
         }
     }
     private int capabilities(int kind){
-        return kind<10 || kind>147?0:info(950+kind-10);
+        return kind<10 || kind>153?0:info(950+kind-10);
     }
     private void material(String title,int id){
         heading(title);
         int source=info(id);
         LinearLayout r=row(controls);
-        Button pick=key(source<10 || source>=20+info(17)?L10n.t("選擇素材…"):app.brushName(source),()->pick(id));
+        Button pick=key(source<10 || (source>=20+info(17) && source<148)?L10n.t("選擇素材…"):app.brushName(source),()->pick(id));
         pick.setEnabled((capabilities(tip)&(id==945?1:2))!=0);
         pick.setAlpha(pick.isEnabled()?1f:0.4f);
         pick.setMaxLines(2);pick.setEllipsize(TextUtils.TruncateAt.END);
@@ -390,12 +390,12 @@ final class BrushEditor {
         // Plain ink, pencil, eraser, glaze, smudge and blur precede
         // material-backed brushes. Only the latter can provide a tip.
         int first=id==0?6:0;
-        int[] ids=new int[10+info(17)+first];
+        int[] ids=new int[16+info(17)+first];
         String[] names=new String[ids.length];
         int selected=id==0?tip:info(id);
         int index=-1,count=0;
         for(int i=0;i<names.length;i++){
-            int k=i<first?i:10+i-first;
+            int k=i<first?i:i<first+10?10+i-first:i<first+16?148+i-first-10:20+i-first-16;
             if(id!=0 && (capabilities(k)&(id==945?1:3))!=(id==945?1:3))continue;
             if(k==selected)index=count;
             ids[count]=k;
@@ -424,7 +424,7 @@ final class BrushEditor {
         AlertDialog prompt=new AlertDialog.Builder(app).setTitle(L10n.t("重新命名")).setView(text)
                 .setNegativeButton(L10n.t("取消"),null).setPositiveButton(L10n.t("確認"),null).show();
         prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-            if(!live() || tip!=kind || kind<20)return;
+            if(!live() || tip!=kind || kind<20 || kind>=148)return;
             String next=text.getText().toString().trim();
             if(next.equals(app.brushName(kind))){prompt.dismiss();return;}
             if(next.isEmpty() || !Workspace.command(doc,1306,kind,next)){
@@ -441,7 +441,7 @@ final class BrushEditor {
                 .setMessage(app.brushName(kind))
                 .setNegativeButton(L10n.t("取消"),null)
                 .setPositiveButton(L10n.t("移除"),(d,i)->{
-                    if(!live() || tip!=kind || kind<20)return;
+                    if(!live() || tip!=kind || kind<20 || kind>=148)return;
                     if(!Workspace.action(doc,1307,kind)){
                         app.notice(L10n.t("無法使用此設定"));return;
                     }

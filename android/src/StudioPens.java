@@ -58,6 +58,31 @@ final class StudioPens {
     }
     private int info(int id){return Workspace.info(app.doc,id);}
 
+    void resets(){
+        if(!app.ready())return;
+        String[] labels={L10n.t("重設目前筆刷"),L10n.t("還原所有內建筆刷"),L10n.t("移除所有匯入筆刷"),L10n.t("筆刷庫恢復原廠設定"),L10n.t("復原上次筆刷庫變更")};
+        new AlertDialog.Builder(app).setTitle(L10n.t("重設與復原")).setItems(labels,(menu,i)->{
+            String note=i==4?L10n.t("交換目前筆刷庫與上次備份。"):L10n.t("會先備份筆刷庫和收藏，僅保留上一份。");
+            if(i==3)note=L10n.t("將移除自製、匯入筆刷及所有筆刷收藏。")+"\n"+note;
+            new AlertDialog.Builder(app).setTitle(labels[i]).setMessage(note)
+                .setNegativeButton(L10n.t("取消"),null)
+                .setPositiveButton(L10n.t("套用"),(confirm,button)->{
+                    if(!app.ready())return;
+                    flush();
+                    if(pending)return;
+                    int packed=app.tip|(app.size<<8)|(app.opacity<<20)|(app.curve<<28);
+                    int stage=info(1300);
+                    if(!Workspace.command(app.doc,1312+i,packed,directory.getAbsolutePath())){
+                        app.notice(L10n.t(i==4?"沒有可復原的備份，或筆刷庫已變更。":i==2?"沒有可移除的匯入筆刷。":"無法套用筆刷設定"));
+                        return;
+                    }
+                    int state=info(1317);
+                    Workspace.action(app.doc,1300,stage);
+                    app.applyEditedBrush(state&255,Math.min(512,(state>>>8)&4095),(state>>>20)&255,(state>>>28)&3);
+                    app.brushLibraryChanged();
+                }).show();
+        }).setNegativeButton(L10n.t("取消"),null).show();
+    }
     void show(String stage){
         if(!app.ready())return;
         LinearLayout box=app.panel();
@@ -74,6 +99,9 @@ final class StudioPens {
         app.button(top,L10n.t("匯出筆刷組"),()->{
             sheet.dismiss();app.exportBrush(-1);
         }).setEnabled(count>0);
+        LinearLayout actions=app.bar(box);
+        app.button(actions,L10n.t("筆刷編輯器"),()->{sheet.dismiss();BrushEditor.show(app);});
+        app.button(actions,L10n.t("重設與復原"),()->{sheet.dismiss();resets();});
         if(count==0)app.label(box,L10n.t("這個階段還沒有收藏"));
 
         for(int i=0;i<count;i++){

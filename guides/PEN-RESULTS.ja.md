@@ -2,7 +2,7 @@
 
 # ペンタブレットの動作確認
 
-[Irism](./README.ja.md) · [CSP との機能比較](./CSP-COMPARISON.ja.md)
+[Irism](../README.ja.md) · [CSP との機能比較](./CSP-COMPARISON.ja.md)
 
 これまでの実機報告に基づき、基本的な描画ができる場合を「正常」としています。
 

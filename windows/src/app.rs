@@ -347,6 +347,7 @@ impl App {
             manual: Some(0),
             last_pen: None,
         };
+        app.recover_brush_settings(&dir);
         app.restore_documents(&dir);
         app.reload_subtools();
         app
@@ -1164,6 +1165,10 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
             }
             let (x, y) = a.xy(l);
             if a.drag == Drag::Idle {
+                if a.brush_row_menu(h,x,y) {
+                    InvalidateRect(h,null_mut(),0);
+                    return Some(0);
+                }
                 if a.liquify.is_none()
                     && let Some((_, Click::Layer(i))) = a
                         .layout()

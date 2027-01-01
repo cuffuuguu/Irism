@@ -181,6 +181,11 @@ struct Mapping {
     // Local catalogue provenance, never accepted from a portable file.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     created_here: bool,
+    // Local provenance only. A portable brush cannot opt into factory updates.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stock_slot: Option<u8>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    paired_here: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     collection: Option<String>,
     // Only the installed profile reader sets this. Old SUT files and hand-made

@@ -7,7 +7,7 @@ struct IrismMac {
             do {
                 let folder = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
                 try smoke(in: folder)
-                print("PASS  Mac bridge, 10 brushes, layer edits, selection, move, light palette, dirty frame, pressure, history, recovery, IRSP, PNG, no overwrite")
+                print("PASS  Mac bridge, 16 brushes, layer edits, selection, move, light palette, dirty frame, pressure, history, recovery, IRSP, PNG, no overwrite")
                 return
             } catch {
                 fputs("Smoke test failed: \(error)\n", stderr)

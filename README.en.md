@@ -8,11 +8,11 @@ Irism is short for IriSpectrum. Every feature is free and will stay free. We’l
 
 Irism supports Windows x64.
 
-[Tested tablets](./PEN-RESULTS.en.md) · [Compare with CSP](./CSP-COMPARISON.en.md)
+[Tested tablets](./guides/PEN-RESULTS.en.md) · [Compare with CSP](./guides/CSP-COMPARISON.en.md)
 
 One ZIP includes everything you need to draw offline and pose a figure from text. On first launch, you can let Irism download the optional lighting and pose library (8.43 GB) from GitHub while you set up pen pressure and shortcuts. Both drawing and text-based posing work offline even if you skip the download.
 
-Choose **File → Start learning** to set up pen pressure, shortcuts, your touch ring and device buttons again. [All shortcuts](./SHORTCUTS.en.md)
+Choose **File → Start learning** to set up pen pressure, shortcuts, your touch ring and device buttons again. [All shortcuts](./guides/SHORTCUTS.en.md)
 
 **Windows File Explorer**　Move the extracted folder to its permanent location. Run `Enable-IRSP.cmd` for `.irsp` opening, file icons and thumbnails. If Windows asks which app to use, select `Irism.exe`. Run `Disable-IRSP.cmd` before removing the folder.
 

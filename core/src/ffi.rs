@@ -200,7 +200,7 @@ unsafe extern "C" fn gw_begin(
     #[cfg(feature = "experimental-workspace")]
     if workspace::editing_figure(s)
         || s.workspace.busy()
-        || !(kind <= 5 || (10..=147).contains(&kind))
+        || !(kind <= 5 || (10..=153).contains(&kind))
     {
         s.next_context = None;
         s.pen = None;

@@ -11,7 +11,7 @@ use std::{
 const FILE: &str = "stage-brushes-v1.json";
 const LIMIT: usize = 24;
 const BYTES: u64 = 2 * 1024 * 1024;
-type Book = BTreeMap<String, Vec<StoredBrush>>;
+pub(crate) type Book = BTreeMap<String, Vec<StoredBrush>>;
 
 #[derive(Default)]
 pub(super) struct Shelf {
@@ -97,6 +97,17 @@ impl Shelf {
         self.entries = data;
         Ok(())
     }
+    pub(crate) fn snapshot(&mut self, dir: &Path) -> io::Result<Book> {
+        self.load(&dir.join(FILE))?;
+        Ok(self.entries.clone())
+    }
+    pub(crate) fn replace(&mut self, dir: &Path, next: Book) -> io::Result<()> {
+        self.load(&dir.join(FILE))?;
+        if next.values().any(|rows| rows.len() > LIMIT || rows.iter().any(|b| !b.valid())) {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        self.save(&dir.join(FILE), next)
+    }
     fn list(&self, key: &str) -> &[StoredBrush] {
         self.entries.get(key).map_or(&[], Vec::as_slice)
     }
@@ -119,6 +130,9 @@ impl Shelf {
         if list.is_empty() {
             next.remove(key);
         }
+        self.save(&path.clone(), next)
+    }
+    fn save(&mut self, path: &Path, next: Book) -> io::Result<()> {
         let bytes = serde_json::to_vec_pretty(&next).map_err(io::Error::other)?;
         if bytes.len() as u64 > BYTES {
             return Err(io::ErrorKind::InvalidData.into());

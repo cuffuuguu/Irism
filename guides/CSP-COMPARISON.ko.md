@@ -2,7 +2,7 @@
 
 # CSP와 기능 비교
 
-[Irism](./README.ko.md) · [태블릿 작동 확인](./PEN-RESULTS.ko.md)
+[Irism](../README.ko.md) · [태블릿 작동 확인](./PEN-RESULTS.ko.md)
 
 Windows에서 일러스트를 그리는 작업을 기준으로 비교했습니다. 실제로 쓸 수 있는 레이어 수는 메모리와 그림에 따라 달라집니다. 원본을 보관하고 납품에 쓸 프로그램에서 사본을 다시 열어 보세요.
 

@@ -23,11 +23,11 @@ pub(super) fn menu_title(l: Lang) -> &'static str {
     tr(
         l,
         [
-            "一鍵匯入 CSP 筆刷與設定…",
-            "一键导入 CSP 笔刷与设置…",
-            "CSP のブラシと設定を一括読み込み…",
-            "One-click import of CSP brushes and settings…",
-            "CSP 브러시와 설정 한 번에 가져오기…",
+            "從 CSP 匯入…",
+            "从 CSP 导入…",
+            "CSP から読み込む…",
+            "Import from CSP…",
+            "CSP에서 가져오기…",
         ],
     )
 }
@@ -35,6 +35,7 @@ const INFO: i32 = 38601;
 const SOURCE: i32 = 38602;
 const FIND: i32 = 38603;
 const NOTE: i32 = 38604;
+const PART:i32=38610;
 pub(crate) fn tr(l: Lang, words: [&'static str; 5]) -> &'static str {
     words[match l {
         Lang::Zh => 0,
@@ -145,6 +146,27 @@ struct Plan {
     ignored: usize,
 }
 impl Plan {
+    fn restrict(&mut self, base:&Preferences, [brushes,colors,settings,media]:[bool;4]){
+        if !brushes {self.brushes=brushes::Batch::default();}
+        if !media {self.media=assets::Batch::default();}
+        if !settings {
+            self.keys=Report::default();
+            let mut retained=base.clone();
+            retained.swatches=self.prefs.swatches.clone();
+            retained.swatch_groups=self.prefs.swatch_groups.clone();
+            self.prefs=retained;
+        }
+        if !colors{
+            self.palette=Report::default();
+            self.prefs.swatches=base.swatches.clone();
+            self.prefs.swatch_groups=base.swatch_groups.clone();
+        }
+    }
+    fn available(&self,base:&Preferences)->[bool;4]{
+        [self.brushes.report.added>0 || self.brushes.report.brush.upgraded>0,
+         self.palette.added>0 || self.prefs.swatch_groups!=base.swatch_groups,
+         self.keys.added>0,self.media.report.added>0]
+    }
     fn scan(root: &Path, workspace: &Path, prefs: Preferences, lang: Lang, csp: bool) -> Self {
         let mut s = Sources::default();
         s.visit(root, 0, 0);
@@ -184,21 +206,6 @@ impl Plan {
             prefs,
             ignored: s.skipped,
         }
-    }
-    fn summary(&self, lang: Lang, dir: &Path, base: &Preferences) -> String {
-        summary(
-            lang,
-            [
-                &self.keys,
-                &self.palette,
-                &self.brushes.report,
-                &self.media.report,
-            ],
-            self.ignored,
-            false,
-            library_total(dir),
-            base.swatches.len(),
-        )
     }
     fn commit(self, studio: &mut Studio, dir: &Path) -> io::Result<String> {
         let lang = studio.lang();
@@ -543,7 +550,7 @@ fn form(l: Lang, startup: bool) -> Form {
             )
         },
         386,
-        260,
+        283,
     );
     f.label(INFO,[12,12,362,34],tr(l,["從其他繪圖軟體移入設定、色票、筆刷與素材。選擇一個已匯出的資料夾，確認清單後再匯入。原檔會保留。","从其他绘图软件导入设置、色板、笔刷和素材。请选择已导出的文件夹，确认后导入，保留原文件。","他のソフトから設定・色・ブラシ・素材を移行。書き出したフォルダーを選び、確認して取り込みます。元ファイルは変更しません。","Bring settings, colors, brushes and materials from other art apps. Choose an export folder to review it. Originals stay untouched.","다른 앱에서 내보낸 설정, 색상, 브러시 및 소재 폴더를 선택하세요. 원본은 유지됩니다."]));
     f.label(0,[12,48,362,26],tr(l,["圖像與 OBJ 放入 Materials，筆尖 PNG 放入 Brushes。隨時可從「檔案」重新開啟。","图像和 OBJ 放入 Materials，笔尖 PNG 放入 Brushes。可随时从「文件」重新打开。","画像・OBJ は Materials、ブラシ先端 PNG は Brushes へ。「ファイル」からいつでも開けます。","Use Materials for images and OBJ, Brushes for PNG tips. Reopen anytime from File.","이미지와 OBJ는 Materials, 펜촉 PNG는 Brushes에 넣으세요. 파일 메뉴에서 언제든 다시 열 수 있습니다."]));
@@ -562,30 +569,39 @@ fn form(l: Lang, startup: bool) -> Form {
         ),
     );
     f.label(SOURCE, [114, 79, 260, 23], "");
+    for (i, words) in [
+        ["筆刷","画笔","ブラシ","Brushes","브러시"],
+        ["色票","色板","カラーセット","Colours","색상"],
+        ["快捷鍵與設定","快捷键与设置","キー・設定","Keys & settings","단축키 및 설정"],
+        ["素材","素材","素材","Materials","소재"]
+    ].into_iter().enumerate(){
+        f.control(0x80, PART+i as i32, WS_TABSTOP | BS_AUTOCHECKBOX as u32,
+            [12 + (i as u16)*91,106,90,20],tr(l,words));
+    }
     f.control(
         0x81,
         NOTE,
         WS_TABSTOP | WS_VSCROLL | WS_BORDER | (ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL) as u32,
-        [12, 108, 362, 111],
+        [12, 131, 362, 111],
         "",
     );
     f.button(
         IDOK,
-        [178, 228, 98, 21],
+        [178, 251, 98, 21],
         tr(
             l,
             [
-                "一鍵匯入",
-                "一键导入",
-                "一括読み込み",
-                "Import all",
-                "모두 가져오기",
+                "匯入所選項目",
+                "导入所选项目",
+                "選択項目を読み込む",
+                "Import selected",
+                "선택 항목 가져오기",
             ],
         ),
     );
     f.button(
         IDCANCEL,
-        [281, 228, 93, 21],
+        [281, 251, 93, 21],
         if startup {
             tr(
                 l,
@@ -598,8 +614,24 @@ fn form(l: Lang, startup: bool) -> Form {
     f
 }
 impl Welcome {
+    unsafe fn selected(&self,h:HWND)->[bool;4]{
+        std::array::from_fn(|i|SendDlgItemMessageW(h,PART+i as i32,BM_GETCHECK,0,0)!=0)
+    }
+    unsafe fn refresh_selection(&self,h:HWND){
+        let Some(plan)=self.plan.as_ref() else{return};
+        let enabled=plan.available(&self.base);
+        let selected=self.selected(h);
+        for i in 0..4{enable(h,PART+i as i32,enabled[i]);}
+        enable(h,IDOK,(0..4).any(|i|enabled[i]&&selected[i]));
+        let empty=Report::default();
+        let items=[&plan.keys,&plan.palette,&plan.brushes.report,&plan.media.report];
+        let mask=[selected[2],selected[1],selected[0],selected[3]];
+        let reports=std::array::from_fn(|i|if mask[i]{items[i]}else{&empty});
+        caption(h,NOTE,&summary(self.lang,reports,plan.ignored,false,library_total(&self.dir),self.base.swatches.len()));
+    }
     unsafe fn start(&mut self, h: HWND, root: PathBuf, local: bool) {
         self.plan = None;
+        for i in 0..4{enable(h,PART+i,false);}
         enable(h, IDOK, false);
         caption(
             h,
@@ -633,6 +665,10 @@ impl Panel for Welcome {
     unsafe fn event(&mut self, h: HWND, m: u32, w: WPARAM, _: LPARAM) -> isize {
         match m {
             WM_INITDIALOG => {
+                for i in 0..4{
+                    SendDlgItemMessageW(h,PART+i,BM_SETCHECK,1,0);
+                    enable(h,PART+i,false);
+                }
                 enable(h, IDOK, false);
                 if let Some(profile) = self.profile.take() {
                     caption(
@@ -678,7 +714,12 @@ impl Panel for Welcome {
                 IDCANCEL => {
                     EndDialog(h, 0);
                 }
+                id if (PART..PART+4).contains(&id)=>self.refresh_selection(h),
                 IDOK if self.plan.is_some() => {
+                    let pick=self.selected(h);
+                    let plan=self.plan.as_mut().unwrap();
+                    if !plan.available(&self.base).iter().zip(pick).any(|(ok,on)|*ok&&on){return 1}
+                    plan.restrict(&self.base,pick);
                     EndDialog(h, 1);
                 }
                 FIND if self.job.is_none() => {
@@ -695,18 +736,8 @@ impl Panel for Welcome {
                 let Some(rx) = &self.job else { return 0 };
                 match rx.try_recv() {
                     Ok(plan) => {
-                        caption(h, NOTE, &plan.summary(self.lang, &self.dir, &self.base));
-                        enable(
-                            h,
-                            IDOK,
-                            plan.keys.added
-                                + plan.palette.added
-                                + plan.brushes.report.added
-                                + plan.media.report.added
-                                > 0
-                                || plan.prefs.swatch_groups != self.base.swatch_groups,
-                        );
                         self.plan = Some(plan);
+                        self.refresh_selection(h);
                     }
                     Err(mpsc::TryRecvError::Empty) => return 1,
                     Err(_) => caption(
