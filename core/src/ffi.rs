@@ -1,10 +1,15 @@
-//! C boundary for UIKit. Calls on a live handle must be serialized by the host.
+//! C boundary for the experimental AppKit, Android and UIKit clients.
+//! Calls on a live handle must be serialized by the host.
 use crate::pen_input::{PenEvent, PenPhase, PenSource, PenStream};
 use crate::*;
 use std::ffi::{CStr, c_char};
 
 mod wheel;
+#[cfg(feature = "experimental-workspace")]
+mod workspace;
 struct Session {
+    #[cfg(feature = "experimental-workspace")]
+    workspace: workspace::Workspace,
     engine: Engine,
     view: Vec<u8>,
     display: Vec<u8>,
@@ -15,8 +20,27 @@ struct Session {
     last_pressure: f32,
 }
 fn wrap(engine: Engine) -> *mut Session {
+    #[cfg(all(feature = "experimental-workspace", target_os = "android"))]
+    let Some(engine) = workspace::limits::configure(engine) else {
+        return std::ptr::null_mut();
+    };
     let len = engine.doc().width() * engine.doc().height() * 4;
+    #[cfg(feature = "experimental-workspace")]
+    let view = {
+        // Do not allocate an unrestricted full-frame preview for a sparse
+        // desktop manuscript. Keep the previous document on refusal.
+        let mut bytes = Vec::new();
+        if len > 96_000_000 * 4 || bytes.try_reserve_exact(len).is_err() {
+            return std::ptr::null_mut();
+        }
+        bytes.resize(len, 255);
+        bytes
+    };
+    #[cfg(not(feature = "experimental-workspace"))]
+    let view = vec![255; len];
     Box::into_raw(Box::new(Session {
+        #[cfg(feature = "experimental-workspace")]
+        workspace: workspace::Workspace::default(),
         wheel: wheel::Wheel::new(engine.doc()),
         display: Vec::new(),
         pen: None,
@@ -24,7 +48,7 @@ fn wrap(engine: Engine) -> *mut Session {
         contact: PenStream::default(),
         last_pressure: 1.,
         engine,
-        view: vec![255; len],
+        view,
     }))
 }
 unsafe fn path(p: *const c_char) -> Option<std::path::PathBuf> {
@@ -43,6 +67,12 @@ unsafe extern "C" fn gw_open(p: *const c_char, recover: bool) -> *mut Session {
     let Some(p) = (unsafe { path(p) }) else {
         return std::ptr::null_mut();
     };
+    #[cfg(all(feature = "experimental-workspace", target_os = "android"))]
+    {
+        let _ = recover;
+        return workspace::limits::recover(&p).map_or(std::ptr::null_mut(), wrap);
+    }
+    #[cfg(not(all(feature = "experimental-workspace", target_os = "android")))]
     (if recover {
         Engine::recover(&p)
     } else {
@@ -97,6 +127,7 @@ unsafe extern "C" fn gw_pen_context(
         let source = match source {
             1 => PenSource::AppKit,
             2 => PenSource::ApplePencil,
+            3 => PenSource::AndroidStylus,
             _ => PenSource::Mouse,
         };
         s.next_context = Some((source, eraser, buttons as u16, reported));
@@ -166,19 +197,35 @@ unsafe extern "C" fn gw_begin(
         _ => Tip::Ink,
     };
     let s = unsafe { &mut *ptr };
+    #[cfg(feature = "experimental-workspace")]
+    if workspace::editing_figure(s)
+        || s.workspace.busy()
+        || !(kind <= 5 || (10..=147).contains(&kind))
+    {
+        s.next_context = None;
+        s.pen = None;
+        return false;
+    }
     let event = s.event(PenPhase::Down, x, y, pressure);
     let Some(event) = s.contact.push(event) else {
         return false;
     };
     s.last_pressure = event.sample_with(pressure).pressure;
-    let started = s.engine.begin(
-        Brush {
-            tip: if event.eraser { Tip::Eraser } else { tip },
-            diameter: size,
-            rgb: [(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8],
-            opacity,
-        },
-        event.sample_with(pressure),
+    let brush = Brush {
+        tip: if event.eraser { Tip::Eraser } else { tip },
+        diameter: size,
+        rgb: [(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8],
+        opacity,
+    };
+    let point = event.sample_with(pressure);
+    #[cfg(not(feature = "experimental-workspace"))]
+    let started = s.engine.begin(brush, point);
+    #[cfg(feature = "experimental-workspace")]
+    let started = s.workspace.begin(
+        &mut s.engine,
+        if event.eraser { 2 } else { kind },
+        brush,
+        point,
     );
     if !started {
         s.finish_packet(true);
@@ -192,29 +239,73 @@ unsafe extern "C" fn gw_move(ptr: *mut Session, x: f32, y: f32, p: f32) {
     if let Some(packet) = s.contact.push(event) {
         let point = packet.sample_with(s.last_pressure);
         s.last_pressure = point.pressure;
-        s.engine.push(point)
+        #[cfg(feature = "experimental-workspace")]
+        s.workspace.push(&mut s.engine, point);
+        #[cfg(not(feature = "experimental-workspace"))]
+        s.engine.push(point);
     }
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn gw_action(ptr: *mut Session, what: u32, arg: usize) -> bool {
     let s = unsafe { &mut *ptr };
+    #[cfg(feature = "experimental-workspace")]
+    if workspace::editing_figure(s) {
+        return false;
+    }
+    #[cfg(feature = "experimental-workspace")]
+    if s.workspace.vector.busy() {
+        if what > 1 {
+            return false;
+        }
+        s.finish_packet(what == 1);
+        return s.workspace.vector.finish(&mut s.engine, what == 1);
+    }
+    #[cfg(feature = "experimental-workspace")]
+    if s.workspace.busy() {
+        if what == 1 {
+            s.workspace.cancel();
+        } else {
+            return false;
+        }
+    }
+    #[cfg(feature = "experimental-workspace")]
+    if what > 1 && s.contact.active().is_some() {
+        return false;
+    }
     if what <= 1 {
         s.finish_packet(what == 1);
     }
     let e = &mut s.engine;
-    match what {
+    let applied = match what {
         0 => e.end(),
         1 => {
             e.cancel();
             true
         }
-        2 => e.undo(),
-        3 => e.redo(),
-        4 => e.select(arg),
-        5 => e.toggle(),
-        6 => e.clear_layer(),
+        2..=6 => crate::workbench::commands::basic(e, what, arg),
         _ => false,
+    };
+    #[cfg(feature = "experimental-workspace")]
+    if applied && matches!(what, 2 | 3) {
+        let bytes = e.doc().width() * e.doc().height() * 4;
+        if bytes != s.view.len() {
+            if s.view
+                .try_reserve(bytes.saturating_sub(s.view.len()))
+                .is_err()
+            {
+                if what == 2 {
+                    e.redo();
+                } else {
+                    e.undo();
+                }
+                return false;
+            }
+            s.view.resize(bytes, 255);
+            s.display.clear();
+            e.invalidate();
+        }
     }
+    applied
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn gw_pixels(ptr: *mut Session) -> *const u8 {
@@ -275,6 +366,10 @@ extern "C" fn gw_pressure(raw: f32, mode: u32) -> f32 {
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn gw_snapshot(ptr: *const Session) -> *mut Snapshot {
+    #[cfg(feature = "experimental-workspace")]
+    if unsafe { &*ptr }.workspace.vector.busy() {
+        return std::ptr::null_mut();
+    }
     unsafe { &*ptr }
         .engine
         .snapshot()

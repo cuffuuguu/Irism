@@ -271,30 +271,11 @@ impl FilterPanel {
     }
 
     pub fn defaults(&self) -> String {
-        self.controls
-            .iter()
-            .map(|v| v.initial.to_string())
-            .collect::<Vec<_>>()
-            .join(" ")
+        crate::workbench::adjustments::defaults(&self.controls, None)
     }
 
     fn parse(&self, input: &str) -> Option<[i32; 4]> {
-        let mut out = [0; 4];
-        let mut tokens = input
-            .split(|c: char| c.is_whitespace() || matches!(c, ',' | '，' | '、' | '%'))
-            .filter(|s| !s.is_empty());
-        for (i, c) in self.controls.iter().enumerate() {
-            let value = match tokens.next() {
-                Some(t) => t.parse::<i32>().ok()?,
-                None if input.is_empty() || i + 1 == self.controls.len() => c.initial,
-                None => return None,
-            };
-            if !(c.min..=c.max).contains(&value) {
-                return None;
-            }
-            out[if i + 1 == self.controls.len() { 3 } else { i }] = value;
-        }
-        tokens.next().is_none().then_some(out)
+        crate::workbench::adjustments::parse(&self.controls, input)
     }
 }
 

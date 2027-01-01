@@ -29,7 +29,6 @@ fn tr(l: Lang, words: [&'static str; 5]) -> &'static str {
     }]
 }
 pub(crate) fn bundled() -> Option<PathBuf> {
-
     let dir = std::env::current_exe().ok()?.parent()?.join("pose");
     complete(&dir).then_some(dir)
 }
@@ -39,13 +38,9 @@ fn complete(dir: &Path) -> bool {
         "predict.py",
         "encoder.py",
         "kinematic.py",
-        "model.safetensors",
-        "tokenizer.json",
-        "motion.safetensors",
-        "language.safetensors",
     ]
     .iter()
-    .all(|p| dir.join(p).is_file())
+    .all(|p| dir.join(p).is_file()) && irism_core::workbench::pose::WEIGHTS.iter().all(|(name,_)|dir.join(name).is_file())
 }
 pub(super) fn available() -> bool {
     bundled().is_some()

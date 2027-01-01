@@ -25,26 +25,19 @@ pub(super) struct Saves {
     active: Option<Flight>,
     waiting: VecDeque<Job>,
     pub(super) notices: VecDeque<(bool, String)>,
-
 }
 
 struct Target {
     progress: Progress,
     slot: PathBuf,
-    doc: u128,
-    version: u64,
-    page: usize,
-    layer: usize,
+    view: ViewStamp,
     path: PathBuf,
     expected: Option<Revision>,
     copy: bool,
 }
 impl Target {
     fn same_view(&self, d: &Snapshot) -> bool {
-        self.doc == d.id()
-            && self.version == d.version()
-            && self.page == d.page_index()
-            && self.layer == d.active()
+        self.view == ViewStamp::of(d)
     }
 }
 
@@ -199,10 +192,7 @@ impl Saves {
                 });
                 Ok(version)
             });
-        checkpoint.started = Instant::now();
-        checkpoint.dispatched = true;
-        checkpoint.retry |= worker.is_err();
-        checkpoint.worker = worker.ok();
+        let _ = checkpoint.launch(worker);
         // A disconnected sender is a failed checkpoint. The manual save must
         // still be tried, including when the recovery drive is full or locked.
         job.stage = Stage::Writing(rx);
@@ -241,7 +231,6 @@ impl Saves {
         let bytes = prepared.bytes;
         let progress = target.progress.clone();
         progress.set(Step::Launching);
-
         let worker = thread::Builder::new()
             .name("irism-save".into())
             .spawn(move || {
@@ -251,7 +240,6 @@ impl Saves {
                     Ordering::Relaxed,
                 );
                 progress.set(Step::Native);
-
                 let result = snapshot
                     .save_checked(&path, expected)
                     .inspect_err(|e| progress.failed(e))?;
@@ -278,7 +266,7 @@ impl App {
             .map(|t| t.path.clone())
     }
     pub(crate) fn queue_native(&mut self, path: PathBuf, copy: bool) -> Result<(), String> {
-
+        #[cfg(not(test))]
         let progress = Progress::default();
         progress.set(Step::Validate);
         let l = self.work.lang();
@@ -330,10 +318,7 @@ impl App {
         let target = Target {
             progress,
             slot: self.session.clone(),
-            doc: snapshot.id(),
-            version: snapshot.version(),
-            page: snapshot.page_index(),
-            layer: snapshot.active(),
+            view: ViewStamp::of(&snapshot),
             path,
             expected,
             copy,
@@ -425,15 +410,15 @@ impl App {
                 self.save_fault(out.path.display().to_string());
                 return;
             };
-            if doc.id() != target.doc {
+            if !target.view.owns(doc) {
                 self.save_fault(out.path.display().to_string());
                 return;
             }
             *title = name.clone();
             *origin = Some((out.path.clone(), out.revision));
-            *manual = Some(target.version);
+            *manual = Some(target.view.version);
             checkpoint.detached = false;
-            if doc.version() != target.version {
+            if !target.view.unchanged(doc) {
                 self.status = format!(
                     "{name} · {}",
                     tr(

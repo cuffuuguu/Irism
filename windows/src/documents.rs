@@ -2,6 +2,8 @@
 //! revision and one independent recovery stream. Tools, clipboard, workspace
 //! and the large presentation bitmap stay with the window.
 use super::*;
+pub(super) use irism_core::workbench::documents::Checkpoint;
+use irism_core::workbench::documents::{ViewStamp, dirty as unsaved};
 use std::{fs, io, mem::swap};
 mod manual;
 mod store;
@@ -64,106 +66,6 @@ impl Canvas {
     }
 }
 
-pub(super) struct Checkpoint {
-    // History copies never inherit a save target, including after restart.
-    detached: bool,
-    // A broken or foreign neighbour is evidence, not disposable staging.
-    // Fork lazily on the first edit and publish its slot only after success.
-    protected: bool,
-    previous_slot: Option<PathBuf>,
-    saved: Option<u64>,
-    worker: Option<thread::JoinHandle<io::Result<u64>>>,
-    retry: bool,
-    disk_full: bool,
-    // The first committed stroke can be checkpointed immediately. During a
-    // burst keep at most one encoder per canvas and coalesce later versions.
-    dispatched: bool,
-    pub(super) changed: Instant,
-    pub(super) started: Instant,
-}
-
-impl Checkpoint {
-    pub(super) fn new(saved: Option<u64>) -> Self {
-        Self {
-            detached: false,
-            protected: false,
-            previous_slot: None,
-            saved,
-            worker: None,
-            retry: false,
-            disk_full: false,
-            dispatched: false,
-            changed: Instant::now(),
-            started: Instant::now(),
-        }
-    }
-
-    fn poll(&mut self, wait: bool) -> Option<bool> {
-        if !wait && !self.worker.as_ref()?.is_finished() {
-            return None;
-        }
-        let result = self.worker.take()?.join();
-        if let Ok(Ok(version)) = result {
-            self.saved = Some(version);
-            self.retry = false;
-            self.disk_full = false;
-            Some(true)
-        } else {
-            self.disk_full = matches!(result, Ok(Err(ref e)) if e.kind()==io::ErrorKind::StorageFull);
-            self.changed = Instant::now();
-            self.started = self.changed;
-            self.retry = true;
-            Some(false)
-        }
-    }
-
-    fn schedule(&mut self, e: &Engine, path: &Path, parked: bool) -> io::Result<()> {
-        if self.worker.is_none()
-            && self.saved != Some(e.doc().version())
-            && (!self.retry || self.started.elapsed().as_secs() >= 5)
-            && (!self.dispatched
-                || parked
-                || self.changed.elapsed().as_millis() >= 200
-                || self.started.elapsed().as_secs() >= 2)
-            && let Some(snapshot) = e.snapshot()
-        {
-            let path = path.to_owned();
-            self.started = Instant::now();
-            self.dispatched = true;
-            let job = thread::Builder::new().spawn(move || {
-                snapshot.save_recovery_slot(&path)?;
-                Ok(snapshot.version())
-            });
-            // Keep the warning visible while a retry is in flight.
-            self.retry |= job.is_err();
-            self.worker = Some(job?);
-        }
-        Ok(())
-    }
-
-    fn flush(&mut self, e: &Engine, path: &Path) -> io::Result<()> {
-        self.poll(true);
-        if e.is_drawing() {
-            return Err(io::ErrorKind::WouldBlock.into());
-        }
-        if self.protected {
-            return if self.saved==Some(e.doc().version()) {Ok(())} else {Err(io::ErrorKind::WouldBlock.into())};
-        }
-        if self.saved != Some(e.doc().version()) || !path.is_file() {
-            if let Err(err) = e.doc().save_recovery_slot(path) {
-                self.started = Instant::now();
-                self.retry = true;
-                self.disk_full = err.kind()==io::ErrorKind::StorageFull;
-                return Err(err);
-            }
-            self.saved = Some(e.doc().version());
-            self.retry = false;
-            self.disk_full = false;
-        }
-        Ok(())
-    }
-}
-
 impl App {
     fn protect_damaged_slot(&mut self,force:bool) {
         if self.checkpoint.protected && (force || self.checkpoint.saved!=Some(self.work.doc().version())) {
@@ -212,9 +114,9 @@ impl App {
 
     pub(crate) fn tab_info(&self, index: usize) -> (&str, bool) {
         if let Some(t) = self.parked(index) {
-            (&t.title, t.manual != Some(t.engine.doc().version()))
+            (&t.title, unsaved(t.manual, t.engine.doc().version()))
         } else {
-            (&self.title, self.manual != Some(self.work.doc().version()))
+            (&self.title, unsaved(self.manual, self.work.doc().version()))
         }
     }
 
@@ -559,6 +461,9 @@ impl App {
 
     // The crash harness deliberately stops between commit and UI bookkeeping.
 
+
+
+
     fn revert_saved(&mut self) -> Result<(), String> {
         self.protect_damaged_slot(true);
         let l = self.work.lang();
@@ -604,7 +509,7 @@ impl App {
 
     unsafe fn close_document(&mut self, h: HWND) -> Result<(), String> {
         if !self.wait_for_saves(h,false) {return Ok(());}
-        if self.manual != Some(self.work.doc().version()) {
+        if unsaved(self.manual, self.work.doc().version()) {
             let question = self.work.lang().text(
                 "要在關閉前儲存變更嗎？選擇「否」會捨棄未儲存的內容。",
                 "変更を保存してから閉じますか？［いいえ］を選ぶと、保存していない変更は失われます。",
@@ -616,7 +521,7 @@ impl App {
                 MB_YESNOCANCEL | MB_ICONQUESTION,
             ) {
                 IDYES if self.save_document(h, false)? && self.wait_for_saves(h,false)
-                    && self.manual == Some(self.work.doc().version()) => (),
+                    && !unsaved(self.manual, self.work.doc().version()) => (),
                 IDNO => (),
                 _ => return Ok(()),
             }

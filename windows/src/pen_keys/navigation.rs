@@ -2,11 +2,11 @@
 //! short hover path, then follow only the wheel burst at the same anchor.
 use super::*;
 use std::collections::VecDeque;
-use std::time::Duration;
+
 
 // Match only a recent hover or a continuing gesture at the parked cursor.
 // Explicit leave events clear the association immediately.
-pub(super) const HOVER_GRACE: Duration = Duration::from_millis(120);
+pub(super) use routes::HOVER_GRACE;
 
 #[derive(Default)]
 pub(super) struct Hover {
@@ -61,7 +61,7 @@ impl Hover {
     pub(super) fn wheel_origin(&mut self, x: i32, y: i32) -> Option<Source> {
         let now = Instant::now();
         let (time, ax, ay) = self.horizontal?;
-        if now.duration_since(time) >= HOVER_GRACE || ax.abs_diff(x) > 8 || ay.abs_diff(y) > 8 {
+        if !routes::companion_active(now.duration_since(time), [ax, ay], [x, y]) {
             self.horizontal = None;
             return None;
         }
@@ -81,19 +81,14 @@ impl Hover {
         }
         if let Some((t, source, ax, ay)) = self.anchor
             && now.duration_since(t) < HOVER_GRACE
-            && ax.abs_diff(x) <= 8
-            && ay.abs_diff(y) <= 8
+            && routes::same_anchor([ax, ay], [x, y])
         {
             self.anchor = Some((now, source, ax, ay));
             return Some(source);
         }
         self.anchor = None;
         let history = self.path.iter().rev().find(|&&(t, _, px, py)| {
-            if now.duration_since(t) >= HOVER_GRACE {
-                return false;
-            }
-            let dist = (px - x as f32).hypot(py - y as f32);
-            dist <= 10. || (ctrl && dist <= 128.)
+            routes::hover_matches(now.duration_since(t), [px, py], [x, y], ctrl)
         });
         let source = history.map(|p| p.1).or(tag)?;
         self.anchor = Some((now, source, x, y));

@@ -1,5 +1,7 @@
 //! Bind delivered events rather than hard-coding a tablet model or changing its driver.
 use super::*;
+use irism_core::workbench::input as routes;
+pub(super) use irism_core::workbench::input::{Binding, ROTATE_WHEEL, SPEEDS};
 use publishing::{Form, Panel, caption};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -7,15 +9,13 @@ pub(super) mod chord;
 mod learn;
 mod navigation;
 pub(crate) mod guide;
+
 const ZOOM_SPEED: i32 = 228;
 const ZOOM_REVERSE: i32 = 229;
 const SHORTCUTS: i32 = 230;
-pub(super) const SPEEDS: [u16; 8] = [50, 75, 100, 125, 150, 200, 300, 400];
 pub(super) const WHEEL_TIMER: usize = 0x6b51;
 use chord::{Chord, Key, Mods};
 pub(super) const OPEN_QUICK: u32 = WM_APP + 234;
-// Code 4 already means zoom on a horizontal wheel.
-pub(super) const ROTATE_WHEEL: u8 = 5;
 
 pub(super) fn tip_name(l: Lang, eraser: bool) -> &'static str {
     match (l, eraser) {
@@ -26,22 +26,11 @@ pub(super) fn tip_name(l: Lang, eraser: bool) -> &'static str {
     }
 }
 
-#[derive(Copy, Clone, PartialEq, Default, Serialize, Deserialize, Debug)]
-pub(super) enum Binding {
-    #[default]
-    Native,
-    Pick,
-    Pan,
-    Erase,
-    Undo,
-    Redo,
-    Ignore,
-    Quick,
-    Zoom,
-    Rotate,
-}
 use Binding::*;
-impl Binding {
+trait BindingLabel {
+    fn label(self, l: Lang) -> &'static str;
+}
+impl BindingLabel for Binding {
     fn label(self, l: Lang) -> &'static str {
         match self {
             Native => l.text("沿用原操作", "標準の操作", "Default"),
@@ -89,8 +78,8 @@ impl Default for Bindings {
             driver_buttons: false,
             pan_wheels: false,
             zoom_percent: 100,
-            reverse_zoom: false,
-            reverse_rotation: false,
+            reverse_zoom: true,
+            reverse_rotation: true,
             rotation_percent: 100,
             vertical_zoom: true,
             ring_keys: BTreeMap::new(),
@@ -101,31 +90,20 @@ impl Default for Bindings {
 }
 impl Bindings {
     pub(super) fn zoom_percent(&self) -> u16 {
-        if SPEEDS.contains(&self.zoom_percent) { self.zoom_percent } else { 100 }
+        routes::speed(self.zoom_percent)
     }
     pub(super) fn rotation_percent(&self) -> u16 {
-        if SPEEDS.contains(&self.rotation_percent) { self.rotation_percent } else { 100 }
+        routes::speed(self.rotation_percent)
     }
     pub(crate) fn ring_rotation(&self, degrees: f32) -> f32 {
-        let step = degrees * (self.rotation_percent() as f32 / 100.);
-        if self.reverse_rotation { -step } else { step }
+        routes::rotation(degrees, self.rotation_percent, self.reverse_rotation)
     }
     pub(super) fn dial_step(&self, command: &str) -> Option<(f32, f32)> {
-        match command {
-            "view.left" => Some((1., self.ring_rotation(-15.))),
-            "view.right" => Some((1., self.ring_rotation(15.))),
-            "view.in" | "view.out" => {
-                let inward = (command == "view.in") ^ self.reverse_zoom;
-                let step = self.zoom_percent() as f32 / 100.;
-                Some((1.25_f32.powf(if inward { step } else { -step }), 0.))
-            }
-            _ => None,
-        }
+        routes::dial_step(command, self.zoom_percent, self.reverse_zoom,
+            self.rotation_percent, self.reverse_rotation)
     }
     pub(crate) fn wheel_zoom(&self, delta: i32) -> f32 {
-        let sign = if self.reverse_zoom { -1. } else { 1. };
-        let steps = (delta as f32 / 120.) * (self.zoom_percent() as f32 / 100.) * sign;
-        1.15_f32.powf(steps.clamp(-100., 100.))
+        routes::wheel_zoom(delta, self.zoom_percent, self.reverse_zoom)
     }
 }
 #[derive(Default)]
@@ -587,7 +565,7 @@ impl App {
         { return false; }
         let id = self.work.doc().id();
         if let Some((owner, px, py, units)) = &mut self.pen_keys.wheel_start {
-            if *owner == id && px.abs_diff(x) <= 8 && py.abs_diff(y) <= 8 {
+            if *owner == id && routes::same_anchor([*px,*py], [x,y]) {
                 *units = units.saturating_add(delta);
                 return true;
             }
@@ -597,8 +575,8 @@ impl App {
             self.pen_keys.last_zoom = Some(Instant::now());
             return false;
         }
-        if !self.pen_keys.recent.is_some_and(|(t,src,px,py)| t.elapsed() < navigation::HOVER_GRACE
-            && (px-x as f32).hypot(py-y as f32) <= 10. && self.spaces.pen.side_fallback(src,true)==Pan)
+        if !self.pen_keys.recent.is_some_and(|(t,src,px,py)| routes::hover_matches(t.elapsed(), [px,py], [x,y], false)
+            && self.spaces.pen.side_fallback(src,true)==Pan)
             || h.is_null() || SetTimer(h,WHEEL_TIMER,32,None) == 0
         { return false; }
         self.pen_keys.wheel_start = Some((id,x,y,delta));
@@ -626,13 +604,13 @@ impl App {
         if self.spaces.pen.driver_buttons || self.spaces.pen.pan_wheels { return; }
         self.pen_keys.horizontal_pulse(x,y);
         if let Some((_,px,py,_)) = self.pen_keys.wheel_start {
-            self.flush_wheel(h,px.abs_diff(x)<=8 && py.abs_diff(y)<=8);
+            self.flush_wheel(h,routes::same_anchor([px,py], [x,y]));
         }
     }
     fn pan_wheel_units(&mut self, delta: i32) {
-        let units = delta.saturating_mul(2).saturating_add(self.pen_keys.wheel_remainder);
-        self.pen_keys.wheel_remainder = units % 5;
-        self.pan.1 = self.pan.1.saturating_add(units / 5);
+        let (pixels, remainder) = routes::fractional_pan(delta, self.pen_keys.wheel_remainder);
+        self.pen_keys.wheel_remainder = remainder;
+        self.pan.1 = self.pan.1.saturating_add(pixels);
     }
     // An unplug can lose the release for a hover gesture with no captured
     // pointer. Require both a removal notification and silence from its owner.
@@ -717,7 +695,7 @@ impl App {
                 return true;
             }
             if self.start_binding(h, b, x, y) {
-                if matches!(b, Undo | Redo | Quick) {
+                if b.once_per_press() {
                     self.pen_keys.once[index] = Some(key);
                 }
                 self.pen_keys.note(format!(
@@ -861,7 +839,7 @@ impl App {
             Chord { key, mods }.name(self.work.lang()),
             action.label(self.work.lang())
         ));
-        if matches!(action, Undo | Redo | Quick) {
+        if action.once_per_press() {
             let once = &mut self.pen_keys.once[usize::from(source == Source::WinTab)];
             if *once == Some(key) {
                 return Ignore;
@@ -941,27 +919,19 @@ impl App {
             return false;
         };
         let chord = Chord { key, mods };
-        let mut binding = self.spaces.pen.button(chord);
-        let mut pan_source = None;
-        if binding == Native
-            && key == Key::Right
-            && matches!(mods, Mods::Plain | Mods::Ctrl)
-            && !self.spaces.pen.driver_buttons
-            && let Some(src) = (if mods == Mods::Ctrl {
-                self.pen_keys.navigation.origin(x, y, true)
-            } else {
-                self.pen_keys.pen_origin(x, y)
-            })
-        {
-            binding = self.spaces.pen.side_fallback(src, mods == Mods::Ctrl);
-            if binding == Pan {
-                pan_source = Some(src);
-            }
-        } else if binding == Native && key == Key::Right && mods == Mods::Plain
-            && !(self.spaces.pen.driver_buttons && self.pen_keys.pen_origin(x, y).is_some())
-        {
-            binding = Pick;
-        }
+        let assigned = self.spaces.pen.button(chord);
+        let driver = self.spaces.pen.driver_buttons;
+        let right = key == Key::Right;
+        let source = match routes::pointer_probe(assigned, right, mods.normalized(), driver) {
+            routes::PointerProbe::None => None,
+            routes::PointerProbe::Nearby => self.pen_keys.pen_origin(x, y),
+            routes::PointerProbe::Anchor => self.pen_keys.navigation.origin(x, y, true),
+        };
+        let binding = routes::pointer_button(
+            assigned, right, mods.normalized(), driver,
+            source.map(|src| self.spaces.pen.side_fallback(src, mods == Mods::Ctrl)),
+        );
+        let pan_source = source.filter(|_| binding == Pan);
         self.pen_keys.note(format!(
             "{}  →  {}",
             chord.name(self.work.lang()),
@@ -1018,59 +988,59 @@ impl App {
         let Some(mods) = Mods::current(w) else {
             return false;
         };
-        if matches!(mods, Mods::Plain | Mods::Ctrl) {
-            if !horizontal
-                && (self.spaces.pen.pan_wheels
-                    || self.spaces.pen.scroll(Chord {
-                        key: Key::Wheel,
-                        mods,
-                    }) == 0)
-            {
-                let src = if self.spaces.pen.pan_wheels {
-                    Some(Source::Mouse)
-                } else if self.spaces.pen.driver_buttons {
-                    None
-                } else if !self.spaces.pen.vertical_zoom {
-                    self.pen_keys.navigation.origin(x, y, mods == Mods::Ctrl)
+        let key = if horizontal { Key::Horizontal } else { Key::Wheel };
+        let cfg = &self.spaces.pen;
+        let mut wheel = routes::WheelEvent {
+            horizontal,
+            modifier: mods.normalized(),
+            option: cfg.scroll(Chord { key, mods }),
+            pan_wheels: cfg.pan_wheels,
+            driver_buttons: cfg.driver_buttons,
+            vertical_zoom: cfg.vertical_zoom,
+            ..Default::default()
+        };
+        // Only consult the tracker when this event can use a pen alias.
+        // Queries update the parked cursor's anchor, even on a non-pan.
+        let src = match wheel.probe() {
+            routes::WheelProbe::Direct => {
+                let handled = if matches!(mods, Mods::Plain | Mods::Ctrl) {
+                    self.wheel_input(delta, horizontal, mods == Mods::Ctrl)
                 } else {
-                    self.pen_keys.navigation.wheel_origin(x, y)
+                    self.apply_scroll(delta, horizontal, mods)
                 };
-                let fallback = match src {
-                    Some(Source::Mouse) => Pan,
-                    Some(source) => self.spaces.pen.side_fallback(source, true),
-                    None => Native,
-                };
-                match fallback {
-                    Pan => {
-                        self.pan_wheel_units(delta);
-                        self.pen_keys.note(format!(
-                            "{} {}  →  {}",
-                            src.unwrap_or_default().name_for(self.work.lang()),
-                            if self.work.lang() == Lang::Ja { "ホイール" } else { "Wheel" },
-                            Pan.label(self.work.lang())
-                        ));
-                        return true;
-                    }
-                    Ignore => return true,
-                    _ => {
-                        self.pen_keys.note(format!(
-                            "{} → {}",
-                            Chord {
-                                key: Key::Wheel,
-                                mods
-                            }
-                            .name(self.work.lang()),
-                            wheel_name(0, self.work.lang())
-                        ));
-                        return false;
-                    }
-                }
+                return handled || self.horizontal_zoom(delta, horizontal, mods, x, y);
             }
-            return self.wheel_input(delta, horizontal, mods == Mods::Ctrl)
-                || self.horizontal_zoom(delta, horizontal, mods, x, y);
+            routes::WheelProbe::ForcedPan => Some(Source::Mouse),
+            routes::WheelProbe::Driver => None,
+            routes::WheelProbe::Hover => self.pen_keys.navigation.origin(x, y, mods == Mods::Ctrl),
+            routes::WheelProbe::Companion => self.pen_keys.navigation.wheel_origin(x, y),
+        };
+        wheel.companion = src.is_some();
+        wheel.pen = src.map(|source| match source {
+            Source::Mouse => Pan,
+            _ => cfg.side_fallback(source, true),
+        });
+        match wheel.decide() {
+            routes::WheelAction::PanY => {
+                self.pan_wheel_units(delta);
+                self.pen_keys.note(format!(
+                    "{} {}  →  {}",
+                    src.unwrap_or_default().name_for(self.work.lang()),
+                    if self.work.lang() == Lang::Ja { "ホイール" } else { "Wheel" },
+                    Pan.label(self.work.lang())
+                ));
+                true
+            }
+            routes::WheelAction::Ignore => true,
+            _ => {
+                self.pen_keys.note(format!(
+                    "{} → {}",
+                    Chord { key, mods }.name(self.work.lang()),
+                    wheel_name(0, self.work.lang())
+                ));
+                false
+            }
         }
-        self.apply_scroll(delta, horizontal, mods)
-            || self.horizontal_zoom(delta, horizontal, mods, x, y)
     }
     fn horizontal_zoom(
         &mut self,
@@ -1108,22 +1078,21 @@ impl App {
         let option = self.spaces.pen.scroll(chord);
         self.pen_keys
             .note(format!("{}  {delta}", chord.name(self.work.lang())));
-        let n = (delta as f32 * 0.4).round() as i32;
-        match (option, horizontal) {
-            (ROTATE_WHEEL, _) => self.rotate_view(self.spaces.pen.ring_rotation(delta as f32 / 8.)),
-            (3, _) => (),
-            (1, _) => self.pan.1 = self.pan.1.saturating_add(n),
-            (2, false) => self.pan.0 = self.pan.0.saturating_add(n),
-            (4, true) => return false,
-            (_, true) => {
+        match routes::direct_wheel(option, horizontal) {
+            routes::WheelAction::Rotate => self.rotate_view(self.spaces.pen.ring_rotation(delta as f32 / 8.)),
+            routes::WheelAction::Ignore => (),
+            routes::WheelAction::PanY => self.pan.1 = self.pan.1.saturating_add(routes::rounded_pan(delta)),
+            routes::WheelAction::PanX if !horizontal => {
+                self.pan.0 = self.pan.0.saturating_add(routes::rounded_pan(delta))
+            }
+            routes::WheelAction::PanX => {
                 // Match rc4.4's vertical gain. A single horizontal line
                 // pulse is smaller than one pixel, so carry its fraction.
-                let units = delta.saturating_mul(2)
-                    .saturating_add(self.pen_keys.horizontal_remainder);
-                self.pen_keys.horizontal_remainder = units % 5;
-                self.pan.0 = self.pan.0.saturating_sub(units / 5);
+                let (pixels, remainder) = routes::fractional_pan(delta, self.pen_keys.horizontal_remainder);
+                self.pen_keys.horizontal_remainder = remainder;
+                self.pan.0 = self.pan.0.saturating_sub(pixels);
             }
-            _ => return false,
+            routes::WheelAction::Zoom => return false,
         }
         true
     }

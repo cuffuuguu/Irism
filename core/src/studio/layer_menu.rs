@@ -578,6 +578,7 @@ impl Studio {
     }
 
     pub(super) fn layer_action(&mut self, id: &str, arg: &str) -> Result<bool, String> {
+        use crate::workbench::commands::Command;
         let l = self.lang();
         let fg = self.brush.rgb;
         let bg = self.bg;
@@ -594,21 +595,18 @@ impl Studio {
             .to_string()
         };
         let ok = match id {
-            "layer.sampling" => {
-                let marked = e.selected_layers().iter().all(|&i| e.is_sample_reference(i));
-                e.set_sample_reference(!marked)
-            }
+            "layer.sampling" => Command::ToggleReference.apply(e),
             "layer.solid" | "layer.paper" => {
                 e.add_colour_layer(if id == "layer.solid" { fg } else { bg })
             }
             "layer.folder" => e.add_empty_group(folder),
             "layer.group" => e.group_selected(folder),
             "layer.name" => e.rename(arg),
-            "layer.duplicate" => e.duplicate_selected(),
+            "layer.duplicate" => Command::Duplicate.apply(e),
             "layer.center" => e.center_layer(),
             "layer.rasterize" => e.rasterize_folder(),
             "layer.transfer" => e.transfer_down(),
-            "layer.remove" => e.remove_selected_layers(),
+            "layer.remove" => Command::Remove.apply(e),
             "layer.merge" => {
                 e.selected_layers().len() == 1 && e.combine_layers(LayerMerge::Down, merged)
             }
@@ -623,14 +621,14 @@ impl Studio {
             }
             "layer.ungroup" => e.selected_layers().len() == 1 && e.ungroup(),
             "layer.out" => e.selected_layers().len() == 1 && e.move_out(),
-            "layer.up" => e.order_layers(LayerOrder::Up),
-            "layer.down" => e.order_layers(LayerOrder::Down),
-            "layer.front" => e.order_layers(LayerOrder::Front),
-            "layer.back" => e.order_layers(LayerOrder::Back),
-            "layer.by_name" => e.order_layers(LayerOrder::Name),
-            "layer.reverse" => e.order_layers(LayerOrder::Reverse),
-            "layer.visible" => e.set_layer_flag(LayerFlag::Hidden(!a.hidden)),
-            "layer.lock" => e.set_layer_flag(LayerFlag::Lock(!a.locked)),
+            "layer.up" => Command::Order(LayerOrder::Up).apply(e),
+            "layer.down" => Command::Order(LayerOrder::Down).apply(e),
+            "layer.front" => Command::Order(LayerOrder::Front).apply(e),
+            "layer.back" => Command::Order(LayerOrder::Back).apply(e),
+            "layer.by_name" => Command::Order(LayerOrder::Name).apply(e),
+            "layer.reverse" => Command::Order(LayerOrder::Reverse).apply(e),
+            "layer.visible" => Command::ToggleVisibility.apply(e),
+            "layer.lock" => Command::ToggleLock.apply(e),
             "layer.position_lock" => {
                 let locked = e.selected_layers().iter().all(|&i| e.doc().layers[i].position_locked);
                 e.set_layer_flag(LayerFlag::LockPosition(!locked))
@@ -652,8 +650,8 @@ impl Studio {
                 }).collect();
                 e.select_layer_rows(&rows)
             }
-            "layer.alpha" => e.set_layer_flag(LayerFlag::Alpha(!a.alpha_lock)),
-            "layer.clip" => e.selected_layers().len() == 1 && e.clipping(!a.clip),
+            "layer.alpha" => Command::ToggleAlphaLock.apply(e),
+            "layer.clip" => Command::ToggleClipping.apply(e),
             "layer.reference" | "layer.draft" | "layer.practice" => {
                 let role = match id {
                     "layer.reference" => Role::Reference,
@@ -666,13 +664,13 @@ impl Studio {
                     role
                 }))
             }
-            "layer.opaque" => e.select_layer_coverage(Combine::Replace),
-            "layer.opaque_add" => e.select_layer_coverage(Combine::Add),
-            "layer.opaque_sub" => e.select_layer_coverage(Combine::Subtract),
-            "layer.opaque_intersect" => e.select_layer_coverage(Combine::Intersect),
-            "layer.next" => e.select(e.doc().active() + 1),
-            "layer.previous" => e.doc().active().checked_sub(1).is_some_and(|i| e.select(i)),
-            "layer.only" => e.select(e.doc().active()),
+            "layer.opaque" => Command::SelectCoverage(Combine::Replace).apply(e),
+            "layer.opaque_add" => Command::SelectCoverage(Combine::Add).apply(e),
+            "layer.opaque_sub" => Command::SelectCoverage(Combine::Subtract).apply(e),
+            "layer.opaque_intersect" => Command::SelectCoverage(Combine::Intersect).apply(e),
+            "layer.next" => Command::SelectLayer(e.doc().active()+1).apply(e),
+            "layer.previous" => e.doc().active().checked_sub(1).is_some_and(|i| Command::SelectLayer(i).apply(e)),
+            "layer.only" => Command::SelectLayer(e.doc().active()).apply(e),
             "layer.find" => e.select_layer_rows(&e.doc().find_layers(arg, LayerFilter::Any)),
             s if s.starts_with("layer.choose.") => {
                 let index = s[13..].parse::<usize>().map_err(|_| bad())?;

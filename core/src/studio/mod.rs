@@ -1074,27 +1074,6 @@ impl Studio {
         true
     }
     pub fn active_bounds(&self) -> [usize; 4] {
-        if let Some(s) = self.e.selection() {
-            return s.bounds();
-        }
-        if let Some(bounds) = self.e.mask_bounds() {
-            return bounds;
-        }
-        let p = self.doc();
-        let mut b = [p.w, p.h, 0, 0];
-        let rows = self.e.transform_rows();
-        for (&k, t) in rows.iter().flat_map(|&i| p.layers[i].tint_input().iter()) {
-            let x = k as usize % p.cols() * SIDE;
-            let y = k as usize / p.cols() * SIDE;
-            for (i, c) in t.as_chunks::<4>().0.iter().enumerate() {
-                if c[3] != 0 {
-                    b[0] = b[0].min(x + i % SIDE);
-                    b[1] = b[1].min(y + i / SIDE);
-                    b[2] = b[2].max(x + i % SIDE + 1);
-                    b[3] = b[3].max(y + i / SIDE + 1)
-                }
-            }
-        }
-        if b[2] == 0 { [0, 0, p.w, p.h] } else { b }
+        crate::workbench::commands::active_bounds(&self.e)
     }
 }

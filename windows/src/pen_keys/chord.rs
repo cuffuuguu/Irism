@@ -53,11 +53,7 @@ impl Key {
     pub(crate) fn wintab(buttons: u32) -> Option<Self> {
         // The tip contact bit changes as pressure rises. Multiple side
         // buttons at once are ambiguous and must not trigger undo/redo.
-        let side = buttons & !1;
-        if !side.is_power_of_two() || side > 0x80 {
-            return None;
-        }
-        Some(Self::Win(side.trailing_zeros() as u8 + 1))
+        routes::single_side_button(buttons).map(Self::Win)
     }
     pub(crate) fn mouse(m: u32, w: usize) -> Option<Self> {
         match m {
@@ -105,11 +101,16 @@ impl Mods {
         }
     }
     fn safe(ctrl: bool, shift: bool, alt: bool, windows: bool) -> Option<Self> {
-        // Preserve system shortcuts, AltGr and language switching.
-        if windows || (alt && (shift || ctrl)) {
-            return None;
+        routes::Modifier::safe(ctrl, shift, alt, windows).map(|mods| Self::ALL[mods as usize])
+    }
+    pub(super) fn normalized(self) -> routes::Modifier {
+        match self {
+            Self::Plain => routes::Modifier::Plain,
+            Self::Ctrl => routes::Modifier::Ctrl,
+            Self::Shift => routes::Modifier::Shift,
+            Self::CtrlShift => routes::Modifier::CtrlShift,
+            Self::Alt => routes::Modifier::Alt,
         }
-        Some(Self::ALL[ctrl as usize | (shift as usize) << 1 | (alt as usize) << 2])
     }
     pub(crate) fn current(mouse_flags: usize) -> Option<Self> {
         Self::safe(
@@ -138,7 +139,6 @@ impl Chord {
     // slot. Further chords use a stable code unrelated to combo order.
     fn code(self) -> u16 {
         let k = match self.key {
-            Key::Right if self.mods == Mods::Ctrl => return 1,
             Key::Right => 0,
             Key::Middle => 2,
             Key::X1 => 3,
@@ -149,7 +149,7 @@ impl Chord {
             Key::Horizontal => 14,
             Key::Space => 15,
         };
-        k | (self.mods as u16) << 8
+        self.mods.normalized().chord_code(k)
     }
 }
 
@@ -178,11 +178,11 @@ impl Bindings {
     // Some drivers synthesize Ctrl while their pan/zoom switch is held.
     // Preserve explicitly learned combinations, including Ignore.
     pub(crate) fn side_action(&self, c: Chord) -> Binding {
-        let action = self.button(c);
-        if action == Native && c.mods == Mods::Ctrl && matches!(c.key, Key::Win(3) | Key::Ink) {
-            return self.side_fallback(Source::WinTab, true);
-        }
-        action
+        routes::side_button(
+            self.button(c),
+            c.mods == Mods::Ctrl && matches!(c.key, Key::Win(3) | Key::Ink),
+            self.side_fallback(Source::WinTab, true),
+        )
     }
     pub(super) fn side_fallback(&self, source: Source, second: bool) -> Binding {
         let key = match (source, second) {

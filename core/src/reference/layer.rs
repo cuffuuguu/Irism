@@ -132,6 +132,11 @@ pub struct PreparedScene {
 fn scene_label_valid(label: &str) -> bool {
     !label.trim().is_empty() && label.len() <= 1024 && !label.contains('\0')
 }
+#[cfg(feature = "experimental-workspace")]
+pub(crate) fn figure_pixels(scene: &Scene, doc: &Snapshot) -> Option<Ink> {
+    raster(scene, doc, Quality::Fine)
+}
+
 fn raster(scene: &Scene, doc: &Snapshot, quality: Quality) -> Option<Ink> {
     let (w, h) = (doc.w, doc.h);
     let reg = scene

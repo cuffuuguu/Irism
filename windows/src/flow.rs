@@ -3,9 +3,12 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 use std::fs;
+use irism_core::workbench::workflow::{self, Chrome, DEFAULT_QUICK, DESK_LIMIT, QUICK_LIMIT, valid_name};
 mod actions;
 mod guide;
 pub(crate) use guide::narrative;
+
+
 
 mod scene_picker;
 
@@ -39,48 +42,23 @@ pub struct FlowBook {
 }
 impl Default for FlowBook {
     fn default() -> Self {
+        let chrome = Chrome::default();
         Self {
             guide: guide::Guide::default(),
             cursor: Default::default(),
             desks: vec![],
-            quick: [
-                "layer.add",
-                "layer.duplicate",
-                "layer.clip",
-                "sel.none",
-                "transform",
-                "view.flip",
-                "view.grey",
-                "brush.library",
-                "file.saveas",
-            ]
-            .into_iter()
-            .map(str::to_owned)
-            .collect(),
+            quick: DEFAULT_QUICK.into_iter().map(str::to_owned).collect(),
             bar: (0..CMD_ROW.len()).collect(),
             recipes: vec![],
-            tools: true,
-            commands: true,
-            tabs: true,
+            tools: chrome.tools,
+            commands: chrome.commands,
+            tabs: chrome.tabs,
             last_brush: [None; Tool::BRUSHES.len()],
             recording: None,
             last: None,
             borderless: false,
         }
     }
-}
-fn commands_valid(bar: &[usize], buttons: &[String]) -> bool {
-    bar.len() <= CMD_ROW.len()
-        && bar.iter().all(|&i| i < CMD_ROW.len())
-        && buttons.len() <= 32
-        && buttons.iter().all(|s| {
-            s.len() <= 70
-                && s.bytes()
-                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
-        })
-}
-fn valid_name(s: &str) -> bool {
-    !s.trim().is_empty() && s.len() <= 180 && !s.contains(['\0', '\n', '\r'])
 }
 impl FlowBook {
     pub fn open(folder: &Path) -> Self {
@@ -94,15 +72,15 @@ impl FlowBook {
             return None;
         }
         let mut b: Self = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
-        if !commands_valid(&b.bar, &b.quick)
-            || b.desks.len() > 24
+        if !workflow::commands_valid(CMD_ROW.len(), &b.bar, &b.quick)
+            || b.desks.len() > DESK_LIMIT
             || b.recipes.len() > 64
             || !b.recipes.iter().all(actions::Recipe::valid)
         {
             return None;
         }
         for d in &mut b.desks {
-            if !commands_valid(&d.toolbar, &d.quick)
+            if !workflow::commands_valid(CMD_ROW.len(), &d.toolbar, &d.quick)
                 || !valid_name(&d.name)
                 || Preferences::parse(&serde_json::to_vec(&d.prefs).ok()?).is_none()
             {
@@ -149,9 +127,7 @@ impl App {
     fn install_desk(&mut self, desk: Desk, all: bool) {
         self.spaces.current = desk.layout;
         if all {
-            let mut prefs = desk.prefs;
-            prefs.gamma = self.work.prefs.gamma;
-            prefs.lang = self.work.lang();
+            let prefs = workflow::install_preferences(desk.prefs, &self.work.prefs);
             self.work.apply_prefs(prefs);
             self.sync_color();
             self.transparent = false;
@@ -204,7 +180,7 @@ impl App {
                     )) {
                         self.flow.desks[i] = desk
                     }
-                } else if self.flow.desks.len() < 24 {
+                } else if self.flow.desks.len() < DESK_LIMIT {
                     self.flow.desks.push(desk)
                 } else {
                     return Err(error());
@@ -233,9 +209,17 @@ impl App {
                     self.flow.desks.remove(pos);
                 }
             }
-            "desk.bar" => self.flow.commands = !self.flow.commands,
-            "desk.tools" => self.flow.tools = !self.flow.tools,
-            "desk.tabs" => self.flow.tabs = !self.flow.tabs,
+            "desk.bar" | "desk.tools" | "desk.tabs" => {
+                let mut chrome = Chrome {
+                    tools: self.flow.tools,
+                    commands: self.flow.commands,
+                    tabs: self.flow.tabs,
+                };
+                chrome.toggle(id);
+                self.flow.tools = chrome.tools;
+                self.flow.commands = chrome.commands;
+                self.flow.tabs = chrome.tabs;
+            }
             "desk.title" => {
                 if !h.is_null() {
                     self.flow.borderless = !self.flow.borderless;
@@ -272,7 +256,7 @@ impl App {
                 let key = &s["desk.quick.".len()..];
                 if let Some(i) = self.flow.quick.iter().position(|v| v == key) {
                     self.flow.quick.remove(i);
-                } else if self.flow.quick.len() < 32
+                } else if self.flow.quick.len() < QUICK_LIMIT
                     && self
                         .work
                         .menus()

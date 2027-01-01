@@ -1,6 +1,7 @@
 //! Native modal layer controls. Only an accepted dialog mutates the engine.
 //! No application pointer is held by a window procedure during a nested loop.
 use super::*;
+use irism_core::workbench::{self, ROLES};
 use windows_sys::Win32::UI::Controls::DRAWITEMSTRUCT;
 mod screen;
 mod curve;
@@ -32,7 +33,6 @@ const VALUE: i32 = 120;
 const BAR: i32 = 140;
 const STATIC: u16 = 0x82;
 const OWNER_DRAW: u32 = 0x000d;
-const ROLES: [Role; 4] = [Role::Artwork, Role::Reference, Role::Guide, Role::Practice];
 
 struct Template(Vec<u16>);
 impl Template {
@@ -720,40 +720,11 @@ impl Dialog {
                     tags.push(custom);
                 }
                 combo(h, TAG, &tags, LAYER_COLORS.iter().position(|&c| c == p.palette_color).unwrap_or(LAYER_COLORS.len()));
-                let mut labels = Blend::ALL.map(|b| b.title(l)).to_vec();
-                let mut selected = Blend::ALL.iter().position(|&b| b == p.blend).unwrap_or(0);
-                if *kind == Kind::Group {
-                    if p.pass_through {
-                        selected = labels.len();
-                    }
-                    let mut title = through_title(l).to_owned();
-                    if let Some(reason) = issue {
-                        title.push_str(" · ");
-                        title.push_str(reason.title(l));
-                    }
-                    labels.push(&title);
-                    combo(h, BLEND, &labels, selected);
-                } else {
-                    combo(h, BLEND, &labels, selected);
-                }
-                let roles = [
-                    l.text("作品", "作品", "Artwork"),
-                    l.text(
-                        "參考，不輸出",
-                        "参照・書き出さない",
-                        "Reference · omit on export",
-                    ),
-                    l.text(
-                        "草稿，不輸出",
-                        "下描き・書き出さない",
-                        "Draft · omit on export",
-                    ),
-                    l.text(
-                        "練習，不輸出",
-                        "練習・書き出さない",
-                        "Practice · omit on export",
-                    ),
-                ];
+                let names = workbench::layer_blend_names(l, *kind, *issue);
+                let labels: Vec<_> = names.iter().map(String::as_str).collect();
+                let selected = workbench::blend_index(*kind, p.blend, p.pass_through);
+                combo(h, BLEND, &labels, selected);
+                let roles = workbench::role_names(l);
                 combo(
                     h,
                     ROLE,
@@ -817,12 +788,7 @@ impl Dialog {
         match &mut self.panel {
             Panel::Properties(p, kind, issue) => {
                 let name = control_text(h, FIELD);
-                let value = control_text(h, OPACITY);
-                let opacity = value
-                    .trim()
-                    .parse::<f32>()
-                    .ok()
-                    .filter(|v| (0.0..=100.).contains(v));
+                let opacity = workbench::opacity_from_percent(&control_text(h, OPACITY));
                 if name.trim().is_empty() || name.len() > 1024 || opacity.is_none() {
                     msg(
                         h,
@@ -835,19 +801,13 @@ impl Dialog {
                     );
                     return false;
                 }
-                let opacity = (opacity.unwrap_or_default() * 2.55).round() as u8;
-                let blend = index(h, BLEND);
-                let through = *kind == Kind::Group && blend == Blend::ALL.len();
-                if through && !p.pass_through
-                    && let Some(reason) = issue.or((opacity != 255).then_some(ThroughIssue::Opacity))
-                {
+                if let Err(reason) = workbench::stage_layer_blend(
+                    p, *kind, index(h, BLEND), opacity.unwrap_or_default(), *issue,
+                ) {
                     msg(h, reason.title(l), MB_ICONWARNING);
                     return false;
                 }
                 p.name = name;
-                p.opacity = opacity;
-                p.pass_through = through;
-                p.blend = Blend::ALL.get(blend).copied().unwrap_or(Blend::Normal);
                 p.role = ROLES.get(index(h, ROLE)).copied().unwrap_or(p.role);
                 p.visible = checked(h, VISIBLE);
                 p.locked = checked(h, LOCK);

@@ -210,6 +210,7 @@ impl Studio {
                 ))
     }
     pub(super) fn selection_action(&mut self, id: &str, arg: &str) -> Result<bool, String> {
+        use crate::workbench::commands::Command;
         let l = self.lang();
         let radius = || {
             arg.parse::<usize>()
@@ -231,19 +232,13 @@ impl Studio {
         }
         let e = &mut self.e;
         Ok(match id {
-            "sel.all" => {
-                e.select_all();
-                true
-            }
-            "sel.none" => {
-                e.deselect();
-                true
-            }
-            "sel.reselect" => e.reselect(),
-            "sel.invert" => e.selection().is_some() && e.invert_selection(),
-            "sel.alpha" => e.select_layer_coverage(Combine::Replace),
+            "sel.all" => Command::SelectAll.apply(e),
+            "sel.none" => Command::Deselect.apply(e),
+            "sel.reselect" => Command::Reselect.apply(e),
+            "sel.invert" => Command::InvertSelection.apply(e),
+            "sel.alpha" => Command::SelectCoverage(Combine::Replace).apply(e),
             key if key.starts_with("sel.lasso.") => self.select_lasso_mode(key),
-            key if SelectionEdge::command(key).is_some() => e.refine_selection(SelectionEdge::command(key).unwrap(), radius()?),
+            key if SelectionEdge::command(key).is_some() => Command::Refine(SelectionEdge::command(key).unwrap(), radius()?).apply(e),
             "sel.range" => {
                 let bad = || {
                     l.text(
@@ -264,7 +259,7 @@ impl Studio {
                 if parts.next().is_some() {
                     return Err(bad());
                 }
-                e.select_color_range_from(color, tolerance, source, self.combine)
+                Command::SelectColour { colour: color, tolerance, source, mode: self.combine }.apply(e)
             }
             "sel.quick" => {
                 if e.quick_mask() {
@@ -295,15 +290,12 @@ impl Studio {
                 }
                 e.select_layer_opacity(i, self.combine)
             }
-            "sel.restore" => e
-                .doc()
-                .saved_selection_id()
-                .is_some_and(|id| e.restore_selection(id)),
-            "clear.outside" => e.clear_outside(),
-            "fill.outside" => e.fill_outside(foreground),
-            "sel.stroke" => e.stroke_selection(radius()?, foreground),
-            "line.foreground" => e.line_to_foreground(self.brush.rgb),
-            "luma.opacity" => e.luminance_to_opacity(),
+            "sel.restore" => Command::RestoreSelection.apply(e),
+            "clear.outside" => Command::ClearOutside.apply(e),
+            "fill.outside" => Command::FillOutside(foreground).apply(e),
+            "sel.stroke" => Command::StrokeSelection(radius()?, foreground).apply(e),
+            "line.foreground" => Command::ColourLines(self.brush.rgb).apply(e),
+            "luma.opacity" => Command::LuminanceToOpacity.apply(e),
             _ => {
                 return Err(l
                     .text(

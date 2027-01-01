@@ -3,9 +3,8 @@
 use super::*;
 use irism_core::reference::*;
 use std::time::Duration;
-// Keep the document enum stable. Language-only combinations are not menu presets.
-pub(crate) fn pose_choices()->Vec<Pose>{Pose::ALL.into_iter().filter(|&p|p!=Pose::DrawCut).collect()}
-fn arm_choices()->Vec<Gesture3>{Gesture3::ALL.into_iter().filter(|&g|g!=Gesture3::DrawCut).collect()}
+use irism_core::workbench::pose::{Binding,arm_choices};
+pub(crate) use irism_core::workbench::pose::pose_choices;
 
 mod actions;
 mod direct;
@@ -20,6 +19,7 @@ mod panel;
 mod pattern_ui;
 mod view_history;
 use panel::*;
+
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Tab {
@@ -82,24 +82,6 @@ impl Session {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct Binding {
-    doc: u128,
-    page: usize,
-    id: u32,
-}
-impl Binding {
-    fn new(doc: &Snapshot, id: u32) -> Self {
-        Self {
-            doc: doc.id(),
-            page: doc.page_index(),
-            id,
-        }
-    }
-    fn matches(self, s: &Snapshot) -> bool {
-        self.doc == s.id() && self.page == s.page_index()
-    }
-}
 #[derive(Clone, PartialEq)]
 struct Request {
     scene: Scene,
@@ -193,18 +175,16 @@ impl Observer {
     }
     fn linked(&self, doc: &Snapshot) -> Option<u32> {
         self.binding
-            .filter(|key| key.matches(doc) && doc.scene(key.id).is_some())
+            .filter(|key| key.scene(doc).is_some())
             .map(|key| key.id)
     }
     fn scene(&self, doc: &Snapshot) -> Option<Scene> {
         if let Some(b) = self.study.as_ref() {
             return b.slides.get(b.index).cloned();
         }
-        let mut scene = doc.scene(self.linked(doc)?)?.clone();
-        if let Some(edit) = self.gesture.as_ref().and_then(|g| g.edit) {
-            scene.apply(edit);
-        }
-        Some(scene)
+        let scene = self.binding?.scene(doc)?;
+        let motion = self.gesture.as_ref().and_then(|g| g.edit);
+        Some(irism_core::workbench::pose::Draft::preview(scene, motion))
     }
     fn choose(&mut self, doc: &Snapshot, id: u32) {
         self.limb = None;
@@ -281,7 +261,7 @@ impl Observer {
         SetWindowTextW(self.hwnd, title.as_ptr());
         apply_frame_theme(self.hwnd, dark);
         rescue(self.hwnd);
-        if !false {
+        if !cfg!(test) {
             ShowWindow(
                 self.hwnd,
                 if IsIconic(self.hwnd) != 0 {
@@ -703,7 +683,7 @@ impl App {
             fine_limb: limb_ui::selection(o),
             amount: 0.,
         });
-        if !false {
+        if !cfg!(test) {
             SetCapture(h);
         }
     }

@@ -12,6 +12,20 @@ pub struct VectorGuide {
 }
 
 impl VectorGuide {
+    /// Both native stroke paths are stabilized downstream. Only constrain
+    /// sample positions here, including the intermediate points on fish-eye arcs.
+    #[cfg(feature = "experimental-workspace")]
+    pub(crate) fn native(ruler: PerspectiveRuler, size: [f32; 2], start: Sample) -> Self {
+        Self {
+            perspective: ruler.stroke(size, start, true),
+            copies: Vec::new(),
+            stabilizer: 0.,
+            start,
+            last: start,
+            tip: start,
+        }
+    }
+
     pub fn copies(&self) -> &[SymmetryTransform] {
         &self.copies
     }

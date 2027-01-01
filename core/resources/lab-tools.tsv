@@ -1,0 +1,647 @@
+關	オフ	Off	끔
+開	オン	On	켬
+基本	基本	Basic	기본
+筆刷尺寸	ブラシサイズ	Brush size	브러시 크기
+不透明度	不透明度	Opacity	불투명도
+流量	流量	Flow	흐름
+手震修正	手ブレ補正	Stabilizer	손떨림 보정
+硬度	硬さ	Hardness	뻣뻣함
+筆尖間距	間隔	Spacing	브러시 끝 간격
+抗鋸齒	アンチエイリアス	Anti-aliasing	안티에일리어싱
+無	なし	None	없음
+弱	弱	Weak	약
+中	中	Mid	중
+強	強	Strong	강
+疊色	重ね塗り	Build-up	덧칠
+筆壓	筆圧	Pressure	필압
+最小筆徑	最小サイズ	Minimum size	최소 브러시 크기
+濃度筆壓	筆圧濃度	Opacity pressure	불투명도 필압
+筆壓曲線	筆圧カーブ	Pressure curve	필압 곡선
+傾角	傾き	Tilt	기울기
+起筆	入りの長さ	Taper in	시작 길이
+收筆	抜きの長さ	Taper out	끝 길이
+筆尖	ブラシ先端	Brush tip	펜촉
+扁平比	扁平率	Aspect ratio	편평률
+筆尖角度	ブラシ先端の角度	Tip angle	브러시 끝 각도
+速度筆徑	速度とサイズ	Speed → size	속도와 크기
+速度不透明度	速度と不透明度	Speed → opacity	속도와 불투명도
+速度曲線	速度カーブ	Speed curve	속도 곡선
+緞帶	リボン	Ribbon mode	리본 모드
+水平翻轉	左右反転	Flip horizontal	좌우 반전
+垂直翻轉	上下反転	Flip vertical	상하 반전
+混色	混色	Mixing	혼색
+顏料量	絵の具量	Amount of paint	물감량
+濃度	濃度	Density	농도
+延展	色延び	Colour stretch	색 늘이기
+滲色	にじみの強さ	Bleed strength	번짐 강도
+感知混色	知覚的混色	Perceptual mixing	지각 혼색
+精細混色	高品質なにじみ	Fine blending	고품질 번짐
+鮮明邊界	境界を鮮やかに	Vivid edges	선명한 경계
+水彩	水彩	Watercolour	수채
+水彩邊界	水彩境界	Watercolour edge	수채 경계
+邊界濃度	境界の濃度	Edge intensity	경계 농도
+紙紋強度	紙質の強さ	Paper texture strength	종이 질감 강도
+紋理間距	紙目の間隔	Grain spacing	종이결 간격
+紙紋角度	紙質の角度	Grain angle	종이결 각도
+筆壓紙紋	筆圧と紙質濃度	Pressure → texture	필압과 질감
+散布	散布	Scatter	분사
+粒子密度	粒子密度	Particle density	입자 밀도
+粒子大小	粒子サイズ	Particle size	입자 크기
+中心聚集	粒子の偏り	Centre bias	중앙 집중도
+隨機轉向	ランダム回転	Random rotation	무작위 회전
+雙筆尖	デュアルブラシ	Dual brush	듀얼 브러시
+副筆尖	第2先端	Second tip	보조 펜촉
+副筆尖濃度	第2先端の濃度	Second tip depth	보조 펜촉 농도
+副筆尖縮放	第2先端の倍率	Second tip scale	보조 펜촉 배율
+副筆尖角度	第2先端の角度	Second tip angle	보조 펜촉 각도
+紋理	テクスチャ	Texture	질감
+紙紋素材	紙質素材	Paper texture	종이 질감 소재
+素材紋理深度	素材の濃度	Texture depth	소재 질감 강도
+素材紋理縮放	素材の倍率	Texture scale	소재 질감 배율
+素材紋理角度	素材の角度	Texture angle	소재 질감 각도
+反轉紋理	質感を反転	Invert texture	질감 반전
+進階筆刷	ブラシ詳細	Advanced brush	고급 브러시
+建立筆尖…	ブラシ先端を作成…	Create tip…	펜촉 만들기…
+匯出筆刷…	ブラシを書き出し…	Export brush…	브러시 내보내기…
+筆跡預覽	ストロークプレビュー	Stroke preview	필선 미리 보기
+本次工作階段的筆觸設定	このセッションのブラシ設定	Brush settings for this session	이번 세션의 브러시 설정
+儲存	保存	Save	저장
+載入	読み込む	Load	불러오기
+刪除	削除	Delete	삭제
+恢復預設	初期設定に戻す	Restore defaults	기본값 복원
+還原調整	変更を戻す	Revert changes	변경 사항 되돌리기
+完成	完了	Done	완료
+無法套用筆刷設定	ブラシ設定を適用できません	Cannot apply brush settings.	브러시 설정을 적용할 수 없습니다.
+請使用含筆尖素材的內建或自製筆刷	先端素材のある標準ブラシか自作ブラシを選んでください。	Choose a built-in or custom brush with a tip image.	펜촉 소재가 있는 기본 또는 직접 만든 브러시를 선택하세요.
+僅限內建或自製筆刷，不包含尺寸與不透明度	標準ブラシまたは自作ブラシのみ。サイズと不透明度は含まれません。	Built-in or custom brushes only. Size and opacity are excluded.	기본 또는 직접 만든 브러시만 가능합니다. 크기와 불투명도는 제외됩니다.
+筆刷預設值	ブラシの初期値	Brush defaults	브러시 프리셋
+預設	初期設定	Default	기본값
+筆觸設定	ブラシ設定	Brush settings	브러시 설정
+取消	キャンセル	Cancel	취소
+覆寫設定	設定を上書き	Overwrite settings	설정 덮어쓰기
+刪除設定	設定を削除	Delete settings	설정 삭제
+從選取範圍或目前圖層建立筆尖	選択範囲または編集中のレイヤーからブラシ先端を作成	Create a tip from the selection or current layer	선택 영역 또는 현재 레이어에서 펜촉 만들기
+筆尖名稱	ブラシ先端の名前	Tip name	펜촉 이름
+自動	自動	Auto	자동
+透明度	透明度	Alpha	투명도
+深色	暗部	Dark areas	어두운 부분
+彩色	カラー	Colour	컬러
+建立	作成	Create	만들기
+無法建立筆尖，請確認圖層與選取範圍	先端を作成できません。レイヤーと選択範囲を確認してください。	Could not create the tip. Check the layer and selection.	펜촉을 만들 수 없습니다. 레이어와 선택 영역을 확인하세요.
+請選擇新的檔名	別のファイル名を指定してください	Choose a new file name.	다른 파일 이름을 지정하세요.
+無法匯出筆刷，請確認素材與檔名	ブラシを書き出せません。素材とファイル名を確認してください。	Could not export the brush. Check the materials and file name.	브러시를 내보낼 수 없습니다. 소재와 파일 이름을 확인하세요.
+無法預覽筆跡	ストロークをプレビューできません	Stroke preview unavailable	필선을 미리 볼 수 없습니다.
+姿勢	ポーズ	Pose	포즈
+體型	体型	Build	체형
+手腳	手足	Hands & feet	손발
+捏臉	顔の調整	Face	얼굴 조정
+鏡頭	カメラ	Camera	카메라
+光源	光源	Light	광원
+顯示	表示	Show	표시
+衣著	衣装	Clothing	의상
+關節	関節	Joint	관절
+環繞鏡頭	カメラを回転	Orbit camera	카메라 회전
+平移鏡頭	カメラを平行移動	Pan camera	카메라 이동
+新增人偶	人形を追加	Add figure	인형 추가
+移除人偶	人形を削除	Remove figure	인형 삭제
+復原	取り消し	Undo	실행 취소
+重做	やり直し	Redo	다시 실행
+收合工具	ツールを折りたたむ	Collapse tools	도구 접기
+套用	適用	Apply	적용
+文字調整	文章で調整	Edit by text	문장으로 조정
+人偶編輯器	人形エディター	Figure editor	인형 편집기
+編輯目前場景	現在のシーンを編集	Edit current scene	현재 장면 편집
+新增參考層	参照レイヤーを追加	Add reference layer	참조 레이어 추가
+無法開啟人偶編輯器，請檢查目前圖層與畫布尺寸	人形エディターを開けません。編集中のレイヤーとキャンバスサイズを確認してください。	Could not open the figure editor. Check the current layer and canvas size.	인형 편집기를 열 수 없습니다. 현재 레이어와 캔버스 크기를 확인하세요.
+舉起雙手、只改成逆光…	両手を挙げる、逆光にだけ変更…	Raise both hands, switch to backlight only…	양손 들기, 역광으로만 변경…
+無法套用，請檢查圖層鎖定或畫布尺寸	適用できません。レイヤーのロックとキャンバスサイズを確認してください。	Cannot apply changes. Check the layer lock and canvas size.	적용할 수 없습니다. 레이어 잠금과 캔버스 크기를 확인하세요.
+未套用，請檢查鎖定或動作範圍	適用できません。ロックと可動範囲を確認してください。	Not applied. Check locks and range of motion.	적용되지 않았습니다. 잠금과 가동 범위를 확인하세요.
+展開工具	ツールを展開	Expand tools	도구 펼치기
+未辨識指令，請一次調整一項	指示を認識できません。1項目ずつ調整してください。	Command not recognized. Adjust one item at a time.	명령을 인식할 수 없습니다. 한 번에 한 항목씩 조정하세요.
+人偶	人形	Figure	3D 인형
+目前關節已鎖定	選択中の関節は固定されています	Selected joint is locked	선택한 관절이 잠겨 있습니다
+步距	移動量	Step	이동 간격
+姿勢預設	ポーズプリセット	Pose presets	포즈 프리셋
+全身	全身	Full body	전신
+站立	立つ	Standing	서기
+單腿承重	片足に重心	Weight on one leg	한 발로 서기
+坐姿	座る	Seated	앉기
+單膝跪地	片膝立ち	Kneel	한쪽 무릎 꿇기
+蹲下	しゃがむ	Squatting	쪼그려 앉기
+行走	歩く	Walking	걷기
+奔跑	走る	Running	달리기
+跳躍	跳ぶ	Leaping	뛰어오르기
+前傾	前かがみ	Leaning forward	앞으로 숙이기
+仰躺	仰向け	Lying down	바로 눕기
+弓步	踏み込む	Lunge	런지
+側身伸展	横に伸ばす	Side stretch	옆으로 뻗기
+跨步扭身	踏み込みとひねり	Twist & step	몸 비틀며 내딛기
+手臂	腕	Arms	팔
+自然放鬆	自然に下ろす	Relaxed	자연스럽게
+雙手捧杯	カップを持つ	Hold cup	컵 들기
+捧書	本を読む	Reading	책 읽기
+右手揮手	右手を振る	Wave right	오른손 흔들기
+左手揮手	左手を振る	Wave left	왼손 흔들기
+舉起雙手	両手を挙げる	Hands up	양손 들기
+雙手叉腰	腰に手を当てる	Hands on hips	양손을 허리에
+雙臂交叉	腕を組む	Arms folded	팔짱 끼기
+右手撐傘	右手で傘	Umbrella	우산 쓰기
+右手向前	右手を前に伸ばす	Reach forward	오른손 내밀기
+雙臂張開	両腕を広げる	Arms out	양팔 벌리기
+橫向揮臂	腕を横に振る	Arm sweep	옆으로 휘두르기
+出拳	パンチ	Punch	주먹 뻗기
+反擊	カウンター	Counter	반격
+V 字手勢	ピースサイン	V sign	브이 사인
+右手	右手	Right hand	오른손
+左手	左手	Left hand	왼손
+雙手	両手	Both hands	양손
+轉身	体の向き	Body rotation	몸 돌리기
+轉頭	顔の向き	Head turn	머리 돌리기
+關節微調	関節を微調整	Fine-tune joints	관절 미세 조정
+顯示關節點	関節を表示	Show joints	관절 표시
+骨盆	骨盤	Pelvis	골반
+胸腔	胸郭	Chest	흉곽
+頸部	首	Neck	목
+頭部	頭	Head	머리
+右肩	右肩	Right shoulder	오른쪽 어깨
+右肘	右肘	Right elbow	오른쪽 팔꿈치
+右腕	右手首	Right wrist	오른쪽 손목
+左肩	左肩	Left shoulder	왼쪽 어깨
+左肘	左肘	Left elbow	왼쪽 팔꿈치
+左腕	左手首	Left wrist	왼쪽 손목
+右髖	右股関節	Right hip	오른쪽 고관절
+右膝	右膝	Right knee	오른쪽 무릎
+右踝	右足首	Right ankle	오른쪽 발목
+右腳尖	右つま先	Right toes	오른쪽 발끝
+左髖	左股関節	Left hip	왼쪽 고관절
+左膝	左膝	Left knee	왼쪽 무릎
+左踝	左足首	Left ankle	왼쪽 발목
+左腳尖	左つま先	Left toes	왼쪽 발끝
+鎖定	ロック	Lock	잠금
+鎖定姿勢	ポーズを固定	Lock pose	포즈 고정
+解除手腳鎖定	手足の固定を解除	Unlock hands & feet	손발 잠금 해제
+身體	身体	Body	신체
+男體	男性	Male	남성
+女體	女性	Female	여성
+風格	スタイル	Style	스타일
+真人	リアル	Realistic	실사풍
+二次元	アニメ調	Anime	애니메이션풍
+整體大小	全体の大きさ	Overall size	전체 크기
+身材比例	体の比率	Body proportions	신체 비율
+頭身	頭身	Heads tall	등신
+肩寬	肩幅	Shoulder width	어깨너비
+臀寬	腰幅	Hip width	골반 너비
+腿長	脚の長さ	Leg length	다리 길이
+體格	体格	Build	체격
+胸部	バスト	Bust	가슴 크기
+右腳	右足	Right foot	오른발
+左腳	左足	Left foot	왼발
+手腳微調	手足の微調整	Fine-tune hands and feet	손발 미세 조정
+只保留此部位可動	他の部位を固定	Lock all other parts	다른 부위 모두 잠금
+俯仰	俯仰角	Pitch	상하 각도
+偏航	水平回転	Yaw	수평 회전
+翻轉	ロール	Roll	롤 회전
+手勢	手のポーズ	Hand pose	손 포즈
+握持	握る	Grip	쥐기
+鎖定手腳	手足の固定	Limb locks	손발 잠금
+臉型	顔の形	Face shape	얼굴형
+簡化五官	顔を簡略化	Simplify face	얼굴 단순화
+重設臉型	顔の形をリセット	Reset face shape	얼굴형 초기화
+臉寬	顔幅	Face width	얼굴 너비
+臉長	顔の長さ	Face length	얼굴 길이
+臉頰	頬	Cheeks	볼
+下顎	顎幅	Jaw width	턱 너비
+下巴	顎先	Chin	턱끝
+眼睛高度	目の位置	Eye level	눈 위치
+眼距	目の間隔	Eye spacing	눈 간격
+眼寬	目幅	Eye width	눈 너비
+眼睛開合	目の開き	Eye opening	눈 뜬 정도
+眼角傾斜	目尻の傾き	Eye tilt	눈꼬리 각도
+鼻樑高度	鼻の高さ	Nose depth	콧대 높이
+鼻寬	鼻幅	Nose width	코 너비
+嘴寬	口幅	Mouth width	입 너비
+嘴巴位置	口の位置	Mouth level	입 위치
+鼻子位置	鼻の位置	Nose level	코 위치
+眉毛	眉	Brows	눈썹
+眼睛	目	Eyes	눈
+鼻、嘴與眉毛	鼻・口・眉	Nose, mouth & brows	코·입·눈썹
+上裝	トップス	Top	상의
+T 恤	Tシャツ	T-shirt	티셔츠
+襯衫	シャツ	Shirt	셔츠
+短袖洋裝	半袖ワンピース	Short-sleeve dress	반소매 원피스
+長袖洋裝	長袖ワンピース	Long-sleeve dress	긴소매 원피스
+披風	マント	Cape	망토
+下裝	ボトムス	Bottoms	하의
+長裙	ロングスカート	Long skirt	긴 치마
+短裙	ミニスカート	Short skirt	짧은 치마
+長褲	長ズボン	Trousers	긴바지
+短褲	ショートパンツ	Shorts	반바지
+鬆量	ゆとり	Ease	여유분
+長度	長さ	Length	길이
+硬挺	張り	Stiffness	뻣뻣함
+厚度	厚み	Thickness	두께
+風力	風の強さ	Wind strength	바람 세기
+褶數	ひだの数	Pleats	주름 수
+重設衣著	衣装をリセット	Reset clothing	의상 초기화
+版型	型紙	Pattern	패턴
+領口	襟ぐり	Neckline	목둘레
+肩部	肩	Shoulders	어깨
+袖長	袖丈	Sleeve length	소매 길이
+袖寬	袖幅	Sleeve width	소매 너비
+袖口	袖口	Cuff	소맷단
+腰部	ウエスト	Waist	허리
+衣長	着丈	Top length	상의 길이
+下擺	裾	Hem	밑단
+下裝長度	ボトムスの丈	Bottom length	하의 길이
+裙襬	スカートの裾	Skirt hem	치맛단
+褲寬	パンツ幅	Leg width	바지통
+觀察鏡頭	カメラ視点	Camera view	카메라 시점
+鎖定鏡頭	カメラを固定	Lock camera	카메라 고정
+水平旋轉	水平回転	Yaw	수평 회전
+距離	距離	Distance	거리
+視角	画角	Field of view	화각
+重設鏡頭	カメラをリセット	Reset camera	카메라 초기화
+輔助顯示	補助表示	Display aids	보조 표시
+格線	グリッド	Grid	격자
+結構線	補助線	Guides	보조선
+鎖定光源	光源を固定	Lock light	광원 고정
+環境	環境光	Environment	환경
+攝影棚	スタジオ	Studio	스튜디오
+晴天	晴天	Sunny	맑음
+黃昏	夕暮れ	Dusk	해질녘
+夜晚	夜	Night	밤
+陰天	曇り	Overcast	흐림
+森林	森	Forest	숲
+光源強度	光源の強さ	Light intensity	광원 강도
+環境光	環境光	Ambient light	주변광
+冷暖	色温度	Temperature	색온도
+明暗觀察	明暗の確認	Check values	명암 확인
+灰階	グレースケール	Greyscale	회색 음영
+僅顯示人偶	人形のみ	Figures only	인형만
+鎖定物件	物体を固定	Lock objects	물체 고정
+無法顯示人偶預覽	人形のプレビューを表示できません	Figure preview unavailable	인형 미리 보기를 표시할 수 없습니다.
+紙紋	紙質	Paper texture	종이 질감
+雙重筆刷	デュアルブラシ	Dual brush	듀얼 브러시
+材質	質感	Texture	질감
+重設	リセット	Reset	초기화
+無法預覽目前筆刷	現在のブラシをプレビューできません	Current brush preview unavailable	현재 브러시를 미리 볼 수 없습니다.
+線性	リニア	Linear	선형
+輕柔	柔らかめ	Soft	부드럽게
+用力	硬め	Firm	강하게
+固定	固定	Fixed	고정
+筆壓指數	筆圧の指数	Pressure exponent	필압 지수
+感應傾斜	傾きを使用	Use tilt	기울기 감지
+間距	間隔	Spacing	간격
+角度	角度	Angle	각도
+顏料濃度	絵の具濃度	Paint density	물감 농도
+從目前圖層或選區建立筆尖	選択範囲または編集中のレイヤーからブラシ先端を作成	Create a tip from the selection or current layer	선택 영역 또는 현재 레이어에서 펜촉 만들기
+新增筆尖…	ブラシ先端を追加…	Add tip…	펜촉 추가…
+目前筆刷	現在のブラシ	Current brush	현재 브러시
+請選擇內建或自製筆刷	標準ブラシか自作ブラシを選んでください。	Choose a built-in or custom brush.	기본 또는 직접 만든 브러시를 선택하세요.
+筆刷參數 · 僅限本次工作階段	ブラシ設定・このセッションのみ	Brush settings · This session only	브러시 설정 · 이번 세션만
+已儲存	保存済み	Saved	저장됨
+空白	空き	Empty	비어 있음
+還原筆刷設定？	ブラシ設定を初期値に戻しますか？	Reset brush settings?	브러시 설정을 초기화할까요?
+儲存目前筆刷參數？	現在のブラシ設定を保存しますか？	Save current brush settings?	현재 브러시 설정을 저장할까요?
+覆寫	上書き	Overwrite	덮어쓰기
+已套用	適用済み	Applied	적용됨
+選擇素材…	素材を選択…	Choose material…	소재 선택…
+移除	削除	Remove	삭제
+畫筆	ブラシ	Brush	브러시
+新增筆尖	ブラシ先端を追加	Add tip	펜촉 추가
+無法從目前圖層或選區建立筆尖	現在のレイヤーまたは選択範囲からブラシ先端を作成できません	Could not create a tip from the current layer or selection.	현재 레이어 또는 선택 영역에서 펜촉을 만들 수 없습니다.
+無法使用此設定	この設定は使用できません	Setting unavailable	이 설정을 사용할 수 없습니다
+還原預設	初期設定に戻す	Restore defaults	기본값 복원
+環繞	視点回転	Orbit	시점 회전
+平移	手のひら	Pan	손바닥
+收合	折りたたむ	Collapse	접기
+無法開啟人偶編輯器	人形エディターを開けませんでした	Could not open the figure editor.	인형 편집기를 열 수 없습니다.
+展開	展開	Expand	펼치기
+無法套用，請確認圖層與畫布限制	適用できません。レイヤーとキャンバスの制限を確認してください。	Could not apply changes. Check the layer and canvas limits.	적용할 수 없습니다. 레이어와 캔버스 제한을 확인하세요.
+放棄這次的人偶調整？	人形の変更を破棄しますか？	Discard changes to the figure?	인형 변경 사항을 버릴까요?
+繼續編輯	編集を続ける	Keep editing	계속 편집
+放棄	破棄	Discard	버리기
+無法調整，請檢查鎖定狀態	調整できません。ロックを確認してください。	Cannot adjust this setting. Check the locks.	조정할 수 없습니다. 잠금 상태를 확인하세요.
+五官	顔	Face	얼굴
+胸口	胸	Chest	가슴
+例：舉起雙手	例：両手を挙げる	Example: Raise both hands	예: 양손 들기
+請輸入修改內容	変更内容を入力してください	Describe the change	수정 내용을 입력하세요
+無法調整，請檢查描述與鎖定狀態	調整できません。入力内容とロックを確認してください。	Check the description and locks, then try again.	조정할 수 없습니다. 입력 내용과 잠금 상태를 확인하세요.
+選擇人偶	人形を選択	Select figure	인형 선택
+移除此人偶？	この人形を削除しますか？	Remove this figure?	이 인형을 삭제할까요?
+文字調整…	文章で調整…	Edit by text…	문장으로 조정…
+顯示關節	関節を表示	Show joints	관절 표시
+鎖姿勢	ポーズを固定	Lock pose	포즈 고정
+關節已鎖定	関節を固定中	Joint locked	관절 잠김
+選擇關節	関節を選択	Select joint	관절 선택
+鎖鏡頭	カメラを固定	Lock camera	카메라 고정
+水平角	水平角	Yaw	수평각
+傾斜	傾き	Tilt	기울기
+僅人偶	人形のみ	Figures only	인형만
+鎖住其他	他を固定	Lock others	나머지 잠금
+全解鎖	すべて解除	Unlock all	모두 잠금 해제
+勝利手勢	ピースサイン	V sign	브이 사인
+握拳	握りこぶし	Fist	주먹 쥐기
+放鬆	力を抜く	Relax	힘 빼기
+位置	位置	Position	위치
+旋轉	回転	Rotate	회전
+方向	方向	Direction	방향
+身體轉向	体の向き	Body rotation	몸 방향
+縮放	拡大・縮小	Zoom	확대·축소
+鎖光源	光源を固定	Lock light	광원 고정
+光強	光の強さ	Light intensity	빛 강도
+重設五官	顔をリセット	Reset face	얼굴 초기화
+眼位	目の位置	Eye level	눈 위치
+睜眼	目の開き	Eye opening	눈 뜬 정도
+眼角	目尻の傾き	Eye tilt	눈꼬리 각도
+鼻高	鼻の高さ	Nose height	콧대 높이
+嘴位	口の位置	Mouth level	입 위치
+鼻位	鼻の位置	Nose level	코 위치
+鎖物件	物体を固定	Lock objects	물체 고정
+手腳鎖定	手足の固定	Limb locks	손발 잠금
+布料	生地	Fabric	원단
+重設服裝	衣装をリセット	Reset clothing	의상 초기화
+腰身	ウエスト	Waist	허리
+人偶預覽	人形のプレビュー	Figure preview	인형 미리 보기
+無法顯示預覽	プレビューを表示できません	Preview unavailable	미리 보기를 표시할 수 없습니다.
+
+文字構圖 · MiniLM + DDIM	文章から構図を提案 · MiniLM + DDIM	Composition · MiniLM + DDIM	문장으로 구도 제안 · MiniLM + DDIM
+構圖候選 · MiniLM + DDIM	構図案 · MiniLM + DDIM	Studies · MiniLM + DDIM	구도 후보 · MiniLM + DDIM
+構圖候選 · 本機規則	構図案 · ルール処理	Studies · Local rules	구도 후보 · 로컬 규칙
+構圖提案 · MiniLM + DDIM	構図の提案 · MiniLM + DDIM	Composition · MiniLM + DDIM	구도 제안 · MiniLM + DDIM
+正在計算姿勢	ポーズを計算中	Calculating pose	포즈 계산 중
+選擇測試包的 pose 資料夾，取消則使用本機規則。	テスト版に同梱の pose フォルダーを選択してください。キャンセルするとルールによる提案に切り替わります。	Choose the included pose folder. Cancel to use local rules.	테스트 패키지의 pose 폴더를 선택하세요. 취소하면 로컬 규칙을 사용합니다.
+OBJ 或內嵌資料的未壓縮 GLB。僅匯入靜態網格，不含材質、貼圖或骨架。	OBJ またはデータを埋め込んだ非圧縮 GLB。静的メッシュのみ読み込みます。マテリアル、テクスチャ、ボーンは読み込まれません。	Choose OBJ or uncompressed GLB with embedded data. Only static meshes are imported. Materials, textures and rigs are omitted.	OBJ 또는 데이터가 포함된 비압축 GLB를 선택하세요. 정적 메시만 가져오며 재질, 텍스처, 뼈대는 제외됩니다.
+一點透視	1点透視	One-point perspective	1점 투시
+三點透視	3点透視	Three-point perspective	3점 투시
+上	上	Top	위
+上下對稱	上下対称	Top–bottom symmetry	상하 대칭
+下	下	Bottom	아래
+中央	中央	Centre	가운데
+中心 X %	中心 X %	Centre X %	중심 X %
+中心 Y %	中心 Y %	Centre Y %	중심 Y %
+交替鏡射	交互に反転	Alternating reflection	교차 반사
+以目前顏色更新略過色	描画色を除外色に指定	Skip current colour	현재 색을 제외 색으로 지정
+以目前顏色更新目標色	描画色を対象色に指定	Target current colour	현재 색을 대상 색으로 지정
+依起筆方向	描き始めの方向に合わせる	Follow initial direction	그리기 시작 방향에 맞춤
+保留目前版本	現在のバージョンを保持	Keep current version	현재 버전 유지
+候車亭	バス停の屋根	Bus shelter	버스 정류장
+僅白色	白のみ	White only	흰색만
+僅透明	透明のみ	Transparent only	투명만
+儲存歷史版本	履歴に保存	Save a version	버전 저장
+兩點透視	2点透視	Two-point perspective	2점 투시
+分割數	分割数	Divisions	분할 수
+刪除控制點	制御点を削除	Delete control point	제어점 삭제
+包含向量中心線	ベクターの中心線を含める	Include vector centrelines	벡터 중심선 포함
+匯入 3D 模型	3Dモデルを読み込む	Import 3D model	3D 모델 가져오기
+匯入模型	モデルを読み込む	Import model	모델 가져오기
+匯出白底 JPEG…	白背景でJPEGを書き出し…	Export JPEG on white…	흰 배경 JPEG 내보내기…
+匯出透明 PNG…	透過PNGを書き出し…	Export transparent PNG…	투명 PNG 내보내기…
+匯出透明 TIFF…	透過TIFFを書き出し…	Export transparent TIFF…	투명 TIFF 내보내기…
+匯出透明 WebP…	透過WebPを書き出し…	Export transparent WebP…	투명 WebP 내보내기…
+區域擴縮	領域拡縮	Area scaling	영역 확대·축소
+原圖	元画像	Original	원본
+參照時包含已選圖層	選択中のレイヤーも参照	Include selected layers	선택한 레이어도 참조
+參照範圍	参照範囲	Reference scope	참조 범위
+參照設定	参照設定	Reference settings	참조 설정
+取消曲線	カーブをキャンセル	Cancel curves	곡선 취소
+只匯出目前頁的合成圖片，不保留可編輯圖層。請另外保留 IRSP 原稿。	現在のページを統合して書き出します。レイヤーを編集できるように、IRSP 原稿も保存してください。	Only the flattened current page is exported. Keep the IRSP original to edit layers.	현재 페이지만 합쳐서 내보냅니다. 레이어를 편집하려면 IRSP 원본도 보관하세요.
+右	右	Right	오른쪽
+右上	右上	Top right	오른쪽 위
+右下	右下	Bottom right	오른쪽 아래
+吸附方向	スナップ方向	Snap direction	스냅 방향
+吸附至透視尺	パース定規にスナップ	Snap to perspective ruler	퍼스자에 스냅
+啟用對稱繪製	対称描画を有効にする	Enable symmetry	대칭 그리기 사용
+固定比例	縦横比を固定	Lock aspect ratio	가로세로 비율 고정
+圓形	円形	Round	원형
+圓柱	円柱	Cylinder	원기둥
+垂直控制點	縦の制御点	Vertical control points	세로 제어점
+基準點	基準点	Anchor	기준점
+塗抹	指先	Smudge	문지르기
+塗抹剩餘部分	塗り残し部分に塗る	Paint unfilled areas	남은 부분 칠하기
+填充不透明度	塗りつぶしの不透明度	Fill opacity	채우기 불투명도
+填充工具	塗りつぶしツール	Fill tool	채우기 도구
+填充至向量中心線	ベクターの中心線で塗り止まる	Fill to vector centrelines	벡터 중심선까지 채우기
+填充追尋鄰接圖元	隣接ピクセルのみを塗りつぶす	Fill contiguous pixels	인접 픽셀만 채우기
+填滿狹窄處	細い領域にしみこむ	Fill narrow areas	좁은 영역 채우기
+套用曲線	カーブを適用	Apply curves	곡선 적용
+套索填色	投げなわ塗り	Lasso fill	올가미 채우기
+套索擦除	投げなわ消去	Lasso erase	올가미 지우기
+寬度 (px)	幅 (px)	Width (px)	너비 (px)
+封閉區域目標色	閉領域の対象色	Enclosed area target	닫힌 영역의 대상 색
+對稱尺	対称定規	Symmetry ruler	대칭자
+對稱方式	対称の種類	Symmetry type	대칭 방식
+對稱軸角度 °	対称軸の角度 °	Axis angle °	대칭축 각도 °
+工作區面板…	ワークスペースのパレット…	Workspace panels…	작업 공간 팔레트…
+左	左	Left	왼쪽
+左上	左上	Top left	왼쪽 위
+左下	左下	Bottom left	왼쪽 아래
+左右對稱	左右対称	Left–right symmetry	좌우 대칭
+已儲存歷史版本	履歴に保存しました	Version saved	버전이 저장되었습니다
+已匯入	読み込み済み	Imported	가져옴
+已達圖層上限，請先騰出一層再置入圖片	レイヤー数の上限です。レイヤーを1枚減らしてから画像を配置してください。	Layer limit reached. Free one layer before placing an image.	레이어 수가 한도에 도달했습니다. 레이어를 하나 줄인 후 이미지를 배치하세요.
+已選圖層	選択中のレイヤー	Selected layers	선택한 레이어
+平台	台座	Platform	받침대
+平面	平面	Plane	평면
+彩度 × 1000	彩度 × 1000	Chroma × 1000	채도 × 1000
+指令面板	コマンドパレット	Command palette	명령 팔레트
+指定目前顏色	描画色を指定	Use current colour	현재 색 지정
+排除文字	テキストを除外	Exclude text	텍스트 제외
+排除目前圖層	編集レイヤーを除外	Exclude current layer	현재 레이어 제외
+排除草稿	下描きを除外	Exclude drafts	밑그림 제외
+排除輔助圖層	補助レイヤーを除外	Exclude helper layers	보조 레이어 제외
+排除鎖定圖層	ロックしたレイヤーを除外	Exclude locked layers	잠긴 레이어 제외
+插值方法	補間方法	Interpolation	보간 방법
+擴縮方式	拡縮方法	Scaling method	확대·축소 방식
+放射對稱	放射対称	Radial symmetry	방사 대칭
+斜切變形	傾斜変形	Skew	기울이기
+新增 RGB 曲線	RGB カーブを追加	Add RGB curve	RGB 곡선 추가
+新增物件	オブジェクトを追加	Add object	오브젝트 추가
+方形	矩形	Square	사각형
+智慧鋪色模式	スマート下塗りのモード	Smart flats mode	스마트 밑색 모드
+曲線圖	トーンカーブ	Curve graph	곡선 그래프
+書本	本	Book	책
+替換所選模型	選択したモデルを差し替え	Replace selected model	선택한 모델 교체
+替換模型	モデルを差し替え	Replace model	모델 교체
+最濃位置	最も濃い位置まで	To darkest pixel	가장 진한 위치까지
+最近鄰	ニアレストネイバー	Nearest neighbour	최근접 이웃
+杯子	カップ	Cup	컵
+桌子	テーブル	Table	탁자
+椅子	椅子	Chair	의자
+正在儲存歷史版本	履歴に保存中	Saving version	버전 저장 중
+歷史版本…	バージョン履歴…	Version history…	버전 기록…
+每邊上限	各辺の上限	Max side length	한 변의 최대 길이
+水平控制點	横の制御点	Horizontal control points	가로 제어점
+沒有歷史版本	保存した履歴はありません	No saved versions	저장된 버전 없음
+消失點 X %	消失点 X %	Vanishing point X %	소실점 X %
+消失點 X Y（px）	消失点 X Y（px）	Vanishing point X Y (px)	소실점 X Y (px)
+消失點 Y %	消失点 Y %	Vanishing point Y %	소실점 Y %
+消除鋸齒	アンチエイリアス	Anti-aliasing	안티에일리어싱
+瀏覽歷史版本…	バージョン履歴を表示…	Browse versions…	버전 기록 보기…
+無法匯入模型	モデルを読み込めません	Could not import model	모델을 가져올 수 없습니다
+無法建立歷史版本，請另存 IRSP	履歴に保存できません。IRSP で別名保存してください。	Could not save a version. Save a separate IRSP copy.	버전을 저장할 수 없습니다. IRSP 사본으로 저장하세요.
+無法讀取，請確認格式和檔案大小	読み込めません。形式とファイルサイズを確認してください。	Could not open. Check the file format and size.	열 수 없습니다. 파일 형식과 크기를 확인하세요.
+無法載入模型，請確認格式與面數	モデルを読み込めません。形式とポリゴン数を確認してください。	Could not load model. Check the format and polygon count.	모델을 열 수 없습니다. 파일 형식과 폴리곤 수를 확인하세요.
+牆	壁	Wall	벽
+版本驗證失敗，未更動原稿	バージョンの検証に失敗しました。原稿は変更されていません。	Version check failed. The original is unchanged.	버전 확인에 실패했습니다. 원본은 변경되지 않았습니다.
+物件	オブジェクト	Object	오브젝트
+物件顏色	オブジェクトの色	Object colour	오브젝트 색
+球體	球	Sphere	구
+略過目前顏色	描画色を除外	Skip current colour	현재 색 제외
+畫布與變形	キャンバスと変形	Canvas and transform	캔버스 및 변형
+白底 JPEG	白背景 JPEG	JPEG on white	흰 배경 JPEG
+目前資料夾	現在のフォルダー	Current folder	현재 폴더
+移到畫布中心	キャンバス中央に移動	Centre on canvas	캔버스 중앙으로 이동
+移除最後提示	最後のヒントを削除	Remove last hint	마지막 힌트 삭제
+移除模型	モデルを削除	Remove model	모델 삭제
+移除物件	オブジェクトを削除	Remove object	오브젝트 삭제
+窗戶	窓	Window	창문
+立方體	立方体	Cube	정육면체
+等比縮放	縦横比を維持して拡大・縮小	Scale proportionally	비율 유지 확대·축소
+紅	赤	Red	빨강
+綠	緑	Green	초록
+網格變形	メッシュ変形	Mesh transform	메시 변형
+編輯目前 RGB 曲線	現在の RGB カーブを編集	Edit current RGB curve	현재 RGB 곡선 편집
+自由變形	自由変形	Free transform	자유 변형
+色彩空間	色空間	Colour space	색 공간
+色環與曲線	カラーサークルとトーンカーブ	Colour wheel and curves	색상환 및 곡선
+藍	青	Blue	파랑
+藏色筆	色の変化ブラシ	Value glaze brush	명도 유지 채색 브러시
+補色筆刷尺寸	塗り残しブラシのサイズ	Touch-up brush size	남은 부분 칠하기 브러시 크기
+解析度 (dpi)	解像度 (dpi)	Resolution (dpi)	해상도 (dpi)
+解除底色連結	下塗りのリンクを解除	Unlink flats	밑색 연결 해제
+解除選區手繪保護	選択範囲の手描き保護を解除	Unprotect hand-painted details in selection	선택 영역의 손그림 보호 해제
+記憶體預算	メモリ使用量の上限	Memory budget	메모리 사용 한도
+調整後	調整後	After	조정 후
+調整消失點	消失点を調整	Adjust vanishing point	소실점 조정
+請確認格式與選取物件。上限為 8 MiB、32,768 個頂點及 49,152 個三角形。	形式と選択中のオブジェクトを確認してください。上限は 8 MiB、頂点 32,768 個、三角形 49,152 枚です。	Check format and selected object. Limits are 8 MiB, 32,768 vertices and 49,152 triangles.	형식과 선택한 오브젝트를 확인하세요. 최대 8 MiB, 정점 32,768개, 삼각형 49,152개까지 지원합니다.
+請選擇 32 MiB 內的 PNG、JPEG、WebP 或 TIFF	32 MiB 以下の PNG、JPEG、WebP、TIFF を選択してください。	Choose a PNG, JPEG, WebP or TIFF up to 32 MiB.	32 MiB 이하의 PNG, JPEG, WebP 또는 TIFF를 선택하세요.
+請選擇 8 MiB 內的 OBJ 或 GLB	8 MiB 以下の OBJ または GLB を選択してください。	Choose an OBJ or GLB up to 8 MiB.	8 MiB 이하의 OBJ 또는 GLB를 선택하세요.
+變更圖像解析度	画像解像度を変更	Change image resolution	이미지 해상도 변경
+變更畫布尺寸	キャンバスサイズを変更	Change canvas size	캔버스 크기 변경
+起筆側防溢	描き始めた側だけに描画	Stay on starting side	시작한 쪽에서만 칠하기
+輸出	書き出し	Export	내보내기
+透明 PNG	透過 PNG	Transparent PNG	투명 PNG
+透明 TIFF	透過 TIFF	Transparent TIFF	투명 TIFF
+透明 WebP	透過 WebP	Transparent WebP	투명 WebP
+透明與白	透明と白	Transparent and white	투명 및 흰색
+透視尺	パース定規	Perspective ruler	퍼스자
+透視方式	透視図法	Perspective type	투시 방식
+透視變形	遠近変形	Perspective transform	원근 변형
+透過照片設定姿勢…	写真からポーズを設定…	Set pose from photo…	사진으로 포즈 설정…
+通道	チャンネル	Channel	채널
+選擇單人照片，檔案上限 32 MiB。每邊 32 至 8,192 px，總面積不超過 1,600 萬像素。	1人が写った写真を選択してください。32 MiB 以下、各辺 32～8,192 px、総画素数 1,600 万以下。	Choose a photo of one person, up to 32 MiB. Each side must be 32–8,192 px, with at most 16 million pixels in total.	한 명이 나온 사진을 선택하세요. 최대 32 MiB, 한 변당 32~8,192 px, 총 1,600만 픽셀 이하입니다.
+選擇物件	オブジェクトを選択	Select object	오브젝트 선택
+還原到新草稿，保留目前草稿與歷史版本。	新しい下描きに復元します。現在の下描きと履歴は残ります。	Restore as a new draft. Keep the current draft and saved versions.	새 초안으로 복원합니다. 현재 초안과 기존 버전은 유지됩니다.
+重設所有曲線	すべてのカーブをリセット	Reset all curves	모든 곡선 초기화
+重設此通道	このチャンネルをリセット	Reset this channel	현재 채널 초기화
+重設透視尺	パース定規をリセット	Reset perspective ruler	퍼스자 초기화
+重設進階取樣設定	詳細な参照設定をリセット	Reset advanced sampling	고급 샘플링 설정 초기화
+鏡射	鏡映	Mirror	반사
+長椅	ベンチ	Bench	벤치
+防溢擴縮	はみ出し防止の領域拡縮	Boundary expansion	넘침 방지 영역 확대·축소
+防溢筆刷	はみ出し防止ブラシ	Stay-in-lines brush	넘침 방지 브러시
+防溢顏色誤差	はみ出し防止の色の誤差	Boundary colour tolerance	넘침 방지 색 허용 오차
+階梯	階段	Stairs	계단
+雙三次	バイキュービック	Bicubic	바이큐빅
+雙線性	バイリニア	Bilinear	쌍선형
+雨傘	傘	Umbrella	우산
+面積平均	面積平均	Area average	면적 평균
+預覽	プレビュー	Preview	미리 보기
+顏色誤差	色の誤差	Colour tolerance	색 허용 오차
+顯示對稱軸	対称軸を表示	Show symmetry axes	대칭축 표시
+顯示透視線	パース線を表示	Show perspective lines	투시선 표시
+飽和度	彩度	Saturation	채도
+高度 (px)	高さ (px)	Height (px)	높이 (px)
+魔術棒追尋鄰接圖元	自動選択で隣接ピクセルをたどる	Select contiguous pixels with magic wand	자동 선택으로 인접 픽셀만 선택
+魚眼半徑 %	魚眼半径 %	Fisheye radius %	어안 반경 %
+魚眼視角 °	魚眼の視野角 °	Fisheye field of view °	어안 시야각 °
+魚眼透視	魚眼パース	Fisheye perspective	어안 투시
+另存 IRSP 時會在本機保留最近 12 份自動版本。手動版本不會自動清除。開啟舊版時會建立副本。	IRSP の別名保存時に、自動保存した最新の12件をこの端末に残します。手動で保存した履歴は削除されません。以前のバージョンはコピーとして開きます。	Saving an IRSP copy keeps the latest 12 automatic versions on this device. Manual versions stay until deleted. Earlier versions open as copies.	IRSP 사본을 저장할 때 최근 자동 버전 12개가 이 기기에 보관됩니다. 수동으로 저장한 버전은 자동 삭제되지 않습니다. 이전 버전은 사본으로 열립니다.
+在 Finder 中顯示	Finder に表示	Show in Finder	Finder에서 보기
+尚無歷史版本	履歴はまだありません	No versions yet	아직 저장된 버전 없음
+已另存 IRSP，但未能建立歷史版本	IRSP の別名保存は完了しましたが、履歴に保存できませんでした。	IRSP copy saved. Version history could not be updated.	IRSP 사본은 저장했지만 버전 기록을 만들 수 없습니다.
+已指派給	割り当て済み	Assigned to	이미 할당됨
+常用筆刷	お気に入りのブラシ	Favourite brushes	즐겨찾는 브러시
+復原草稿	下書きを復元	Recover draft	초안 복구
+手動	手動	Manual	수동
+未能儲存筆刷偏好	ブラシ設定を保存できませんでした。	Could not save brush preferences.	브러시 설정을 저장할 수 없습니다.
+未設定	未設定	Not set	미설정
+此版本已變更、遺失或毀損。目前畫布已保留。	このバージョンは変更、削除、または破損しています。現在のキャンバスはそのままです。	This version was changed, lost or damaged. Your current canvas is unchanged.	이 버전이 변경되었거나 유실 또는 손상되었습니다. 현재 캔버스는 그대로 유지됩니다.
+歷史版本	バージョン履歴	Version history	버전 기록
+混合模式	合成モード	Blending mode	합성 모드
+請按下新快捷鍵	新しいショートカットキーを押してください	Press the new shortcut	새 단축키를 누르세요
+請確認暫存空間與資料夾權限。	一時保存用の空き容量とフォルダーのアクセス権を確認してください。	Check available temporary space and folder permissions.	임시 저장 공간과 폴더 권한을 확인하세요.
+請選擇能確認為空白的新檔案	空であることを確認できる新規ファイルを選択してください。	Choose a new file that can be verified as empty.	비어 있는지 확인할 수 있는 새 파일을 선택하세요.
+重設全部快捷鍵？	すべてのショートカットキーをリセットしますか？	Reset all shortcuts?	모든 단축키를 초기화할까요?
+（歷史副本）	（履歴のコピー）	(version copy)	(버전 사본)
+JPEG 採有損壓縮，透明區域將轉為白色。	JPEG は非可逆圧縮です。透明部分は白になります。	JPEG uses lossy compression. Transparent areas become white.	JPEG는 손실 압축을 사용합니다. 투명한 부분은 흰색으로 변환됩니다.
+☆ 常用筆刷	☆ お気に入りのブラシ	☆ Favourite brushes	☆ 즐겨찾는 브러시
+匯出收藏筆刷組…	お気に入りのブラシセットを書き出し…	Export favourite brush set…	즐겨찾는 브러시 세트 내보내기…
+取消收藏	お気に入りから削除	Remove from favourites	즐겨찾기에서 제거
+只能匯出允許再散布的內建或自製筆刷。	再配布が許可された標準ブラシまたは自作ブラシのみ書き出せます。	Only built-in or custom brushes licensed for redistribution can be exported.	재배포가 허용된 기본 브러시나 직접 만든 브러시만 내보낼 수 있습니다.
+收藏目前筆刷	現在のブラシをお気に入りに追加	Add current brush to favourites	현재 브러시를 즐겨찾기에 추가
+整理收藏	お気に入りを整理	Organise favourites	즐겨찾기 관리
+移除目前筆刷…	現在のブラシを削除…	Remove current brush…	현재 브러시 삭제…
+重新命名目前筆刷…	現在のブラシの名前を変更…	Rename current brush…	현재 브러시 이름 바꾸기…
+匯出筆刷組	ブラシセットを書き出し	Export brush set	브러시 세트 내보내기
+無法使用本機筆刷庫	端末のブラシライブラリを使用できません	Local brush library unavailable	기기 브러시 라이브러리를 사용할 수 없습니다
+無法加入收藏	お気に入りに追加できません	Could not add to favourites	즐겨찾기에 추가할 수 없습니다
+無法載入本機筆刷庫	端末のブラシライブラリを読み込めません	Could not load local brush library	기기 브러시 라이브러리를 열 수 없습니다
+移除收藏	お気に入りから削除	Remove from favourites	즐겨찾기에서 제거
+筆刷設定尚未儲存	ブラシ設定は未保存です	Brush settings are unsaved	브러시 설정이 저장되지 않았습니다
+這個階段還沒有收藏	この工程のお気に入りはまだありません	No favourites for this stage yet	이 단계에는 아직 즐겨찾기가 없습니다
+這支筆刷無法使用	このブラシは使用できません	This brush is unavailable	이 브러시를 사용할 수 없습니다
+以照片設定姿勢	写真からポーズを設定	Set pose from photo	사진으로 포즈 설정
+全部還原預設	すべて初期設定に戻す	Restore all defaults	모두 기본값으로 복원
+快捷鍵衝突	ショートカットキーの重複	Shortcut conflict	단축키 충돌
+快捷鍵設定	ショートカットキー設定	Shortcut settings	단축키 설정
+快捷鍵設定…	ショートカットキー設定…	Shortcut settings…	단축키 설정…
+手動標記 · 拖曳關節對齊照片	手動配置 · 関節をドラッグして写真に合わせてください	Manual placement · Drag joints to match the photo	수동 배치 · 사진에 맞게 관절을 드래그하세요
+無法使用此快捷鍵	このショートカットキーは使用できません	This shortcut is unavailable	이 단축키는 사용할 수 없습니다
+無法讀取照片	写真を読み込めません	Could not open photo	사진을 열 수 없습니다
+自動定位 · 請確認關節位置	自動配置 · 関節の位置を確認してください	Automatic placement · Check joint positions	자동 배치 · 관절 위치를 확인하세요
+請調整重疊的關節，或檢查圖層限制	重なった関節を調整するか、レイヤー数の上限を確認してください	Adjust overlapping joints or check the layer limit	겹치는 관절을 조정하거나 레이어 수 제한을 확인하세요
+請選擇其他鍵位，並保留系統快捷鍵。	システムのショートカットキーを避け、別のキーを選んでください。	Choose another key and keep system shortcuts free.	시스템 단축키와 겹치지 않는 다른 키를 선택하세요.
+選擇指令，輸入一個英數鍵或符號。留空可解除綁定。	コマンドを選び、英数字か記号を1文字入力してください。空欄で割り当てを解除します。	Choose a command and enter a letter, number or symbol. Leave it blank to unassign.	명령을 선택하고 영문자, 숫자 또는 기호 한 개를 입력하세요. 비워 두면 할당이 해제됩니다.
+上一份文件	前のドキュメント	Previous document	이전 문서
+下一份文件	次のドキュメント	Next document	다음 문서
+中斷時的草稿	中断時の下書き	Drafts from interrupted sessions	중단 시점의 초안
+依視窗寬度調整	ウィンドウ幅に合わせる	Fit to window width	창 너비에 맞춤
+保留復原稿並關閉	復元データを残して閉じる	Keep recovery draft and close	복구 파일을 유지하고 닫기
+保留的復原稿可在「檔案」選單開啟。放棄修改會刪除這些文件的本次復原稿。	復元データは［ファイル］メニューから開けます。変更を破棄すると、これらのドキュメントの今回の復元データが削除されます。	Open saved recovery drafts from the File menu. Discarding changes deletes this session’s recovery drafts for these documents.	저장한 복구 파일은 파일 메뉴에서 열 수 있습니다. 변경 사항을 버리면 이번 작업에서 만든 해당 문서의 복구 파일이 삭제됩니다.
+儲存空間不足，請另存至其他位置	空き容量が不足しています。別の場所に保存してください	Not enough space. Save a copy elsewhere.	저장 공간이 부족합니다. 다른 위치에 저장하세요.
+切換文件	ドキュメントを切り替え	Switch document	문서 전환
+切換文件…	ドキュメントを切り替え…	Switch document…	문서 전환…
+右對齊	右揃え	Align right	오른쪽 정렬
+命令列	コマンドバー	Command bar	커맨드 바
+單欄	1列	Single column	한 열
+工具列	ツールバー	Toolbar	도구 모음
+工具屬性	ツールプロパティ	Tool properties	도구 속성
+左對齊	左揃え	Align left	왼쪽 정렬
+左欄寬度（0 自動）	左列の幅（0 で自動）	Left column width (0 for auto)	왼쪽 열 너비(0은 자동)
+換行寬度 px	折り返し幅 (px)	Wrap width (px)	줄 바꿈 너비(px)
+文件分頁	ドキュメントタブ	Document tabs	문서 탭
+斜體	斜体	Italic	기울임꼴
+最多同時開啟四份文件	同時に開けるドキュメントは4件までです	Open up to four documents at once	문서는 동시에 네 개까지 열 수 있습니다
+有尚未另存的修改	未保存の変更があります	Unsaved changes	저장하지 않은 변경 사항이 있습니다
+未切換文件，原稿已保留	切り替えを中止しました。元のドキュメントを保持しています	Document switch cancelled. The original is unchanged.	문서 전환을 취소했습니다. 원본은 그대로 유지됩니다.
+狀態列	ステータスバー	Status bar	상태 표시줄
+畫布索引標籤	キャンバスタブ	Canvas tabs	캔버스 탭
+窄視窗會優先保留畫布空間。	ウィンドウが狭い場合はキャンバスの表示領域を優先します。	Narrow windows prioritise canvas space.	창이 좁으면 캔버스 공간을 우선 확보합니다.
+色板	カラーセット	Colour set	팔레트
+色環	カラーサークル	Colour wheel	색상환
+行距 %	行間 (%)	Line spacing (%)	줄 간격(%)
+請先關閉一份文件，再開啟新的稿件。	新しい原稿を開く前に、ドキュメントを1件閉じてください。	Close a document before opening another.	새 원고를 열려면 먼저 문서를 하나 닫으세요.
+請先關閉一份文件，草稿會保留在本機	先にドキュメントを1件閉じてください。下書きは端末に残ります	Close a document first. Its draft stays on this device.	먼저 문서를 하나 닫으세요. 초안은 기기에 남습니다.
+選擇復原版本，開啟為新草稿	復元するバージョンを選んで新しい下書きとして開く	Select a version to recover as a new draft	복구할 버전을 선택해 새 초안으로 열기
+還原面板配置	パレット配置をリセット	Reset panel layout	패널 배치 초기화
+還原預設面板	初期設定のパレットに戻す	Restore default panels	기본 패널 복원
+開啟中的文件	開いているドキュメント	Open documents	열린 문서
+關閉後保留本機草稿，但不保留復原步驟。	閉じると下書きは端末に残りますが、取り消し履歴は消去されます。	Closing keeps the local draft but clears its undo history.	닫으면 초안은 기기에 남지만 실행 취소 기록은 지워집니다.
+關閉文件	ドキュメントを閉じる	Close document	문서 닫기
+關閉目前文件	現在のドキュメントを閉じる	Close current document	현재 문서 닫기
+雙欄	2列	Two columns	두 열
+面板配置	パレット配置	Panel layout	패널 배치
+面板配置…	パレット配置…	Panel layout…	패널 배치…
+其他命令	その他のコマンド	Other commands	기타 명령

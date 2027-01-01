@@ -7,6 +7,7 @@ use std::{
     io::{self, Read, Write},
 };
 
+
 const FILE: &str = "stage-brushes-v1.json";
 const LIMIT: usize = 24;
 const BYTES: u64 = 2 * 1024 * 1024;
@@ -18,16 +19,7 @@ pub(super) struct Shelf {
     entries: Book,
 }
 
-type Names = [&'static str; 5];
-fn tr(l: Lang, s: Names) -> &'static str {
-    s[match l {
-        Lang::Zh => 0,
-        Lang::ZhHans => 1,
-        Lang::Ja => 2,
-        Lang::En => 3,
-        Lang::Ko => 4,
-    }]
-}
+use irism_core::workbench::workflow::{ART, COMIC, practice, stages, tr};
 pub(crate) fn title(l: Lang) -> &'static str {
     tr(
         l,
@@ -41,103 +33,6 @@ pub(crate) fn title(l: Lang) -> &'static str {
     )
 }
 
-// Stable semantic keys keep comics and illustrations independent even for
-// common stages. Indices are only used to cross the current workflow UI.
-const ART: [(&str, Names); 7] = [
-    ("art.compose", ["構圖", "构图", "構図", "Compose", "구도"]),
-    ("art.draft", ["草稿", "草稿", "ラフ", "Sketch", "스케치"]),
-    (
-        "art.cleanup",
-        ["清稿", "清稿", "清書", "Clean lines", "선 정리"],
-    ),
-    ("art.flats", ["底色", "底色", "下塗り", "Flats", "밑색"]),
-    ("art.color", ["上色", "上色", "彩色", "Colour", "채색"]),
-    (
-        "art.lighting",
-        ["光影", "光影", "光と影", "Light", "빛과 그림자"],
-    ),
-    ("art.polish", ["打磨", "打磨", "仕上げ", "Polish", "마무리"]),
-];
-const COMIC: [(&str, Names); 6] = [
-    ("comic.pages", ["分頁", "分页", "ページ", "Pages", "페이지"]),
-    (
-        "comic.frames",
-        ["分格", "分格", "コマ割り", "Panels", "칸 나누기"],
-    ),
-    ("comic.draft", ART[1].1),
-    ("comic.cleanup", ART[2].1),
-    (
-        "comic.dialogue",
-        ["對白", "对白", "セリフ", "Dialogue", "대사"],
-    ),
-    ("comic.tone", ["網點", "网点", "トーン", "Tone", "스크린톤"]),
-];
-fn stages(kind: WorkflowKind) -> &'static [(&'static str, Names)] {
-    match kind {
-        WorkflowKind::Blank => &[],
-        WorkflowKind::Illustration => &ART,
-        WorkflowKind::Comic => &COMIC,
-    }
-}
-// The tutor accepts free text; use an editable, localised painting task
-// rather than handing it a UI heading such as "Pages" or "Colour".
-fn practice(l: Lang, key: &str) -> &'static str {
-    tr(
-        l,
-        match key {
-            "art.compose" | "comic.pages" => [
-                "草稿的大明暗",
-                "草稿的大明暗",
-                "ラフの明暗",
-                "Sketch light and dark masses",
-                "스케치 명암",
-            ],
-            "art.draft" | "comic.draft" => ["草稿", "草稿", "ラフ", "Sketch", "스케치"],
-            "art.cleanup" | "comic.cleanup" | "comic.frames" | "comic.dialogue" => [
-                "清理線稿",
-                "清理线稿",
-                "線画を清書",
-                "Clean up line art",
-                "선화 정리",
-            ],
-            "art.flats" => [
-                "大面積鋪底色",
-                "大面积铺底色",
-                "広い面の下塗り",
-                "Block in flat colour",
-                "넓은 면 밑색",
-            ],
-            "art.color" => [
-                "用冷暖色塑造體積",
-                "用冷暖色塑造体积",
-                "色味で立体感を描く",
-                "Model with warm and cool tints",
-                "색온도로 입체감 표현",
-            ],
-            "art.lighting" => [
-                "塑造明暗分組",
-                "塑造明暗分组",
-                "陰影付け",
-                "Shading",
-                "명암",
-            ],
-            "comic.tone" => [
-                "細化顆粒肌理",
-                "细化颗粒肌理",
-                "粒の質感を仕上げる",
-                "Detail the grain",
-                "입자 디테일",
-            ],
-            _ => [
-                "細化高光",
-                "细化高光",
-                "ハイライトの仕上げ",
-                "Finishing highlights",
-                "하이라이트 마무리",
-            ],
-        },
-    )
-}
 fn same(a: &StoredBrush, b: &StoredBrush) -> bool {
     a.tool == b.tool
         && a.library_id == b.library_id

@@ -63,6 +63,20 @@ pub(super) struct Wheel {
 }
 
 impl Wheel {
+    #[cfg(feature = "experimental-workspace")]
+    pub(super) fn display_base(&self) -> Rgb {
+        self.space.to_display(self.pick.base)
+    }
+    #[cfg(feature = "experimental-workspace")]
+    pub(super) fn suggest(&mut self, display: Rgb) -> bool {
+        let base = self.pick.base;
+        if self.gesture.is_some() || !self.select(display, None) {
+            return false;
+        }
+        self.pick.base = base;
+        true
+    }
+
     pub(super) fn new(doc: &Snapshot) -> Self {
         let space = ColourSpace::new(doc);
         let working = [32, 51, 72];
@@ -278,6 +292,12 @@ impl Wheel {
         });
         self.frame = frame;
         self.frame.as_ptr()
+    }
+    #[cfg(feature = "experimental-workspace")]
+    pub(super) fn trim(&mut self) {
+        self.invalidate();
+        self.frame = Vec::new();
+        self.samples = Vec::new();
     }
     fn invalidate(&mut self) {
         if let Some(job) = &self.job {

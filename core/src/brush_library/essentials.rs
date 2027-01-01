@@ -286,6 +286,13 @@ fn essentials(lang: Lang) -> Result<BrushPack> {
 }
 
 impl BrushLibrary {
+    /// The experimental hosts render the same stock materials without
+    /// installing them or opening the desktop user's brush database.
+    #[cfg(feature = "experimental-workspace")]
+    pub(crate) fn workspace_essentials() -> Result<BrushPack> {
+        essentials(Lang::Zh)
+    }
+
     /// Seed each workspace once. The marker and all brush rows commit together.
     /// Deleting or editing a preset is permanent, including across upgrades.
     pub fn install_essentials(&mut self, lang: Lang) -> Result<Vec<i64>> {

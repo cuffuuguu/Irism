@@ -1,0 +1,23 @@
+[
+  {"group":"對稱尺","title":"啟用對稱繪製","kind":"toggle","op":1500},
+  {"group":"對稱尺","title":"對稱方式","kind":"choice","op":1501,"options":["鏡射","放射對稱","交替鏡射"]},
+  {"group":"對稱尺","title":"分割數","kind":"range","op":1502,"min":2,"max":12,"step":1},
+  {"group":"對稱尺","title":"對稱軸角度 °","kind":"range","op":1503,"min":0,"max":359,"step":1},
+  {"group":"對稱尺","title":"中心 X %","kind":"range","op":1504,"min":0,"max":100,"step":1},
+  {"group":"對稱尺","title":"中心 Y %","kind":"range","op":1505,"min":0,"max":100,"step":1},
+  {"group":"對稱尺","title":"移到畫布中心","kind":"command","op":1506},
+  {"group":"對稱尺","title":"顯示對稱軸","kind":"toggle","op":1507},
+  {"group":"對稱尺","title":"左右對稱","kind":"command","op":1508},
+  {"group":"對稱尺","title":"上下對稱","kind":"command","op":1509},
+  {"group":"透視尺","title":"透視方式","kind":"choice","op":1510,"options":["一點透視","兩點透視","三點透視","魚眼透視"]},
+  {"group":"透視尺","title":"吸附至透視尺","kind":"toggle","op":1511},
+  {"group":"透視尺","title":"吸附方向","kind":"choice","op":1512,"options":["依起筆方向","A","B","C"]},
+  {"group":"透視尺","title":"顯示透視線","kind":"toggle","op":1513},
+  {"group":"透視尺","title":"調整消失點","kind":"choice","op":1514,"options":["A","B","C"]},
+  {"group":"透視尺","title":"消失點 X %","kind":"range","op":1515,"min":0,"max":100,"step":1},
+  {"group":"透視尺","title":"消失點 Y %","kind":"range","op":1516,"min":0,"max":100,"step":1},
+  {"group":"透視尺","title":"消失點 X Y（px）","kind":"text","op":1517},
+  {"group":"透視尺","title":"魚眼視角 °","kind":"range","op":1518,"min":30,"max":180,"step":1},
+  {"group":"透視尺","title":"魚眼半徑 %","kind":"range","op":1519,"min":5,"max":150,"step":1},
+  {"group":"透視尺","title":"重設透視尺","kind":"command","op":1520}
+]

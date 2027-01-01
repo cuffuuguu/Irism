@@ -172,99 +172,6 @@ impl Context {
     }
 }
 
-/// Keep combining marks, variation selectors and joined emoji in their base's cell.
-/// Horizontal runs are handed to Windows intact, even when the script is mixed.
-fn clusters(s: &str) -> Vec<&str> {
-    let mut out = vec![];
-    let mut start = 0;
-    let mut joined = false;
-    for (i, c) in s.char_indices() {
-        let continuation = joined
-            || matches!(c,
-            '\u{0300}'..='\u{036f}'|'\u{3099}'|'\u{309a}'|'\u{200d}'|'\u{fe00}'..='\u{fe0f}'|
-            '\u{1f3fb}'..='\u{1f3ff}'|'\u{e0100}'..='\u{e01ef}');
-        if i != 0 && !continuation {
-            out.push(&s[start..i]);
-            start = i;
-        }
-        joined = c == '\u{200d}';
-    }
-    if start < s.len() {
-        out.push(&s[start..]);
-    }
-    out
-}
-
-fn breaks_after(a: &str, b: &str) -> bool {
-    let ca = a.chars().next().unwrap_or(' ');
-    let cb = b.chars().next().unwrap_or(' ');
-    !("（「『【〈《([“‘".contains(ca)
-        || "、。；，：？！）」』】〉》…‥ーぁぃぅぇぉっゃゅょァィゥェォッャュョ,.!?)]”’"
-            .contains(cb)
-        || ca.is_ascii_alphanumeric() && cb.is_ascii_alphanumeric())
-}
-
-unsafe fn wrap<'a>(ctx: &Context, t: &TextBlock, input: &'a str) -> Option<Vec<Vec<&'a str>>> {
-    let mut lines = vec![];
-    for para in input.split('\n') {
-        let chars = clusters(para);
-        if t.wrap == 0 || chars.len() <= 1 {
-            lines.push(chars);
-            continue;
-        }
-        let cumulative = if t.vertical {
-            (0..=chars.len())
-                .map(|i| i as i32 * t.size as i32)
-                .collect::<Vec<_>>()
-        } else {
-            let units: Vec<u16> = para.encode_utf16().collect();
-            let mut advances = vec![0; units.len() + 1];
-            let mut s = SIZE::default();
-            let mut count = 0;
-            if GetTextExtentExPointW(
-                ctx.dc,
-                units.as_ptr(),
-                units.len() as i32,
-                i32::MAX,
-                &mut count,
-                advances[1..].as_mut_ptr(),
-                &mut s,
-            ) == 0
-            {
-                return None;
-            }
-            let mut at = 0;
-            let mut values = vec![0];
-            for c in &chars {
-                at += c.encode_utf16().count();
-                values.push(advances[at]);
-            }
-            values
-        };
-        let mut start = 0;
-        while start < chars.len() {
-            let mut end = start + 1;
-            let mut last_break = None;
-            while end < chars.len() {
-                if breaks_after(chars[end - 1], chars[end]) {
-                    last_break = Some(end);
-                }
-                if cumulative[end + 1] - cumulative[start] > t.wrap as i32 {
-                    end = last_break.unwrap_or(end);
-                    break;
-                }
-                end += 1;
-            }
-            lines.push(chars[start..end].to_vec());
-            start = end;
-            while start < chars.len() && chars[start] == " " {
-                start += 1;
-            }
-        }
-    }
-    Some(lines)
-}
-
 pub(crate) fn mask(t: &TextBlock) -> Option<GlyphMask> {
     if !t.valid() {
         return None;
@@ -275,72 +182,50 @@ pub(crate) fn mask(t: &TextBlock) -> Option<GlyphMask> {
         if GetTextMetricsW(ctx.dc, &mut metric) == 0 {
             return None;
         }
-        let em = t.size as i32;
-        let line_step = ((em * t.leading as i32 + 50) / 100).max(1);
-        let text = t
-            .content
-            .replace("\r\n", "\n")
-            .replace('\r', "\n")
-            .replace('\t', "    ");
-        let lines = wrap(&ctx, t, &text)?;
-        let mut runs = vec![];
-        let mut longest = t.wrap as i32;
-        for line in &lines {
-            let (units, width) = if t.vertical {
-                (vec![], line.len() as i32 * em)
-            } else {
-                let text: Vec<_> = line.concat().encode_utf16().collect();
-                let width = ctx.width(&text)?;
-                (text, width)
-            };
-            longest = longest.max(width);
-            runs.push((units, width));
-        }
-        let cross_size = (lines.len() as i32 - 1)
-            .checked_mul(line_step)?
-            .checked_add(if t.vertical { em } else { metric.tmHeight })?;
-        let margin = (em / 2).max(4);
-        let (across, down) = if t.vertical {
-            (cross_size, longest)
-        } else {
-            (longest, cross_size)
-        };
-        let (w, h) = (
-            across.checked_add(margin * 2)?,
-            down.checked_add(margin * 2)?,
-        );
-        let outline = t.stroke as i32 * 2;
-        if !(1..=32766).contains(&w)
-            || !(1..=32766).contains(&h)
-            || ((w + outline) as usize) * ((h + outline) as usize) > TEXT_PIXELS
-        {
-            return None;
-        }
-        let bits = ctx.surface(w, h)?;
-        for (i, (units, length)) in runs.into_iter().enumerate() {
-            let offset = match t.align {
-                TextAlign::Start => 0,
-                TextAlign::Center => (longest - length) / 2,
-                TextAlign::End => longest - length,
-            };
-            if t.vertical {
-                let x = margin + (lines.len() - 1 - i) as i32 * line_step;
-                for (j, c) in lines[i].iter().enumerate() {
-                    let unit = ctx.vertical_form(c);
-                    let dx = (em - ctx.width(&unit)?) / 2;
-                    let y = margin + offset + j as i32 * em + (em - metric.tmHeight) / 2;
-                    if TextOutW(ctx.dc, x + dx, y, unit.as_ptr(), unit.len() as i32) == 0 {
-                        return None;
-                    }
+        use irism_core::workbench::typography::{Limits, Metrics, plan};
+        let layout = plan(
+            t,
+            Metrics {
+                height: metric.tmHeight,
+                ascent: metric.tmAscent,
+            },
+            Limits::DESKTOP,
+            |units, advances| {
+                if let Some(advances) = advances {
+                    let mut size = SIZE::default();
+                    let mut count = 0;
+                    (GetTextExtentExPointW(
+                        ctx.dc,
+                        units.as_ptr(),
+                        units.len() as i32,
+                        i32::MAX,
+                        &mut count,
+                        advances.as_mut_ptr(),
+                        &mut size,
+                    ) != 0)
+                        .then_some(size.cx.max(0))
+                } else {
+                    ctx.width(units)
                 }
-            } else if !units.is_empty()
-                && TextOutW(
-                    ctx.dc,
-                    margin + offset,
-                    margin + i as i32 * line_step,
-                    units.as_ptr(),
-                    units.len() as i32,
-                ) == 0
+            },
+        )?;
+        let (w, h, margin) = (layout.width, layout.height, layout.margin);
+        let bits = ctx.surface(w, h)?;
+        for run in layout.runs {
+            let (units, x) = if t.vertical {
+                let unit = ctx.vertical_form(&run.text);
+                let dx = (i32::from(t.size) - ctx.width(&unit)?) / 2;
+                (unit, run.x + dx)
+            } else {
+                (run.text.encode_utf16().collect(), run.x)
+            };
+            if TextOutW(
+                ctx.dc,
+                x,
+                run.baseline - metric.tmAscent,
+                units.as_ptr(),
+                units.len() as i32,
+            ) == 0
             {
                 return None;
             }

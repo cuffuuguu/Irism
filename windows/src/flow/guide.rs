@@ -8,54 +8,11 @@ mod studies;
 mod model_pose;
 pub(crate) mod narrative;
 
-const WORKFLOWS: [(&str, WorkflowKind); 3] = [
-    ("desk.guide.illustration", WorkflowKind::Illustration),
-    ("desk.guide.comic", WorkflowKind::Comic),
-    ("desk.guide.blank", WorkflowKind::Blank),
-];
-const COMIC: [&str; 6] = [
-    "desk.guide.pages",
-    "desk.guide.frames",
-    "desk.guide.draft",
-    "desk.guide.cleanup",
-    "desk.guide.dialogue",
-    "desk.guide.tone",
-];
-fn steps(kind: WorkflowKind) -> &'static [&'static str] {
-    match kind {
-        WorkflowKind::Blank => &[],
-        WorkflowKind::Illustration => &ILLUSTRATION,
-        WorkflowKind::Comic => &COMIC,
-    }
-}
-fn five(l: Lang, labels: [&'static str; 5]) -> &'static str {
-    labels[match l {
-        Lang::Zh => 0,
-        Lang::ZhHans => 1,
-        Lang::Ja => 2,
-        Lang::En => 3,
-        Lang::Ko => 4,
-    }]
-}
 
-const ILLUSTRATION: [&str; 7] = [
-    "desk.guide.compose",
-    "desk.guide.draft",
-    "desk.guide.cleanup",
-    "desk.guide.flats",
-    "desk.guide.color",
-    "desk.guide.lighting",
-    "desk.guide.polish",
-];
-const OPTIONS: [&str; 7] = [
-    "desk.guide.step.0",
-    "desk.guide.step.1",
-    "desk.guide.step.2",
-    "desk.guide.step.3",
-    "desk.guide.step.4",
-    "desk.guide.step.5",
-    "desk.guide.step.6",
-];
+use irism_core::workbench::workflow::{
+    self, ART_STEPS as ILLUSTRATION, OPTIONS, WORKFLOWS, steps, tr as five,
+};
+
 
 #[derive(Default, Clone, Copy)]
 struct Progress {
@@ -120,19 +77,10 @@ impl Guide {
     fn previous(&self, d: &Snapshot) -> Option<usize> {
         let enabled = self.enabled(d.workflow());
         let from = self.suggested(d).unwrap_or(enabled.len());
-        (0..from).rev().find(|&i| enabled[i])
+        workflow::previous(&enabled, from)
     }
     fn enabled(&self, kind: WorkflowKind) -> Vec<bool> {
-        match kind {
-            WorkflowKind::Blank => vec![],
-            WorkflowKind::Illustration => {
-                let mut flags = vec![self.values || self.steps[0] || self.steps[1]];
-                flags.extend_from_slice(&self.steps[2..]);
-                flags.extend_from_slice(&self.painting);
-                flags
-            }
-            WorkflowKind::Comic => self.comic_steps.to_vec(),
-        }
+        workflow::enabled(kind, self.values, self.steps, self.painting, self.comic_steps)
     }
     fn hide(&mut self, id: u128, session: &Path, hide: bool) {
         self.hidden
@@ -199,7 +147,7 @@ impl Guide {
             p.next
         } else if d.workflow() == WorkflowKind::Comic {
             if matches!(p.next, 1 | 2) {
-                return (p.next..COMIC.len()).find(|&i| self.comic_steps[i]);
+                return workflow::next(&self.comic_steps, p.next);
             }
             if d.cleanup_index(current).is_some() {
                 p.next.max(4)
@@ -233,23 +181,10 @@ impl Guide {
             0
         };
         let enabled = self.enabled(d.workflow());
-        (next..enabled.len()).find(|&i| enabled[i])
+        workflow::next(&enabled, next)
     }
     fn name(key: &str, l: Lang) -> &'static str {
-        match key {
-            "desk.guide.compose" => five(l, ["構圖", "构图", "構図", "Compose", "구도"]),
-            "desk.guide.color" => five(l, ["上色", "上色", "彩色", "Colour", "채색"]),
-            "desk.guide.lighting" => five(l, ["光影", "光影", "光と影", "Light", "빛과 그림자"]),
-            "desk.guide.polish" => five(l, ["打磨", "打磨", "仕上げ", "Polish", "마무리"]),
-            "desk.guide.draft" => five(l, ["草稿", "草稿", "ラフ", "Sketch", "스케치"]),
-            "desk.guide.cleanup" => five(l, ["清稿", "清稿", "清書", "Clean lines", "선 정리"]),
-            "desk.guide.flats" => five(l, ["底色", "底色", "下塗り", "Flats", "밑색"]),
-            "desk.guide.pages" => five(l, ["分頁", "分页", "ページ", "Pages", "페이지"]),
-            "desk.guide.frames" => five(l, ["分格", "分格", "コマ割り", "Panels", "칸 나누기"]),
-            "desk.guide.dialogue" => five(l, ["對白", "对白", "セリフ", "Dialogue", "대사"]),
-            "desk.guide.tone" => five(l, ["網點", "网点", "トーン", "Tone", "스크린톤"]),
-            _ => unreachable!(),
-        }
+        workflow::guide_title(key, l).expect("registered workflow step")
     }
 }
 
@@ -929,8 +864,7 @@ impl App {
             _ => {
                 let mut mask = g.enabled(kind);
                 if let Some(i) = OPTIONS.iter().take(mask.len()).position(|&key| id == key) {
-                    if !mask[i] || mask.iter().filter(|&&v| v).count() > 1 {
-                        mask[i] = !mask[i];
+                    if workflow::toggle_step(&mut mask, i) {
                         if kind == WorkflowKind::Comic {
                             g.comic_steps.copy_from_slice(&mask);
                         } else {

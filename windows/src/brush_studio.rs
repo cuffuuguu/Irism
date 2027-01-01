@@ -8,6 +8,9 @@ mod drawing;
 pub(crate) mod input_report;
 mod native;
 
+
+
+
 const WIDTH: i32 = 840;
 const HEIGHT: i32 = 548;
 const PAD_X: i32 = 432;
@@ -318,11 +321,11 @@ impl Panel {
         match c {
             Ribbon => self.s.supports_ribbon(),
             Perceptual | FineBlend => self.mixing && self.s.csp().is_some(),
-            Slider(Knob::Detail(d)) | Value(Knob::Detail(d)) => match d {
-                Detail::DualDepth | Detail::DualScale | Detail::DualAngle => self.s.dual_tip(),
-                _ => true,
-            },
-            Slider(k) | Value(k) if Knob::CSP.contains(&k) => self.mixing && self.s.csp().is_some(),
+            Slider(k) | Value(k) => irism_core::workbench::brush::desktop_enabled(
+                k,
+                self.mixing && self.s.csp().is_some(),
+                self.s.dual_tip(),
+            ),
             MixPage | PressurePage => self.s.csp_supported(),
             MixEnabled | MixRestore | ColourCard => self.mixing,
             Undo => self.s.trial_count() > 0,

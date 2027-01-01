@@ -1,0 +1,852 @@
+import AppKit
+
+// A modal editing session keeps drafts apart from the canvas and its save operations.
+// Only an accepted draft is committed to the layer stack.
+@MainActor
+final class FigureEditor: NSObject, NSWindowDelegate {
+    private let document: Drawing
+    private let window: NSWindow
+    private let desk = Surface(frame: .zero)
+    private let preview = Viewport(frame: .zero)
+    private let inspector = Surface(frame: .zero)
+    private let scroll = NSScrollView(frame: .zero)
+    private let tabs = NSSegmentedControl(labels: [L10n.t("姿勢"),L10n.t("體型"),L10n.t("手腳"),L10n.t("捏臉"),L10n.t("鏡頭"),L10n.t("光源"),L10n.t("顯示"),L10n.t("衣著"),L10n.t("物件")],
+                                          trackingMode: .selectOne, target: nil, action: nil)
+    private let modes = NSSegmentedControl(labels: [L10n.t("關節"),L10n.t("環繞鏡頭"),L10n.t("平移鏡頭"),L10n.t("光源")],
+                                           trackingMode: .selectOne, target: nil, action: nil)
+    private let people = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let add = NSButton(title: L10n.t("新增人偶"), target: nil, action: nil)
+    private let remove = NSButton(title: L10n.t("移除人偶"), target: nil, action: nil)
+    private let undoButton = NSButton(title: L10n.t("復原"), target: nil, action: nil)
+    private let redoButton = NSButton(title: L10n.t("重做"), target: nil, action: nil)
+    private let collapse = NSButton(title: L10n.t("收合工具"), target: nil, action: nil)
+    private let accept = NSButton(title: L10n.t("套用"), target: nil, action: nil)
+    private let cancel = NSButton(title: L10n.t("取消"), target: nil, action: nil)
+    private let prompt = NSTextField(string: "")
+    private let modify = NSButton(title: L10n.t("文字調整"), target: nil, action: nil)
+    private let status = NSTextField(labelWithString: "")
+    private let note = NSTextField(labelWithString: "")
+    private let width: CGFloat = 276
+    private var session: UnsafeMutableRawPointer { document.paletteSession }
+    private var compact = false
+    private var part = 0
+    private var objectLayout = [Int]()
+    private var objectState: [Int] {
+        [read(851),read(852),read(856),read(857),read(755),read(723)]
+    }
+    private var increment = 5
+    private var y: CGFloat = 0
+    private var finished = false
+    private var committed = false
+    private var callbacks: [ObjectIdentifier: (NSControl) -> Void] = [:]
+    private var refreshers: [() -> Void] = []
+
+    static func show(_ host: Studio) {
+        guard !host.canvas.interacting else { NSSound.beep(); return }
+        let doc = host.activeDrawing
+        guard doc.info(700) == 0 else { NSSound.beep(); return }
+        var edit = false
+        if doc.info(701) != 0 {
+            let panel = NSAlert()
+            panel.messageText = L10n.t("人偶編輯器")
+            panel.addButton(withTitle: L10n.t("編輯目前場景"))
+            panel.addButton(withTitle: L10n.t("新增參考層"))
+            panel.addButton(withTitle: L10n.t("取消"))
+            switch panel.runModal() {
+            case .alertFirstButtonReturn: edit = true
+            case .alertSecondButtonReturn: break
+            default: return
+            }
+        }
+        guard doc === host.activeDrawing,
+              iw_action(doc.paletteSession,edit ? 701 : 700,0) else {
+            host.canvas.report(L10n.t("無法開啟人偶編輯器，請檢查目前圖層與畫布尺寸"))
+            return
+        }
+        let editor = FigureEditor(doc, screen: host.editorWindow.screen)
+        editor.present()
+        if editor.committed { host.refreshWorkspace() }
+        else { host.editorWindow.makeFirstResponder(host.canvas) }
+    }
+
+    private init(_ doc: Drawing, screen: NSScreen?) {
+        document = doc
+        let area = screen?.visibleFrame ?? NSRect(x:0,y:0,width:1152,height:840)
+        let frame = NSRect(x:0,y:0,width:min(1200,max(790,area.width-44)),
+                           height:min(896,max(465,area.height-76)))
+        window = NSWindow(contentRect:frame,styleMask:[.titled,.closable,.resizable],
+                          backing:.buffered,defer:false)
+        super.init()
+        window.title = "Irism  ·  " + L10n.t("人偶編輯器")
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named:.darkAqua)
+        window.backgroundColor = Self.color(0x292b2e)
+        window.contentMinSize = NSSize(width:790,height:465)
+        window.delegate = self
+        window.setFrameOrigin(NSPoint(x:area.midX-window.frame.width/2,y:area.midY-window.frame.height/2))
+        window.contentView = desk
+        preview.editor = self
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.drawsBackground = false
+        scroll.documentView = inspector
+        inspector.fill = Self.color(0x323437)
+        for control: NSControl in [tabs,modes,people,add,remove,undoButton,redoButton,collapse,accept,
+                                    cancel,prompt,modify] {
+            control.target = self
+            control.action = #selector(handle(_:))
+            if let b = control as? NSButton { b.bezelStyle = .rounded }
+            control.font = .systemFont(ofSize:12)
+            desk.addSubview(control)
+        }
+        for label in [status,note] {
+            label.lineBreakMode = .byTruncatingTail
+            label.font = .monospacedDigitSystemFont(ofSize:11,weight:.regular)
+            desk.addSubview(label)
+        }
+        note.textColor = Self.color(0x8cdedc)
+        status.textColor = Self.color(0xc5cbd3)
+        tabs.selectedSegment = 0
+        modes.selectedSegment = read(709)
+        cancel.keyEquivalent = "\u{1b}"
+        accept.keyEquivalent = "\r"
+        undoButton.keyEquivalent = "z"
+        undoButton.keyEquivalentModifierMask = [.command]
+        redoButton.keyEquivalent = "z"
+        redoButton.keyEquivalentModifierMask = [.command,.shift]
+        prompt.placeholderString = L10n.t("舉起雙手、只改成逆光…")
+        prompt.bezelStyle = .roundedBezel
+        desk.addSubview(preview)
+        desk.addSubview(scroll)
+        desk.arrange = { [weak self] in self?.arrange() }
+        arrange()
+        rebuild()
+    }
+
+    /// Hidden-window probe for Tests/WindowSmoke. No menu events or desktop capture.
+    static func smoke(_ host: Studio) -> Bool {
+        guard let doc = Drawing.blank(720,620,1), iw_action(doc.paletteSession,700,0) else { return false }
+        let ui = FigureEditor(doc,screen:host.editorWindow.screen)
+        defer {
+            if doc.info(700) != 0 { _ = iw_action(doc.paletteSession,703,0) }
+            ui.window.delegate = nil
+            ui.window.close()
+        }
+        ui.window.setContentSize(NSSize(width:1140,height:840))
+        ui.desk.layoutSubtreeIfNeeded()
+        ui.arrange()
+        for tab in 0..<ui.tabs.segmentCount {
+            ui.tabs.selectedSegment = tab
+            ui.handle(ui.tabs)
+            guard !ui.callbacks.isEmpty, ui.inspector.bounds.height > 0 else { return false }
+        }
+        func cache() -> NSBitmapImageRep? {
+            let view = ui.desk
+            view.layoutSubtreeIfNeeded()
+            guard let rep = view.bitmapImageRepForCachingDisplay(in:view.bounds) else { return nil }
+            view.cacheDisplay(in:view.bounds,to:rep)
+            return rep
+        }
+        ui.modes.selectedSegment = 1
+        ui.handle(ui.modes)
+        let frame = ui.preview.bounds
+        guard frame.width > 100, frame.height > 100, cache() != nil else { return false }
+        let start = ui.read(710)
+        func event(_ kind: NSEvent.EventType, _ dx: CGFloat) -> NSEvent? {
+            let point = ui.preview.convert(NSPoint(x:frame.midX+dx,y:frame.midY),to:nil)
+            return NSEvent.mouseEvent(with:kind,location:point,modifierFlags:[],timestamp:0,
+                                      windowNumber:ui.window.windowNumber,context:nil,
+                                      eventNumber:0,clickCount:1,pressure:1)
+        }
+        guard let down = event(.leftMouseDown,0), let drag = event(.leftMouseDragged,64),
+              let up = event(.leftMouseUp,64) else { return false }
+        ui.preview.mouseDown(with:down)
+        ui.preview.mouseDragged(with:drag)
+        ui.preview.mouseUp(with:up)
+        guard !ui.preview.tracking, ui.read(710) != start, ui.undoButton.isEnabled else { return false }
+        ui.handle(ui.undoButton)
+        guard ui.read(710) == start, ui.redoButton.isEnabled else { return false }
+        ui.handle(ui.redoButton)
+        guard ui.read(710) != start else { return false }
+        ui.tabs.selectedSegment = 0
+        ui.handle(ui.tabs)
+        guard ui.apply(735,3), ui.read(735) == 3, let image = cache() else { return false }
+        if let path = ProcessInfo.processInfo.environment["IRISM_FIGURE_UI"] {
+            guard let data = image.representation(using:.png,properties:[:]) else { return false }
+            do { try data.write(to:URL(fileURLWithPath:path),options:.atomic) }
+            catch { return false }
+        }
+        return iw_action(doc.paletteSession,703,0) && doc.info(700) == 0 && doc.layers == 1 && !doc.canUndo
+    }
+
+    private func present() {
+        window.makeKeyAndOrderFront(nil)
+        window.makeFirstResponder(preview)
+        NSApp.runModal(for: window)
+        if !finished {
+            preview.cancelDrag()
+            _ = iw_action(session,703,0)
+        }
+        window.orderOut(nil)
+        window.delegate = nil
+        window.close()
+    }
+
+    private func finish(_ save: Bool) {
+        guard !finished else { return }
+        preview.cancelDrag()
+        if save {
+            guard iw_action(session,702,0) else {
+                note.stringValue = L10n.t("無法套用，請檢查圖層鎖定或畫布尺寸")
+                return
+            }
+            committed = true
+        } else { _ = iw_action(session,703,0) }
+        finished = true
+        NSApp.stopModal()
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool { finish(false); return false }
+    func windowDidResignKey(_ notification: Notification) { preview.cancelDrag() }
+    func windowDidEndLiveResize(_ notification: Notification) { preview.invalidate(false) }
+
+    private func arrange() {
+        let w = desk.bounds.width, h = desk.bounds.height
+        let x = compact ? w - 8 : w - width - 30
+        tabs.frame = NSRect(x:8,y:6,width:w-128,height:28)
+        collapse.frame = NSRect(x:w-116,y:6,width:108,height:28)
+        people.frame = NSRect(x:8,y:38,width:128,height:28)
+        add.frame = NSRect(x:136,y:38,width:92,height:28)
+        remove.frame = NSRect(x:228,y:38,width:92,height:28)
+        modes.frame = NSRect(x:336,y:38,width:w-344,height:28)
+        preview.frame = NSRect(x:8,y:72,width:x-8,height:h-153)
+        scroll.isHidden = compact
+        if !compact {
+            scroll.frame = NSRect(x:x+6,y:72,width:w-x-14,height:h-153)
+            resizeInspector()
+        }
+        status.frame = NSRect(x:11,y:h-76,width:246,height:16)
+        undoButton.frame = NSRect(x:6,y:h-46,width:72,height:30)
+        redoButton.frame = NSRect(x:78,y:h-46,width:72,height:30)
+        prompt.frame = NSRect(x:160,y:h-44,width:w-454,height:26)
+        modify.frame = NSRect(x:w-292,y:h-46,width:102,height:30)
+        cancel.frame = NSRect(x:w-180,y:h-46,width:82,height:30)
+        accept.frame = NSRect(x:w-98,y:h-46,width:90,height:30)
+        note.frame = NSRect(x:266,y:h-76,width:w-276,height:16)
+    }
+
+    private static func color(_ value: Int) -> NSColor {
+        NSColor(srgbRed:CGFloat((value>>16)&255)/255, green:CGFloat((value>>8)&255)/255,
+                blue:CGFloat(value&255)/255,alpha:1)
+    }
+
+    private func read(_ op: UInt32) -> Int { Int(Int32(bitPattern:iw_info(session,op))) }
+
+    @discardableResult private func apply(_ op: UInt32, _ n: Int = 0, moving: Bool = false) -> Bool {
+        guard !finished, !preview.tracking, let value = Int32(exactly:n) else { return false }
+        let ok = iw_action(session,op,value)
+        update(moving)
+        if !ok { note.stringValue = L10n.t("未套用，請檢查鎖定或動作範圍") }
+        return ok
+    }
+
+    @objc private func handle(_ sender: NSControl) {
+        guard !finished else { return }
+        if sender === cancel {
+            if preview.tracking { preview.cancelDrag() } else { finish(false) }
+            return
+        }
+        if sender === accept { finish(true); return }
+        guard !preview.tracking else { return }
+        if sender === tabs {
+            compact = false
+            collapse.title = L10n.t("收合工具")
+            arrange()
+            if (0..<6).contains(tabs.selectedSegment) {
+                apply(709,[0,0,0,0,1,3][tabs.selectedSegment])
+            } else if tabs.selectedSegment == 8 { _ = iw_action(session,709,1) }
+            rebuild()
+        } else if sender === modes { apply(709,modes.selectedSegment) }
+        else if sender === collapse {
+            compact.toggle()
+            collapse.title = compact ? L10n.t("展開工具") : L10n.t("收合工具")
+            arrange()
+        } else if sender === people { apply(706,people.indexOfSelectedItem) }
+        else if sender === add { apply(707) }
+        else if sender === remove { apply(708) }
+        else if sender === undoButton { apply(704) }
+        else if sender === redoButton { apply(705) }
+        else if sender === prompt || sender === modify {
+            let phrase = prompt.stringValue.trimmingCharacters(in:.whitespacesAndNewlines)
+            guard !phrase.isEmpty, !phrase.utf8.contains(0),
+                  phrase.withCString({iw_command(session,727,0,$0)}) else {
+                note.stringValue = L10n.t("未辨識指令，請一次調整一項")
+                return
+            }
+            prompt.stringValue = ""
+            window.makeFirstResponder(preview)
+            update()
+        } else { callbacks[ObjectIdentifier(sender)]?(sender) }
+    }
+
+    private func update(_ moving: Bool = false) {
+        if !moving, tabs.selectedSegment == 8, objectLayout != objectState {
+            rebuild()
+            return
+        }
+        if !moving, tabs.selectedSegment == 2 {
+            let joint = read(730)
+            if let i = PoseRunner.limbJoints.firstIndex(where: { joint == $0 || joint == $0+1 }),
+               i != part {
+                part = i
+                rebuild()
+                return
+            }
+        }
+        let count = read(707), active = read(706)
+        if people.numberOfItems != count {
+            people.removeAllItems()
+            for i in 0..<max(0,count) { people.addItem(withTitle:L10n.t("人偶") + "  \(i+1) / \(count)") }
+        }
+        if active >= 0 && active < count { people.selectItem(at:active) }
+        remove.isEnabled = count > 1 || (count == 1 && read(852) > 0)
+        modes.selectedSegment = read(709)
+        undoButton.isEnabled = read(704) != 0
+        redoButton.isEnabled = read(705) != 0
+        status.stringValue = String(format:"%d°  /  %d°   ·   %.2f m   ·   FOV %d°",
+                                    read(710),read(711),Double(read(712))/100,read(713))
+        note.stringValue = read(709) == 0 && read(753) != 0 ? L10n.t("目前關節已鎖定") : ""
+        for update in refreshers { update() }
+        preview.invalidate(moving)
+    }
+
+    // All inspector bindings read from the draft, including changes made by
+    // dragging, switching figures, a text command, undo, or a camera gesture.
+    private func bind(_ widget: NSControl, _ frame: NSRect,
+                      _ body: @escaping (NSControl) -> Void) {
+        widget.frame = frame
+        widget.target = self
+        widget.action = #selector(handle(_:))
+        widget.font = .systemFont(ofSize:12)
+        callbacks[ObjectIdentifier(widget)] = body
+        inspector.addSubview(widget)
+    }
+
+    @discardableResult private func label(_ title: String, _ x: CGFloat, _ length: CGFloat,
+                                          _ offset: CGFloat = 4) -> NSTextField {
+        let field = NSTextField(labelWithString:title)
+        field.frame = NSRect(x:x,y:y+offset,width:length,height:18)
+        field.font = .systemFont(ofSize:12)
+        field.lineBreakMode = .byTruncatingTail
+        field.textColor = Self.color(0xe0e5eb)
+        field.toolTip = title
+        inspector.addSubview(field)
+        return field
+    }
+
+    private func group(_ title: String) {
+        if y > 0 {
+            y += 6
+            let rule = NSBox(frame:NSRect(x:12,y:y,width:width-24,height:1))
+            rule.boxType = .separator
+            inspector.addSubview(rule)
+            y += 3
+        }
+        y += 6
+        let titleView = label(title,12,width-24)
+        titleView.font = .systemFont(ofSize:12,weight:.semibold)
+        titleView.textColor = Self.color(0x8cdedc)
+        y += 26
+    }
+
+    private func actionButton(_ title: String, _ op: UInt32, _ arg: Int = 0) {
+        let button = NSButton(title:title,target:nil,action:nil)
+        button.bezelStyle = .rounded
+        bind(button,NSRect(x:8,y:y,width:width-16,height:28)) { [unowned self] _ in
+            self.apply(op,arg)
+        }
+        y += 30
+    }
+
+    private func toggle(_ title: String, _ op: UInt32) {
+        let button = NSButton(checkboxWithTitle:title,target:nil,action:nil)
+        bind(button,NSRect(x:12,y:y,width:width-24,height:24)) { [unowned self] item in
+            self.apply(op,(item as? NSButton)?.state == .on ? 1 : 0)
+        }
+        refreshers.append { [unowned self] in button.state = self.read(op) != 0 ? .on : .off }
+        y += 26
+    }
+
+    private func picker(_ title: String, _ op: UInt32, _ choices: [String]) {
+        let menu = NSPopUpButton(frame:.zero,pullsDown:false)
+        // AppKit removes earlier items with duplicate titles. Provide an
+        // explicit item for each value so translated labels cannot shift IDs.
+        for title in choices { menu.menu?.addItem(withTitle:title,action:nil,keyEquivalent:"") }
+        label(title,12,94,6)
+        bind(menu,NSRect(x:106,y:y,width:width-114,height:28)) { [unowned self] item in
+            if let i = (item as? NSPopUpButton)?.indexOfSelectedItem, i >= 0 { self.apply(op,i) }
+        }
+        refreshers.append { [unowned self] in
+            let n = self.read(op)
+            if choices.indices.contains(n) { menu.selectItem(at:n) }
+            else { menu.select(nil) }
+        }
+        y += 32
+    }
+
+    private func slider(_ title: String, _ op: UInt32, unit: String = "", scale: Int = 1,
+                        available: @escaping (FigureEditor) -> Bool = { _ in true }) {
+        guard let range = PoseRunner.range(op) else { return }
+        slider(title,op,range,unit:unit,scale:scale,available:available)
+    }
+
+    private func slider(_ title: String, _ op: UInt32, _ range: ClosedRange<Int>,
+                        unit: String = "", scale: Int = 1, available: @escaping (FigureEditor) -> Bool = { _ in true }) {
+        let caption = label(title,12,162,2)
+        let box = NSTextField(string:"")
+        box.alignment = .right
+        box.toolTip = "\(Double(range.lowerBound)/Double(scale)) … \(Double(range.upperBound)/Double(scale))"
+        bind(box,NSRect(x:178,y:y,width:60,height:21)) { [unowned self] field in
+            let raw = field.stringValue.trimmingCharacters(in:.whitespacesAndNewlines)
+                .replacingOccurrences(of:",",with:".")
+            self.window.makeFirstResponder(self.preview)
+            if let v = Double(raw), v.isFinite,
+               let n = Int(exactly:(v * Double(scale)).rounded()), range.contains(n) {
+                self.apply(op,n)
+            } else {
+                NSSound.beep()
+                self.update()
+            }
+        }
+        box.font = .monospacedDigitSystemFont(ofSize:11,weight:.regular)
+        label(unit,242,32,2).textColor = Self.color(0xb3b9c0)
+        let bar = AxisSlider(frame:.zero)
+        bar.minValue = Double(range.lowerBound)
+        bar.maxValue = Double(range.upperBound)
+        bar.isContinuous = true
+        bar.controlSize = .small
+        bar.released = { [weak self] in self?.preview.invalidate(false) }
+        bind(bar,NSRect(x:11,y:y+22,width:width-22,height:18)) { [unowned self] item in
+            let amount = Int(item.doubleValue.rounded())
+            if self.read(op) != amount { self.apply(op,amount,moving:bar.sliding) }
+        }
+        refreshers.append { [unowned self] in
+            let n = self.read(op)
+            if bar.integerValue != n { bar.integerValue = n }
+            if box.currentEditor() == nil {
+                box.stringValue = scale == 1 ? String(n) : String(format:"%.2f",Double(n)/Double(scale))
+            }
+            let enabled = available(self)
+            bar.isEnabled = enabled
+            box.isEnabled = enabled
+            caption.alphaValue = enabled ? 1 : 0.5
+        }
+        y += 46
+    }
+
+    private func stepSize() {
+        let values = [1,5,10,25]
+        let widget = NSSegmentedControl(labels:values.map { String($0) },
+                                        trackingMode:.selectOne,target:nil,action:nil)
+        widget.selectedSegment = values.firstIndex(of:increment) ?? 1
+        label(L10n.t("步距"),12,76,6)
+        bind(widget,NSRect(x:90,y:y,width:width-100,height:26)) { [unowned self] item in
+            if let i = (item as? NSSegmentedControl)?.selectedSegment, values.indices.contains(i) {
+                self.increment = values[i]
+            }
+        }
+        y += 33
+    }
+
+    private func nudge(_ title: String, _ op: UInt32, _ unit: String) {
+        label(title,12,66,6)
+        let value = label("",78,88,6)
+        value.alignment = .right
+        value.font = .monospacedDigitSystemFont(ofSize:12,weight:.regular)
+        refreshers.append { [unowned self] in value.stringValue = "\(self.read(op)) " + unit }
+        for sign in [-1,1] {
+            let b = NSButton(title:sign < 0 ? "−" : "+",target:nil,action:nil)
+            b.bezelStyle = .rounded
+            b.setPeriodicDelay(0.35,interval:0.09)
+            b.isContinuous = true
+            bind(b,NSRect(x:sign < 0 ? 172 : 220,y:y,width:47,height:28)) { [unowned self] _ in
+                self.apply(op,sign * self.increment)
+            }
+        }
+        y += 30
+    }
+
+    private func resizeInspector() {
+        inspector.setFrameSize(NSSize(width:width,height:max(y+12,scroll.contentSize.height)))
+    }
+
+    private func rebuild() {
+        callbacks.removeAll()
+        refreshers.removeAll()
+        for item in inspector.subviews { item.removeFromSuperview() }
+        y = 0
+        switch tabs.selectedSegment {
+        case 1: bodyControls()
+        case 2: limbControls()
+        case 3: faceControls()
+        case 4: cameraControls()
+        case 5: lightingControls()
+        case 6: displayControls()
+        case 7: clothesControls()
+        case 8: objectControls()
+        default: poseControls()
+        }
+        resizeInspector()
+        inspector.scroll(.zero)
+        update()
+    }
+
+    private func objectControls() {
+        objectLayout = objectState
+        let count = read(852)
+        let names = [L10n.t("立方體"),L10n.t("球體"),L10n.t("圓柱"),L10n.t("平面"),L10n.t("牆"),
+                     L10n.t("長椅"),L10n.t("椅子"),L10n.t("桌子"),L10n.t("候車亭"),L10n.t("窗戶"),
+                     L10n.t("階梯"),L10n.t("平台"),L10n.t("雨傘"),L10n.t("書本"),L10n.t("杯子")]
+        func loadButton(_ replace: Bool) {
+            let button = NSButton(title:replace ? L10n.t("替換模型") : L10n.t("匯入模型"),target:nil,action:nil)
+            button.bezelStyle = .rounded
+            bind(button,NSRect(x:8,y:y,width:width-16,height:28)) { [unowned self] _ in
+                if MacFiles.importModel(session:self.session,replace:replace) { self.rebuild() }
+            }
+            y += 30
+        }
+        group("OBJ / GLB   ·   8 MiB")
+        toggle(L10n.t("鎖定物件"),755)
+        guard read(755) == 0 else { return }
+        loadButton(false)
+        picker(L10n.t("新增物件"),853,names)
+        guard count > 0 else { return }
+        if read(723) != 0 { toggle(L10n.t("僅人偶"),723) }
+        let kind = read(856)
+        group(read(857) != 0 ? L10n.t("已匯入") : names.indices.contains(kind) ? names[kind] : L10n.t("物件"))
+        picker(L10n.t("選擇物件"),851,(1...count).map { L10n.t("物件") + " \($0)" })
+        loadButton(true)
+        if read(857) != 0 { actionButton(L10n.t("移除模型"),855) }
+        actionButton(L10n.t("移除物件"),854)
+        group(L10n.t("位置"))
+        slider("X",860,-4000...4000,unit:"m",scale:100)
+        slider("Y",861,-4000...4000,unit:"m",scale:100)
+        slider("Z",862,-4000...4000,unit:"m",scale:100)
+        group(L10n.t("旋轉"))
+        slider(L10n.t("水平角"),863,-180...180,unit:"°")
+        slider(L10n.t("俯仰"),864,-180...180,unit:"°")
+        slider(L10n.t("傾斜"),865,-180...180,unit:"°")
+        group(L10n.t("縮放"))
+        slider(L10n.t("等比縮放"),869,2...1600,unit:"%")
+        slider("X",866,2...1600,unit:"%")
+        slider("Y",867,2...1600,unit:"%")
+        slider("Z",868,2...1600,unit:"%")
+        group(L10n.t("物件顏色"))
+        slider("R",872,0...255)
+        slider("G",873,0...255)
+        slider("B",874,0...255)
+    }
+
+    private func poseControls() {
+        group(L10n.t("姿勢預設"))
+        picker(L10n.t("全身"),734,PoseRunner.choices(734))
+        picker(L10n.t("手臂"),735,PoseRunner.choices(735))
+        picker(L10n.t("V 字手勢"),748,PoseRunner.choices(748))
+        slider(L10n.t("轉身"),747,unit:"°")
+        slider(L10n.t("轉頭"),739,unit:"°")
+        group(L10n.t("關節微調"))
+        toggle(L10n.t("顯示關節點"),726)
+        picker(L10n.t("關節"),730,PoseRunner.choices(730))
+        stepSize()
+        nudge("X",731,"mm")
+        nudge("Y",732,"mm")
+        nudge("Z",733,"mm")
+        group(L10n.t("鎖定"))
+        toggle(L10n.t("鎖定姿勢"),754)
+        actionButton(L10n.t("解除手腳鎖定"),752)
+    }
+
+    private func bodyControls() {
+        group(L10n.t("人偶"))
+        picker(L10n.t("身體"),736,PoseRunner.choices(736))
+        picker(L10n.t("風格"),737,PoseRunner.choices(737))
+        slider(L10n.t("整體大小"),746,unit:"%")
+        slider(L10n.t("轉身"),747,unit:"°")
+        group(L10n.t("身材比例"))
+        slider(L10n.t("頭身"),740,scale:100)
+        slider(L10n.t("肩寬"),741,unit:"%")
+        slider(L10n.t("臀寬"),742,unit:"%")
+        slider(L10n.t("腿長"),743,unit:"%")
+        slider(L10n.t("體格"),744,unit:"%")
+        slider(L10n.t("胸部"),745,unit:"%",available:{ $0.read(736) == 1 })
+    }
+
+    private func limbControls() {
+        let limbs = [L10n.t("右手"),L10n.t("左手"),L10n.t("右腳"),L10n.t("左腳")]
+        group(L10n.t("手腳微調"))
+        let choice = NSSegmentedControl(labels:limbs,trackingMode:.selectOne,target:nil,action:nil)
+        choice.selectedSegment = part
+        bind(choice,NSRect(x:8,y:y,width:width-16,height:26)) { [unowned self] item in
+            guard let i = (item as? NSSegmentedControl)?.selectedSegment, limbs.indices.contains(i) else { return }
+            self.part = i
+            if PoseRunner.limbJoints.indices.contains(i) { self.apply(730,PoseRunner.limbJoints[i]) }
+            self.rebuild()
+        }
+        y += 30
+        actionButton(L10n.t("只保留此部位可動"),751,part)
+        actionButton(L10n.t("解除手腳鎖定"),752)
+        let base = UInt32(760 + part * 6)
+        group(limbs[part])
+        stepSize()
+        nudge("X",base,"mm")
+        nudge("Y",base+1,"mm")
+        nudge("Z",base+2,"mm")
+        nudge(L10n.t("俯仰"),base+3,"°")
+        nudge(L10n.t("偏航"),base+4,"°")
+        nudge(L10n.t("翻轉"),base+5,"°")
+        group(L10n.t("手勢"))
+        picker(L10n.t("V 字手勢"),748,PoseRunner.choices(748))
+        picker(L10n.t("握持"),749,PoseRunner.choices(749))
+        group(L10n.t("鎖定手腳"))
+        for (i,name) in limbs.enumerated() {
+            let button = NSButton(checkboxWithTitle:name,target:nil,action:nil)
+            bind(button,NSRect(x:12,y:y,width:width-24,height:24)) { [unowned self] _ in
+                self.apply(750,i)
+            }
+            refreshers.append { [unowned self] in
+                button.state = self.read(750) & (1 << i) == 0 ? .off : .on
+            }
+            y += 25
+        }
+    }
+
+    private func faceControls() {
+        group(L10n.t("臉型"))
+        toggle(L10n.t("簡化五官"),738)
+        actionButton(L10n.t("重設臉型"),816)
+        slider(L10n.t("轉頭"),739,unit:"°")
+        let names = [L10n.t("臉寬"),L10n.t("臉長"),L10n.t("臉頰"),L10n.t("下顎"),L10n.t("下巴"),L10n.t("眼睛高度"),L10n.t("眼距"),L10n.t("眼寬"),L10n.t("眼睛開合"),L10n.t("眼角傾斜"),
+                     L10n.t("鼻樑高度"),L10n.t("鼻寬"),L10n.t("嘴寬"),L10n.t("嘴巴位置"),L10n.t("鼻子位置"),L10n.t("眉毛")]
+        for (i,name) in names.enumerated() {
+            if i == 5 { group(L10n.t("眼睛")) }
+            if i == 10 { group(L10n.t("鼻、嘴與眉毛")) }
+            slider(name,UInt32(800+i),unit:"%")
+        }
+    }
+
+    private func clothesControls() {
+        group(L10n.t("衣著"))
+        picker(L10n.t("上裝"),820,PoseRunner.choices(820))
+        picker(L10n.t("下裝"),821,PoseRunner.choices(821))
+        slider(L10n.t("鬆量"),822,unit:"%")
+        slider(L10n.t("長度"),823,unit:"%")
+        slider(L10n.t("硬挺"),824,unit:"%")
+        slider(L10n.t("厚度"),825,unit:"%")
+        slider(L10n.t("風力"),826,unit:"%")
+        let values = PoseRunner.pleats
+        guard !values.isEmpty else { return }
+        let pleats = NSPopUpButton(frame:.zero,pullsDown:false)
+        pleats.addItems(withTitles:values.map { String($0) })
+        label(L10n.t("褶數"),12,94,6)
+        bind(pleats,NSRect(x:106,y:y,width:width-114,height:28)) { [unowned self] item in
+            if let index = (item as? NSPopUpButton)?.indexOfSelectedItem, values.indices.contains(index) {
+                self.apply(827,values[index])
+            }
+        }
+        refreshers.append { [unowned self] in pleats.selectItem(at:values.firstIndex(of:self.read(827)) ?? 0) }
+        y += 32
+        actionButton(L10n.t("重設衣著"),828)
+        group(L10n.t("版型"))
+        let names = [L10n.t("領口"),L10n.t("肩部"),L10n.t("袖長"),L10n.t("袖寬"),L10n.t("袖口"),L10n.t("腰部"),L10n.t("衣長"),L10n.t("下擺"),L10n.t("下裝長度"),L10n.t("裙襬"),L10n.t("褲寬")]
+        for (i,name) in names.enumerated() { slider(name,UInt32(830+i),unit:"%") }
+    }
+
+    private func cameraControls() {
+        group(L10n.t("觀察鏡頭"))
+        toggle(L10n.t("鎖定鏡頭"),724)
+        let free: (FigureEditor) -> Bool = { $0.read(724) == 0 }
+        slider(L10n.t("水平旋轉"),710,unit:"°",available:free)
+        slider(L10n.t("俯仰"),711,unit:"°",available:free)
+        slider(L10n.t("距離"),712,unit:"m",scale:100,available:free)
+        slider(L10n.t("視角"),713,unit:"°",available:free)
+        slider(L10n.t("翻轉"),714,unit:"°",available:free)
+        actionButton(L10n.t("重設鏡頭"),715)
+        group(L10n.t("輔助顯示"))
+        toggle(L10n.t("格線"),720)
+        toggle(L10n.t("結構線"),721)
+        toggle(L10n.t("顯示關節點"),726)
+    }
+
+    private func lightingControls() {
+        group(L10n.t("光源"))
+        toggle(L10n.t("鎖定光源"),725)
+        picker(L10n.t("環境"),719,PoseRunner.choices(719))
+        let free: (FigureEditor) -> Bool = { $0.read(725) == 0 }
+        slider(L10n.t("光源強度"),716,unit:"%",available:free)
+        slider(L10n.t("環境光"),717,unit:"%",available:free)
+        slider(L10n.t("冷暖"),718,unit:"%",available:free)
+        group(L10n.t("明暗觀察"))
+        toggle(L10n.t("灰階"),722)
+        toggle(L10n.t("僅顯示人偶"),723)
+        toggle(L10n.t("顯示關節點"),726)
+    }
+
+    private func displayControls() {
+        group(L10n.t("輔助顯示"))
+        toggle(L10n.t("格線"),720)
+        toggle(L10n.t("結構線"),721)
+        toggle(L10n.t("灰階"),722)
+        toggle(L10n.t("僅顯示人偶"),723)
+        toggle(L10n.t("顯示關節點"),726)
+        group(L10n.t("鎖定"))
+        toggle(L10n.t("鎖定姿勢"),754)
+        toggle(L10n.t("鎖定物件"),755)
+        toggle(L10n.t("鎖定鏡頭"),724)
+        toggle(L10n.t("鎖定光源"),725)
+        actionButton(L10n.t("解除手腳鎖定"),752)
+    }
+
+    @MainActor private final class Surface: NSView {
+        var arrange: (() -> Void)?
+        var fill = FigureEditor.color(0x292b2e)
+        override var isOpaque: Bool { true }
+        override var isFlipped: Bool { true }
+        override func layout() { super.layout(); arrange?() }
+        override func draw(_ dirtyRect: NSRect) {
+            fill.setFill()
+            NSBezierPath(rect:bounds).fill()
+        }
+    }
+
+    @MainActor private final class AxisSlider: NSSlider {
+        var released: (() -> Void)?
+        var sliding = false
+        override func mouseDown(with event: NSEvent) {
+            sliding = true
+            super.mouseDown(with:event)
+            sliding = false
+            released?()
+        }
+    }
+
+    @MainActor private final class Viewport: NSView {
+        weak var editor: FigureEditor?
+        private(set) var tracking = false
+        private var fast = false
+        private var image: CGImage?
+        private var area: NSRect = .zero
+        private var renderedSize: NSSize = .zero
+        private var wheel = 0.0
+        override var isOpaque: Bool { true }
+        override var acceptsFirstResponder: Bool { true }
+
+        func invalidate(_ moving: Bool) {
+            fast = moving
+            image = nil
+            needsDisplay = true
+        }
+
+        override func setFrameSize(_ newSize: NSSize) {
+            super.setFrameSize(newSize)
+            if renderedSize != newSize { invalidate(inLiveResize) }
+        }
+
+        private func render(_ doc: Drawing) -> CGImage? {
+            // CPU rendering is expensive at full Retina resolution. Use the
+            // Rust preview limit when still and a smaller target while tracking.
+            let cap: CGFloat = fast || inLiveResize ? 384 : 768
+            let long = max(bounds.width,bounds.height)
+            guard long > 0 else { return nil }
+            let scale = min(window?.backingScaleFactor ?? 1,cap/long)
+            let w = max(96,min(Int(cap),Int((bounds.width*scale).rounded())))
+            let h = max(96,min(Int(cap),Int((bounds.height*scale).rounded())))
+            let fit = min(bounds.width/CGFloat(w),bounds.height/CGFloat(h))
+            area = NSRect(x:(bounds.width-CGFloat(w)*fit)/2,y:(bounds.height-CGFloat(h)*fit)/2,
+                          width:CGFloat(w)*fit,height:CGFloat(h)*fit)
+            var data = Data(count:4*w*h)
+            let ok = data.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) in
+                iw_figure_preview(doc.paletteSession,bytes.bindMemory(to:UInt8.self).baseAddress,
+                                  .init(bytes.count),UInt32(w),UInt32(h))
+            }
+            guard ok, let provider = CGDataProvider(data:data as CFData),
+                  let space = CGColorSpace(name:CGColorSpace.sRGB) else { return nil }
+            return CGImage(width:w,height:h,bitsPerComponent:8,bitsPerPixel:32,bytesPerRow:w*4,
+                           space:space,bitmapInfo:CGBitmapInfo(rawValue:CGImageAlphaInfo.noneSkipLast.rawValue),
+                           provider:provider,decode:nil,shouldInterpolate:true,intent:.defaultIntent)
+        }
+
+        override func draw(_ dirtyRect: NSRect) {
+            FigureEditor.color(0x1f2125).setFill()
+            NSBezierPath(rect:bounds).fill()
+            guard let editor = editor, !editor.finished else { return }
+            if image == nil || renderedSize != bounds.size {
+                image = render(editor.document)
+                renderedSize = bounds.size
+            }
+            if let frame = image, let cg = NSGraphicsContext.current?.cgContext {
+                cg.interpolationQuality = .medium
+                cg.draw(frame,in:area)
+            } else {
+                editor.note.stringValue = L10n.t("無法顯示人偶預覽")
+            }
+        }
+
+        private func send(_ event: NSEvent, _ phase: UInt32) -> Bool {
+            guard let editor = editor, !editor.finished, area.width > 0, area.height > 0 else { return false }
+            let p = convert(event.locationInWindow,from:nil)
+            if phase == 0 && !area.contains(p) { return false }
+            let x = min(1,max(0,(p.x-area.minX)/area.width))
+            let y = min(1,max(0,(area.maxY-p.y)/area.height))
+            return iw_figure_drag(editor.session,phase,Float(x),Float(y))
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            guard !tracking else { return }
+            window?.makeFirstResponder(self)
+            if image == nil { displayIfNeeded() }
+            guard image != nil, send(event,0) else { return }
+            tracking = true
+            editor?.update(true)
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            if tracking, send(event,1) { editor?.update(true) }
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            guard tracking else { return }
+            guard send(event,2) else { cancelDrag(); return }
+            tracking = false
+            editor?.update()
+        }
+
+        func cancelDrag() {
+            guard tracking, let editor = editor else { return }
+            tracking = false
+            _ = iw_figure_drag(editor.session,3,0,0)
+            editor.update()
+        }
+
+        override func cancelOperation(_ sender: Any?) {
+            if tracking { cancelDrag() } else { editor?.finish(false) }
+        }
+
+        override func scrollWheel(with event: NSEvent) {
+            guard !tracking, let editor = editor, !editor.finished, editor.read(724) == 0 else { return }
+            let factor = event.hasPreciseScrollingDeltas ? 0.003 : 0.075
+            let distance = editor.read(712)
+            wheel += -Double(event.scrollingDeltaY) * factor * Double(distance)
+            guard wheel.isFinite else { wheel = 0; return }
+            let step = Int(max(-4500,min(4500,wheel.rounded(.towardZero))))
+            guard step != 0 else { return }
+            wheel -= Double(step)
+            let next = max(32,min(4500,distance + step))
+            if distance != next {
+                editor.apply(712,next,moving:true)
+                NSObject.cancelPreviousPerformRequests(withTarget:self,selector:#selector(settle(_:)),object:nil)
+                perform(#selector(settle(_:)),with:nil,afterDelay:0.14,inModes:[.common])
+            }
+        }
+        @objc private func settle(_ sender: Any?) { if !tracking { invalidate(false) } }
+    }
+}

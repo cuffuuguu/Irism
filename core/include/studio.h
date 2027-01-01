@@ -19,7 +19,7 @@ const uint8_t *gw_pixels(void *session);
 void *gw_snapshot(const void *session);
 bool gw_write_and_release(void *snapshot,const char *path,bool png);
 
-// Apple palettes. All colours packed as 0xRRGGBB. Only working RGB goes to gw_begin.
+// Shared palettes. All colours packed as 0xRRGGBB. Only working RGB goes to gw_begin.
 // 0 working, 1 sRGB, 2 L (0..1000), 3 lock, 4 harmony, 5 show samples, 6 supported,
 // 7 sample count, 10..14 glaze chips, 20..36 lightness gradient.
 uint32_t gw_wheel_value(const void *session,uint32_t field);
@@ -37,5 +37,5 @@ float gw_pressure(float raw,uint32_t mode);
 // clockwise roll in [0,360) or -1 if unavailable. Time in milliseconds.
 void gw_pen_axes(void *session,float tilt_x,float tilt_y,float roll,uint32_t ms);
 // Optional context for the next begin or move only. 0 mouse, 1 AppKit tablet,
-// 2 Apple Pencil. Unknown axes and absent pressure remain absent.
+// 2 Apple Pencil, 3 Android stylus. Unknown axes and absent pressure remain absent.
 void gw_pen_context(void *session,uint32_t source,bool eraser,uint32_t buttons,bool reported);

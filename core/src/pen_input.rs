@@ -16,6 +16,7 @@ pub enum PenSource {
     AppKit = 3,
     #[default]
     Mouse = 4,
+    AndroidStylus = 5,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

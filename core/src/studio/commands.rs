@@ -1,4 +1,5 @@
 use super::*;
+use crate::workbench::commands::{Axis, ClipboardCommand, Command};
 pub fn numbers<const N: usize>(arg: &str) -> Option<[f32; N]> {
     let mut a = [0.; N];
     let mut n = 0;
@@ -85,34 +86,25 @@ impl Studio {
         match id {
             key if key.starts_with("cleanup.") => return self.cleanup_action(key, arg),
             key if key.starts_with("flat.") => ok = self.flat_action(id, arg)?,
-            "undo" => ok = e.undo(),
-            "redo" => ok = e.redo(),
-            "copy" | "copy.merged" | "cut" => {
-                let c = e.copy(id == "copy.merged");
-                ok = c.is_some();
-                if ok {
-                    self.clip = c;
-                    if id == "cut" {
-                        ok = e.clear_layer()
-                    }
-                }
-            }
-            "paste" => ok = self.clip.as_ref().is_some_and(|c| e.paste(c)),
-            "clear" => ok = e.clear_layer(),
+            "undo" => ok = Command::Undo.apply(e),
+            "redo" => ok = Command::Redo.apply(e),
+            "copy" => ok = ClipboardCommand::Copy.apply(e, &mut self.clip),
+            "copy.merged" => ok = ClipboardCommand::CopyMerged.apply(e, &mut self.clip),
+            "cut" => ok = ClipboardCommand::Cut.apply(e, &mut self.clip),
+            "paste" => ok = ClipboardCommand::Paste.apply(e, &mut self.clip),
+            "clear" => ok = Command::Clear.apply(e),
             "fill" | "fill.bg" => {
                 let c = if id == "fill" {
                     self.fg()
                 } else {
                     self.background()
                 };
-                ok = self.e.fill(c)
+                ok = Command::Fill(c).apply(&mut self.e)
             }
-            "flip.x" | "flip.y" | "transform" | "transform.values" => {
-                let [x, y, sx, sy, deg] = match id {
-                    "flip.x" => [0., 0., -100., 100., 0.],
-                    "flip.y" => [0., 0., 100., -100., 0.],
-                    _ => numbers::<5>(arg).ok_or_else(bad)?,
-                };
+            "flip.x" => ok = Command::Flip(Axis::Horizontal, TransformFilter::Bicubic).apply(e),
+            "flip.y" => ok = Command::Flip(Axis::Vertical, TransformFilter::Bicubic).apply(e),
+            "transform" | "transform.values" => {
+                let [x, y, sx, sy, deg] = numbers::<5>(arg).ok_or_else(bad)?;
                 if sx.abs() < 0.1
                     || sy.abs() < 0.1
                     || sx.abs() > 10000.
@@ -122,17 +114,12 @@ impl Studio {
                 {
                     return Err(bad());
                 }
-                let [l, t, r, b] = self.active_bounds();
-                let center = [(l + r) as f64 * 0.5, (t + b) as f64 * 0.5];
-                ok = self.e.transform(
-                    Transform::around(
-                        center,
-                        [x as f64, y as f64],
-                        [sx as f64 / 100., sy as f64 / 100.],
-                        deg as f64,
-                    ),
-                    false,
-                )
+                ok = Command::Transform {
+                    offset: [x as f64, y as f64],
+                    scale: [sx as f64 / 100., sy as f64 / 100.],
+                    degrees: deg as f64,
+                    filter: TransformFilter::Bicubic,
+                }.apply(e)
             }
             "warp" => {
                 let v = numbers::<8>(arg).ok_or_else(bad)?;
@@ -181,13 +168,7 @@ impl Studio {
                     .ok_or_else(bad)?,
                 )
             }
-            "layer.add" => {
-                ok = e.add_layer(&format!(
-                    "{} {}",
-                    lang.text("圖層", "レイヤー", "Layer"),
-                    e.doc().page.next
-                ))
-            }
+            "layer.add" => ok = Command::NewLayer(lang).apply(e),
             "glaze.add" => {
                 ok = e.add_glaze(
                     lang.text("藏色", "明度連動", "Value glaze"),
@@ -211,22 +192,21 @@ impl Studio {
                 ok = e.set_glaze_source(u32::try_from(ix()?).map_err(|_| bad())?)
             }
             "layer.opacity" => {
-                ok = e.set_layer_flag(LayerFlag::Opacity((255. * percent()?).round() as u8))
+                ok = Command::Opacity((255. * percent()?).round() as u8).apply(e)
             }
             s if s.starts_with("layer.to.") => ok = e.move_into(ix()? as u32),
             "blend.through" => {
                 if let Some(reason) = e.pass_through_issue() {
                     return Err(reason.title(lang).into());
                 }
-                ok = e.enable_pass_through();
+                ok = Command::Through.apply(e);
             }
             s if s.starts_with("blend.") => {
-                ok = e.set_layer_flag(LayerFlag::Blend(*Blend::ALL.get(ix()?).ok_or_else(bad)?))
+                ok = Command::Blend(*Blend::ALL.get(ix()?).ok_or_else(bad)?).apply(e)
             }
             s if s.starts_with("layer.") || s.starts_with("mask.") || s.starts_with("tone.") => {
                 ok = self.layer_action(id, arg)?;
             }
-            s if s.starts_with("blend.") => ok = e.blend(*Blend::ALL.get(ix()?).ok_or_else(bad)?),
             s if s.starts_with("sel.")
                 || matches!(
                     s,

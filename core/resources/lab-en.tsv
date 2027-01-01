@@ -1,0 +1,983 @@
+繪圖畫布，雙指平移縮放	Drawing canvas. Pan and zoom with two fingers.
+請選擇可見且未鎖定的圖層	Choose a visible, unlocked layer
+無法套用目前工具，請確認圖層及選取範圍	Check the layer and selection before using this tool
+記憶體不足，請確認此筆是否保留	Low memory. Check whether the stroke was saved.
+導航器，拖曳平移畫布	Navigator. Drag to pan the canvas.
+以現色設光源	Set light to current colour
+以現色設環境	Set environment to current colour
+鎖明度	Lock value
+固有	Base
+受光	Lit
+反射	Reflected
+陰影	Shadow
+藏色	Value glaze
+光源強度	Light intensity
+環境反射	Reflected light
+陰影深度	Shadow depth
+調色	Colour
+完成	Done
+OKLCH 色環	OKLCH colour wheel
+線性	Linear
+輕柔	Soft
+用力	Firm
+固定	Fixed
+墨筆	Ink
+鉛筆	Pencil
+G 筆	G-pen
+圓筆	Maru pen
+粗糙沾水筆	Rough pen
+2B 鉛筆	2B pencil
+自動鉛筆	Mechanical pencil
+代針筆	Fineliner
+柔邊噴槍	Soft airbrush
+濕潤水彩	Wet watercolour
+乾筆不透明水彩	Dry gouache
+厚塗平筆	Flat paintbrush
+矩形	Rectangle
+橢圓	Ellipse
+套索	Lasso
+魔術棒	Magic wand
+重選	Replace
+加選	Add
+減選	Subtract
+交集	Intersect
+目前圖層	Current layer
+全部可見	All visible
+參照圖層	Reference layers
+正常	Normal
+色彩增值	Multiply
+濾色	Screen
+覆蓋	Overlay
+自由	Free
+草稿	Sketch
+清稿	Cleanup
+上色	Paint
+完稿	Finish
+自動	Auto
+下方	Bottom
+左側	Left
+右側	Right
+跟隨驅動	Driver default
+滴管	Eyedropper
+平移	Pan
+橡皮擦	Eraser
+進階工具	More tools
+上次的草稿無法開啟，已保留原檔。	Could not open the last draft. The original is safe.
+查看草稿	View drafts
+新增畫布	New canvas
+檔案	File
+復原	Undo
+重做	Redo
+圖層	Layers
+隱藏	Hide
+筆壓	Pressure
+置中	Centre
+快捷鍵	Shortcuts
+顯示面板	Show panels
+工作區	Workspace
+工作區 ·	Workspace ·
+工作室 ▾	Studio ▾
+工作室 · 進階工具	Studio · More tools
+面板	Panels
+填色	Fill
+選取	Select
+變形	Transform
+筆刷設定	Brush settings
+輸入設定	Input settings
+筆刷尺寸	Brush size
+顯示比例與置中	Zoom and centre
+筆刷	Brush
+水彩	Watercolour
+直線	Line
+預設	Default
+輔助工具	Sub tool
+工具屬性     ·     筆刷設定	Tool properties     ·     Brush settings
+不透明度 %	Opacity %
+流量 %	Flow %
+手震修正	Stabilizer
+色環    OKLCH	Colour wheel    OKLCH
+新增圖層	New layer
+複製圖層	Duplicate layer
+上移	Move up
+下移	Move down
+圖層顯示	Layer visibility
+圖層屬性	Layer properties
+圖層不透明度	Layer opacity
+畫布	Canvas
+選擇範圍	Selection
+濾鏡	Filter
+構圖	Composition
+開啟副本	Open a copy
+另存 IRSP	Save IRSP as
+匯出 PNG	Export PNG
+縮小	Zoom out
+放大	Zoom in
+旋轉	Rotate
+鏡像	Mirror
+專注模式	Focus mode
+色板   ·   標準色板	Colour set   ·   Standard
+壓	P
+輔助工具   ▾	Sub tool   ▾
+工作室	Studio
+工作室 ·	Studio ·
+選取 ✓	Selection ✓
+蒙版	Mask
+顯示	Show
+目前的圖層或選取範圍無法執行此操作	Check the current layer and selection
+畫筆	Brush
+載入…	Open…
+工作階段	Stage
+工具盤位置	Tool dock position
+檢視畫布	Canvas view
+左轉	Rotate left
+右轉	Rotate right
+原寸	Actual size
+雙指平移縮放	Pan and zoom with two fingers
+加上旋轉	Allow rotation too
+套用	Apply
+取消	Cancel
+不透明度	Opacity
+流量	Flow
+重設	Reset
+手寫筆＋手指	Pen and finger
+僅手寫筆	Pen only
+兩種模式都能用雙指平移、縮放。	Use two fingers to pan and zoom in either mode.
+筆壓曲線	Pressure curve
+手寫筆第一側鍵	First pen button
+手寫筆第二側鍵	Second pen button
+輸入	Input
+新增	Add
+複製	Copy
+上移圖層	Move layer up
+下移圖層	Move layer down
+屬性	Properties
+向量	Vector
+鎖定	Lock
+鎖透明	Lock alpha
+參照	Reference
+剪裁	Clip
+刪除	Delete
+清除	Clear
+目前圖層？	the current layer?
+編輯圖層	Edit layer
+編輯蒙版	Edit mask
+取樣來源	Sample from
+顏色容許值	Colour tolerance
+使用	Use
+選取工具	Selection tools
+取消選取	Deselect
+全選	Select all
+反轉	Invert
+填滿選區	Fill selection
+擴大／縮小	Expand / shrink
+選區擴縮	Expand or shrink selection
+羽化	Feather
+變形圖層	Transform layer
+變形選區	Transform selection
+拖曳移動	Drag to move
+水平翻轉	Flip horizontal
+垂直翻轉	Flip vertical
+旋轉…	Rotate…
+縮放…	Scale…
+縮放	Zoom
+Ctrl + N / O　新增／開啟副本	Ctrl + N / O　New / Open a copy
+Ctrl + S　另存 IRSP　·　Ctrl + Shift + S　PNG	Ctrl + S　Save IRSP as　·　Ctrl + Shift + S　PNG
+Ctrl + Z / Y　復原／重做	Ctrl + Z / Y　Undo / Redo
+Ctrl + Shift + N　新圖層	Ctrl + Shift + N　New layer
+Ctrl + A / D　全選／取消選區	Ctrl + A / D　Select all / Deselect
+P 沾水筆　N 鉛筆　B 水彩　E 橡皮擦	P Pen　N Pencil　B Watercolour　E Eraser
+[   ] 筆徑　I 滴管　G 填色　K 移動	[   ] Brush size　I Eyedropper　G Fill　K Move
+M 矩形　L 套索　W 魔術棒	M Marquee　L Lasso　W Magic wand
+選取時按住 Shift 加選、Alt 減選、兩鍵交集	Hold Shift to add, Alt to subtract, or both to intersect
+空白鍵拖曳平移　Alt 暫時滴管	Space + drag to pan　Alt for eyedropper
+－ / ＋ 縮放　Ctrl + 0 置中　Ctrl + 1 原寸	− / + Zoom　Ctrl + 0 Centre　Ctrl + 1 Actual size
+F 鏡像　Tab 專注　Esc 取消	F Mirror　Tab Focus　Esc Cancel
+無法建立草稿副本	Could not create a draft copy
+草稿儲存失敗，請先匯出原稿	Could not save the draft. Export your work first.
+尚未儲存，暫停切換草稿	Save your work before switching drafts
+無法開啟。請確認格式、單頁尺寸與圖層數符合限制。	Cannot open. Check the format, page size and layer count.
+找不到上一次的草稿	Last draft not found
+已存草稿	Draft saved
+儲存草稿中	Saving draft
+開啟 IRSP／PNG、PSD／PSB、CLIP、Procreate 副本	Open a copy of an IRSP, PNG, PSD, PSB, CLIP or Procreate file
+本機草稿	Local drafts
+另存 IRSP 分層原稿	Save layered IRSP as
+匯出 PNG 白底圖片	Export PNG on white
+置入 PNG 為新圖層	Place PNG as new layer
+載入筆刷組或單支筆刷…	Load brush or brush set…
+工作區自我檢查	Check workspace
+更多輸出格式…	More export formats…
+另存交換副本	Save an exchange copy
+寬度 px	Width (px)
+高度 px	Height (px)
+圖層數	Layer count
+每邊最多 4096 px、總面積 419 萬像素、32 層。	Up to 4,096 px per side, 4.19 million pixels total and 32 layers.
+建立	Create
+請調整尺寸或圖層數	Adjust the size or layer count
+沒有本機草稿	No local drafts
+目前	Current
+備份	Backup
+已達 32 層，請先騰出一層再置入圖片	32 layers in use. Free a layer before placing the image.
+這份畫布無法安全匯出此格式，請另存 IRSP	Cannot safely export to this format. Save an IRSP copy.
+另存	Save as
+副本	copy
+不含明暗稿等輔助層及 3D 參照層。向量、文字、遮罩可能點陣化或合併，混合效果可能改變。請先另存 IRSP，再選擇新檔名，並用目標軟體核對。	Lighting studies, other guides and 3D references are omitted. Vector layers, text and masks may be rasterised or merged. Blending may change. Save an IRSP master first, export under a new name and check the result in the other app.
+另存副本	Save a copy
+無法開啟系統檔案選擇器	Could not open the system file picker
+請在草稿載入後重新選檔	Wait for the draft to load, then choose the file again
+請使用系統檔案選擇器	Use the system file picker
+請另存到新檔，原稿未變更	Choose a new file. The original is unchanged.
+請選擇 8 MiB 內的筆刷或筆刷組	Choose a brush or brush set up to 8 MiB
+請選擇 32 MiB 內的 PNG	Choose a PNG up to 32 MiB
+無法讀取。請選擇 32 MiB 內的支援格式。	Cannot read file. Select a supported file up to 32 MiB.
+筆刷資料超過上限，保留目前筆刷	Brush limit exceeded. Existing brushes kept.
+尚不支援此筆刷格式或內容，保留目前筆刷	Unsupported brush format or settings. Existing brushes kept.
+筆刷載入失敗，保留目前筆刷	Brush import failed. Existing brushes kept.
+筆刷轉換有差異	Changed during import:
+支，略過	brushes. Skipped
+支	brushes
+無法加入圖片。請檢查 PNG 尺寸、圖層數和鎖定狀態。	Cannot add image. Check PNG size, layer count and locks.
+無法載入此副本。請檢查檔案格式、尺寸與圖層數，或先另存較小的單頁稿。	Cannot open this copy. Check the file format, size and layer count or save a smaller single-page copy first.
+原始檔未變更。	Original file unchanged.
+僅讀到縮圖，請勿用作交稿。	Only the thumbnail was recovered. Do not use it for delivery.
+已讀取合成影像，無法分層編輯。	Only the flattened image was recovered. Individual layers cannot be edited.
+部分特殊圖層、文字或蒙版可能失去原本的編輯方式。	Some special layers, text or masks may no longer be editable as before.
+混色或色彩精度可能不同。	Blending or colour precision may differ.
+部分頁面、圖層、通道或畫布外內容可能未保留。	Some pages, layers, channels or off-canvas content may be missing.
+部分功能可能有損轉換，請與原稿比對。	Some features may have changed during conversion. Compare with the original.
+已開啟副本	Copy opened
+確認	Confirm
+無法使用暫存空間	Temporary storage unavailable
+無法建立匯出副本	Could not create an export copy
+匯出失敗，請檢查儲存空間或另存 IRSP	Export failed. Check available space or save an IRSP copy.
+請另選空白新檔，保留	Choose a new, empty file and keep the
+副檔名。	extension.
+已匯出	Exported
+寫入失敗，目的檔可能不完整。請保留原稿並另存新檔。	Write failed. The destination may be incomplete. Keep the original and save to a new file.
+工作室 · 蒙版	Studio · Mask
+關閉	Close
+無法套用，請檢查圖層和選取範圍	Check the layer and selection
+無法使用此設定	Setting unavailable
+範圍	Range
+確定	OK
+請輸入名稱	Enter a name
+無法使用此名稱	Name unavailable
+請先建立資料夾	Create a folder first
+選區	Selection
+圖形	Shapes
+漫畫	Comics
+文字	Text
+鋪色	Flats
+目前圖層 ·	Current layer ·
+重新命名	Rename
+解除位置鎖定	Unlock position
+鎖定位置	Lock position
+取消草稿層	Remove draft status
+設為草稿層	Set as draft layer
+新增純色圖層	New solid colour layer
+資料夾與合併	Folders and merging
+建立資料夾	Create folder
+資料夾	Folder
+解除群組	Ungroup
+空白資料夾	Empty folder
+移出資料夾	Move out of folder
+移入資料夾	Move into folder
+向下合併	Merge down
+合併可見至新層	Merge visible to new layer
+解析度	Resolution
+移至最上方	Move to top
+移至最下方	Move to bottom
+編輯圖層像素	Edit layer pixels
+圖層蒙版	Layer mask
+返回像素	Back to pixels
+停用蒙版	Disable mask
+啟用蒙版	Enable mask
+解除連動	Unlink
+連動蒙版	Link mask
+反轉蒙版	Invert mask
+蒙版轉選區	Selection from mask
+套用蒙版	Apply mask
+移除蒙版	Remove mask
+顯示選區	Reveal selection
+隱藏選區	Hide selection
+全部顯示	Reveal all
+全部隱藏	Hide all
+載入與保存	Load and save
+取圖層不透明區	Select opaque pixels
+重新選取	Reselect
+儲存選區	Save selection
+還原選區	Restore selection
+選區邊緣	Selection edge
+平滑	Smooth
+邊界	Border
+描邊	Stroke
+色域選取…	Select colour range…
+清除選區外	Clear outside selection
+填滿選區外	Fill outside selection
+清除選區內	Clear selection contents
+剪貼簿	Clipboard
+複製合併	Copy merged
+剪下	Cut
+貼上為新層	Paste as new layer
+清除剪貼簿	Clear clipboard
+前景色容許值	Foreground tolerance
+色域選取	Select colour range
+筆尖 · 滑到最左側恢復預設	Brush tip · Slide fully left for defaults
+返回畫筆	Back to brush
+還原筆刷設定	Reset brush settings
+間距	Spacing
+硬度	Hardness
+最小筆徑	Minimum size
+濃度筆壓	Opacity pressure
+筆壓曲線 ×100	Pressure curve ×100
+扁平比	Aspect ratio
+角度	Angle
+抗鋸齒	Anti-aliasing
+無	None
+弱	Weak
+中	Mid
+強	Strong
+疊色	Build-up
+關	Off
+開	On
+紙紋	Paper texture
+水彩邊界	Watercolour edge
+感應傾斜	Use tilt
+向量線 ·	Vector lines ·
+條	lines
+目前圖層不是向量層	Current layer is not a vector layer
+新增向量圖層	New vector layer
+向量線稿	Vector line art
+點陣化	Rasterise
+捏線	Pinch line
+局部修正	Local correction
+點線換色	Tap to recolour
+簡化控制點	Simplify control points
+修正半徑	Correction radius
+加粗	Thicken
+變細	Thin
+銳化	Sharpen
+擦除	Erase
+向量橡皮擦	Vector eraser
+局部	Local
+至交點	To intersection
+整線	Whole line
+整層換筆尖	Replace all tips on layer
+圓筆尖	Round tip
+平筆尖	Flat tip
+噴槍	Airbrush
+整層線寬	Line width for layer
+線寬	Line width
+圖形樣式	Shape style
+外框	Outline
+填滿	Fill
+漸層	Gradient
+放射	Radial
+以現色設為末色	Set end to current colour
+拖曳漸層	Drag gradient
+漫畫框	Panel frames
+新增框線	Add frame
+拖曳分格	Drag to split panel
+移除最後分格	Undo last split
+遮罩下層	Mask layers below
+框線寬度	Frame width
+分格間距	Gutter
+對話框	Balloon
+圓角	Rounded
+爆炸	Burst
+白底	White fill
+新增尾巴	Add tail
+移除尾巴	Remove tail
+效果線	Effect lines
+集中線	Focus lines
+速度線	Speed lines
+線數	Lines
+速度線跨度	Speed line span
+拖曳效果線	Drag effect lines
+新增清稿	New cleanup
+選區清稿	Clean up selection
+顯示清稿	Show cleanup
+隱藏清稿	Hide cleanup
+清稿強度	Strength
+返回原稿	Back to original
+清稿副本	Cleanup copy
+局部調整	Local adjustments
+加強筆	Strengthen brush
+還原原稿筆	Restore original brush
+修稿筆徑	Correction brush size
+保護選區原稿	Protect original in selection
+重設選區強度	Reset strength in selection
+選取不確定線條	Select uncertain lines
+底色	Flats
+從線稿新增底色層	New flats layer from line art
+返回線稿	Back to line art
+封閉間隙	Close gaps
+修邊	Refine edges
+參照線稿 · 圖層	Reference line art · Layer
+指定線稿	Choose line art
+隱藏提示與分界	Hide hints and dividers
+顯示提示與分界	Show hints and dividers
+隱形分界	Invisible divider
+繪製	Draw
+分界筆徑	Divider width
+分界筆	Divider brush
+清空分界	Clear dividers
+智慧鋪色	Smart flats
+連續填色	Continuous fill
+圈選	Enclose
+提示色	Colour hint
+透明提示	Transparent hint
+鋪色筆	Flats brush
+依提示重填	Refill from hints
+清除提示	Clear hints
+選區填色	Fill selection
+新增調色圖層	New adjustment layer
+亮度	Brightness
+對比	Contrast
+色相	Hue
+彩度	Saturation
+明度	Value
+色階 γ ×100	Levels γ ×100
+曲線中點	Curve midpoint
+冷暖	Temperature
+灰階	Greyscale
+反相	Invert
+色調分離	Posterize
+階	levels
+二值化	Threshold
+漸層對應	Gradient map
+網點濃度	Tone density
+分色版曲線中點	Channel curve midpoint
+紅色	Red
+綠色	Green
+藍色	Blue
+線條轉前景色	Recolour lines with foreground
+亮度轉透明度	Convert brightness to opacity
+液化	Liquify
+推移	Push
+膨脹	Expand
+收縮	Pinch
+液化筆徑	Liquify brush size
+力道	Strength
+方向	Direction
+順時針	Clockwise
+逆時針	Anticlockwise
+目前圖層 · 濾鏡	Current layer · Filters
+模糊	Blur
+馬賽克	Mosaic
+顆粒	Grain
+擷取輪廓	Extract contours
+色差偏移	Chromatic shift
+柔焦	Soft focus
+網點間距	Tone spacing
+動態模糊	Motion blur
+波浪	Wave
+漩渦	Twirl
+遮色片銳化	Unsharp mask
+畫布紋理	Canvas weave
+褪色	Fade
+銀鹽對比	Silver contrast
+雙色調	Duotone
+冷暖分色	Warm / cool split
+白轉透明	White to transparent
+色階分離	Posterize
+文字圖層	Text layer
+新增文字…	Add text…
+修改目前文字…	Edit current text…
+點選文字	Select text
+移動文字	Move text
+文字點陣化	Rasterise text
+輸入文字	Enter text
+字級 · px	Font size · px
+一般	General
+粗體	Bold
+修改文字	Edit text
+新增文字	Add text
+請輸入文字	Enter some text
+字級範圍 4–1024 px	Font size must be 4–1,024 px
+無法置入，請確認圖層、字級和文字範圍	Cannot place text. Check layer, font size and text bounds.
+文字範圍太大，請縮小字級或分段輸入	Text too large. Reduce the font size or enter it in sections.
+構圖提案 · 本機規則	Composition ideas · Local rules
+例：女孩向鏡頭比耶，低角度，逆光	Example: A girl making a peace sign at the camera, low angle, backlit
+三張構圖	3 compositions
+四張構圖	4 compositions
+原色	Colour
+三階	3 values
+五階	5 values
+插入 3D 參照	Insert 3D reference
+插入明暗稿	Insert value study
+固定姿勢換光	Relight this pose
+清除候選	Clear options
+文字微調	Refine with text
+例：改成逆光	Example: Use backlighting
+修改候選	Edit option
+修改參照層	Edit reference layer
+請輸入修改內容	Describe the change
+請輸入描述	Enter a description
+無法更新構圖，請檢查描述或候選	Cannot update composition. Check the description or option.
+標準	Standard
+輕手	Light touch
+重手	Firm touch
+等待落筆	Waiting for a stroke
+無壓感資料	No pressure data
+滑鼠	Mouse
+傾斜	Tilt
+配色關閉	Harmony off
+互補色	Complementary
+類似色	Analogous
+分裂互補	Split complementary
+三角色	Triadic
+四方色	Square
+預覽　再畫幾筆，試試新的輕重變化	Preview　Try a few more strokes to test the pressure response
+第二筆　用平常較重的力道畫一條長線	Second stroke　Draw a long line with your usual firm pressure
+第一筆　用平常較輕的力道畫一條長線	First stroke　Draw a long line with your usual light pressure
+校正需使用有壓感的筆	Calibration requires a pressure-sensitive pen
+有效筆壓樣本不足，請再畫長一些	Too few pressure samples. Try a longer stroke.
+輕重差距太小，請重畫第二筆或重新開始	The strokes were too similar. Redraw the second stroke or start again.
+第一筆接近滿壓，請放輕再畫	The first stroke was near full pressure. Try again with less pressure.
+個人筆壓校正	Pen pressure calibration
+相容性回報…	Report compatibility…
+輕壓	Light
+重壓	Firm
+只在本機記住曲線，試筆不會寫入畫稿	The curve stays on this device. Test strokes do not affect your work.
+重試	Retry
+採用曲線	Use curve
+個人曲線	Custom curve
+試筆校正…	Calibrate pen…
+固有色	Base colour
+受光色	Lit colour
+反射色	Reflected colour
+陰影色	Shadow colour
+光源	Light
+環境	Environment
+色環，外圈調色相，內圈調彩度	Colour wheel. Outer ring for hue, inner ring for chroma.
+解除明度鎖定	Unlock value
+鎖定明度	Lock value
+畫面色 ·	Display colour ·
+畫面色 關	Display colour off
+中央還原原色	Centre restores original colour
+無法預覽此畫稿的色彩描述檔	Cannot preview this document’s colour profile
+繪圖設備相容性回報	Drawing device compatibility report
+請核對或修改型號和驅動套件。只複製預覽內容，請勿填入個人資料。	Check the model and driver details. Only the preview is copied. Keep personal information out of this report.
+裝置型號	Device model
+筆型號	Pen model
+驅動套件及版本	Driver and version
+重現步驟	Steps to reproduce
+預期結果	Expected result
+實際結果	Actual result
+剪貼簿忙碌，請重試。	Clipboard busy. Try again.
+複製 Issue 內容	Copy issue report
+目前無法使用此工具	This tool is unavailable
+沒有變更，請確認圖層、選取範圍或參照來源	No changes. Check the layer, selection or reference.
+無法落筆，請選擇可見且未鎖定的點陣層	Choose a visible, unlocked raster layer to draw
+已達圖塊上限，這一筆已取消	Tile limit reached. Stroke cancelled.
+無法移動選取區或圖層	Cannot move the selection or layer
+矩形選取	Marquee
+橢圓選取	Ellipse select
+移動	Move
+未命名	Untitled
+開啟外部稿件副本…	Open a copy of an external document…
+將 PNG 置入新圖層…	Place PNG as new layer…
+匯入筆刷或筆刷組…	Import brush or brush set…
+匯出 PSD 副本…	Export PSD copy…
+匯出 PSB 副本…	Export PSB copy…
+匯出 CLIP 副本…	Export CLIP copy…
+檔案交換	File exchange
+無法讀取此檔案	Cannot read this file
+請選擇可讀取的本機檔案。	Choose a readable local file.
+開啟外部稿件副本	Open a copy of an external document
+轉換可能有損。請保留原稿。	Conversion may lose data. Keep the original.
+（轉換副本）	(converted copy)
+無法轉換這份稿件	Could not convert this document
+目前畫布已保留。檔案可能超出容量上限、已損毀或包含不支援的資料。	Current canvas kept. The file may be too large, damaged or contain unsupported data.
+層	layers
+只能取得縮圖，無法保留原始解析度及圖層。	Only the thumbnail was recovered. Original resolution and layers are unavailable.
+只取得合成圖，無法保留原圖層。	Only the flattened image was recovered. Original layers are unavailable.
+部分圖層、文字或蒙版可能點陣化或合併。	Some layers, text or masks may be rasterised or merged.
+色彩描述檔、精度或混合效果可能改變。	Colour profiles, precision or blending may change.
+部分內容可能遺失，請檢查畫布外的圖像。	Some content may be missing. Check off-canvas artwork.
+保留原稿，檢查轉換結果後請以 ⌘S 另存 IRSP。	Keep the original. Check the result, then press ⌘S to save an IRSP copy.
+開啟可能有損的副本？	Open a potentially lossy copy?
+將 PNG 置入新圖層	Place PNG as new layer
+置入目前畫布，原始 PNG 檔案不會改變。	Place on this canvas. The original PNG will not change.
+無法置入圖片	Could not place image
+請確認 PNG 可讀取、圖層允許新增且尺寸未超出限制。	Check that the PNG is readable, a layer can be added and the dimensions fit.
+匯入筆刷或筆刷組	Import brush or brush set
+僅本畫布使用。匯入成功後會替換上次加入的筆刷。外部格式只支援部分設定。	For this canvas only. A successful import replaces previously imported brushes. External formats support a subset of settings.
+這份筆刷含有無法安全解碼的格式或設定。	This brush contains a format or setting that cannot be decoded safely.
+單檔上限 8 MiB，解壓後上限 16 MiB，每組最多 128 支。	Up to 8 MiB per file, 16 MiB unpacked and 128 brushes per set.
+請確認檔案完整且可讀取。	Check that the file is intact and readable.
+未匯入筆刷	Brush import failed
+原有筆刷已保留。	Existing brushes kept.
+部分筆刷無法完整轉換	Some brushes could not be converted fully
+已載入	Loaded
+支，	brushes,
+支設定有差異，略過	with changes. Skipped
+支。請先試畫。	brushes. Try them before use.
+目前無法匯出	Cannot export
+請以 ⌘S 另存 IRSP 保留圖層。也可以將目前畫面匯出為 PNG。	Press ⌘S to save a layered IRSP copy. You can also export the current image as PNG.
+僅匯出目前頁，不含明暗稿等輔助層及 3D 參考層。特效、文字、向量或蒙版可能點陣化或合併，色彩與混合效果可能改變。請另外保留 IRSP 原稿。	Only the current page is exported. Value studies, other guides and 3D references are omitted. Effects, text, vectors or masks may be rasterised or merged. Colours and blending may change. Keep a separate IRSP master.
+匯出	Export
+副本？	copy?
+選擇位置	Choose location
+請使用新的檔名，無法覆寫既有檔案。	Use a new name. Existing files cannot be overwritten.
+-副本.	-copy.
+無法使用此檔名	File name unavailable
+請另取一個未使用的檔名，副檔名為 .	Choose an unused file name ending in .
+無法建立副本	Could not create copy
+請先完成目前操作。	Finish the current operation first.
+副本.	copy.
+未套用「	Could not apply “
+」，請確認目前圖層或選取範圍	”. Check the current layer or selection.
+無法執行「	Cannot run “
+請輸入	Enter
+的整數	as a whole number
+沒有可選圖層	No layers available
+捏住向量線	Pinch vector line
+局部校正	Local correction
+線條換色	Recolour line
+旋轉扭曲	Twirl
+分格	Split panel
+對話框尾巴	Balloon tail
+加強筆刷	Strengthen brush
+還原原稿筆刷	Restore original brush
+隱形分界筆	Draw invisible divider
+智慧鋪色筆	Smart flats brush
+選取文字	Select text
+圖層與資料夾	Layers and folders
+圖層重新命名	Rename layer
+建立資料夾並移入目前層	Group current layer in new folder
+新增空白資料夾	New empty folder
+解散資料夾	Ungroup folder
+移入資料夾…	Move into folder…
+移到最上層	Move to top
+移到最下層	Move to bottom
+新增純色層	New solid colour layer
+合併可見層為新圖層	Merge visible to new layer
+新增白色蒙版	New white mask
+新增黑色蒙版	New black mask
+連動位置	Link position
+從蒙版建立選區	Select from mask
+套用至目前圖層並移除蒙版。	Apply the mask to the current layer, then remove it.
+捨棄蒙版	Discard mask
+移除蒙版，保留圖層原有內容。	Remove the mask and keep the layer’s original content.
+選區與拷貝	Selection and copy
+從圖層建立選區	Selection from layer
+選取前景色範圍	Select foreground colour range
+平滑邊界	Smooth edges
+選取邊界	Select border
+沿選區描邊	Stroke selection
+儲存選取範圍	Save selection
+選取範圍	Selection
+載入選取範圍	Load selection
+拷貝目前層	Copy current layer
+拷貝可見合成	Copy merged
+貼上為新圖層	Paste as new layer
+清空內部剪貼簿	Clear internal clipboard
+頁面與解析度	Pages and resolution
+跳至頁面…	Go to page…
+跳至頁面	Go to page
+在前面插入空白頁	Insert blank page before
+新增空白頁	Add blank page
+複製此頁	Duplicate page
+頁面重新命名	Rename page
+移至第幾頁…	Move to page…
+移至第幾頁	Move to page
+刪除此頁	Delete page
+將一併移除本頁所有圖層。	All layers on this page will also be removed.
+筆尖與紙紋	Brush tip and paper
+筆尖間距	Spacing
+筆壓 Gamma × 100	Pressure gamma × 100
+筆尖角度	Tip angle
+紙紋強度	Paper texture strength
+筆刷預設值	Brush defaults
+留空使用筆刷預設值	Leave blank for brush defaults
+傾角	Tilt
+重設筆尖、流量和手震修正	Reset tip, flow and stabilizer
+局部擦除	Erase locally
+校正半徑	Correction radius
+擦至交點	Erase to intersection
+整條線	Whole line
+整層替換筆尖	Replace all tips on layer
+平筆	Flat brush
+點陣化向量圖層	Rasterise vector layer
+點陣化後無法調整向量節點。	Vector control points can no longer be edited after rasterising.
+圖形與漸層	Shapes and gradients
+圖形不透明度	Shape opacity
+用前景色設定漸層末色	Set gradient end to foreground
+漸層末色	Gradient end colour
+漸層類型	Gradient type
+漫畫與效果線	Comics and effect lines
+移除最後一次分格	Undo last panel split
+以框線遮罩下層	Mask layers below with frame
+對話框底色	Balloon fill
+透明	Transparent
+白色	White
+線條數量	Line count
+筆徑	Brush size
+力度	Strength
+旋轉方向	Rotation direction
+輔助清稿	Assisted cleanup
+新增清稿層	New cleanup layer
+選區保留原稿	Keep original in selection
+修線筆徑	Correction brush size
+選取原稿層	Select original layer
+建立下一輪清稿	Start another cleanup pass
+輔助鋪色	Assisted flats
+依線稿建立底色層	Create flats layer from line art
+指定參照線稿…	Choose reference line art…
+指定參照線稿	Choose ink reference
+選取參照線稿	Select reference line art
+描繪	Render
+圍住塗抹	Enclose and fill
+顯示分界與提示色	Show dividers and colour hints
+顯示分界	Show dividers
+填入選取範圍	Fill selection
+移除此底色層的分界線。	Clear the dividers on this flats layer.
+清空提示色	Clear colour hints
+移除此底色層的手繪提示。	Clear hand-drawn hints on this flats layer.
+新增色調調整層	New tonal adjustment layer
+色階 Gamma × 100	Levels gamma × 100
+紅色曲線中點	Red curve midpoint
+綠色曲線中點	Green curve midpoint
+藍色曲線中點	Blue curve midpoint
+圖層濾鏡	Layer filters
+模糊半徑	Blur radius
+動態模糊距離	Motion blur distance
+波浪振幅	Wave amplitude
+漩渦角度	Twirl angle
+遮色片銳化半徑	Unsharp mask radius
+畫布紋理間距	Canvas weave spacing
+雙色調中間調	Duotone midtones
+冷暖分色陰影	Split-tone shadows
+白色轉透明	White to transparent
+系統字體	System font
+編輯文字	Edit text
+新增文字圖層	New text layer
+更新	Update
+置中插入	Insert at centre
+以所選字體和目前前景色更新。	Use the selected font and current foreground colour.
+請填寫文字及 4 ～ 1024 px 的字級。文字上限 8192 個 UTF-16 單元。	Enter text and a font size from 4 to 1,024 px. Limit: 8,192 UTF-16 code units.
+這個字體不提供目前的字重，請換一個字體或取消粗體。	This font does not support the selected weight. Change fonts or turn off bold.
+字圖過大，請減小字級或分成多層。	Text image too large. Use a smaller font or split the text across layers.
+請選取可編輯的文字圖層，並確認圖層未鎖定。	Choose an editable, unlocked text layer.
+無法放入文字，原稿已保留	Could not place text. Original kept.
+人物靠近鏡頭比出 V 字手勢，低角度、側逆光	Person making a peace sign close to the camera, low angle, backlit from one side
+三張	3 options
+四張	4 options
+文字構圖 · 離線規則	Compose from text · Offline rules
+比較構圖	Compare compositions
+文字構圖	Compose from text
+無法繪製構圖預覽	Cannot draw composition preview
+插入 3D 參考層	Insert 3D reference layer
+插入三階明暗稿	Insert three-value study
+固定姿勢與鏡位換光	Relight with pose and camera fixed
+依文字調整候選	Refine option with text
+預覽 · 原色	Preview · Colour
+預覽 · 灰階	Preview · Greyscale
+預覽 · 三階	Preview · 3 values
+預覽 · 五階	Preview · 5 values
+調整候選，例如「只改成逆光」	Refine this option, e.g. “Only change to backlighting”
+構圖候選	Composition options
+此畫布可比較構圖。插入參考層或明暗稿限 8,388,608 像素以內。	Compare compositions here. Inserting a reference layer or value study requires a canvas of at most 8,388,608 pixels.
+插入構圖	Insert composition
+更換光源	Change light
+調整候選	Refine option
+構圖與打光	Composition and lighting
+文字構圖…	Compose from text…
+比較候選…	Compare options…
+調整目前的 3D 參考層	Adjust current 3D reference layer
+清空構圖候選	Clear composition options
+編輯目前文字…	Edit current text…
+點陣化文字圖層	Rasterise text layer
+點陣化後無法編輯原文。	Text can no longer be edited after rasterising.
+正在另存副本	Saving a copy
+請等寫入完成後再試。	Wait for the save to finish, then try again.
+已匯出副本	Copy exported
+匯出失敗，畫布仍保留	Export failed. Canvas kept.
+無法匯出	Cannot export
+請確認檔名、目的資料夾權限與剩餘空間。	Check the file name, folder permissions and free space.
+全部可見層	All visible layers
+疊加	Overlay
+其他	Other
+色差 16	Tolerance 16
+流量 自動	Flow Auto
+修正 自動	Stabilizer Auto
+隱藏此層	Hide layer
+墨筆 P	Ink P
+鉛筆 N	Pencil N
+橡皮擦 E	Eraser E
+矩形 M	Marquee M
+套索 L	Lasso L
+魔術棒 W	Magic wand W
+填色 G	Fill G
+移動 V	Move V
+滴管 I	Eyedropper I
+工具	Tools
+結束 Irism	Exit Irism
+新增畫布…	New canvas…
+開啟…	Open…
+開啟復原草稿…	Open recovery draft…
+載入 Irism 筆刷…	Load Irism brushes…
+另存原生副本…	Save native copy…
+匯出白底 PNG…	Export PNG on white…
+編輯	Edit
+合併複製	Copy merged
+貼至新圖層	Paste as new layer
+清除選取內容	Clear selection contents
+縮小筆徑	Decrease brush size
+放大筆徑	Increase brush size
+新增點陣圖層	New raster layer
+刪除圖層…	Delete layer…
+上移一層	Move layer up
+下移一層	Move layer down
+切換顯示	Toggle visibility
+鎖定透明度	Lock transparency
+鎖定圖層	Lock layer
+設為參照圖層	Set as reference layer
+剪裁至下層	Clip to layer below
+反轉選取	Invert selection
+擴張／收縮…	Expand / shrink…
+羽化…	Feather…
+填滿選取範圍	Fill selection
+移動選取區或圖層	Move selection or layer
+顯示或隱藏側邊面板	Show or hide side panels
+✎  輔助工具	✎  Sub tool
+☷  工具屬性	☷  Tool properties
+●  筆刷尺寸	●  Brush size
+搜尋筆刷	Search brushes
+還原預設	Restore defaults
+◎  色環與光影	◎  Colour wheel and light
+複製圖層 ⌘J	Duplicate layer ⌘J
+刪除圖層	Delete layer
+無法更改圖層名稱，請檢查鎖定與名稱長度。	Cannot rename layer. Check for locks and name length.
+有復原草稿 · 檔案 → 開啟復原草稿	Recovery draft available · File → Open recovery draft
+空白鍵拖曳移動 · 雙指捏合縮放 · ⌘S 另存副本	Space + drag to pan · Pinch to zoom · ⌘S to save a copy
+畫筆不透明度	Brush opacity
+Shift 加選 · ⌥ 減選 · Shift + ⌥ 交集	Shift Add · ⌥ Subtract · Shift + ⌥ Intersect
+填色和魔術棒參照來源	Fill and magic wand reference
+新增 ⌘N	New ⌘N
+開啟 ⌘O	Open ⌘O
+另存 ⌘S	Save as ⌘S
+貼上	Paste
+顯示或隱藏面板	Show or hide panels
+顯示此層	Show layer
+選取區	Selection
+頁	Page
+編輯蒙版  ·	Editing mask  ·
+向量層  ·	Vector layer  ·
+·  有選取區	·  Active selection
+正在另存副本…	Saving a copy…
+復原稿寫入失敗，請另存	Recovery save failed. Save a copy now.
+色差	Tolerance
+放棄尚未另存的修改？	Discard unsaved changes?
+放棄也會移除本次的復原稿。若要保留修改，請取消並按 ⌘S 另存副本。	This also removes the current recovery draft. To keep your changes, cancel and press ⌘S to save a copy.
+放棄修改	Discard changes
+尺寸單位為像素。	Dimensions in pixels.
+寬	Width
+高	Height
+無法建立畫布	Cannot create canvas
+請輸入正整數。面積上限為 9,600 萬像素，最多 512 個圖層。	Use positive whole numbers. Up to 96 million pixels and 512 layers.
+沒有復原稿	No recovery draft
+尚未產生復原檔案。	No recovery file has been created.
+本次工作階段的復原稿	Recovery draft for this session
+請用 ⌘S 另存目前的畫布。	Press ⌘S to save the current canvas as a copy.
+無法開啟這份檔案	Cannot open file
+目前畫布已保留。請選擇完整的 Irism 原生檔或 PNG。	Current canvas kept. Choose an intact Irism document or PNG.
+匯出白底 PNG	Export PNG on white
+另存原生副本	Save native copy
+請使用新的檔名。預覽版不會覆寫原稿。	Choose a new name. This preview does not overwrite the original.
+-白底.png	-white.png
+-副本.irsp	-copy.irsp
+目標已存在	File already exists
+請另選新的檔名。	Choose a new file name.
+無法另存	Cannot save copy
+請先完成目前的筆觸。	Finish the current stroke first.
+已匯出白底 PNG	PNG exported on white
+已另存，仍有新修改	Copy saved. New changes pending.
+已另存副本	Copy saved
+另存失敗，畫布仍保留	Save failed. Canvas kept.
+無法執行這項操作	Cannot perform this action
+沒有變更，請確認選取範圍、鎖定或圖層種類。	No changes. Check selection, locks and layer type.
+刪除「	Delete “
+請先確認選取範圍、圖層及本畫布剪貼內容。	Check the selection, layer and local clipboard.
+數值超出範圍	Value out of range
+至	to
+的整數。	as a whole number.
+擴張選取區（負數收縮）· px	Expand selection (negative to shrink) · px
+羽化 · px	Feather · px
+本畫布暫用，載入後替換上次加入的筆刷。	For this canvas only. Loading replaces previously imported brushes.
+無法載入筆刷	Could not load brushes
+請選擇有效的 .irbrush 或 .irbrushset。	Choose a valid .irbrush or .irbrushset file.
+可見	Visible
+建立暫存資料夾	Create temporary folder
+儲存	Save
+IRSP 圖層數量和作用層	IRSP layer count and active layer
+重開逐像素比對	Reopen and compare every pixel
+空白畫布	Blank canvas
+G 筆合成筆壓	Simulated G-pen pressure
+增量更新與整幀比對	Compare partial and full redraws
+G 筆輕重線寬	Light and heavy G-pen line widths
+圖層顯示與隱藏	Show and hide layers
+矩形選區及填色	Rectangular selection and fill
+雙圖層輸出	Two-layer export
+重開圖層	Reopen layers
+重開像素	Reopen pixels
+文字構圖與縮圖	Text composition and thumbnails
+向量筆壓	Vector pressure
+建立 160 × 96 測試畫布	Create a 160 × 96 test canvas
+清理測試暫存檔	Clean up temporary test files
+、清理測試暫存檔	, clean up temporary test files
+未通過	Failed
+通過	Passed
+G 筆合成線寬	Simulated G-pen line width
+增量與整幀、圖層、選區填色、復原重做、IRSP 和 PNG 重開像素一致。	Pixels matched across partial and full redraws, layer operations, selection fills, undo, redo and IRSP and PNG round trips.
+PSD、PSB、CLIP 雙層與取樣點、向量筆跡及構圖預覽通過。	Two-layer and pixel checks passed for PSD, PSB and CLIP. Vector strokes and composition previews passed.
+導航器	Navigator
+目前工具無法套用這項設定	This setting is unavailable for the current tool
+工具屬性    ·	Tool properties    ·
+選取範圍…	Selection…
+反轉選區	Invert selection
+變形…	Transform…
+圖形…	Shapes…
+向量…	Vector…
+濾鏡…	Filters…
+漫畫…	Comics…
+清稿…	Cleanup…
+鋪色…	Flats…
+文字…	Text…
+進階筆刷	Advanced brush
+無法匯出，請選擇內建或自製筆刷	Cannot export. Choose a built-in brush or one of your own.
+3D 人偶編輯器…	3D figure editor…
+▣  導航器	▣  Navigator
+▦  標準色板	▦  Standard colour set
+◎  色環	◎  Colour wheel
+上一階段	Previous stage
+下一階段	Next stage
+光影	Lighting
+分頁	Page layout
+對白	Dialogue
+導航與色板	Navigator and colours
+打磨	Polish
+拖曳定位 · 滾輪縮放 · 雙擊置中	Drag to position · Scroll to zoom · Double-click to centre
+插畫	Illustration
+筆刷編輯器…	Brush editor…
+網點	Screentones
+自由繪圖	Free drawing
+色環與光影	Colour wheel and light
+語言設定…	Language…
+輔助	Assist
+點選取色 · 最下排保留最近加入的 16 色	Click to sample · The bottom row keeps the last 16 colours added
+＋ 加入色板	＋ Add to colour set
+· 繪圖設備相容性	· Drawing device compatibility
+實際結果：	Actual result:
+重現步驟：	Steps to reproduce:
+預期結果：	Expected result:
+目前無法使用這項剪貼操作	This clipboard action is unavailable
+語言	Language
+3D 人偶編輯器	3D figure editor
+工作流程	Workflow
+復原 ⌘Z	Undo ⌘Z
+重做 ⇧⌘Z	Redo ⇧⌘Z
+3D 人偶	3D figure
+筆刷編輯器	Brush editor

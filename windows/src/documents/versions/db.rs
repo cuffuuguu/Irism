@@ -225,30 +225,18 @@ pub(super) fn configure(c: &mut Connection, change: Change) -> Result<Catalog, I
 // Never prune other documents to fit a large incoming save. Preserve the
 // latest opening baseline of this document as its manual versions roll.
 pub(super) fn victims(items: &[Entry], incoming: &Entry, budget: u64) -> Result<Vec<i64>, Issue> {
-    let mut bytes = items.iter().map(|v| v.bytes).sum::<u64>() + incoming.bytes;
-    let mut count = items.iter().filter(|v| v.doc == incoming.doc).count() + 1;
-    let protected = items
-        .iter()
-        .find(|v| v.doc == incoming.doc && v.opened)
-        .filter(|_| !incoming.opened)
-        .map(|v| v.id);
-    let mut ids = vec![];
-    let mut total = items.len() + 1;
-    for v in items.iter().rev() {
-        if bytes <= budget && count <= PER_DOCUMENT && total <= MAX_ROWS {
-            break;
-        }
-        if v.doc == incoming.doc && Some(v.id) != protected && !v.retained {
-            ids.push(v.id);
-            bytes -= v.bytes;
-            count -= 1;
-            total -= 1;
+    use irism_core::workbench::documents::{ArchiveEntry, archive_victims};
+    fn project(entry: &Entry) -> ArchiveEntry<'_> {
+        ArchiveEntry {
+            doc: &entry.doc,
+            id: entry.id,
+            bytes: entry.bytes,
+            opened: entry.opened,
+            pinned: entry.retained,
         }
     }
-    if bytes > budget || total > MAX_ROWS || count > PER_DOCUMENT {
-        return Err(Issue::Full);
-    }
-    Ok(ids)
+    let rows: Vec<_> = items.iter().map(project).collect();
+    archive_victims(&rows, project(incoming), budget, PER_DOCUMENT, MAX_ROWS).ok_or(Issue::Full)
 }
 
 fn room(path: &Path, bytes: u64) -> Result<(), Issue> {

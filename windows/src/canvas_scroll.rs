@@ -175,3 +175,6 @@ pub(super) unsafe fn sync(h: HWND) {
         }
     }
 }
+
+// Exercise the driver line-pulse path without moving the user's pointer
+// or taking foreground ownership of the desktop during a test.

@@ -3,255 +3,7 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Pane {
-    Brush,
-    Properties,
-    Sizes,
-    Navigator,
-    Swatches,
-    Wheel,
-    Layers,
-    Sliders,
-    Intermediate,
-    Approximate,
-    ColorHistory,
-    Mixing,
-    SubView,
-    Info,
-}
-impl Pane {
-    pub const ALL: [Pane; 14] = [
-        Self::Brush,
-        Self::Properties,
-        Self::Sizes,
-        Self::Navigator,
-        Self::Swatches,
-        Self::Wheel,
-        Self::Layers,
-        Self::Sliders,
-        Self::Intermediate,
-        Self::Approximate,
-        Self::ColorHistory,
-        Self::Mixing,
-        Self::SubView,
-        Self::Info,
-    ];
-    pub fn title(self, l: Lang) -> &'static str {
-        match self {
-            Self::Brush => l.text("輔助工具", "サブツール", "Sub tool"),
-            Self::Properties => l.text("工具屬性", "ツールプロパティ", "Tool property"),
-            Self::Sizes => l.text("筆刷尺寸", "ブラシサイズ", "Brush size"),
-            Self::Navigator => l.text("導航器", "ナビゲーター", "Navigator"),
-            Self::Swatches => l.text("色板", "カラーセット", "Colour set"),
-            Self::Wheel => l.text("色環", "カラーサークル", "Colour wheel"),
-            Self::Layers => l.text("圖層", "レイヤー", "Layers"),
-            Self::Sliders => l.text("顏色滑桿", "カラースライダー", "Colour slider"),
-            Self::Intermediate => l.text("中間色", "中間色", "Intermediate colour"),
-            Self::Approximate => l.text("近似色", "近似色", "Approximate colour"),
-            Self::ColorHistory => l.text("顏色歷史記錄", "カラーヒストリー", "Colour history"),
-            Self::Mixing => l.text("色彩混合", "色混ぜ", "Colour mixing"),
-            Self::SubView => crate::migration::tr(l, ["參考圖", "参考图", "サブビュー", "Sub view", "서브 뷰"]),
-            Self::Info => l.text("資訊", "情報", "Information"),
-        }
-    }
-    pub fn min_h(self) -> i32 {
-        match self {
-            Self::Brush => 126,
-            Self::Properties => 200,
-            Self::Sizes => 60,
-            Self::Navigator => 138,
-            Self::Swatches => 140,
-            Self::Wheel => 248,
-            Self::Layers => 182,
-            Self::Sliders => 128,
-            Self::Intermediate | Self::Approximate => 150,
-            Self::ColorHistory => 98,
-            Self::Mixing | Self::SubView => 180,
-            Self::Info => 136,
-        }
-    }
-    pub fn home(self) -> usize {
-        match self {
-            Self::Brush | Self::Properties | Self::Sizes => 0,
-            Self::Navigator | Self::Swatches | Self::Wheel => 2,
-            Self::Layers | Self::Info => 3,
-            _ => 1,
-        }
-    }
-    pub fn virtual_left(self) -> i32 {
-        -6000 - 5000 * self as i32
-    }
-}
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct Slot {
-    pub pane: Pane,
-    pub weight: u32,
-}
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct Column {
-    pub width: i32,
-    pub collapsed: bool,
-    pub stack: Vec<Slot>,
-}
-impl Column {
-    fn new(width: i32, entries: &[(Pane, u32)]) -> Self {
-        Self {
-            width,
-            collapsed: false,
-            stack: entries
-                .iter()
-                .map(|&(pane, weight)| Slot { pane, weight })
-                .collect(),
-        }
-    }
-}
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
-pub struct Float {
-    pub pane: Pane,
-    pub x: i32,
-    pub y: i32,
-    pub width: i32,
-    pub height: i32,
-}
-impl Float {
-    pub fn area(self) -> RECT {
-        rect(self.pane.virtual_left(), 0, self.width, self.height)
-    }
-}
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct Arrangement {
-    pub columns: [Column; 4],
-    pub floating: Vec<Float>,
-    pub hidden: Vec<Pane>,
-}
-impl Default for Arrangement {
-    fn default() -> Self {
-        use Pane::*;
-        Self {
-            columns: [
-                Column::new(174, &[(Brush, 53), (Properties, 33), (Sizes, 14)]),
-                Column::new(178, &[]),
-                Column::new(215, &[(Navigator, 27), (Swatches, 23), (Wheel, 50)]),
-                Column::new(210, &[(Layers, 100)]),
-            ],
-            floating: vec![],
-            hidden: Pane::ALL[7..].to_vec(),
-        }
-    }
-}
-impl Arrangement {
-    pub(super) fn pane_visible(&self,p:Pane)->bool {
-        !self.hidden.contains(&p)
-            && (self.column(p).is_some_and(|idx|!self.columns[idx].collapsed)
-                || self.floating.iter().any(|f|f.pane==p))
-    }
-    pub(super) fn reveal(&mut self,p:Pane){
-        if self.hidden.contains(&p) {
-            self.dock(p,p.home(),None);
-        } else if let Some(idx)=self.column(p){
-            self.columns[idx].collapsed=false;
-        }
-    }
-    fn migrate(&mut self) {
-        // New optional panes start hidden in every saved layout. Older
-        // layouts must still account for the original seven panes.
-        for &p in &Pane::ALL[7..] {
-            if self.column(p).is_none()
-                && !self.hidden.contains(&p)
-                && !self.floating.iter().any(|f| f.pane == p)
-            {
-                self.hidden.push(p);
-            }
-        }
-    }
-    fn valid(&self) -> bool {
-        let mut seen = [false; Pane::ALL.len()];
-        let mut take = |p: Pane| !std::mem::replace(&mut seen[p as usize], true);
-        self.columns.iter().all(|c| {
-            (142..=550).contains(&c.width)
-                && c.stack
-                    .iter()
-                    .all(|s| (1..=100000).contains(&s.weight) && take(s.pane))
-        }) && self.floating.iter().all(|f| {
-            (144..=2400).contains(&f.width) && (60..=3600).contains(&f.height) && take(f.pane)
-        }) && self.hidden.iter().copied().all(take)
-            && seen.iter().all(|p| *p)
-    }
-    pub fn column(&self, p: Pane) -> Option<usize> {
-        self.columns
-            .iter()
-            .position(|c| c.stack.iter().any(|s| s.pane == p))
-    }
-    fn detach(&mut self, p: Pane) {
-        for col in &mut self.columns {
-            col.stack.retain(|s| s.pane != p)
-        }
-        self.hidden.retain(|&k| k != p);
-        self.floating.retain(|f| f.pane != p);
-    }
-    pub fn dock(&mut self, p: Pane, col: usize, where_: Option<(Pane, bool)>) {
-        if col >= 4 || where_.is_some_and(|(q, _)| q == p) {
-            return;
-        }
-        self.detach(p);
-        let c = &mut self.columns[col];
-        c.collapsed = false;
-        let i = where_
-            .and_then(|(q, below)| {
-                c.stack
-                    .iter()
-                    .position(|s| s.pane == q)
-                    .map(|i| i + usize::from(below))
-            })
-            .unwrap_or(c.stack.len());
-        let weight = if c.stack.is_empty() {
-            100
-        } else {
-            (c.stack.iter().map(|s| s.weight).sum::<u32>() / c.stack.len() as u32).max(1)
-        };
-        c.stack.insert(i, Slot { pane: p, weight });
-    }
-    pub fn float(&mut self, p: Pane, x: i32, y: i32) {
-        self.detach(p);
-        self.floating.push(Float {
-            pane: p,
-            x,
-            y,
-            width: if matches!(p, Pane::Mixing | Pane::SubView) {
-                380
-            } else {
-                245
-            },
-            height: match p {
-                Pane::Brush => 530,
-                Pane::Properties => 332,
-                Pane::Sizes => 230,
-                Pane::Layers => 540,
-                Pane::Swatches => 245,
-                Pane::Mixing | Pane::SubView => 428,
-                Pane::Info | Pane::Sliders | Pane::ColorHistory => 222,
-                _ => 320,
-            },
-        })
-    }
-    pub fn hide(&mut self, p: Pane) {
-        self.detach(p);
-        self.hidden.push(p)
-    }
-    pub fn reorder(&mut self, p: Pane, up: bool) {
-        if let Some(c) = self.column(p) {
-            let list = &mut self.columns[c].stack;
-            let i = list.iter().position(|s| s.pane == p).unwrap();
-            let to = if up {
-                i.saturating_sub(1)
-            } else {
-                (i + 1).min(list.len() - 1)
-            };
-            list.swap(i, to)
-        }
-    }
-}
+pub use irism_core::workbench::workflow::{Arrangement, Pane};
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct Workspaces {
     #[serde(default)]
@@ -277,7 +29,7 @@ impl Workspaces {
         }
         v.colors.normalize();
         (v.current.valid()
-            && v.named.len() <= 24
+            && v.named.len() <= irism_core::workbench::workflow::DESK_LIMIT
             && v.named
                 .iter()
                 .all(|(n, w)| n.len() <= 90 && !n.is_empty() && w.valid()))
@@ -292,7 +44,7 @@ impl Workspaces {
             *v = self.current.clone();
             return true;
         }
-        if self.named.len() >= 24 {
+        if self.named.len() >= irism_core::workbench::workflow::DESK_LIMIT {
             return false;
         }
         self.named.push((name.into(), self.current.clone()));
@@ -430,7 +182,7 @@ impl Regions {
         for f in &layout.floating {
             out.panels.push(Zone {
                 pane: f.pane,
-                rect: f.area(),
+                rect: rect(f.pane.virtual_left(), 0, f.width, f.height),
                 col: None,
             })
         }

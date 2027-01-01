@@ -2,6 +2,7 @@
 //! current action phrases cross the pipe. Drop the child after an idle minute.
 use super::*;
 mod cast;
+use irism_core::workbench::pose::{linked, apply_predictions};
 use irism_core::reference::*;
 use std::{
     io::{BufRead, BufReader},
@@ -124,41 +125,6 @@ fn sample(dir: &Path, prompts: &[String], seed: u32, explore: bool) -> Option<Ve
         .ok()?;
     let frames = rx.recv_timeout(Duration::from_secs(30)).ok()??;
     (frames.len() == prompts.len()).then_some(frames)
-}
-fn linked(s: &Scene) -> bool {
-    // Preserve existing contact targets, including hand-to-hand interactions.
-    let touches = |f: &Figure, g: &Figure| {
-        [Joint::HandL, Joint::HandR].iter().any(|&a| {
-            [
-                Joint::HandL,
-                Joint::HandR,
-                Joint::ShoulderL,
-                Joint::ShoulderR,
-            ]
-            .iter()
-            .any(|&b| f.world(f[a]).distance(g.world(g[b])) < 0.105)
-        })
-    };
-    s.figures.iter().enumerate().any(|(i, f)| {
-        s.figures
-            .iter()
-            .skip(i + 1)
-            .any(|g| touches(f, g) || touches(g, f))
-    })
-}
-fn apply_predictions(s: &mut Scene, batch: &[Hypotheses], explicit: bool) -> Vec<bool> {
-    let contact = linked(s);
-    let mut used = vec![false; s.figures.len()];
-    if batch.len() != used.len() || s.locks.pose {
-        return used;
-    }
-    for (i, candidates) in batch.iter().enumerate() {
-        let specified = explicit || s.figures[i].pose != Pose::Stand;
-        if let Some(edit) = s.estimate_edit(i, candidates, specified, false, contact) {
-            used[i] = s.apply(edit);
-        }
-    }
-    used
 }
 fn run_on(
     dir: &Path,
