@@ -1,5 +1,17 @@
 use super::*;
 impl App {
+    pub(crate) fn activate_glaze_pen(&mut self) {
+        if self.work.busy() {
+            return;
+        }
+        self.cancel_polygon();
+        self.work.choose(Tool::Glaze);
+        self.transparent = false;
+        self.reveal_subtool();
+        self.status = self.work.brush_title().to_string();
+        self.save_due = true;
+    }
+
     pub(super) fn resolve_swatch(&self, rgb: Rgb) -> Rgb {
         if !self.work.wheel_locks.active()
             && self.work.lightness_lock.is_none()
@@ -99,6 +111,7 @@ impl App {
                 }
             }
             Dots => self.spaces.colors.spectrum.dots ^= true,
+            GlazePen => self.activate_glaze_pen(),
             Glaze => self.spaces.colors.spectrum.glaze ^= true,
             Chip(i) => {
                 let chips = self.spectrum_chips();
@@ -234,6 +247,12 @@ impl App {
         }
         if k == More {
             let supported = ColourSpace::new(self.work.doc()).is_supported();
+            m.mark(
+                "glaze.pen",
+                &GlazePen.tip(self).0,
+                self.work.tool == Tool::Glaze && self.work.imported_id().is_none(),
+            )
+            .enabled = supported;
             m.add("compare", compare::title(l)).enabled = supported;
             m.add("lights", light_sets::title(l)).enabled = supported;
             m.mark(
@@ -327,6 +346,7 @@ impl App {
             }
             "dots" => self.spaces.colors.spectrum.dots ^= true,
             "glaze" => self.spaces.colors.spectrum.glaze ^= true,
+            "glaze.pen" => self.spectrum_down(h, RECT::default(), GlazePen, 0, 0),
             id @ ("color.save" | "glaze.add" | "spectrum.settings" | "proof.inspect"
             | "view.gamut" | "view.proof") => self.invoke(h, id),
             s if s.starts_with("study.") => {

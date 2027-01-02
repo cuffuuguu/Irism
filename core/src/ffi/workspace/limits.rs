@@ -56,11 +56,19 @@ impl Mobile {
             && (1..=self.layers).contains(&layers)
     }
 
-    fn accepts(self, e: &Engine) -> bool {
-        let d = e.doc();
-        d.page_count() == 1
-            && self.fits(d.width(), d.height(), d.layer_count())
+    // Only the active sheet gets a host bitmap. Hidden pages are still
+    // charged to the same tile allowance and per-page structural bounds.
+    pub(super) fn pages(self) -> usize {
+        (self.mib / 256 * 8).min(crate::MAX_PAGES)
+    }
+    pub(super) fn fits_book(self, d: &crate::Snapshot) -> bool {
+        d.page_count() <= self.pages()
+            && d.sheets()
+                .all(|p| self.fits(p.width(), p.height(), p.layer_count()))
             && d.total_tiles() <= self.tiles
+    }
+    fn accepts(self, e: &Engine) -> bool {
+        self.fits_book(e.doc())
     }
 
     fn apply(self, mut e: Engine) -> Option<Engine> {
@@ -73,7 +81,7 @@ impl Mobile {
 
     // Private app-generated slots can be larger than the compressed import
     // limit. Read them as a stream; never allocate a file-sized buffer.
-    fn restore(self, path: &Path) -> Option<Engine> {
+    pub(super) fn restore(self, path: &Path) -> Option<Engine> {
         let mut input = File::open(path).ok()?;
         let info = input.metadata().ok()?;
         if !info.is_file() {
@@ -126,6 +134,7 @@ extern "C" fn iw_mobile_limit(field: u32) -> u32 {
         3 => b.bytes,
         4 => b.tiles,
         5 => b.planes,
+        6 => b.pages(),
         _ => 0,
     }) as u32
 }

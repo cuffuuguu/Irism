@@ -99,7 +99,7 @@ final class PoseRunner {
         IO.execute(()->{
             long token=infer(app.getApplicationContext(),phrase,ThreadLocalRandom.current().nextInt(1,Integer.MAX_VALUE));
             app.runOnUiThread(()->{
-                boolean current=app.alive()&&app.doc==doc&&app.ready()&&owner.isShowing()&&waiting.isShowing()
+                boolean current=app.alive()&&app.doc==doc&&app.ready()&&(owner==null||owner.isShowing())&&waiting.isShowing()
                     &&Workspace.info(doc,439)==ticket;
                 if(app.alive()&&waiting.isShowing())waiting.dismiss();
                 Workspace.takePose(current?doc:0,token);

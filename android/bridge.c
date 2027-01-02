@@ -77,7 +77,9 @@ JNIEXPORT jlong WORK(open)(JNIEnv *env, jclass cls, jstring file) {
 }
 JNIEXPORT jint WORK(info)(SESSION, jint field) { return (jint)iw_info(DOC, field); }
 static bool allowed(void *doc, jint op) {
-    if (!doc || (op>=240 && op<=245) || op==247) return false;
+    if (!doc) return false;
+    if (op==241 || op==242 || op==247)
+        return iw_info(doc,241)<iw_mobile_limit(6);
     switch(op) {
         case 11: {
             uint32_t count=iw_info(doc,18);
@@ -86,7 +88,7 @@ static bool allowed(void *doc, jint op) {
         case 10: case 201: case 203: case 207: case 209: case 226: case 233: case 260:
         case 370: case 371: case 375: case 380: case 431: case 433: case 1250:
             return gw_info(doc,2)<iw_mobile_limit(2);
-        default: return op<290 || op>306 || gw_info(doc,2)<iw_mobile_limit(2);
+        default: return op<290 || op>307 || gw_info(doc,2)<iw_mobile_limit(2);
     }
 }
 JNIEXPORT jboolean WORK(action)(SESSION, jint op, jint arg) {
@@ -186,12 +188,53 @@ JNIEXPORT jbyteArray WORK(nameBytes)(SESSION, jint index) {
     return bytes;
 }
 
+JNIEXPORT jboolean WORK(figureCanvas)(SESSION,jobject dst,jint w,jint h) {
+    if(!DOC || !dst || w<=0 || h<=0 || w>1536 || h>1536)return JNI_FALSE;
+    jlong n=(*env)->GetDirectBufferCapacity(env,dst);
+    return n>0 && iw_figure_canvas(DOC,(*env)->GetDirectBufferAddress(env,dst),(size_t)n,w,h);
+}
 JNIEXPORT jboolean WORK(figurePreview)(SESSION,jobject dst,jint w,jint h) {
     jlong n=dst?(*env)->GetDirectBufferCapacity(env,dst):0;
     return n>0 && iw_figure_preview(DOC,(*env)->GetDirectBufferAddress(env,dst),(size_t)n,w,h);
 }
 JNIEXPORT jboolean WORK(figureDrag)(SESSION,jint phase,jfloat x,jfloat y) {
     return iw_figure_drag(DOC,phase,x,y);
+}
+JNIEXPORT jboolean WORK(fitPressure)(JNIEnv *env,jclass cls,jfloatArray samples,jint count,jfloatArray xy) {
+    if(!samples||!xy||count<24||count>8192||(*env)->GetArrayLength(env,samples)<count||(*env)->GetArrayLength(env,xy)<6)return JNI_FALSE;
+    jfloat *raw=(*env)->GetFloatArrayElements(env,samples,NULL);
+    if(!raw)return JNI_FALSE;
+    float points[6];
+    bool ok=iw_pressure_fit(raw,count,points,6);
+    (*env)->ReleaseFloatArrayElements(env,samples,raw,JNI_ABORT);
+    if(ok)(*env)->SetFloatArrayRegion(env,xy,0,6,points);
+    return ok&&!(*env)->ExceptionCheck(env);
+}
+static bool get_curve(JNIEnv *env,jfloatArray xy,jint count,float *data) {
+    if(!xy||count<1||count>16||(*env)->GetArrayLength(env,xy)<count*2)return false;
+    (*env)->GetFloatArrayRegion(env,xy,0,count*2,data);
+    return !(*env)->ExceptionCheck(env);
+}
+JNIEXPORT jboolean WORK(validPressure)(JNIEnv *env,jclass cls,jfloatArray xy,jint count) {
+    float data[32];return get_curve(env,xy,count,data)&&iw_pressure_valid(data,count);
+}
+JNIEXPORT jfloat WORK(mapPressure)(JNIEnv *env,jclass cls,jfloat pressure,jfloatArray xy,jint count) {
+    float data[32];return get_curve(env,xy,count,data)?iw_pressure_value(pressure,data,count):gw_pressure(pressure,0);
+}
+JNIEXPORT jboolean WORK(transferClipboard)(SESSION,jlong next){
+    return iw_transfer_clipboard(DOC,(void*)(intptr_t)next);
+}
+JNIEXPORT jboolean WORK(valueMark)(SESSION,jint tool,jint tone,jfloat diameter,jfloatArray points,jint count){
+    if(!DOC || !points || count<1 || count>8192 || (*env)->GetArrayLength(env,points)<count*2)return JNI_FALSE;
+    jfloat *xy=(*env)->GetFloatArrayElements(env,points,NULL);
+    if(!xy)return JNI_FALSE;
+    bool ok=iw_value_mark(DOC,tool,tone,diameter,xy,(size_t)count);
+    (*env)->ReleaseFloatArrayElements(env,points,xy,JNI_ABORT);
+    return ok;
+}
+JNIEXPORT jboolean WORK(brushMark)(SESSION,jint kind,jfloat size,jobject dst) {
+    jlong n=dst?(*env)->GetDirectBufferCapacity(env,dst):0;
+    return n>0 && iw_brush_mark(DOC,kind,size,(*env)->GetDirectBufferAddress(env,dst),(size_t)n);
 }
 JNIEXPORT jboolean WORK(brushPreview)(SESSION,jint kind,jfloat size,jint opacity,jobject dst) {
     jlong n=dst?(*env)->GetDirectBufferCapacity(env,dst):0;

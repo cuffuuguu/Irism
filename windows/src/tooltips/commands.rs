@@ -572,6 +572,14 @@ pub(super) fn command(a: &App, id: &str) -> Option<Tip> {
                 "Exchange the foreground and background colours.",
             ),
         ),
+        "wheel.foreground" => Tip::new(
+            migration::tr(l, ["前景色", "前景色", "メインカラー", "Foreground colour", "전경색"]),
+            migration::tr(l, ["使用前景色或編輯色碼。", "使用前景色或编辑色码。", "メインカラーを使うか、色コードを編集します。", "Use the foreground colour or edit its hex code.", "전경색을 사용하거나 색상 코드를 편집합니다."]),
+        ),
+        "wheel.background" => Tip::new(
+            migration::tr(l, ["背景色", "背景色", "サブカラー", "Background colour", "배경색"]),
+            migration::tr(l, ["交換前景色與背景色。", "交换前景色和背景色。", "メインカラーとサブカラーを入れ替えます。", "Swap foreground and background colours.", "전경색과 배경색을 바꿉니다."]),
+        ),
         "color.fg" => Tip::new(
             l.text("前景色", "描画色", "Foreground colour"),
             l.text(
@@ -604,7 +612,7 @@ pub(super) fn command(a: &App, id: &str) -> Option<Tip> {
                 "Switch between standard and personal swatches.",
             ),
         ),
-        "transparent" => Tip::new(
+        "transparent" | "wheel.transparent" => Tip::new(
             l.text("透明色", "透明色", "Transparent colour"),
             l.text(
                 "用目前的筆刷擦除。",

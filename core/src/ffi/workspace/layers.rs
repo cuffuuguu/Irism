@@ -1,8 +1,8 @@
 //! Editing commands for the compact workspace. The session retains only
 //! detached clipboard pixels. Every artwork edit goes through Engine history.
 use super::Session;
-use crate::*;
 use crate::workbench::commands::{ClipboardCommand, Command};
+use crate::*;
 
 pub(super) fn info(s: &Session, field: u32) -> u32 {
     let e = &s.engine;
@@ -114,13 +114,28 @@ pub(super) fn action(s: &mut Session, op: u32, arg: i32, text: &str) -> bool {
                 tolerance: s.workspace.tolerance,
                 source: source.into(),
                 mode,
-            }.apply_active(e)
+            }
+            .apply_active(e)
         }
-        230 => ClipboardCommand::Copy.apply_active(e, &mut s.workspace.clipboard),
-        231 => ClipboardCommand::CopyMerged.apply_active(e, &mut s.workspace.clipboard),
-        232 => ClipboardCommand::Cut.apply_active(e, &mut s.workspace.clipboard),
-        233 => ClipboardCommand::Paste.apply_active(e, &mut s.workspace.clipboard),
-        234 => ClipboardCommand::Forget.apply_active(e, &mut s.workspace.clipboard),
+        230..=232 => {
+            let operation = match op {
+                230 => ClipboardCommand::Copy,
+                231 => ClipboardCommand::CopyMerged,
+                _ => ClipboardCommand::Cut,
+            };
+            let profile = p.rgb_profile.clone();
+            if operation.apply_active(e, &mut s.workspace.clipboard) {
+                s.workspace.clip_profile = profile;
+                true
+            } else {
+                false
+            }
+        }
+        233 => super::stack::paste(e, s.workspace.clipboard.as_ref(), &s.workspace.clip_profile),
+        234 => {
+            s.workspace.clip_profile = Default::default();
+            ClipboardCommand::Forget.apply_active(e, &mut s.workspace.clipboard)
+        }
         235 => Command::ColourLines(rgb).apply_active(e),
         236 => Command::LuminanceToOpacity.apply_active(e),
         237 | 238 => {
@@ -136,20 +151,51 @@ pub(super) fn action(s: &mut Session, op: u32, arg: i32, text: &str) -> bool {
             Role::Artwork => e.role(Role::Guide),
             _ => false,
         },
-        // Both hosts currently retain one display buffer for this document.
-        // A switch (including undo of a page deletion) must preserve its size.
-        240..=244 | 247
-            if p.sheets()
-                .all(|q| q.width() == p.width() && q.height() == p.height()) =>
-        {
-            match op {
+        240..=244 | 247 => {
+            // A page switch itself is not an edit. Reserve the next frame before
+            // mutating the engine, including deletion of the last page.
+            if cfg!(target_os = "android")
+                && matches!(op, 241 | 242 | 247)
+                && p.page_count() >= super::limits::mobile().pages()
+            {
+                return false;
+            }
+            let target = match op {
+                240 => arg as usize,
+                243 if p.page_count() > 1 => {
+                    if p.page_index() + 1 == p.page_count() {
+                        p.page_index() - 1
+                    } else {
+                        p.page_index() + 1
+                    }
+                }
+                _ => p.page_index(),
+            };
+            let Some(sheet) = p.sheet(target) else {
+                return false;
+            };
+            let size = sheet.width() * sheet.height() * 4;
+            if size > 96_000_000 * 4
+                || s.view
+                    .try_reserve_exact(size.saturating_sub(s.view.len()))
+                    .is_err()
+            {
+                return false;
+            }
+            let changed = match op {
                 240 => e.switch_page(arg as usize),
                 241 | 242 => e.add_page(op == 242),
                 243 => e.remove_page(),
                 244 => e.move_page(arg as usize),
                 247 => e.insert_blank_before(),
                 _ => false,
+            };
+            if changed {
+                s.view.resize(e.doc().width() * e.doc().height() * 4, 255);
+                s.display.clear();
+                e.invalidate();
             }
+            changed
         }
         245 => name != p.label() && e.rename_page(name),
         246 => u16::try_from(arg).is_ok_and(|dpi| e.dpi(dpi)),

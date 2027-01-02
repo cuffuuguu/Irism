@@ -23,7 +23,7 @@ pub const SIZES: [f32; 35] = [
     0.7, 1., 1.5, 2., 2.5, 3., 4., 5., 6., 7., 8., 10., 12., 15., 17., 20., 25., 30., 40., 50.,
     60., 70., 80., 100., 120., 150., 170., 200., 250., 300., 350., 400., 500., 600., 800.,
 ];
-pub const RAIL_TOOLS: [Tool; 22] = [
+pub const RAIL_TOOLS: [Tool; 23] = [
     Tool::Pan,
     Tool::Rotate,
     Tool::Move,
@@ -33,6 +33,7 @@ pub const RAIL_TOOLS: [Tool; 22] = [
     Tool::Ink,
     Tool::Pencil,
     Tool::Water,
+    Tool::Glaze,
     Tool::Flat,
     Tool::Airbrush,
     Tool::Spray,
@@ -344,7 +345,15 @@ impl Dock {
             v.push((rect(x, 0, width, 26), Click::Menu(id)));
             x += width;
         }
-        v.push((rect(w - 126, 1, 118, 24), Click::Menu("flow")));
+        // Preserve space for localized menus. Keep both actions reachable on
+        // compact screens, substituting the workspace icon for its full name.
+        let free = w - x - 14;
+        let workspace = if free >= 225 {118} else {32};
+        let figures = (free - workspace - 3).min(149);
+        if figures >= 28 {
+            v.push((rect(w - workspace - figures - 11, 1, figures, 24), Click::Cmd("desk.guide.toggle")));
+        }
+        v.push((rect(w - workspace - 8, 1, workspace, 24), Click::Menu("flow")));
         v.push((rect(0, 27, DK_RAIL, 15), Click::Cmd("view.focus")));
         for (i, column) in self.regions.columns.iter().enumerate() {
             let Some(r) = column else { continue };
@@ -386,7 +395,10 @@ impl Dock {
         v.push((rect(3, 43, 34, 24), Click::Menu("tools")));
         let mut y = 69;
         for t in RAIL_TOOLS.into_iter().filter(|_| a.flow.tools) {
-            v.push((rect(3, y, 34, tool_h - 1), Click::Tool(t)));
+            // Keep the full click target in short windows. Only taller cells
+            // spend a pixel on spacing.
+            let target = if tool_h > 18 { tool_h - 1 } else { tool_h };
+            v.push((rect(3, y, 34, target), Click::Tool(t)));
             y += tool_h;
             if RAIL_BREAKS.contains(&t) {
                 y += gap;
@@ -507,6 +519,7 @@ impl Dock {
                     ));
                 }
             }
+            Pane::Properties if a.inline_active() => {},
             Pane::Properties if a.work.tool.comic() => {
                 let controls = a.comic_controls();
                 let row = ((h - 30) / controls.len() as i32).clamp(17, 32);
@@ -522,6 +535,11 @@ impl Dock {
                 if a.work.tool == Tool::Wand {
                     sampling::source_buttons(a, selection_bar::sources(r), v);
                     sampling::details(a, selection_bar::sampler(r), v);
+                }
+            }
+            Pane::Properties if a.work.cleanup_brush_strength().is_some() => {
+                for s in [Slider::Diameter, Slider::Opacity] {
+                    v.push((self.slider(s), Click::Slider(s)));
                 }
             }
             Pane::Properties if sampling::active(a) => {

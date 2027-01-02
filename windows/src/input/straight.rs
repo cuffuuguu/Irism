@@ -56,7 +56,7 @@ impl StrokeChain {
         transparent: bool,
         inverted: bool,
     ) -> Option<Sample> {
-        if !work.tool.paints() || work.line_repair().is_some() || work.e.quick_mask() {
+        if !work.tool.paints() || work.line_repair().is_some() || work.cleanup_brush_strength().is_some() || work.e.quick_mask() {
             return None;
         }
         let (location, point) = self.last?;

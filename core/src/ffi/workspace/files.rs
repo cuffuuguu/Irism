@@ -22,6 +22,19 @@ pub(super) fn open(path: &Path) -> Option<Engine> {
 }
 
 pub(super) fn open_with(path: &Path, budget: Mobile) -> Option<Engine> {
+    read_source(path, budget, true)
+}
+
+pub(super) fn picture(path: &Path) -> Option<Engine> {
+    let budget = if cfg!(target_os = "android") {
+        mobile()
+    } else {
+        Mobile::new(1024)
+    };
+    read_source(path, budget, false)
+}
+
+fn read_source(path: &Path, budget: Mobile, accept_book: bool) -> Option<Engine> {
     let mut file = File::open(path).ok()?;
     let info = file.metadata().ok()?;
     let len = usize::try_from(info.len()).ok()?;
@@ -36,15 +49,20 @@ pub(super) fn open_with(path: &Path, budget: Mobile) -> Option<Engine> {
         if be(8)? != 13 || &header[12..16] != b"IHDR" || !budget.fits(be(16)?, be(20)?, 1) {
             return None;
         }
-    } else {
+    } else if header.starts_with(b"IRSP") {
         let le = |i| Some(u32::from_le_bytes(word(&header, i)?) as usize);
-        if !header.starts_with(b"IRSP")
+        if !accept_book
             || !native_header(&header)
             || !budget.fits(le(8)?, le(12)?, le(16)?)
             || le(20)? >= le(16)?
         {
             return None;
         }
+    } else if !matches!(
+        image::guess_format(&header),
+        Ok(image::ImageFormat::Jpeg | image::ImageFormat::WebP | image::ImageFormat::Tiff)
+    ) {
+        return None;
     }
     // Preflight and decode exactly the same bytes, even if the file changes.
     let mut data = Vec::new();
@@ -57,9 +75,49 @@ pub(super) fn open_with(path: &Path, budget: Mobile) -> Option<Engine> {
     }
     if png {
         decode_png(&data, budget)
-    } else {
+    } else if data.starts_with(b"IRSP") {
         decode_irsp(&data, budget)
+    } else {
+        decode_picture(&data, budget)
     }
+}
+
+// Reject multi-image inputs instead of importing just the first frame. Decode
+// with the desktop colour and orientation path only after bounded preflight.
+fn decode_picture(data: &[u8], budget: Mobile) -> Option<Engine> {
+    use image::ImageFormat;
+    let format = image::guess_format(data).ok()?;
+    match format {
+        ImageFormat::Jpeg if data.ends_with(&[0xff, 0xd9]) => {}
+        ImageFormat::WebP => {
+            if u32::from_le_bytes(word(data, 4)?) as usize != data.len() - 8
+                || (data.get(12..16)? == b"VP8X" && *data.get(20)? & 2 != 0)
+            {
+                return None;
+            }
+        }
+        ImageFormat::Tiff => {
+            let reader = tiff::decoder::Decoder::new(Cursor::new(data)).ok()?;
+            if reader.more_images() {
+                return None;
+            }
+        }
+        _ => return None,
+    }
+    let mut reader = image::ImageReader::with_format(Cursor::new(data), format);
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(budget.side as u32);
+    limits.max_image_height = Some(budget.side as u32);
+    limits.max_alloc = Some((budget.area * 8) as u64);
+    reader.limits(limits);
+    let decoder = reader.into_decoder().ok()?;
+    let (w, h) = decoder.dimensions();
+    if !budget.fits(w as usize, h as usize, 1) || decoder.total_bytes() > (budget.area * 8) as u64 {
+        return None;
+    }
+    drop(decoder);
+    let e = Engine::decode_raster(data).ok()?;
+    budget.fits_book(e.doc()).then_some(e)
 }
 
 // The fixed header only describes the active page. Inspect the page list
@@ -67,7 +125,7 @@ pub(super) fn open_with(path: &Path, budget: Mobile) -> Option<Engine> {
 #[derive(Deserialize)]
 struct Metadata {
     index: usize,
-    pages: [Page; 1],
+    pages: Vec<Page>,
 }
 #[derive(Deserialize)]
 struct Page {
@@ -95,13 +153,16 @@ fn decode_irsp(data: &[u8], budget: Mobile) -> Option<Engine> {
         }
         &inflated[..]
     };
-    let Metadata {
-        index,
-        pages: [page],
-    } = serde_json::from_slice(json).ok()?;
-    if index != 0
-        || (page.w, page.h, page.layers.len(), page.active) != (le(8)?, le(12)?, le(16)?, le(20)?)
+    let Metadata { index, pages } = serde_json::from_slice(json).ok()?;
+    if pages.len() > budget.pages()
+        || !pages
+            .iter()
+            .all(|p| budget.fits(p.w, p.h, p.layers.len()) && p.active < p.layers.len())
     {
+        return None;
+    }
+    let page = pages.get(index)?;
+    if (page.w, page.h, page.layers.len(), page.active) != (le(8)?, le(12)?, le(16)?, le(20)?) {
         return None;
     }
     // All grids share one tile budget, including masks and off-canvas ink.

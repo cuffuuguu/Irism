@@ -6,7 +6,8 @@ import tarfile
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = (ROOT / 'windows/VERSION').read_text().strip()
+BASE_VERSION = (ROOT / 'windows/VERSION').read_text().strip()
+VERSION = BASE_VERSION
 
 
 def sqlite_source():
@@ -27,7 +28,7 @@ def sqlite_source():
 
 
 def notices():
-    folder = ROOT / 'dist' / ('Irism-' + VERSION + '-win-x64-lite') / 'notices'
+    folder = ROOT / 'dist' / ('Irism-' + VERSION.lower() + '-win-x64-lite') / 'notices'
     if not (folder / 'dependencies.txt').is_file():
         raise FileNotFoundError('Prepare the matching dependency notices before packaging')
     for p in sorted(folder.rglob('*')):

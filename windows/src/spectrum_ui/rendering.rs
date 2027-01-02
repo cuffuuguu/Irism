@@ -45,6 +45,7 @@ impl App {
             HueLock => self.work.wheel_locks.hue.is_some(),
             Harmony => opt.harmony != 0,
             Dots => opt.dots,
+            GlazePen => self.work.tool == Tool::Glaze && self.work.imported_id().is_none(),
             Glaze => opt.glaze,
             _ => false,
         };
@@ -173,7 +174,24 @@ impl App {
                     tr(l, ["畫面色", "画面色", "画面色", "Artwork", "화면색"])
                 }
             }
-            Glaze => tr(l, ["藏色", "藏色", "色変化", "Glaze", "변주"]),
+            GlazePen if w < 72 => tr(l, ["藏色筆", "藏色笔", "明度筆", "Glaze", "명도 붓"]),
+            GlazePen => tr(
+                l,
+                [
+                    "藏色筆",
+                    "藏色笔",
+                    "明度固定ブラシ",
+                    "Value glaze",
+                    "명도 유지 붓",
+                ],
+            ),
+            Glaze => {
+                if opt.glaze {
+                    "▾"
+                } else {
+                    "◂"
+                }
+            }
             Chip(i) => {
                 let c = self.resolve_swatch(self.spectrum_chips()[i]);
                 fill(dc, r, hex(c));

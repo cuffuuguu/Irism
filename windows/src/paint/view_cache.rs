@@ -195,6 +195,9 @@ impl App {
         self.reduction.update(key, size, &self.screen, change, max);
     }
     pub(super) fn display_level(&self, diameter: f32) -> (&[u8], [usize; 2], f32) {
+        if let Some(frame) = self.inline_bitmap() {
+            return frame;
+        }
         let d = self.work.doc();
         let size = [d.width(), d.height()];
         let pixels = self.reference_screen();

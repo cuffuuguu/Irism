@@ -1,5 +1,5 @@
 //! The same registered camera gate drives display, picking and IK.
-use super::{Draft, Editor, Joint, Scene, SceneEdit};
+use super::{Draft, Editor, Joint, Scene, SceneEdit, Snapshot, inline::Backdrop};
 use crate::reference::Quality;
 
 #[derive(Clone, Copy)]
@@ -12,6 +12,19 @@ pub(super) struct Viewport {
 }
 
 impl Viewport {
+    // The host renders this texture into its already transformed canvas
+    // rectangle. Keep the whole target normalized to the page, including
+    // fractional aspect-ratio rounding and a pre-existing crop.
+    fn canvas(scene: &Scene, size: [usize; 2], image: [usize; 2], moving: bool) -> Self {
+        let mut view = Self::new(scene, size, image, moving);
+        let (_, [l, t, r, b]) = scene.projection_gate(size);
+        let kx = image[0] as f64 / size[0] as f64;
+        let ky = image[1] as f64 / size[1] as f64;
+        view.paper = [0., 0., image[0] as f32, image[1] as f32];
+        view.origin = [(l * kx) as f32, (t * ky) as f32];
+        view.extent = [((r - l) * kx) as f32, ((b - t) * ky) as f32];
+        view
+    }
     fn new(scene: &Scene, size: [usize; 2], image: [usize; 2], moving: bool) -> Self {
         let [w, h] = image;
         let [pw, ph] = size;
@@ -74,7 +87,7 @@ impl Viewport {
         }
         found
     }
-    fn draw(self, pixels: &[u8], out: &mut [u8]) {
+    fn draw(self, pixels: &[u8], out: &mut [u8], backdrop: Option<&Backdrop>) {
         let [w, _] = self.image;
         let [gw, gh] = self.gate;
         for (k, p) in out.chunks_exact_mut(4).enumerate() {
@@ -87,13 +100,26 @@ impl Viewport {
             let u = (x - self.origin[0]) / self.extent[0];
             let v = (y - self.origin[1]) / self.extent[1];
             if !(0.0..1.).contains(&u) || !(0.0..1.).contains(&v) {
-                p.copy_from_slice(&[78, 81, 86, 255]);
+                if let Some(bg) = backdrop {
+                    p[..3].copy_from_slice(&bg.pixels[4 * k..4 * k + 3]);
+                    p[3] = 255;
+                } else {
+                    p.copy_from_slice(&[78, 81, 86, 255]);
+                }
                 continue;
             }
             let i = ((u * gw as f32) as usize).min(gw - 1);
             let j = ((v * gh as f32) as usize).min(gh - 1);
             let start = (j * gw + i) * 4;
-            p.copy_from_slice(&pixels[start..start + 4]);
+            if let Some(bg) = backdrop {
+                let amount = crate::mul(bg.pixels[4 * k + 3], pixels[start + 3]);
+                for c in 0..3 {
+                    p[c] = crate::mix(bg.pixels[4 * k + c], pixels[start + c], amount);
+                }
+                p[3] = 255;
+            } else {
+                p.copy_from_slice(&pixels[start..start + 4]);
+            }
         }
     }
     fn handles(self, d: &Draft, out: &mut [u8]) {
@@ -202,6 +228,40 @@ impl Drag {
 }
 
 impl Editor {
+    pub(super) fn canvas_preview(&self, d: &Snapshot, out: &mut [u8], w: usize, h: usize) -> bool {
+        let Some(canvas) = self.canvas.as_ref() else {
+            return false;
+        };
+        let mut cached = canvas.backdrop.borrow_mut();
+        if cached.as_ref().is_none_or(|bg| bg.size != [w, h]) {
+            *cached = Backdrop::new(d, self.source, [w, h]);
+        }
+        let Some(backdrop) = cached.as_ref() else {
+            return false;
+        };
+        let scene = &self.draft.scene;
+        let moving = self.drag.is_some();
+        let view = Viewport::canvas(scene, self.anchor.size, [w, h], moving);
+        let [gw, gh] = view.gate;
+        let pixels = scene.render_layer(
+            gw,
+            gh,
+            if moving {
+                Quality::Drag
+            } else {
+                Quality::Preview
+            },
+        );
+        if pixels.len() != gw * gh * 4 {
+            return false;
+        }
+        view.draw(&pixels, out, Some(backdrop));
+        if self.handles && self.mode == 0 {
+            view.handles(&self.draft, out);
+        }
+        self.viewport.set(Some(view));
+        true
+    }
     pub(super) fn preview(&self, out: &mut [u8], w: usize, h: usize) -> bool {
         if !(96..=768).contains(&w) || !(96..=768).contains(&h) || out.len() != 4 * w * h {
             return false;
@@ -219,7 +279,7 @@ impl Editor {
         if pixels.len() != 4 * gw * gh {
             return false;
         }
-        view.draw(&pixels, out);
+        view.draw(&pixels, out, None);
         if self.handles && self.mode == 0 {
             view.handles(&self.draft, out)
         }

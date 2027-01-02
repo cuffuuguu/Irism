@@ -64,6 +64,19 @@ pub(super) struct Wheel {
 
 impl Wheel {
     #[cfg(feature = "experimental-workspace")]
+    pub(super) fn change_space(&mut self, doc: &Snapshot) {
+        let base = self.display_base();
+        self.space = ColourSpace::new(doc);
+        self.pick.working = self.space.to_working(self.pick.display);
+        self.pick.base = self.space.to_working(base);
+        self.gesture = None;
+        self.frame.clear();
+        self.samples.clear();
+        self.version = None;
+        self.job = None;
+        self.settled = false;
+    }
+    #[cfg(feature = "experimental-workspace")]
     pub(super) fn display_base(&self) -> Rgb {
         self.space.to_display(self.pick.base)
     }

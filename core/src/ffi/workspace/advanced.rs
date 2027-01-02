@@ -159,14 +159,10 @@ unsafe extern "C" fn iw_place(p: *mut Session, file: *const c_char) -> bool {
     let (Some(s), Some(path)) = (unsafe { p.as_mut() }, unsafe { path(file) }) else {
         return false;
     };
-    if !idle(s)
-        || !path
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("png"))
-    {
+    if !idle(s) {
         return false;
     }
-    let Some(src) = files::open(&path) else {
+    let Some(src) = files::picture(&path) else {
         return false;
     };
     let doc = src.doc();
@@ -241,6 +237,27 @@ unsafe extern "C" fn iw_brush_preview(
         return false;
     }
     unsafe { ptr::copy_nonoverlapping(pixels.as_ptr(), out, pixels.len()) };
+    true
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn iw_brush_mark(
+    p: *const Session,
+    kind: u32,
+    size: f32,
+    out: *mut u8,
+    len: usize,
+) -> bool {
+    if out.is_null() || len < 224 * 48 {
+        return false;
+    }
+    let Some(mark) = unsafe { p.as_ref() }.and_then(|s| brushes::mark(s, kind, size)) else {
+        return false;
+    };
+    if mark.len() != 224 * 48 {
+        return false;
+    }
+    unsafe { ptr::copy_nonoverlapping(mark.as_ptr(), out, mark.len()) };
     true
 }
 

@@ -185,7 +185,7 @@ unsafe extern "C" fn iw_photo_detect(
     h: u32,
     out: *mut f32,
 ) -> bool {
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "linux"))]
     {
         if out.is_null()
             || rgba.is_null()
@@ -211,7 +211,7 @@ unsafe extern "C" fn iw_photo_detect(
         unsafe { std::ptr::copy_nonoverlapping(landmarks.as_ptr().cast::<f32>(), out, 40) }
         true
     }
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", target_os = "linux")))]
     {
         let _ = (dir, rgba, len, w, h, out);
         false

@@ -557,6 +557,7 @@ impl Preferences {
 }
 pub type GesturePath<'a> = (Tool, [f32; 2], [f32; 2], &'a [[f32; 2]]);
 struct Gesture {
+    cleanup: Option<u8>,
     tool: Tool,
     erase_fill: bool,
     sampling: SampleOptions,
@@ -569,6 +570,9 @@ struct Gesture {
     repair_path: Vec<Sample>,
 }
 pub struct Studio {
+    // Temporary mode, never persisted as the user's pen preset.
+    smart_cleanup: Option<(u8, f32)>,
+    cleanup_size: f32,
     repair: Option<LineRepair>,
     lasso_mode: LassoMode,
     pub e: Engine,
@@ -606,6 +610,8 @@ pub struct Studio {
 impl Studio {
     pub fn new(e: Engine) -> Self {
         Self {
+            smart_cleanup: None,
+            cleanup_size: 48.,
             repair: None,
             lasso_mode: LassoMode::Freehand,
             e,
@@ -645,6 +651,7 @@ impl Studio {
         self.e.doc()
     }
     pub fn install(&mut self, e: Engine) {
+        self.leave_cleanup_brush();
         self.lasso_mode = LassoMode::Freehand;
         self.last_ink = None;
         self.e = e;
@@ -664,6 +671,7 @@ impl Studio {
         self.status.clear()
     }
     pub fn apply_prefs(&mut self, prefs: Preferences) {
+        self.leave_cleanup_brush();
         self.merged = prefs.sampling.source != SampleSource::Current;
         self.tolerance = prefs.sample_tolerance;
         self.brush.rgb = prefs.fg;
@@ -700,7 +708,7 @@ impl Studio {
             tip_controls: self.imported.as_ref().and_then(|b| b.preset.tip_controls),
             name,
             tool: self.tool,
-            size: self.brush.diameter,
+            size: self.smart_cleanup.map_or(self.brush.diameter, |(_, original)| original),
             opacity: self.brush.opacity,
             dynamics: self.dynamics,
         }
@@ -712,8 +720,32 @@ impl Studio {
                 .insert(self.tool.code().into(), self.current_brush(String::new()));
         }
     }
+    pub fn start_cleanup_brush(&mut self, strength: u8) -> bool {
+        if self.busy() || !self.prefs.assists || !self.e.can_cleanup_brush() {
+            return false;
+        }
+        self.choose(Tool::Ink);
+        self.smart_cleanup = Some((strength.clamp(1, 100), self.brush.diameter));
+        self.brush.diameter = self.cleanup_size;
+        true
+    }
+    pub fn cleanup_brush_strength(&self) -> Option<u8> {
+        self.smart_cleanup.map(|(strength, _)| strength)
+    }
+    pub fn set_cleanup_brush_strength(&mut self, value: u8) {
+        if let Some((strength, _)) = &mut self.smart_cleanup {
+            *strength = value.clamp(1, 100);
+        }
+    }
+    fn leave_cleanup_brush(&mut self) {
+        if let Some((_, original)) = self.smart_cleanup.take() {
+            self.cleanup_size = self.brush.diameter.clamp(1., 256.);
+            self.brush.diameter = original;
+        }
+    }
     pub fn choose(&mut self, t: Tool) {
         if self.gesture.is_none() {
+            self.leave_cleanup_brush();
             self.lasso_mode = LassoMode::Freehand;
             self.repair = None;
         }
@@ -830,16 +862,20 @@ impl Studio {
             return false;
         }
         self.repair = self.line_repair();
+        let cleanup = self.cleanup_brush_strength().filter(|_| !eraser);
+        if cleanup.is_some() && (!self.prefs.assists || !self.e.can_cleanup_brush()) {
+            return false;
+        }
         // In alpha mode transparent ink keeps the selected brush's stamp and dynamics.
         let alpha_mask = self.prefs.mask_alpha_brush
             && self.e.target() == Target::Mask
             && !self.e.quick_mask();
         let keep_tip = transparent && !eraser && self.tool.paints()
             && self.e.target() == Target::Pixels && !self.e.quick_mask();
-        let eraser = eraser || transparent && self.tool.paints() && !alpha_mask;
+        let eraser = eraser || cleanup.is_none() && transparent && self.tool.paints() && !alpha_mask;
         let tool = if eraser {
             Tool::Erase
-        } else if self.repair.is_some() {
+        } else if self.repair.is_some() || cleanup.is_some() {
             Tool::Line
         } else {
             self.tool
@@ -906,6 +942,7 @@ impl Studio {
             self.pick(p.x as usize, p.y as usize)
         }
         self.gesture = Some(Gesture {
+            cleanup,
             tool,
             erase_fill: transparent,
             sampling,
@@ -913,7 +950,7 @@ impl Studio {
                 [self.doc().width() as f32, self.doc().height() as f32],
                 p,
                 self.view.snap_enabled
-                    && (tool.paints() || tool == Tool::Line && self.repair.is_none()),
+                    && (tool.paints() || tool == Tool::Line && self.repair.is_none() && cleanup.is_none()),
             ),
             diameter: b.diameter,
             start: p,
@@ -943,7 +980,7 @@ impl Studio {
             g.repair_path.push(p);
             g.path.push([p.x, p.y]);
         }
-        if matches!(g.tool, Tool::Lasso | Tool::Bucket)
+        if (g.cleanup.is_some() || matches!(g.tool, Tool::Lasso | Tool::Bucket))
             && g.path.len() < 65536
             && (p.x - g.last.x).hypot(p.y - g.last.y) > 0.1
         {
@@ -973,6 +1010,9 @@ impl Studio {
         }
     }
     pub fn cancel(&mut self) {
+        if self.gesture.is_none() {
+            self.leave_cleanup_brush();
+        }
         self.repair = None;
         self.gesture = None;
         self.e.cancel()
@@ -983,6 +1023,9 @@ impl Studio {
         };
         if g.tool.paints() {
             return self.finish_ink();
+        }
+        if let Some(strength) = g.cleanup {
+            return self.e.cleanup_brush(&g.path, g.diameter.clamp(1., 256.), strength);
         }
         if let Some(repair) = self.repair
             && !g.repair_path.is_empty()
@@ -1072,6 +1115,7 @@ impl Studio {
             return false;
         }
         self.repair = None;
+        self.leave_cleanup_brush();
         if self.preview == Preview::Mask {
             self.e.invalidate()
         }

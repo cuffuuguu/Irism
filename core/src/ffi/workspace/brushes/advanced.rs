@@ -317,30 +317,56 @@ impl Brushes {
         let kind = args & 255;
         let size = (args >> 8) & 4095;
         let opacity = (args >> 20) as u8;
-        if self.imports.len() >= IMPORT_COUNT || name.trim().is_empty() || name.len() > 180
-            || !(1..=2048).contains(&size) || opacity == 0 {return None;}
+        if self.imports.len() >= IMPORT_COUNT
+            || name.trim().is_empty()
+            || name.len() > 180
+            || !(1..=2048).contains(&size)
+            || opacity == 0
+        {
+            return None;
+        }
         let mut copy = match kind {
             0..=5 => {
-                let tool = [Tool::Ink, Tool::Pencil, Tool::Erase, Tool::Glaze, Tool::Smudge, Tool::Blur][kind as usize];
-                let mut studio=Studio::new(Engine::new(1,1,1)?);
+                let tool = [
+                    Tool::Ink,
+                    Tool::Pencil,
+                    Tool::Erase,
+                    Tool::Glaze,
+                    Tool::Smudge,
+                    Tool::Blur,
+                ][kind as usize];
+                let mut studio = Studio::new(Engine::new(1, 1, 1)?);
                 studio.choose(tool);
-                let preset=studio.brush_snapshot()?;
-                ImportedBrush::from_tool_settings(name,&preset).ok()?
+                let preset = studio.brush_snapshot()?;
+                ImportedBrush::from_tool_settings(name, &preset).ok()?
             }
-            10..=153 => self.material(kind - 10)?.duplicate_named(name,None).ok()?,
+            10..=153 => self.material(kind - 10)?.duplicate_named(name, None).ok()?,
             _ => return None,
         };
         copy.preset.size = size as f32;
         copy.preset.opacity = opacity;
         let d = &mut copy.preset.dynamics;
         self.apply(d);
-        if controls[0] >= 0 { d.stabilizer = controls[0] as f32 / 100.; }
-        if controls[1] >= 0 { d.flow = controls[1] as f32 / 100.; }
-        if !copy.preset.valid() || self.imports.iter().map(|t| t.memory()).sum::<usize>() + copy.memory() > 64*1024*1024 {
+        if controls[0] >= 0 {
+            d.stabilizer = controls[0] as f32 / 100.;
+        }
+        if controls[1] >= 0 {
+            d.flow = controls[1] as f32 / 100.;
+        }
+        if !copy.preset.valid()
+            || self.imports.iter().map(|t| t.memory()).sum::<usize>() + copy.memory()
+                > 64 * 1024 * 1024
+        {
             return None;
         }
-        let cost = if copy.is_local_original() {copy.memory()} else {0};
-        if self.advanced.created_bytes + cost > EXPANDED_LIMIT {return None;}
+        let cost = if copy.is_local_original() {
+            copy.memory()
+        } else {
+            0
+        };
+        if self.advanced.created_bytes + cost > EXPANDED_LIMIT {
+            return None;
+        }
         self.imports.push(Arc::new(copy));
         self.material_revision = self.material_revision.wrapping_add(1);
         self.advanced.created_bytes += cost;
@@ -348,15 +374,21 @@ impl Brushes {
     }
 
     fn create(&mut self, e: &Engine, source: i32, name: &str) -> bool {
-        if (4..=7).contains(&source){
-            if self.imports.len()>=IMPORT_COUNT || name.trim().is_empty(){return false}
-            let Ok(tip)=ImportedBrush::from_shape(name.trim(),(source-4) as u8,None) else{return false};
-            let cost=tip.memory();
-            if self.advanced.created_bytes+cost>EXPANDED_LIMIT{return false}
+        if (4..=7).contains(&source) {
+            if self.imports.len() >= IMPORT_COUNT || name.trim().is_empty() {
+                return false;
+            }
+            let Ok(tip) = ImportedBrush::from_shape(name.trim(), (source - 4) as u8, None) else {
+                return false;
+            };
+            let cost = tip.memory();
+            if self.advanced.created_bytes + cost > EXPANDED_LIMIT {
+                return false;
+            }
             self.imports.push(Arc::new(tip));
-            self.material_revision=self.material_revision.wrapping_add(1);
-            self.advanced.created_bytes+=cost;
-            return true
+            self.material_revision = self.material_revision.wrapping_add(1);
+            self.advanced.created_bytes += cost;
+            return true;
         }
         if self.imports.len() >= IMPORT_COUNT
             || e.quick_mask()
@@ -487,7 +519,7 @@ pub(super) fn action(s: &mut Session, op: u32, arg: i32, text: &str) -> bool {
             }
             true
         }
-        949 => b.duplicate(arg as u32,text,w.controls).is_some(),
+        949 => b.duplicate(arg as u32, text, w.controls).is_some(),
         944 => b.create(&s.engine, arg, text),
         945 | 946 => {
             let kind = if arg == -1 {
@@ -522,18 +554,33 @@ pub(super) fn action(s: &mut Session, op: u32, arg: i32, text: &str) -> bool {
 }
 
 pub(super) fn preview(s: &Session, kind: u32, size: f32, opacity: u8) -> Option<Vec<u8>> {
+    sample_path(s, kind, size, opacity, false)
+}
+
+// An A8 mask for a dark list row. Keep brush previews legible at any
+// foreground colour and independent of the active document's pixels.
+pub(super) fn mark(s: &Session, kind: u32, size: f32) -> Option<Vec<u8>> {
+    let data = sample_path(s, kind, size, 255, true)?;
+    let alpha: Vec<_> = data.chunks_exact(4).map(|p| p[3]).collect();
+    alpha.iter().any(|v| *v != 0).then_some(alpha)
+}
+fn sample_path(s: &Session, kind: u32, size: f32, opacity: u8, mask: bool) -> Option<Vec<u8>> {
     if !size.is_finite() || size <= 0. || opacity == 0 {
         return None;
     }
     let mut tips = s.workspace.brushes.clone();
     let mut pad = Engine::new(224, 48, 1)?;
     // The isolated pad has the default sRGB profile, even on a wide-gamut page.
-    let rgb = super::super::rgb(s.wheel.value(1));
+    let rgb = if mask {
+        [24; 3]
+    } else {
+        super::super::rgb(s.wheel.value(1))
+    };
     let erasing = kind == 2 || (kind >= 10 && tips.resolve(kind - 10)?.preset.tool == Tool::Erase);
     if erasing {
         pad.fill([78, 92, 115, 255]);
     }
-    if (3..=5).contains(&kind) {
+    if !mask && (3..=5).contains(&kind) {
         let colors: Vec<u8> = (0..224 * 48)
             .flat_map(|i| {
                 if (i % 224) / 16 % 2 == 0 {
@@ -588,5 +635,14 @@ pub(super) fn preview(s: &Session, kind: u32, size: f32, opacity: u8) -> Option<
         }
         pad.end();
     }
-    Some(pad.doc().rgba(true))
+    let mut result = pad.doc().rgba(!mask);
+    if mask {
+        for pixel in result.chunks_exact_mut(4) {
+            if erasing {
+                pixel[3] = 255 - pixel[3];
+            }
+            pixel[3] = pixel[3].saturating_mul(2);
+        }
+    }
+    Some(result)
 }

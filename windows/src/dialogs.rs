@@ -269,6 +269,20 @@ impl App {
         if self.drag != Drag::Idle || self.coach.is_some() {
             return;
         }
+        let id = match id {
+            "wheel.foreground" if self.transparent => "transparent",
+            "wheel.foreground" => "color.fg",
+            "wheel.background" => {
+                self.transparent = false;
+                "color.swap"
+            }
+            "wheel.transparent" => "transparent",
+            _ => id,
+        };
+        if self.inline_before_command(id) {
+            if !h.is_null() { InvalidateRect(h, null_mut(), 0); }
+            return;
+        }
         if self.liquify_command(h, id) || self.shape_command(id) || self.transform_command(h, id) {
             if !h.is_null() {
                 InvalidateRect(h, null_mut(), 0);
@@ -315,6 +329,7 @@ impl App {
                     .into());
             }
             match id {
+                "favorite.groups" => self.brush_groups_popup(h)?,
                 secondary_view::COMMAND => self.toggle_secondary(h)?,
                 "canvas.size" | "canvas.scale" => self.change_frame(h,id)?,
                 "device.buttons"=>self.pen_settings(h)?,
@@ -650,11 +665,11 @@ impl App {
                 }
                 "help" => {
                     let guide = match l {
-                        Lang::Zh => "開始創作\nCtrl+N 新建作品　Ctrl+O 打開檔案\n插畫可直接落筆，或在畫布上方描述場景、人物與初期明暗，按 Enter 送出。\n之後按 Enter 描述微調，Shift+Enter 另起構圖，Ctrl+Enter 採用當前建議。\n「‹」或 Ctrl+Shift+Enter 回到上一步，不會撤銷筆跡。\n構圖 → 草稿 → 清稿 → 底色 → 上色 → 光影 → 打磨\n從「檔案」匯入 CSP 筆刷與設定，再到「輔助工具」按筆種找筆刷。\n\nCSP 預設快捷鍵（自訂後以目前設定為準）\nP 沾水筆　N 鉛筆　E 橡皮擦　[ ] 筆刷尺寸\nAlt 取色　空白鍵平移　滾輪縮放　R 旋轉\nTab 隱藏面板　F 鏡像檢視　Ctrl+0 適合畫面\nCtrl+Z 復原　Ctrl+Shift+N 新增圖層\nM 選取　L 套索　K 移動　Ctrl+T 變形\nShift 加選　Alt 在選區工具中減選\nF6 切換壓感來源　Shift+F6 自動\n\n以 .irsp 保存原稿，交稿前檢查匯出副本。",
-                        Lang::ZhHans => "开始创作\nCtrl+N 新建作品　Ctrl+O 打开文件\n插画可直接落笔，或在画布上方描述场景、人物与初期明暗，按 Enter 发送。\n之后按 Enter 描述微调，Shift+Enter 另起构图，Ctrl+Enter 采用当前建议。\n按 ‹ 或 Ctrl+Shift+Enter 返回上一步，保留笔迹。\n构图 → 草稿 → 清稿 → 底色 → 上色 → 光影 → 打磨\n从“文件”导入 CSP 笔刷与设置，再到“辅助工具”按笔种查找笔刷。\n\nCSP 默认快捷键（自定义后以当前设置为准）\nP 沾水笔　N 铅笔　E 橡皮擦　[ ] 笔刷大小\nAlt 取色　空格键平移　滚轮缩放　R 旋转\nTab 隐藏面板　F 镜像视图　Ctrl+0 适合画面\nCtrl+Z 撤销　Ctrl+Shift+N 新建图层\nM 选取　L 套索　K 移动　Ctrl+T 变形\nShift 加选　Alt 在选区工具中减选\nF6 切换压感来源　Shift+F6 自动\n\n以 .irsp 保存原稿，交稿前检查导出副本。",
-                        Lang::Ja => "制作を始める\nCtrl+N 新規作成　Ctrl+O ファイルを開く\nイラストでは、すぐに描き始めるか、場面や人物、明暗を入力して Enter で送信します。\nその後は Enter で調整内容を入力、Shift+Enter で別の構図を作成、Ctrl+Enter で提案を適用できます。\n‹ または Ctrl+Shift+Enter で絵を残したまま前の工程に戻れます。\n構図 → ラフ → 清書 → 下塗り → 彩色 → 光と影 → 仕上げ\n「ファイル」から CSP のブラシと設定を読み込むと、「サブツール」に種類別で表示されます。\n\nCSP 配置の初期設定（変更後は現在の設定が優先されます）\nP ペン　N 鉛筆　E 消しゴム　[ ] サイズ\nAlt スポイト　Space 手のひら　ホイール 拡大縮小　R 回転\nTab パレット　F 左右反転表示　Ctrl+0 全体表示\nCtrl+Z 取り消し　Ctrl+Shift+N 新規レイヤー\nM 選択　L 投げなわ　K 移動　Ctrl+T 変形\nShift 選択範囲を追加　Alt 選択範囲を削除\nF6 筆圧入力の切り替え　Shift+F6 自動\n\n原稿は .irsp で保存し、納品前に書き出したファイルを確認してください。",
-                        Lang::Ko => "작업 시작\nCtrl+N 새로 만들기　Ctrl+O 파일 열기\n일러스트에서는 바로 그리거나 장면과 인물, 명암을 입력하고 Enter로 전송하세요.\n이후 Enter로 수정 내용을 입력하고 Shift+Enter로 새 구도를 만들거나 Ctrl+Enter로 현재 제안을 적용할 수 있습니다.\n‹ 또는 Ctrl+Shift+Enter로 그림을 유지하고 이전 단계로 돌아갑니다.\n구도 → 스케치 → 선 정리 → 밑색 → 채색 → 빛과 그림자 → 마무리\n파일 메뉴에서 CSP 브러시와 설정을 가져오면 보조 도구에 브러시가 종류별로 표시됩니다.\n\nCSP 기본 단축키 (변경한 경우 현재 설정이 우선합니다)\nP 펜　N 연필　E 지우개　[ ] 브러시 크기\nAlt 색상 추출　Space 화면 이동　휠 확대/축소　R 회전\nTab 패널 숨기기　F 좌우 반전 보기　Ctrl+0 화면에 맞추기\nCtrl+Z 실행 취소　Ctrl+Shift+N 새 레이어\nM 영역 선택　L 올가미　K 이동　Ctrl+T 변형\nShift 선택 영역 추가　Alt 선택 영역 빼기\nF6 필압 입력 전환　Shift+F6 자동\n\n원본은 .irsp로 저장하고 제출 전에 내보낸 사본을 확인하세요.",
-                        Lang::En => "Start drawing\nCtrl+N New document    Ctrl+O Open file\nIn Illustration, start drawing or describe the scene, people and lighting above the canvas. Press Enter to submit.\nThen press Enter to describe a change, Shift+Enter for a new composition or Ctrl+Enter to use the current suggestion.\n‹ or Ctrl+Shift+Enter goes back one step without undoing your work.\nCompose → Sketch → Clean lines → Flats → Colour → Light → Polish\nImport CSP brushes and settings from File. Find brushes by type in Sub tool.\n\nCSP layout defaults (your custom shortcuts take priority)\nP Ink   N Pencil   E Eraser   [ ] Brush size\nAlt Sample   Space Pan   Wheel Zoom   R Rotate\nTab Panels   F Mirror view   Ctrl+0 Fit\nCtrl+Z Undo   Ctrl+Shift+N New layer\nM Marquee   L Lasso   K Move   Ctrl+T Transform\nShift adds to a selection. Alt subtracts.\nF6 Switch pen input   Shift+F6 Automatic\n\nSave a .irsp master. Check export copies before delivery.",
+                        Lang::Zh => "開始創作\nCtrl+N 新建作品　Ctrl+O 打開檔案\n直接畫，或從「視窗 → 人偶與構圖」開啟構圖工具。\n從「檔案」匯入 CSP 筆刷與設定，再到「輔助工具」按筆種找筆刷。\n\nCSP 預設快捷鍵（自訂後以目前設定為準）\nP 沾水筆　N 鉛筆　E 橡皮擦　[ ] 筆刷尺寸\nAlt 取色　空白鍵平移　滾輪縮放　R 旋轉\nTab 隱藏面板　F 鏡像檢視　Ctrl+0 適合畫面\nCtrl+Z 復原　Ctrl+Shift+N 新增圖層\nM 選取　L 套索　K 移動　Ctrl+T 變形\nShift 加選　Alt 在選區工具中減選\nF6 切換壓感來源　Shift+F6 自動\n\n以 .irsp 保存原稿，交稿前檢查匯出副本。",
+                        Lang::ZhHans => "开始创作\nCtrl+N 新建作品　Ctrl+O 打开文件\n直接画，或从“窗口 → 人偶与构图”打开构图工具。\n从“文件”导入 CSP 笔刷与设置，再到“辅助工具”按笔种查找笔刷。\n\nCSP 默认快捷键（自定义后以当前设置为准）\nP 沾水笔　N 铅笔　E 橡皮擦　[ ] 笔刷大小\nAlt 取色　空格键平移　滚轮缩放　R 旋转\nTab 隐藏面板　F 镜像视图　Ctrl+0 适合画面\nCtrl+Z 撤销　Ctrl+Shift+N 新建图层\nM 选取　L 套索　K 移动　Ctrl+T 变形\nShift 加选　Alt 在选区工具中减选\nF6 切换压感来源　Shift+F6 自动\n\n以 .irsp 保存原稿，交稿前检查导出副本。",
+                        Lang::Ja => "制作を始める\nCtrl+N 新規作成　Ctrl+O ファイルを開く\n「ウィンドウ → 人形と構図」で構図ツールを開けます。\n「ファイル」から CSP のブラシと設定を読み込むと、「サブツール」に種類別で表示されます。\n\nCSP 配置の初期設定（変更後は現在の設定が優先されます）\nP ペン　N 鉛筆　E 消しゴム　[ ] サイズ\nAlt スポイト　Space 手のひら　ホイール 拡大縮小　R 回転\nTab パレット　F 左右反転表示　Ctrl+0 全体表示\nCtrl+Z 取り消し　Ctrl+Shift+N 新規レイヤー\nM 選択　L 投げなわ　K 移動　Ctrl+T 変形\nShift 選択範囲を追加　Alt 選択範囲を削除\nF6 筆圧入力の切り替え　Shift+F6 自動\n\n原稿は .irsp で保存し、納品前に書き出したファイルを確認してください。",
+                        Lang::Ko => "작업 시작\nCtrl+N 새로 만들기　Ctrl+O 파일 열기\n창 → 인형과 구도에서 구도 도구를 열 수 있습니다.\n파일 메뉴에서 CSP 브러시와 설정을 가져오면 보조 도구에 브러시가 종류별로 표시됩니다.\n\nCSP 기본 단축키 (변경한 경우 현재 설정이 우선합니다)\nP 펜　N 연필　E 지우개　[ ] 브러시 크기\nAlt 색상 추출　Space 화면 이동　휠 확대/축소　R 회전\nTab 패널 숨기기　F 좌우 반전 보기　Ctrl+0 화면에 맞추기\nCtrl+Z 실행 취소　Ctrl+Shift+N 새 레이어\nM 영역 선택　L 올가미　K 이동　Ctrl+T 변형\nShift 선택 영역 추가　Alt 선택 영역 빼기\nF6 필압 입력 전환　Shift+F6 자동\n\n원본은 .irsp로 저장하고 제출 전에 내보낸 사본을 확인하세요.",
+                        Lang::En => "Start drawing\nCtrl+N New document    Ctrl+O Open file\nStart drawing, or open Window → Figures and composition.\nImport CSP brushes and settings from File. Find brushes by type in Sub tool.\n\nCSP layout defaults (your custom shortcuts take priority)\nP Ink   N Pencil   E Eraser   [ ] Brush size\nAlt Sample   Space Pan   Wheel Zoom   R Rotate\nTab Panels   F Mirror view   Ctrl+0 Fit\nCtrl+Z Undo   Ctrl+Shift+N New layer\nM Marquee   L Lasso   K Move   Ctrl+T Transform\nShift adds to a selection. Alt subtracts.\nF6 Switch pen input   Shift+F6 Automatic\n\nSave a .irsp master. Check export copies before delivery.",
                     };
                     msg(h, guide, MB_OK);
                 }
@@ -965,9 +980,6 @@ impl App {
             .map(|v| v.to_string_lossy().into_owned());
         let clean = opened.is_none() || source.is_some();
         self.add_document(e, title, source, clean)?;
-        if id == "file.new" && self.work.doc().workflow() == WorkflowKind::Illustration {
-            self.begin_narrative(h, false);
-        }
         if let Some(p) = opened {
             self.record_opened_version(&p);
             self.note_recent(&p);

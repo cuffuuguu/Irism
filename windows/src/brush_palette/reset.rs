@@ -179,11 +179,12 @@ struct Snapshot {
     desks: BTreeMap<String, Presets>,
     rows: BTreeMap<String, Vec<i64>>,
     last: [Option<i64>; Tool::BRUSHES.len()],
-    stages: stage_brushes::Book,
+    #[serde(rename = "stages")]
+    groups: stage_brushes::Book,
 }
 impl Snapshot {
     fn capture(a: &mut App, dir: &Path) -> Result<Self, BrushIssue> {
-        let stages = a
+        let groups = a
             .stage_brushes
             .snapshot(dir)
             .map_err(|_| BrushIssue::Storage)?;
@@ -200,13 +201,13 @@ impl Snapshot {
                 .collect(),
             rows: a.spaces.rows.clone(),
             last: a.flow.last_brush,
-            stages,
+            groups,
         })
     }
     fn bytes(&self) -> Result<Vec<u8>, BrushIssue> {
         if !self.current.valid()
             || !self.desks.values().all(Presets::valid)
-            || self.stages.values().flatten().any(|b| !b.valid())
+            || self.groups.values().flatten().any(|b| !b.valid())
         {
             return Err(BrushIssue::Invalid);
         }
@@ -248,7 +249,7 @@ impl Snapshot {
                         p.active = None
                     }
                 }
-                self.stages.retain(|_, v| {
+                self.groups.retain(|_, v| {
                     v.retain(keep);
                     !v.is_empty()
                 });
@@ -273,7 +274,7 @@ impl Snapshot {
                 }
                 self.rows.retain(|_, v| v.iter().all(|&i| i < 0));
                 self.last.fill(None);
-                self.stages.clear();
+                self.groups.clear();
             }
         }
         self.bytes()
@@ -323,7 +324,7 @@ impl App {
         self.work.apply_prefs(prefs);
         self.sub_scroll = 0;
         self.stage_brushes
-            .replace(dir, state.stages)
+            .replace(dir, state.groups)
             .map_err(|_| BrushIssue::Storage)?;
         self.flow.save(dir).map_err(|_| BrushIssue::Storage)?;
         store(

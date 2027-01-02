@@ -8,12 +8,13 @@ pub const ROW: i32 = 43;
 pub const TOP: [&str; 10] = [
     "file", "edit", "canvas", "layer", "select", "filter", "view", "pages", "aids", "settings",
 ];
-pub const TOOLS: [Tool; 17] = [
+pub const TOOLS: [Tool; 18] = [
     Tool::Ink,
     Tool::Pencil,
     Tool::Erase,
     Tool::Airbrush,
     Tool::Water,
+    Tool::Glaze,
     Tool::Smudge,
     Tool::Bucket,
     Tool::Gradient,
@@ -199,12 +200,14 @@ impl App {
             return elements;
         }
         let panel = self.right();
-        let available = self.w - 343;
+        let start = if self.w >= 1060 {242} else {150};
+        v.push((rect(100, 6, start - 105, 32), Click::Cmd("desk.guide.toggle")));
+        let available = self.w - start - 193;
         for (i, id) in TOP.into_iter().enumerate() {
             let size = (available / TOP.len() as i32)
                 .clamp(45, if self.work.lang() == Lang::Zh { 57 } else { 76 });
             v.push((
-                rect(150 + i as i32 * size, 5, size - 2, 34),
+                rect(start + i as i32 * size, 5, size - 2, 34),
                 Click::Menu(id),
             ));
         }

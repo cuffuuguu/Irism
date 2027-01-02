@@ -1,6 +1,5 @@
-//! A cleanup is an editable rendition of exactly one paint layer. Only the
-//! source's appearance is substituted. Its opacity, clip run, mask and blend
-//! apply once, in their original order. No background job may write a snapshot.
+//! Local corrections write directly to the active paint layer. Legacy cleanup
+//! layers still substitute only their source's appearance.
 use crate::*;
 use rayon::prelude::*;
 use std::{collections::BTreeSet, sync::Arc};
@@ -248,13 +247,26 @@ fn fitted_tile(
     if fx.strength == 0 || fx.opacity == 0 || (fx.local && !fx.guard.contains_key(&k)) {
         return Some(base.clone());
     }
+    Some(correct_tile(source, k, base, shape, traces, |i| {
+        amount(fx, k, i, fx.strength)
+    }))
+}
+
+fn correct_tile(
+    source: &Layer,
+    k: u32,
+    base: &Tile,
+    shape: [usize; 2],
+    traces: &fit::Hints<'_>,
+    strength: impl Fn(usize) -> u8,
+) -> Tile {
     let fit = fit::analyze(source, k, shape, traces);
     let mut out = base.clone();
     for (i, &r) in fit.reduction.iter().enumerate() {
         if r == 0 {
             continue;
         }
-        let v = amount(fx, k, i, fx.strength);
+        let v = strength(i);
         if v > 0 {
             apply_pixel(
                 &mut Arc::make_mut(&mut out).as_chunks_mut::<4>().0[i],
@@ -264,9 +276,139 @@ fn fitted_tile(
             );
         }
     }
-    Some(out)
+    out
+}
+
+/// Union of round-ended segments. Use the maximum coverage, so revisiting a
+/// pixel in one stroke cannot multiply the effect. Keep only occupied tiles.
+fn cleanup_coverage(
+    page: &Page,
+    selection: Option<&Selection>,
+    points: &[[f32; 2]],
+    diameter: f32,
+) -> Option<Matte> {
+    use glam::Vec2;
+    let mut mask = Matte::default();
+    let radius = diameter * 0.5 + 0.5;
+    let mut budget = 128_000_000usize;
+    let mut start = Vec2::from(points[0]);
+    for &point in &points[usize::from(points.len() > 1)..] {
+        let end = Vec2::from(point);
+        let delta = end - start;
+        let length2 = delta.length_squared().max(f32::EPSILON);
+        let top = (start.y.min(end.y) - radius) as usize;
+        let bottom = ((start.y.max(end.y) + radius).ceil() as usize).min(page.h);
+        for y in top..bottom {
+            // Limit long diagonal drags to the strip near the segment.
+            let dy = y as f32 + 0.5 - start.y;
+            let (x0, x1) = if delta.y.abs() < f32::EPSILON {
+                (start.x, end.x)
+            } else {
+                let at = |v: f32| start.x + delta.x * (v / delta.y).clamp(0., 1.);
+                (at(dy - radius), at(dy + radius))
+            };
+            let left = (x0.min(x1) - radius) as usize;
+            let right = ((x0.max(x1) + radius).ceil() as usize).min(page.w);
+            budget = budget.checked_sub(right.saturating_sub(left))?;
+            for x in left..right {
+                let v = Vec2::new(x as f32 + 0.5 - start.x, dy);
+                let d = (v - delta * (v.dot(delta) / length2).clamp(0., 1.)).length();
+                if d >= radius {
+                    continue;
+                }
+                let (key, i) = at(page.cols(), x, y);
+                if !page.layers[page.active].tiles.contains_key(&key) {
+                    continue;
+                }
+                let a = ((radius - d).min(1.) * 255.).round() as u8;
+                let a = mul(a, selection.map_or(255, |s| s.sample(x, y)));
+                let a = mul(a, page.mask_at(page.active, x, y));
+                if a != 0 {
+                    let value = &mut mask.edit(key, 0)[i];
+                    *value = (*value).max(a);
+                }
+            }
+        }
+        start = end;
+    }
+    (!mask.is_empty()).then_some(mask)
 }
 impl Engine {
+    pub fn can_cleanup_brush(&self) -> bool {
+        let p = self.doc();
+        let layer = &p.layers[p.active];
+        self.target() == Target::Pixels
+            && !self.quick_mask()
+            && !self.is_drawing()
+            && layer.kind == Kind::Paint
+            && !layer.alpha_lock
+            && !layer.extra.selection_layer
+            && layer.extra.spatial_fill.is_none()
+            && layer.extra.clip_gradient.is_none()
+            && p.editable(p.active)
+            && p.cleanup_index(p.active).is_none()
+    }
+
+    /// One stroke is one history entry. All fits read the same original ink,
+    /// including the one-tile halo. No extra layer or persistent mask is made.
+    pub fn cleanup_brush(&mut self, points: &[[f32; 2]], diameter: f32, strength: u8) -> bool {
+        if !self.can_cleanup_brush()
+            || !(1..=100).contains(&strength)
+            || !(1.0..=256.0).contains(&diameter)
+            || !crate::flats::path_valid(points)
+        {
+            return false;
+        }
+        let length: f64 = points
+            .windows(2)
+            .map(|pair| {
+                let [x, y] = pair[0];
+                f64::from((x - pair[1][0]).hypot(y - pair[1][1]))
+            })
+            .sum();
+        if length * f64::from(diameter.max(8.)) > 32_000_000. {
+            return false;
+        }
+        let Some(mask) = cleanup_coverage(self.doc(), self.selection.as_ref(), points, diameter)
+        else {
+            return false;
+        };
+        let power = cleanup_percent(strength.into(), false);
+        self.edit(|d| {
+            let source = &d.layers[d.active];
+            let hints = fit::Hints::new(source);
+            let shape = [d.w, d.h];
+            let mut next = source.tiles.clone();
+            let mut changed = false;
+            let tiles: Vec<_> = mask.iter().collect();
+            for batch in tiles.chunks(128) {
+                let compute = |&(&key, coverage): &(&u32, &Tile)| {
+                    let base = &source.tiles[&key];
+                    let tile = correct_tile(source, key, base, shape, &hints, |i| {
+                        mul(power, coverage[i])
+                    });
+                    (tile != *base).then_some((key, tile))
+                };
+                let changes: Vec<_> = if batch.len() >= 4
+                    && let Some(pool) = crate::parallel::workers()
+                {
+                    pool.install(|| batch.par_iter().filter_map(compute).collect())
+                } else {
+                    batch.iter().filter_map(compute).collect()
+                };
+                for (key, tile) in changes {
+                    changed = true;
+                    next.insert(key, tile);
+                    next.compact(key, 0);
+                }
+            }
+            if changed {
+                let index = d.active;
+                d.layers[index].tiles = next;
+            }
+            changed
+        })
+    }
     /// Start another pass with a plain raster. The previous paint layer,
     /// editable strength map and pressure history stay together below it.
     /// Hide the previous source so both inks never composite at once.

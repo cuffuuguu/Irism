@@ -2,6 +2,8 @@ use super::*;
 use commands::{command, tool};
 use documents::strip::TabButton;
 
+
+
 pub(super) fn at(a: &App, x: i32, y: i32) -> Option<Tip> {
     let l = a.work.lang();
     if a.in_view(x, y) {
@@ -515,7 +517,7 @@ fn menu(l: Lang, id: &str) -> Option<Tip> {
             ),
         ),
         "flow" => Tip::new(
-            l.text("工作流程", "ワークフロー", "Workflows"),
+            migration::tr(l, ["工作區設定", "工作区设置", "ワークスペース設定", "Workspace settings", "작업 공간 설정"]),
             l.text(
                 "管理工作區配置與常用操作。",
                 "画面配置やよく使う操作を管理します。",

@@ -22,6 +22,11 @@ uint32_t iw_nav_route(uint32_t phase,uint32_t owner,uint32_t source,uint32_t fla
 // selecting 8, shift 16, option 32. Result 0..3 like side; 4 ignore,
 // 5 add, 6 subtract, 7 intersect.
 uint32_t iw_nav_button(uint32_t side,uint32_t flags);
+// Fitting writes 6 floats (three x/y pairs). Other counts are point counts.
+// Up to sixteen monotonic interior control points, endpoints are implicit.
+bool iw_pressure_fit(const float *samples,size_t count,float *out,size_t capacity);
+bool iw_pressure_valid(const float *xy,size_t count);
+float iw_pressure_value(float raw,const float *xy,size_t count);
 #ifdef __cplusplus
 }
 #endif

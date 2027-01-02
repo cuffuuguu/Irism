@@ -104,10 +104,22 @@ impl App {
             return;
         }
         if !self.in_view(u, v) {
+            if self.inline_properties_down(u,v){return;}
             if self.click_document(h, u, v) {
                 return;
             }
             if let Some((r, action)) = self.layout().into_iter().find(|(r, _)| hit(*r, u, v)) {
+                if self.inline_active() {
+                    match action {
+                        Click::Tool(_) | Click::LibraryBrush(_) | Click::SubTool(_) | Click::Size(_) => {
+                            if !self.inline_before_brush(){return;}
+                        }
+                        Click::History(_) | Click::Slider(Slider::Layer) => {
+                            if !self.inline_finish(true){return;}
+                        }
+                        _=>{}
+                    }
+                }
                 match action {
                     Click::PanelScroll(p) => self.panel_start(p, v),
                     Click::Color(control) => self.color_down(h, control, r, u, v, p),
@@ -154,6 +166,7 @@ impl App {
                     Click::Cmd("device") if pressed(VK_SHIFT) => self.invoke(h, "device.auto"),
                     Click::Cmd(id) => self.invoke(h, id),
                     Click::LibraryBrush(_) | Click::SubTool(_) => self.start_subtool(r,u,v,action),
+                    Click::Tool(Tool::Glaze) => self.activate_glaze_pen(),
                     Click::Tool(tool) => {
                         self.choose_group(tool,matches!(action,Click::Tool(_)));
                         if tool.comic() {
@@ -168,6 +181,10 @@ impl App {
                         self.save_due = true
                     }
                     Click::Layer(i) => {
+                        // Committing a new reference can shift all layer indices.
+                        let Some(id)=self.work.doc().info(i).map(|l|l.id) else{return;};
+                        if self.inline_active()&&!self.inline_finish(true){return;}
+                        let Some(i)=self.work.doc().find(id)else{return;};
                         let (ctrl, shift) = (pressed(VK_CONTROL), pressed(VK_SHIFT));
                         if !ctrl && u >= r.left + 32 && u > r.right - 40
                             && self.mask_row_shortcut(i, shift, pressed(VK_MENU))
@@ -242,6 +259,12 @@ impl App {
                     }
                     Click::Slider(s) => {
                         if self.painter() && u >= r.right - 41 {
+                            if self.work.cleanup_brush_strength().is_some()
+                                && matches!(s, Slider::Diameter | Slider::Opacity)
+                            {
+                                self.local_cleanup_value(h, s == Slider::Diameter);
+                                return;
+                            }
                             self.invoke(
                                 h,
                                 match s {
@@ -290,7 +313,9 @@ impl App {
                         self.save_due = true
                     }
                     Click::Size(size) => {
-                        if self.work.painting_leftovers() {
+                        if self.work.cleanup_brush_strength().is_some() {
+                            self.work.brush.diameter = size.clamp(1., 256.);
+                        } else if self.work.painting_leftovers() {
                             self.work.prefs.bucket_diameter = size.clamp(1.,2048.);
                         } else {
                             self.work.brush.diameter = size;
@@ -326,6 +351,10 @@ impl App {
         if !eraser && !pressed(VK_SPACE) && self.pending_layer_pick.take() == Some(self.work.doc().id()) {
             self.pick_artwork_layer(h, self.point(x, y, p), true);
             return;
+        }
+        if self.inline_active() {
+            if !eraser && self.inline_bar_click(h,u,v){return;}
+            if eraser && !self.inline_before_brush(){return;}
         }
         if !eraser && self.direct_down(x,y) {
             return;
@@ -515,6 +544,12 @@ impl App {
                     };
                 let f = ((x - r.left as f32) / width.max(1) as f32).clamp(0., 1.);
                 match s {
+                    Slider::Diameter if self.work.cleanup_brush_strength().is_some() => {
+                        self.work.brush.diameter = 1. + (255. * f * f).round();
+                    }
+                    Slider::Opacity if self.work.cleanup_brush_strength().is_some() => {
+                        self.set_smart_strength((100. * f).round() as u8);
+                    }
                     Slider::Diameter => {
                         self.work.brush.diameter = (1. + (511. * f * f).round()).min(512.)
                     }
@@ -700,8 +735,11 @@ impl App {
                     {
                         self.work.e.drop_selected_layers(index, to);
                     }
-                } else if self.work.e.selected_layers().len() > 1 {
-                    self.work.choose_layer(index);
+                } else {
+                    if self.work.e.selected_layers().len()>1{self.work.choose_layer(index);}
+                    if self.work.doc().info(index).is_some_and(|l|l.kind==Kind::Scene)
+                        && self.work.doc().active()==index && self.work.e.target()==Target::Pixels
+                    { self.inline_edit(); }
                 }
             }
             _ => (),
@@ -728,6 +766,10 @@ impl App {
         if self.polygon_key(k) {
             return;
         }
+        if self.inline_active() && self.drag==Drag::Idle {
+            if k==VK_ESCAPE { if !self.cancel_narrative(){self.inline_finish(false);}return; }
+            if k==VK_RETURN && !pressed(VK_MENU) { self.inline_before_brush();return; }
+        }
         if k == VK_ESCAPE {
             if self.pending_layer_pick.take().is_some() {
                 self.status.clear();
@@ -736,7 +778,7 @@ impl App {
             if self.drag==Drag::Idle && (self.cancel_photo() || self.cancel_narrative()){return;}
             if self.drag == Drag::Idle && self.clear_vector_selection() { return; }
             if self.drag == Drag::Idle {
-                if self.work.line_repair().is_some() {
+                if self.work.line_repair().is_some() || self.work.cleanup_brush_strength().is_some() {
                     self.work.cancel();
                     self.status.clear();
                 } else if self.focus {

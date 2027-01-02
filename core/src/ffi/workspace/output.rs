@@ -13,6 +13,8 @@ fn raster(format: u32) -> Option<Raster> {
         5 => Some(Raster::Jpeg),
         6 => Some(Raster::WebP),
         7 => Some(Raster::Tiff),
+        9 => Some(Raster::CmykTiff),
+        10 => Some(Raster::CmykJpeg),
         _ => None,
     }
 }
@@ -23,7 +25,13 @@ fn extension(path: &Path, format: u32) -> bool {
     };
     matches!(
         (format, ext.to_ascii_lowercase().as_str()),
-        (4, "png") | (5, "jpg" | "jpeg") | (6, "webp") | (7, "tif" | "tiff") | (8, "irsp")
+        (4, "png")
+            | (5, "jpg" | "jpeg")
+            | (6, "webp")
+            | (7, "tif" | "tiff")
+            | (8, "irsp")
+            | (9, "tif" | "tiff")
+            | (10, "jpg" | "jpeg")
     )
 }
 
@@ -31,9 +39,7 @@ pub(super) fn can_write(doc: &Snapshot, format: u32) -> bool {
     if format == 8 {
         if cfg!(target_os = "android") {
             let limit = super::limits::mobile();
-            return doc.page_count() == 1
-                && limit.fits(doc.width(), doc.height(), doc.layer_count())
-                && doc.total_tiles() <= limit.tiles;
+            return limit.fits_book(doc);
         }
         return doc.total_tiles() <= crate::memory::tile_limit();
     }
@@ -52,7 +58,7 @@ pub(super) fn can_write(doc: &Snapshot, format: u32) -> bool {
     #[cfg(not(target_os = "android"))]
     {
         // Keep the same page bounds as the desktop interchange workspace.
-        w.max(h) <= 16384 && w * h <= 48 * 1024 * 1024
+        crate::model::shape_ok(w, h)
     }
 }
 

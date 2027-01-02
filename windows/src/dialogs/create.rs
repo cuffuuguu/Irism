@@ -1,14 +1,13 @@
 //! A single new-document transaction. No live document enters the dialog.
 use super::*;
 pub(super) mod chrome;
-use crate::publishing::{Form, Panel, caption, enable, value};
-use WorkflowKind::{Blank, Comic, Illustration};
+use crate::migration::tr;
+use crate::publishing::{Form, Panel, caption, value};
 use windows_sys::Win32::UI::{
-    Controls::{DRAWITEMSTRUCT, EM_SETSEL, ODS_FOCUS, ODS_SELECTED, WM_MOUSELEAVE},
+    Controls::{EM_SETSEL, WM_MOUSELEAVE},
     Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
 };
 
-const CARD: i32 = 38400;
 const PRESET: i32 = 38403;
 const WIDTH: i32 = 38404;
 const HEIGHT: i32 = 38405;
@@ -17,9 +16,6 @@ const PAGES: i32 = 38407;
 const SWAP: i32 = 38408;
 const STATUS: i32 = 38409;
 const LABEL: i32 = 38410;
-const GUIDE: i32 = LABEL + 6;
-const HOT_CARD: u32 = WM_APP + 38;
-const TYPES: [WorkflowKind; 3] = [Illustration, Comic, Blank];
 const SIZES: [(&str, u32, u32, u32); 5] = [
     ("2048 × 2048", 2048, 2048, 300),
     ("HD  ·  1920 × 1080", 1920, 1080, 96),
@@ -27,138 +23,25 @@ const SIZES: [(&str, u32, u32, u32); 5] = [
     ("B5  ·  4299 × 6071", 4299, 6071, 600),
     ("1080 × 1920", 1080, 1920, 144),
 ];
-fn tr(l: Lang, s: [&'static str; 5]) -> &'static str {
-    s[match l {
-        Lang::Zh => 0,
-        Lang::ZhHans => 1,
-        Lang::Ja => 2,
-        Lang::En => 3,
-        Lang::Ko => 4,
-    }]
-}
-fn title(l: Lang, i: usize) -> &'static str {
-    tr(
-        l,
-        [
-            ["畫插畫", "画插画", "イラスト", "Illustration", "일러스트"],
-            ["畫漫畫", "画漫画", "マンガ", "Comic", "만화"],
-            [
-                "從空白開始",
-                "从空白开始",
-                "白紙",
-                "Blank canvas",
-                "빈 캔버스",
-            ],
-        ][i],
-    )
-}
-fn hint(l: Lang, i: usize) -> &'static str {
-    tr(
-        l,
-        [
-            [
-                "從構圖到打磨",
-                "从构图到打磨",
-                "構図から仕上げまで",
-                "Composition to finish",
-                "구도부터 마무리까지",
-            ],
-            [
-                "多頁管理與分鏡",
-                "多页管理与分镜",
-                "ページ管理とコマ割り",
-                "Plan pages and panels",
-                "페이지 관리와 컷 구성",
-            ],
-            [
-                "自由繪製，不顯示引導",
-                "自由绘制，不显示引导",
-                "ガイドなしで描く",
-                "Draw without a guide",
-                "안내 없이 자유롭게 그리기",
-            ],
-        ][i],
-    )
-}
-
-fn guidance(l: Lang, kind: WorkflowKind) -> &'static str {
-    tr(
-        l,
-        match kind {
-            Illustration => [
-                "在畫布上方用一句話描述場景、人物和明暗，也可以直接動筆。",
-                "在画布上方用一句话描述场景、人物和明暗，也可以直接动笔。",
-                "人物や背景、光の様子を一文で入力すると、構図を試せます。入力せずに描き始めることもできます。",
-                "Describe the scene, people and light above the canvas, or start drawing right away.",
-                "캔버스 위에 장면과 인물, 명암을 한 문장으로 적거나 바로 그리세요.",
-            ],
-            Comic => [
-                "先設定頁數，之後可以在頁面管理中加頁或調整順序。",
-                "先设置页数，之后可以在页面管理中加页或调整顺序。",
-                "ページの追加や並べ替えは、後から［ページ管理］で行えます。",
-                "Set the page count now. You can add or reorder pages later.",
-                "페이지 수를 정하세요. 나중에 페이지를 추가하거나 순서를 바꿀 수 있습니다.",
-            ],
-            Blank => [
-                "打開空白畫布。需要引導時，隨時可從「工作流程」開啟。",
-                "打开空白画布。需要引导时，随时可从“工作流程”开启。",
-                "ガイドが必要になったら、［ワークフロー］から表示できます。",
-                "Start with a blank canvas. Turn on a guide at any time from Workflows.",
-                "빈 캔버스에서 시작하세요. 작업 흐름 메뉴에서 언제든지 안내를 켤 수 있습니다.",
-            ],
-        },
-    )
-}
-
 fn form(l: Lang) -> Form {
     let mut f = Form::new(
         tr(
             l,
             [
-                "新增文件",
-                "新建文档",
-                "新規作成",
-                "New document",
-                "새 문서",
+                "新增畫布",
+                "新建画布",
+                "新規キャンバス",
+                "New canvas",
+                "새 캔버스",
             ],
         ),
         390,
-        257,
+        127,
     );
-    f.label(
-        LABEL,
-        [12, 9, 366, 14],
-        tr(
-            l,
-            [
-                "工作流程      ←  →  切換       Enter  建立",
-                "工作流程      ←  →  切换       Enter  创建",
-                "作品の種類　　← → で選択　　Enter で作成",
-                "Workflow      ←  →  Switch       Enter  Create",
-                "작업 흐름      ←  →  전환       Enter  만들기",
-            ],
-        ),
-    );
-    for i in 0..3 {
-        f.control(
-            0x80,
-            CARD + i,
-            BS_OWNERDRAW as u32 | if i == 0 { WS_TABSTOP | WS_GROUP } else { 0 },
-            [12 + i as u16 * 124, 25, 118, 84],
-            title(l, i as usize),
-        );
-    }
-    f.label(GUIDE, [12, 115, 366, 24], "");
     let labels = [
         tr(
             l,
-            [
-                "畫布尺寸",
-                "画布尺寸",
-                "キャンバスサイズ",
-                "Canvas size",
-                "캔버스 크기",
-            ],
+            ["預設尺寸", "预设尺寸", "プリセット", "Preset", "프리셋"],
         ),
         tr(
             l,
@@ -190,28 +73,19 @@ fn form(l: Lang) -> Form {
                 "해상도 (dpi)",
             ],
         ),
-        tr(
-            l,
-            [
-                "漫畫頁數",
-                "漫画页数",
-                "ページ数",
-                "Comic pages",
-                "만화 페이지 수",
-            ],
-        ),
+        tr(l, ["頁數", "页数", "ページ数", "Pages", "페이지 수"]),
     ];
-    f.label(LABEL + 1, [12, 145, 81, 14], labels[0]);
+    f.label(LABEL, [12, 14, 64, 14], labels[0]);
     f.control(
         0x85,
         PRESET,
         WS_GROUP | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST as u32,
-        [97, 142, 194, 105],
+        [79, 11, 212, 105],
         "",
     );
     f.button(
         SWAP,
-        [298, 141, 80, 17],
+        [298, 10, 80, 17],
         tr(
             l,
             [
@@ -223,278 +97,32 @@ fn form(l: Lang) -> Form {
             ],
         ),
     );
-    for (i, text) in ["2048", "2048", "300", "8"].iter().enumerate() {
+    for (i, text) in ["2048", "2048", "300", "1"].iter().enumerate() {
         let x = 12 + i as u16 * 93;
-        f.label(LABEL + 2 + i as i32, [x, 168, 87, 13], labels[i + 1]);
-        f.edit(WIDTH + i as i32, [x, 182, 87, 17], text);
+        f.label(LABEL + 1 + i as i32, [x, 37, 87, 13], labels[i + 1]);
+        f.edit(WIDTH + i as i32, [x, 51, 87, 17], text);
     }
-    f.label(STATUS, [12, 205, 366, 16], "");
+    f.label(STATUS, [12, 75, 366, 16], "");
     f.button(
         IDCANCEL,
-        [231, 227, 70, 19],
-        l.text("取消", "キャンセル", "Cancel"),
+        [231, 97, 70, 19],
+        tr(l, ["取消", "取消", "キャンセル", "Cancel", "취소"]),
     );
     f.button(
         IDOK,
-        [308, 227, 70, 19],
+        [308, 97, 70, 19],
         tr(l, ["建立", "创建", "作成", "Create", "만들기"]),
     );
     f
 }
 
-// The three cards are one tab stop. Leave IME, accelerators, tab and Escape
-// to the dialog manager. Never keep references to the panel in its children.
-unsafe extern "system" fn card_proc(
-    child: HWND,
-    m: u32,
-    w: WPARAM,
-    p: LPARAM,
-    id: usize,
-    _: usize,
-) -> LRESULT {
-    let parent = GetParent(child);
-    match m {
-        WM_GETDLGCODE => {
-            // An owner-drawn button may otherwise consume the first Enter
-            // merely to reselect itself instead of creating the document.
-            let code = if w == VK_RETURN as usize {
-                DLGC_WANTMESSAGE
-            } else {
-                DLGC_WANTARROWS
-            };
-            return DefSubclassProc(child, m, w, p) | code as isize;
-        }
-        WM_KEYDOWN if w == VK_RETURN as usize => {
-            SendMessageW(
-                parent,
-                WM_COMMAND,
-                IDOK as usize,
-                GetDlgItem(parent, IDOK) as isize,
-            );
-            return 0;
-        }
-        WM_KEYDOWN if matches!(w as u16, VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN) => {
-            let offset = if matches!(w as u16, VK_LEFT | VK_UP) {
-                2
-            } else {
-                1
-            };
-            let next = CARD + (id as i32 - CARD + offset) % 3;
-            let target = GetDlgItem(parent, next);
-            SendMessageW(parent, WM_COMMAND, next as usize, target as isize);
-            SendMessageW(parent, WM_NEXTDLGCTL, target as usize, 1);
-            return 0;
-        }
-        WM_MOUSEMOVE => {
-            let mut tracker = TRACKMOUSEEVENT {
-                cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
-                dwFlags: TME_LEAVE,
-                hwndTrack: child,
-                dwHoverTime: 0,
-            };
-            if TrackMouseEvent(&mut tracker) != 0 {
-                SendMessageW(parent, HOT_CARD, id, 1);
-            }
-        }
-        WM_MOUSELEAVE => {
-            SendMessageW(parent, HOT_CARD, id, 0);
-        }
-        WM_NCDESTROY => {
-            RemoveWindowSubclass(child, Some(card_proc), id);
-        }
-        _ => {}
-    }
-    DefSubclassProc(child, m, w, p)
-}
-
-// Use dialog units rather than scaling device pixels from the last monitor.
-unsafe fn arrange_fields(h: HWND, comic: bool) {
-    let n = if comic { 4 } else { 3 };
-    let pitch = 372 / n;
-    for id in [PAGES, LABEL + 5] {
-        enable(h, id, comic);
-        ShowWindow(GetDlgItem(h, id), if comic { SW_SHOWNA } else { SW_HIDE });
-    }
-    for i in 0..n {
-        for (id, y, height) in [(LABEL + 2 + i, 168, 13), (WIDTH + i, 182, 17)] {
-            let mut r = rect(12 + pitch * i, y, pitch - 6, height);
-            MapDialogRect(h, &mut r);
-            MoveWindow(
-                GetDlgItem(h, id),
-                r.left,
-                r.top,
-                r.right - r.left,
-                r.bottom - r.top,
-                1,
-            );
-        }
-    }
-}
-
-unsafe fn draw(item: &DRAWITEMSTRUCT, l: Lang, i: usize, selected: bool, hot: bool) {
-    let dc = item.hDC;
-    let state = SaveDC(dc);
-    let r = item.rcItem;
-    let w = r.right - r.left;
-    let h = r.bottom - r.top;
-    let x = |v: i32| r.left + w * v / 100;
-    let y = |v: i32| r.top + h * v / 90;
-    let bounds = |a, b, c, d| RECT {
-        left: x(a),
-        top: y(b),
-        right: x(c),
-        bottom: y(d),
-    };
-    let accent = [0x90c7ff, 0xf7be87, 0x91d8c5][i];
-    chrome::smooth(dc, r, |dc, r| {
-        glyph(dc, r, i, selected, hot, item.itemState)
-    });
-    SetBkMode(dc, TRANSPARENT as i32);
-    paint::label(
-        dc,
-        bounds(3, 50, 97, 67),
-        title(l, i),
-        if selected { accent } else { 0xd9dee8 },
-        h * 11 / 100,
-        true,
-        true,
-    );
-    paint::label(
-        dc,
-        bounds(3, 67, 97, 84),
-        hint(l, i),
-        0xb9c1cd,
-        (h * 85 / 1000).max(11),
-        false,
-        true,
-    );
-    if state != 0 {
-        RestoreDC(dc, state);
-    }
-}
-unsafe fn glyph(dc: HDC, r: RECT, i: usize, selected: bool, hot: bool, flags: u32) {
-    let w = r.right - r.left;
-    let h = r.bottom - r.top;
-    let x = |v: i32| r.left + w * v / 100;
-    let y = |v: i32| r.top + h * v / 90;
-    let bounds = |a, b, c, d| RECT {
-        left: x(a),
-        top: y(b),
-        right: x(c),
-        bottom: y(d),
-    };
-    let accent = [0x90c7ff, 0xf7be87, 0x91d8c5][i];
-    let ink = 0x252934;
-    let rule = if flags & ODS_FOCUS != 0 {
-        0xafd6f3
-    } else if selected || hot {
-        accent
-    } else {
-        0x656973
-    };
-    let bg = if flags & ODS_SELECTED != 0 {
-        0x1a222e
-    } else if selected {
-        [0x273e53, 0x483930, 0x27423e][i]
-    } else if hot {
-        0x363f49
-    } else {
-        0x292c34
-    };
-    SetBkMode(dc, TRANSPARENT as i32);
-    paint::fill(dc, r, 0x383838);
-    paint::boxy(dc, r, rule, h / 9);
-    let mut inside = r;
-    let stroke = (h * if flags & ODS_FOCUS != 0 { 2 } else { 1 } + 75) / 150;
-    InflateRect(&mut inside, -stroke.max(1), -stroke.max(1));
-    paint::boxy(dc, inside, bg, h / 10);
-    if selected {
-        let stroke = (h / 70).max(2);
-        paint::line(dc, x(86), y(11), x(89), y(14), accent, stroke);
-        paint::line(dc, x(89), y(14), x(94), y(8), accent, stroke);
-    }
-    match i {
-        0 => {
-            paint::boxy(dc, bounds(28, 13, 72, 45), accent, h / 23);
-            paint::boxy(dc, bounds(31, 16, 69, 42), ink, h / 32);
-            paint::boxy(dc, bounds(54, 19, 63, 28), 0xffcc86, h / 7);
-            let mut pts = [
-                (31, 38),
-                (42, 25),
-                (53, 36),
-                (60, 30),
-                (69, 39),
-                (69, 42),
-                (31, 42),
-            ]
-            .map(|(a, b)| POINT { x: x(a), y: y(b) });
-            let brush = CreateSolidBrush(paint::cr(accent));
-            let old = SelectObject(dc, brush);
-            let pen = SelectObject(dc, GetStockObject(NULL_PEN));
-            Polygon(dc, pts.as_mut_ptr(), pts.len() as i32);
-            SelectObject(dc, pen);
-            SelectObject(dc, old);
-            DeleteObject(brush);
-        }
-        1 => {
-            paint::boxy(dc, bounds(34, 8, 66, 48), accent, h / 30);
-            for (a, b, c, d) in [(37, 11, 63, 25), (37, 27, 47, 45), (49, 27, 63, 45)] {
-                paint::fill(dc, bounds(a, b, c, d), ink);
-            }
-            for k in 0..3 {
-                paint::line(
-                    dc,
-                    x(39),
-                    y(14 + k * 4),
-                    x(55 + k * 2),
-                    y(13 + k * 4),
-                    accent,
-                    (h / 95).max(1),
-                );
-            }
-            paint::boxy(dc, bounds(51, 30, 61, 38), accent, h / 10);
-        }
-        _ => {
-            paint::boxy(dc, bounds(32, 13, 61, 48), 0x568c87, h / 28);
-            paint::boxy(dc, bounds(36, 9, 66, 45), bg, h / 28);
-            paint::boxy(dc, bounds(38, 7, 68, 43), accent, h / 28);
-            paint::fill(dc, bounds(41, 10, 65, 40), bg);
-            paint::line(dc, x(47), y(25), x(59), y(25), accent, (h / 70).max(2));
-            paint::line(dc, x(53), y(18), x(53), y(32), accent, (h / 70).max(2));
-        }
-    }
-}
 struct Create {
     l: Lang,
-    selected: usize,
-    hot: Option<i32>,
     result: Option<Engine>,
 }
 impl Create {
     fn new(l: Lang) -> Self {
-        Self {
-            l,
-            selected: 0,
-            hot: None,
-            result: None,
-        }
-    }
-    unsafe fn select(&mut self, h: HWND, i: usize) {
-        self.selected = i;
-        for j in 0..3 {
-            let item = GetDlgItem(h, CARD + j);
-            let style = GetWindowLongPtrW(item, GWL_STYLE) as u32 & !WS_TABSTOP;
-            let style = if j == i as i32 {
-                style | WS_TABSTOP
-            } else {
-                style
-            };
-            SetWindowLongPtrW(item, GWL_STYLE, style as isize);
-            InvalidateRect(item, null_mut(), 0);
-        }
-        arrange_fields(h, TYPES[i] == Comic);
-        caption(h, GUIDE, guidance(self.l, TYPES[i]));
-        self.summary(h);
+        Self { l, result: None }
     }
     unsafe fn parameters(&self, h: HWND) -> Result<[usize; 4], i32> {
         let number = |id, limit| {
@@ -506,19 +134,12 @@ impl Create {
         };
         let width = number(WIDTH, MAX_DIM)?;
         let height = number(HEIGHT, MAX_DIM)?;
-        if width > MAX_PIXELS / height || width.div_ceil(SIDE) > MAX_GRID_TILES / height.div_ceil(SIDE) {
+        if width > MAX_PIXELS / height
+            || width.div_ceil(SIDE) > MAX_GRID_TILES / height.div_ceil(SIDE)
+        {
             return Err(HEIGHT);
         }
-        Ok([
-            width,
-            height,
-            number(DPI, 9600)?,
-            if TYPES[self.selected] == Comic {
-                number(PAGES, MAX_PAGES)?
-            } else {
-                1
-            },
-        ])
+        Ok([width, height, number(DPI, 9600)?, number(PAGES, MAX_PAGES)?])
     }
     unsafe fn summary(&self, h: HWND) {
         let l = self.l;
@@ -535,18 +156,18 @@ impl Create {
                         "{} 1–{MAX_PAGES}",
                         tr(l, ["頁數", "页数", "ページ数", "Pages", "페이지"])
                     ),
-                    _ => format!("1–{MAX_DIM} px    ·    ≤ 96 MP"),
+                    _ => format!("1–{MAX_DIM} px    ·    ≤ {} MP", MAX_PIXELS / 1_000_000),
                 };
                 format!(
                     "{}    ·    {rule}",
                     tr(
                         l,
                         [
-                            "請檢查尺寸",
-                            "请检查尺寸",
+                            "請檢查數值",
+                            "请检查数值",
                             "入力値を確認",
-                            "Check dimensions",
-                            "크기 확인"
+                            "Check value",
+                            "입력값 확인"
                         ]
                     )
                 )
@@ -557,18 +178,13 @@ impl Create {
     unsafe fn build(&self, h: HWND) -> Result<Engine, i32> {
         let [w, height, dpi, pages] = self.parameters(h)?;
         let mut e = new_canvas(&format!("{w} {height} {dpi}")).ok_or(WIDTH)?;
-        e.init_workflow_with_pages(TYPES[self.selected], pages)
-            .then_some(e)
-            .ok_or(PAGES)
+        e.init_pages(pages).then_some(e).ok_or(PAGES)
     }
 }
 impl Panel for Create {
-    unsafe fn event(&mut self, h: HWND, m: u32, w: WPARAM, p: LPARAM) -> isize {
+    unsafe fn event(&mut self, h: HWND, m: u32, w: WPARAM, _: LPARAM) -> isize {
         match m {
             WM_INITDIALOG => {
-                for id in CARD..PRESET {
-                    SetWindowSubclass(GetDlgItem(h, id), Some(card_proc), id as usize, 0);
-                }
                 let custom = tr(
                     self.l,
                     ["自訂", "自定义", "カスタム", "Custom", "사용자 지정"],
@@ -577,38 +193,12 @@ impl Panel for Create {
                     SendDlgItemMessageW(h, PRESET, CB_ADDSTRING, 0, wide(label).as_ptr() as isize);
                 }
                 SendDlgItemMessageW(h, PRESET, CB_SETCURSEL, 1, 0);
-                self.select(h, 0);
-            }
-            HOT_CARD => {
-                let id = w as i32;
-                let hot = if p != 0 {
-                    Some(id)
-                } else {
-                    self.hot.filter(|&j| j != id)
-                };
-                if hot != self.hot {
-                    for key in self.hot.into_iter().chain(hot) {
-                        InvalidateRect(GetDlgItem(h, key), null_mut(), 0);
-                    }
-                    self.hot = hot;
-                }
-            }
-            WM_DRAWITEM if p != 0 && (CARD..CARD + 3).contains(&(w as i32)) => {
-                let i = (w as i32 - CARD) as usize;
-                draw(
-                    &*(p as *const DRAWITEMSTRUCT),
-                    self.l,
-                    i,
-                    i == self.selected,
-                    self.hot == Some(w as i32),
-                );
+                self.summary(h);
             }
             WM_COMMAND => {
                 let id = w as u16 as i32;
                 let notification = (w >> 16) as u32;
-                if (CARD..CARD + 3).contains(&id) && notification == 0 {
-                    self.select(h, (id - CARD) as usize);
-                } else if id == PRESET && notification == CBN_SELCHANGE {
+                if id == PRESET && notification == CBN_SELCHANGE {
                     let idx = SendDlgItemMessageW(h, PRESET, CB_GETCURSEL, 0, 0);
                     if let Some(&(_, x, y, dpi)) = SIZES.get((idx - 1) as usize) {
                         for (id, n) in [(WIDTH, x), (HEIGHT, y), (DPI, dpi)] {

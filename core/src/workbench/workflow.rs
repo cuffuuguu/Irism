@@ -1,6 +1,6 @@
-//! The desktop guide and native workspace shelves share semantic keys.
-//! WorkflowKind is stored in IRSP. Stage selections and panel layouts are
-//! local UI preferences and must never rewrite a document by themselves.
+//! Keep legacy guide keys for saved brush shelves and IRSP compatibility.
+//! Native hosts open a single free drawing desk. Neither an old workflow
+//! tag nor a saved stage can switch tools, menus or documents on startup.
 use crate::{Lang, WorkflowKind};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -15,11 +15,9 @@ pub fn tr(l: Lang, s: Names) -> &'static str {
     }]
 }
 
-// Stable semantic keys keep comics and illustrations independent even for
-// common stages. Indices are only used to cross the current workflow UI.
-pub const ART: [(&str, Names); 7] = [
-    ("art.compose", ["構圖", "构图", "構図", "Compose", "구도"]),
-    ("art.draft", ["草稿", "草稿", "ラフ", "Sketch", "스케치"]),
+// Legacy command and shelf identities. These tables are not native UI choices.
+pub const ART: [(&str, Names); 6] = [
+    ("art.draft", ["起稿", "起稿", "ラフ", "Sketch", "스케치"]),
     (
         "art.cleanup",
         ["清稿", "清稿", "清書", "Clean lines", "선 정리"],
@@ -38,8 +36,8 @@ pub const COMIC: [(&str, Names); 6] = [
         "comic.frames",
         ["分格", "分格", "コマ割り", "Panels", "칸 나누기"],
     ),
-    ("comic.draft", ART[1].1),
-    ("comic.cleanup", ART[2].1),
+    ("comic.draft", ["草稿", "草稿", "ラフ", "Sketch", "스케치"]),
+    ("comic.cleanup", ART[1].1),
     (
         "comic.dialogue",
         ["對白", "对白", "セリフ", "Dialogue", "대사"],
@@ -53,13 +51,21 @@ pub fn stages(kind: WorkflowKind) -> &'static [(&'static str, Names)] {
         WorkflowKind::Comic => &COMIC,
     }
 }
+/// Resolve saved stage preferences without rewriting document workflow IDs.
+/// Existing composition presets can still be read by their original key.
+pub fn stage_key(key: &str) -> &str {
+    match key {
+        "art.compose" => "art.draft",
+        _ => key,
+    }
+}
 // The tutor accepts free text; use an editable, localised painting task
 // rather than handing it a UI heading such as "Pages" or "Colour".
 pub fn practice(l: Lang, key: &str) -> &'static str {
     tr(
         l,
-        match key {
-            "art.compose" | "comic.pages" => [
+        match stage_key(key) {
+            "comic.pages" => [
                 "草稿的大明暗",
                 "草稿的大明暗",
                 "ラフの明暗",
@@ -133,8 +139,7 @@ pub fn steps(kind: WorkflowKind) -> &'static [&'static str] {
         WorkflowKind::Comic => &COMIC_STEPS,
     }
 }
-pub const ART_STEPS: [&str; 7] = [
-    "desk.guide.compose",
+pub const ART_STEPS: [&str; 6] = [
     "desk.guide.draft",
     "desk.guide.cleanup",
     "desk.guide.flats",
@@ -142,14 +147,13 @@ pub const ART_STEPS: [&str; 7] = [
     "desk.guide.lighting",
     "desk.guide.polish",
 ];
-pub const OPTIONS: [&str; 7] = [
+pub const OPTIONS: [&str; 6] = [
     "desk.guide.step.0",
     "desk.guide.step.1",
     "desk.guide.step.2",
     "desk.guide.step.3",
     "desk.guide.step.4",
     "desk.guide.step.5",
-    "desk.guide.step.6",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -465,17 +469,22 @@ impl Chrome {
     }
 }
 
-pub fn guide_title(id: &str, lang: Lang) -> Option<&'static str> {
-    [WorkflowKind::Illustration, WorkflowKind::Comic]
-        .into_iter()
-        .find_map(|kind| {
-            let step = steps(kind).iter().position(|key| *key == id)?;
-            Some(tr(lang, stages(kind)[step].1))
-        })
+pub fn stage_title(kind: WorkflowKind, id: &str, lang: Lang) -> Option<&'static str> {
+    let step = steps(kind).iter().position(|key| *key == id)?;
+    Some(tr(lang, stages(kind)[step].1))
 }
 
-/// Desktop preferences still contain two old composition toggles and a value
-/// study switch. They jointly enable the single modern composition step.
+pub fn guide_title(id: &str, lang: Lang) -> Option<&'static str> {
+    if id == "desk.guide.compose" {
+        return Some(tr(lang, ["構圖", "构图", "構図", "Compose", "구도"]));
+    }
+    [WorkflowKind::Illustration, WorkflowKind::Comic]
+        .into_iter()
+        .find_map(|kind| stage_title(kind, id, lang))
+}
+
+/// The stored toggles for composition, value studies and sketching now share
+/// a visible stage. Keep every later toggle tied to its original operation.
 pub fn enabled(
     kind: WorkflowKind,
     values: bool,
@@ -486,8 +495,8 @@ pub fn enabled(
     match kind {
         WorkflowKind::Blank => vec![],
         WorkflowKind::Illustration => {
-            let mut flags = vec![values || legacy[0] || legacy[1]];
-            flags.extend_from_slice(&legacy[2..]);
+            let mut flags = vec![values || legacy[0] || legacy[1] || legacy[2]];
+            flags.extend_from_slice(&legacy[3..]);
             flags.extend_from_slice(&painting);
             flags
         }
@@ -516,33 +525,16 @@ pub fn next(visible: &[bool], from: usize) -> Option<usize> {
         .map(|index| from + index)
 }
 
-const WORKSPACE_KINDS: [(WorkflowKind, &str, Names); 3] = [
-    (
-        WorkflowKind::Blank,
-        "blank",
-        [
-            "自由繪圖",
-            "自由绘图",
-            "自由に描く",
-            "Free drawing",
-            "자유 그리기",
-        ],
-    ),
-    (
-        WorkflowKind::Illustration,
-        "art",
-        ["插畫", "插画", "イラスト", "Illustration", "일러스트"],
-    ),
-    (
-        WorkflowKind::Comic,
-        "comic",
-        ["漫畫", "漫画", "マンガ", "Comics", "만화"],
-    ),
+const FREE_DRAWING: Names = [
+    "自由繪圖",
+    "自由绘图",
+    "自由に描く",
+    "Free drawing",
+    "자유 그리기",
 ];
 
-/// The 0..7 slot IDs are already used by the deployed experimental clients'
-/// brush databases. The semantic key, not a slot or localized label, is used
-/// for independent per-workflow tool choices.
+/// Keep the historic brush shelf addresses, including shared slots. A
+/// numeric collection is now selected explicitly, independently of a tool.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct StageTools {
     pub slot: u8,
@@ -551,7 +543,8 @@ pub struct StageTools {
 }
 pub fn tools_for(key: &str) -> Option<StageTools> {
     let (slot, tool, brush) = match key {
-        "blank" | "comic.pages" => (0, 0, 0),
+        "blank" => (0, 0, 13),
+        "comic.pages" => (0, 0, 0),
         "art.compose" => (5, 0, 13),
         "art.draft" | "comic.draft" => (1, 0, 13),
         "art.cleanup" | "comic.cleanup" => (2, 0, 10),
@@ -570,36 +563,19 @@ pub fn tools_for(key: &str) -> Option<StageTools> {
 /// Static, localized UI metadata only. No drawing, file path, workflow
 /// preference, or installed brush name is included in this description.
 pub fn catalog(lang: Lang) -> String {
-    let workflows: Vec<_> = WORKSPACE_KINDS
-        .iter()
-        .enumerate()
-        .map(|(id, &(kind, key, name))| {
-            // Free drawing has no desktop guide action, but uses one preferences
-            // slot to retain the last freehand tool on native clients.
-            let free = [(key, name)];
-            let phases = if kind == WorkflowKind::Blank {
-                &free[..]
-            } else {
-                stages(kind)
-            };
-            let all = vec![true; phases.len()];
-            let stages: Vec<_> = phases
-                .iter()
-                .enumerate()
-                .map(|(i, &(key, titles))| {
-                    let tools = tools_for(key).expect("unregistered stage");
-                    json!({
-                        "id":i,"key":key,"title":tr(lang,titles),
-                        "slot":tools.slot,"tool":tools.tool,"brush":tools.brush,
-                        "prev":previous(&all,i).unwrap_or(i),
-                        "next":next(&all,i+1).unwrap_or(i),
-                        "command":steps(kind).get(i).copied().unwrap_or_default(),
-                    })
-                })
-                .collect();
-            json!({"id":id,"key":key,"title":tr(lang,name),"stages":stages})
-        })
-        .collect();
+    // v1 clients expect a non-empty workflows array and a valid selection.
+    // Keep the neutral entry only. Never reinterpret slot 5 as slot 1: an
+    // existing shelf may contain independent favorites in both.
+    let title = tr(lang, FREE_DRAWING);
+    let tools = tools_for("blank").expect("free drawing defaults");
+    let workflows = json!([{
+        "id":0, "key":"blank", "title":title,
+        "stages":[{
+            "id":0, "key":"blank", "title":title,
+            "slot":tools.slot, "tool":tools.tool, "brush":tools.brush,
+            "prev":0, "next":0, "command":""
+        }]
+    }]);
     let desktop = Arrangement::default();
     let panes: Vec<_> = Pane::ALL
         .into_iter()

@@ -283,14 +283,23 @@ impl App {
                 "Mannequin, camera and lighting",
             ),
         );
-        aids.add(
-            "menu.cleanup",
-            l.text("漸進式清稿", "段階的な清書", "Progressive cleanup"),
-        )
-        .divider = true;
+        // The brush is available on any editable raster, including opened files.
+        // All other line tools and legacy effect controls stay in their submenu.
+        if let Some(smart) = menus.iter_mut().find(|m| m.key == "cleanup")
+            .and_then(|m| m.items.iter_mut().find(|item| item.key == "cleanup.smart"))
+        {
+            smart.title = self.local_cleanup_title().to_owned();
+            let mut shortcut = smart.clone();
+            shortcut.divider = true;
+            aids.items.push(shortcut);
+        }
         aids.add(
             "menu.flats",
-            l.text("智慧鋪色", "スマート下塗り", "Smart flats"),
+            migration::tr(l, ["智慧鋪色", "智能铺色", "スマート下塗り", "Smart flats", "스마트 밑색"]),
+        );
+        aids.add(
+            "menu.cleanup",
+            migration::tr(l, ["線稿修正", "线稿修正", "線画修正", "Line corrections", "선화 보정"]),
         );
         let mut glaze = Menu::new(
             "value_light",

@@ -1,9 +1,10 @@
-//! Native, cancellable white-paper line proof. The dialog owns a read-only
-//! sample of the source. Only OK dispatches an edit to the live document.
+//! Local cleanup brush. Existing effect layers keep their read-only preview
+//! dialog for adjusting strength without flattening older documents.
 use super::*;
 use windows_sys::Win32::UI::Controls::{DRAWITEMSTRUCT, SetScrollPos, SetScrollRange};
 
 pub(crate) mod vector;
+
 
 const PICTURE: u16 = 101;
 const SLIDER: u16 = 102;
@@ -311,6 +312,48 @@ fn proof_template(lang: Lang, title: &str, region: bool) -> Vec<u32> {
         .collect()
 }
 impl App {
+    pub(crate) fn set_smart_strength(&mut self, value: u8) {
+        self.flow.smart_strength = value.clamp(1, 100);
+        self.work.set_cleanup_brush_strength(self.flow.smart_strength);
+        self.save_due = true;
+    }
+    pub(crate) fn smart_strength(&self) -> u8 {
+        self.work.cleanup_brush_strength().unwrap_or(self.flow.smart_strength.clamp(1, 100))
+    }
+    pub(crate) fn local_cleanup_title(&self) -> &'static str {
+        migration::tr(self.work.lang(), ["智慧清稿", "智能清稿", "スマート清書", "Smart cleanup", "스마트 선 정리"])
+    }
+    pub(crate) fn local_cleanup_hint(&self) -> &'static str {
+        migration::tr(self.work.lang(), [
+            "只修整目前圖層上刷過的線條。Ctrl+Z 復原，Esc 結束。",
+            "只修整当前图层上刷过的线条。Ctrl+Z 撤销，Esc 退出。",
+            "現在のレイヤーでなぞった線だけを整えます。Ctrl+Z で取り消し、Esc で終了。",
+            "Brush over lines on this layer. Ctrl+Z to undo, Esc to exit.",
+            "현재 레이어에서 문지른 선만 정리합니다. Ctrl+Z로 실행 취소, Esc로 종료합니다.",
+        ])
+    }
+    pub(crate) fn local_strength_title(&self) -> &'static str {
+        migration::tr(self.work.lang(), ["強度", "强度", "強さ", "Strength", "강도"])
+    }
+    pub(crate) unsafe fn local_cleanup_value(&mut self, h: HWND, diameter: bool) {
+        let l = self.work.lang();
+        let (title, current, max) = if diameter {
+            (migration::tr(l, ["筆徑", "笔径", "ブラシサイズ", "Size", "크기"]), self.work.brush.diameter.round() as u16, 256)
+        } else {
+            (self.local_strength_title(), u16::from(self.smart_strength()), 100)
+        };
+        let unit = if diameter { "px" } else { "%" };
+        if let Some(value) = dialogs::prompt(h, l, &format!("{title} (1–{max} {unit})"), &current.to_string())
+            && let Ok(n) = value.trim().parse::<u16>()
+        {
+            let n = n.clamp(1, max);
+            if diameter {
+                self.work.brush.diameter = f32::from(n);
+            } else {
+                self.set_smart_strength(n as u8);
+            }
+        }
+    }
     pub(super) unsafe fn cleanup_command(&mut self, h: HWND, id: &str) -> Result<(), String> {
         let lang = self.work.lang();
         let Some(item) = self
@@ -323,13 +366,12 @@ impl App {
             return Ok(());
         };
         let mut arg = String::new();
-        if matches!(id, "cleanup.local" | "cleanup.full" | "cleanup.strength") {
-            let Some(mut state) = Proof::open(&self.work.e, lang, id == "cleanup.local") else {
+        if id == "cleanup.strength" {
+            // Only documents with an existing legacy effect expose this command.
+            let Some(mut state) = Proof::open(&self.work.e, lang, false) else {
                 return Ok(());
             };
-            let d = self.work.doc();
-            let region = id == "cleanup.local" && d.cleanup_index(d.active()).is_some();
-            let template = proof_template(lang, item.title.trim_end_matches('…'), region);
+            let template = proof_template(lang, item.title.trim_end_matches('…'), false);
             let result = DialogBoxIndirectParamW(
                 GetModuleHandleW(null_mut()),
                 template.as_ptr().cast(),
@@ -356,6 +398,20 @@ impl App {
                 return Ok(());
             };
             arg = value;
+        }
+        if id == "cleanup.smart" {
+            if self.work.cleanup_brush_strength().is_some() {
+                self.work.choose(Tool::Ink);
+                self.status.clear();
+            } else if self.work.start_cleanup_brush(self.smart_strength()) {
+                self.status = self.local_cleanup_hint().into();
+                self.transparent = false;
+                if self.painter() && !self.focus && !self.spaces.current.pane_visible(Pane::Properties) {
+                    self.spaces.current.reveal(Pane::Properties);
+                    self.workspace_changed();
+                }
+            }
+            return Ok(());
         }
         self.work.action(id, &arg)?;
         self.transparent = false;

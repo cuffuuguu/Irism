@@ -1,10 +1,11 @@
-//! Four parallel 3D framings. Compare the original framing to alternate views,
-//! edit the value shapes without touching a document, then apply once.
+//! Three hand-painted studies or four alternate 3D framings.
+//! Changes stay in the study board until the artist applies them.
 use super::*;
 use crate::publishing::{Form, Panel};
 use irism_core::reference::{ValueBlocks, interpret_scene};
 use paint::{boxy, dib, fill, label, line};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
+
 
 const W: i32 = 1200;
 const H: i32 = 738;
@@ -163,11 +164,35 @@ fn studies(
                 || interpret_scene(&base.description).is_ok_and(|p| p.free_light);
             ValueSheet::compositions_with_poses(doc, id, &cameras, light, poses)
         }
-        _ => ValueSheet::capture(doc, src),
+        StudySource::Blank | StudySource::Artwork => {
+            ValueSheet::draft(doc, src == StudySource::Blank, 800)
+        }
+        StudySource::Layer(_) => ValueSheet::capture(doc, src),
     }
 }
+pub(super) fn narrative_preview(
+    doc: &Snapshot,
+    id: u32,
+    poses: &[Vec<SceneEdit>],
+) -> Option<ValueSheet> {
+    studies(doc, StudySource::Scene(id), 0, poses)
+}
+
+fn initial_source(doc: &Snapshot, id: Option<u32>) -> StudySource {
+    if let Some(id) = id {
+        StudySource::Scene(id)
+    } else if doc.tile_count() == 0 {
+        StudySource::Blank
+    } else if doc.current().role == Role::Guide && doc.current().kind == Kind::Paint {
+        StudySource::Layer(doc.current().id)
+    } else {
+        StudySource::Artwork
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Btn {
+    Source(StudySource),
     Card(usize),
     Tone(u8),
     Tool(BlockTool),
@@ -215,6 +240,8 @@ struct Board {
     l: Lang,
     current: usize,
     sheet: ValueSheet,
+    // Keep marks, undo history and the last active card when changing source.
+    other_sources: Vec<(ValueSheet, usize, usize)>,
     cards: Vec<DisplayCard>,
     fixed: bool,
     tone: u8,
@@ -243,6 +270,7 @@ impl Board {
             fixed: false,
             cards,
             sheet,
+            other_sources: Vec::new(),
             tone: 0,
             tool: BlockTool::Brush,
             drag: None,
@@ -259,6 +287,31 @@ impl Board {
     }
     fn is_scene(&self) -> bool {
         matches!(self.sheet.source(), StudySource::Scene(_))
+    }
+    fn enable_hand_studies(&mut self, doc: &Snapshot) {
+        if self.is_scene() || doc.tile_count() == 0 {
+            return;
+        }
+        for source in [StudySource::Artwork, StudySource::Blank] {
+            if self.sheet.source() != source
+                && let Some(sheet) = studies(doc, source, 0, &[])
+            {
+                self.other_sources.push((sheet, 0, 1));
+            }
+        }
+    }
+    fn change_source(&mut self, source: StudySource) {
+        let Some((sheet, current, mode)) = self.other_sources.iter_mut()
+            .find(|(sheet, _, _)| sheet.source() == source) else {
+            return;
+        };
+        std::mem::swap(&mut self.sheet, sheet);
+        std::mem::swap(&mut self.current, current);
+        std::mem::swap(&mut self.mode, mode);
+        self.cards = (0..self.sheet.count()).map(|i| DisplayCard::from(&self.sheet, i)).collect();
+    }
+    fn other_edits(&self) -> bool {
+        self.other_sources.iter().any(|(sheet, _, _)| sheet.edited())
     }
     fn refresh(&mut self) {
         let i = self.current;
@@ -311,6 +364,24 @@ impl Board {
             ] {
                 add(Layout(n), x, 18, 66, tr(texts), !self.zoom && self.visible() == n);
             }
+        } else if !self.other_sources.is_empty() {
+            let mut sources = vec![self.sheet.source()];
+            sources.extend(self.other_sources.iter().map(|(sheet, _, _)| sheet.source()));
+            sources.sort_by_key(|source| match source {
+                StudySource::Artwork => 0,
+                StudySource::Layer(_) => 1,
+                _ => 2,
+            });
+            let width = 270 / sources.len() as i32;
+            for (i, source) in sources.into_iter().enumerate() {
+                let label = match source {
+                    StudySource::Artwork => ["畫稿", "画稿", "作品", "Artwork", "그림"],
+                    StudySource::Layer(_) => ["目前層", "当前图层", "選択レイヤー", "Layer", "현재 레이어"],
+                    _ => ["空白", "空白", "白紙", "Blank", "빈 화면"],
+                };
+                add(Source(source), 154 + i as i32 * width, 18, width - 6,
+                    tr(label), self.sheet.source() == source);
+            }
         }
         for (i, x, n, caption) in [
             (
@@ -338,7 +409,9 @@ impl Board {
                 ]),
             ),
         ] {
-            add(Mode(i), x, 18, n, caption, self.mode == i);
+            if self.sheet.source() != StudySource::Blank {
+                add(Mode(i), x, 18, n, caption, self.mode == i);
+            }
         }
         add(
             Zoom,
@@ -655,15 +728,16 @@ impl Board {
         if self.drag.is_some() {
             return;
         }
-        if (matches!(b, Again | View | Cancel) || self.fixed && b == Relight)
-            && self.sheet.edited()
-            && self.confirm != Some(b)
-        {
+        let discard = ((matches!(b, Again | View | Cancel) || self.fixed && b == Relight)
+            && self.sheet.edited())
+            || (matches!(b, Apply | Cancel) && self.other_edits());
+        if discard && self.confirm != Some(b) {
             self.confirm = Some(b);
             return;
         }
         self.confirm = None;
         match b {
+            Source(src) => self.change_source(src),
             Layout(n) => {
                 self.columns = n;
                 if self.current >= n { self.current = 0; }
@@ -695,7 +769,7 @@ impl Board {
                     self.mode = 1;
                 }
             }
-            Panel => self.mode = (self.mode + 1) % 3,
+            Panel if self.sheet.source() != StudySource::Blank => self.mode = (self.mode + 1) % 3,
             Mode(i) => self.mode = i,
             Zoom => self.zoom = !self.zoom,
             Reset => {
@@ -740,7 +814,9 @@ impl Board {
         if let Btn::Card(i) = key {
             if i != self.current {
                 self.current = i;
-                return;
+                if self.is_scene() {
+                    return;
+                }
             }
             let Some(r) = self.images(i).1 else {
                 return;
@@ -820,10 +896,10 @@ impl Board {
         fill(dc, rect(0, 0, W, H), DESK);
         label(
             dc,
-            rect(23, 9, if self.sheet.count()>3 {244} else {398}, 48),
-            if self.sheet.count()>3 {
+            rect(23, 9, if self.is_scene() {244} else {128}, 48),
+            if self.is_scene() {
                 five(l, ["構圖與明暗小稿", "构图与明暗小稿", "構図と明暗ラフ", "Composition & values", "구도와 명암 스케치"])
-            } else { title(l).trim_end_matches('…') },
+            } else { layer_title(l) },
             FG,
             21,
             true,
@@ -1014,7 +1090,15 @@ impl Board {
             hint
         };
         label(dc, rect(23, 608, 1150, 31), hint, SOFT, 15, false, false);
-        let guide = if self.confirm.is_some() {
+        let guide = if self.confirm == Some(Apply) && self.other_edits() {
+            five(l, [
+                "另一來源有未套用的加筆。再次按「帶回畫布」只保留目前這一組。",
+                "另一来源有未应用的笔迹。再次点击“带回画布”只保留当前这一组。",
+                "別の元画像にも加筆があります。もう一度「キャンバスへ」を押すと現在の組だけを適用します。",
+                "Another source has edits. Apply again to keep only the current set.",
+                "다른 원본에도 수정한 내용이 있습니다. 한 번 더 적용하면 현재 세트만 유지됩니다.",
+            ])
+        } else if self.confirm.is_some() {
             five(
                 l,
                 [
@@ -1205,17 +1289,7 @@ impl App {
             )
             .to_owned()
         };
-        let src = if let Some(i) = id {
-            StudySource::Scene(i)
-        } else if self.work.doc().tile_count() == 0 {
-            StudySource::Blank
-        } else if self.work.doc().current().role == Role::Guide
-            && self.work.doc().current().kind == Kind::Paint
-        {
-            StudySource::Layer(self.work.doc().current().id)
-        } else {
-            StudySource::Artwork
-        };
+        let src = initial_source(self.work.doc(), id);
         let mut page = 0;
         let cached = self
             .flow
@@ -1229,6 +1303,7 @@ impl App {
             .or_else(|| studies(self.work.doc(), src, page, &[]))
             .ok_or_else(error)?;
         let mut board = Board::new(l, sheet);
+        board.enable_hand_studies(self.work.doc());
         board.current = cached.map_or(0, |r| r.current);
         board.columns = board.visible();
         let mut back: Option<Board> = None;
@@ -1236,7 +1311,8 @@ impl App {
             board.outcome = None;
             board.over = None;
             board.confirm = None;
-            if Form::new(title(l), 640, 378).show(h, true, &mut board)? == 0 {
+            let caption = if board.is_scene() { title(l) } else { layer_title(l) };
+            if Form::new(caption, 640, 378).show(h, true, &mut board)? == 0 {
                 return Ok(());
             }
             match board.outcome {

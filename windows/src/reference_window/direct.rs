@@ -1,5 +1,5 @@
 //! Temporary canvas gestures. Unlike the independent inspection camera, these
-//! commit to the referenced layer. A tap never writes ink or changes stages.
+//! commit to the referenced layer. A tap never writes ink.
 use super::*;
 
 fn hand_control(k: Handle) -> bool {
@@ -27,9 +27,10 @@ fn nearest_control(points: &[(i32, i32, Handle)], x: f32, y: f32) -> Option<Hand
 
 #[derive(Default)]
 pub(super) struct Direct {
+    pub(super) inline: Option<Box<super::inline::Editor>>,
     binding: Option<Binding>,
-    tab: Tab,
-    gesture: Option<Motion>,
+    pub(super) tab: Tab,
+    pub(super) gesture: Option<Motion>,
     serial: u64,
     pub(super) preview: Option<Vec<u8>>,
     task: Option<thread::JoinHandle<(u64, SceneEdit, Option<Vec<u8>>)>>,
@@ -39,11 +40,14 @@ impl App {
     pub(crate) fn direct_mode(&self) -> Option<&'static str> {
         let d = self.work.doc();
         let direct = &self.observer.direct;
-        if self.focus
-            || !self.work.helpers
-            || d.workflow() != WorkflowKind::Illustration
-            || !self.guide_visible()
-        {
+        if self.inline_active() {
+            return Some(match direct.tab {
+                Tab::Pose => "desk.guide.people",
+                Tab::Light => "desk.guide.light",
+                _ => "desk.guide.camera",
+            });
+        }
+        if self.focus || !self.work.helpers || !self.guide_enabled() {
             return None;
         }
         let b = direct.binding?;
@@ -57,6 +61,9 @@ impl App {
         })
     }
     pub(crate) fn direct_select(&mut self, id: u32, key: &str) {
+        if self.inline_active() && !self.inline_finish(true) {
+            return;
+        }
         let doc = self.work.doc();
         if doc.scene(id).is_none() {
             return;
@@ -86,15 +93,22 @@ impl App {
         self.scene_text(h, "scene.open", "")
     }
     fn controls_on_canvas(&self, s: &Scene) -> Vec<(i32, i32, Handle)> {
-        let d = self.work.doc();
         handles(s, Tab::Pose)
             .into_iter()
             .filter_map(|(v, k)| {
-                let p = s.camera.project(v, d.width(), d.height())?;
-                let (x, y) = self.project([p[0], p[1]]);
+                let (x, y) = self.project_rig(s, v)?;
                 Some((x, y, k))
             })
             .collect()
+    }
+    pub(super) fn project_rig(&self, s: &Scene, v: Vec3) -> Option<(i32, i32)> {
+        let d = self.work.doc();
+        let ([gw, gh], [l, t, r, b]) = s.projection_gate([d.width(), d.height()]);
+        let p = s.camera.project(v, gw, gh)?;
+        Some(self.project([
+            (l + p[0] as f64 * (r - l) / gw as f64) as f32,
+            (t + p[1] as f64 * (b - t) / gh as f64) as f32,
+        ]))
     }
     pub(crate) unsafe fn direct_overlay(&self, dc: HDC) {
         let Some(mode) = self.direct_mode() else {
@@ -104,9 +118,9 @@ impl App {
             return;
         }
         let direct = &self.observer.direct;
-        let Some(mut s) = direct
-            .binding
-            .and_then(|b| self.work.doc().scene(b.id))
+        let Some(mut s) = self
+            .inline_scene()
+            .or_else(|| direct.binding.and_then(|b| self.work.doc().scene(b.id)))
             .cloned()
         else {
             return;
@@ -117,11 +131,7 @@ impl App {
         // While a colour preview is pending, show the projected joints even
         // on large canvases where allocating a second full surface is costly.
         let d = self.work.doc();
-        let project = |p| {
-            s.camera
-                .project(p, d.width(), d.height())
-                .map(|q| self.project([q[0], q[1]]))
-        };
+        let project = |p| self.project_rig(&s, p);
         if self.drag == Drag::Scene && mode == "desk.guide.light" {
             if let (Some((x, y)), Some((u, v))) = (project(s.light.aim), project(s.light.position))
             {
@@ -131,8 +141,9 @@ impl App {
             }
             return;
         }
-        if self.drag == Drag::Scene
-            && (direct.preview.is_none() || d.width() * d.height() > 8_388_608)
+        if (self.drag == Drag::Scene
+            && (direct.preview.is_none() || d.width() * d.height() > 8_388_608))
+            || direct.inline.as_ref().is_some_and(|f| f.image.is_none())
         {
             use Joint::*;
             for f in &s.figures {
@@ -178,6 +189,9 @@ impl App {
             if hand_control(k) {
                 paint::ring(dc, rect(x - 3, y - 3, 6, 6), 0x193741, 1);
             }
+            if direct.inline.as_ref().and_then(|f| f.selection) == Some(k) {
+                paint::ring(dc, rect(x - 9, y - 9, 18, 18), 0xf3bc60, 2);
+            }
             if hot == Some(k) {
                 paint::ring(dc, rect(x - 10, y - 10, 20, 20), 0x123945, 3);
                 paint::ring(dc, rect(x - 10, y - 10, 20, 20), 0xffffff, 1);
@@ -200,11 +214,22 @@ impl App {
             return false;
         }
         let doc = self.work.doc();
-        let b = self.observer.direct.binding.unwrap();
-        let s = doc.scene(b.id).unwrap();
+        let inline = self.inline_active();
+        let Some(s) = self
+            .inline_scene()
+            .or_else(|| self.observer.direct.binding.and_then(|b| b.scene(doc)))
+        else {
+            return false;
+        };
         let tab = self.observer.direct.tab;
         let l = self.work.lang();
-        if !doc.find(b.id).is_some_and(|i| doc.editable(i))
+        if (!inline
+            && !self
+                .observer
+                .direct
+                .binding
+                .and_then(|b| doc.find(b.id))
+                .is_some_and(|i| doc.editable(i)))
             || match tab {
                 Tab::Light => s.locks.light,
                 Tab::Pose => s.locks.pose,
@@ -228,10 +253,18 @@ impl App {
                 };
                 k
             }
-            _ if pressed(VK_SPACE) => Handle::Pan,
+            _ if pressed(VK_SPACE)
+                || self.observer.direct.inline.as_ref().is_some_and(|f| f.pan) =>
+            {
+                Handle::Pan
+            }
             _ => Handle::Orbit,
         };
+        let camera = s.camera;
         if let Handle::Joint(i, _) | Handle::Body(i) = kind {
+            if let Some(f) = self.observer.direct.inline.as_mut() {
+                f.selection = Some(kind);
+            }
             if self.observer.figure != i {
                 self.observer.limb = None;
             }
@@ -241,7 +274,7 @@ impl App {
         direct.gesture = Some(Motion {
             kind,
             start: (x.round() as _, y.round() as _),
-            camera: s.camera,
+            camera,
             edit: None,
             version: doc.version(),
             depth_only: pressed(VK_SHIFT),
@@ -265,10 +298,9 @@ impl App {
             return;
         };
         let doc = self.work.doc();
-        let Some(s) = direct
-            .binding
-            .filter(|b| b.matches(doc))
-            .and_then(|b| doc.scene(b.id))
+        let Some(s) = self
+            .inline_scene()
+            .or_else(|| direct.binding.and_then(|b| b.scene(doc)))
         else {
             return;
         };
@@ -277,12 +309,18 @@ impl App {
             self.observer.direct.gesture.as_mut().unwrap().edit = None;
             self.observer.direct.preview = None;
             self.observer.direct.requested = None;
+            self.inline_dirty();
+            self.direct_tick();
             return;
         }
         let a = self.point(u, v, 1.);
         let b = self.point(x, y, 1.);
         let (dx, dy) = (b.x - a.x, b.y - a.y);
-        let (w, h) = (doc.width(), doc.height());
+        let ([w, h], [left, top, right, bottom]) = s.projection_gate([doc.width(), doc.height()]);
+        let (dx, dy) = (
+            dx * w as f32 / (right - left) as f32,
+            dy * h as f32 / (bottom - top) as f32,
+        );
         let mut c = g.camera;
         let delta = |p: Vec3| {
             let depth = c.project(p, w, h).map_or(c.distance, |q| q[2]).max(0.021);
@@ -337,9 +375,13 @@ impl App {
             _ => return,
         };
         self.observer.direct.gesture.as_mut().unwrap().edit = Some(edit);
+        self.inline_dirty();
         self.direct_tick();
     }
     pub(crate) fn direct_tick(&mut self) -> bool {
+        if self.observer.direct.inline.is_some() {
+            return self.inline_tick();
+        }
         let direct = &mut self.observer.direct;
         let mut changed = false;
         if direct.task.as_ref().is_some_and(|h| h.is_finished())
@@ -379,6 +421,14 @@ impl App {
         let Some(g) = direct.gesture.take() else {
             return;
         };
+        if direct.inline.is_some() {
+            if !cancel && let Some(edit) = g.edit {
+                self.inline_apply(edit);
+            }
+            self.inline_dirty();
+            self.inline_tick();
+            return;
+        }
         if !cancel
             && let Some(edit) = g.edit
             && let Some(b) = direct.binding.filter(|b| b.matches(self.work.doc()))

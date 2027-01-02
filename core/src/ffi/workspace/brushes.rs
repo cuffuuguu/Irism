@@ -25,6 +25,10 @@ const IMPORT_COUNT: usize = 128;
 const INPUT_LIMIT: usize = 8 * 1024 * 1024;
 const EXPANDED_LIMIT: usize = 16 * 1024 * 1024;
 
+pub(super) fn mark(s: &super::Session, kind: u32, size: f32) -> Option<Vec<u8>> {
+    advanced::mark(s, kind, size)
+}
+
 pub(super) fn preview(s: &super::Session, kind: u32, size: f32, opacity: u8) -> Option<Vec<u8>> {
     advanced::preview(s, kind, size, opacity)
 }
@@ -535,7 +539,11 @@ fn preset(index: u32) -> Option<&'static Arc<ImportedBrush>> {
     })
     // 20..147 are already persistent import IDs. Append new native tips
     // at 148..153 so opening an older shelf never shifts its references.
-    .get(match index { 0..=9 => index, 138..=143 => index-128, _ => return None } as usize)
+    .get(match index {
+        0..=9 => index,
+        138..=143 => index - 128,
+        _ => return None,
+    } as usize)
 }
 
 pub(super) fn size(index: u32) -> u32 {
@@ -580,9 +588,18 @@ impl Brushes {
         self.status = incoming.status;
         self.partial = incoming.partial;
         self.skipped = incoming.skipped;
-        if !ok || incoming.imports.is_empty() { return false; }
+        if !ok || incoming.imports.is_empty() {
+            return false;
+        }
         if self.imports.len() + incoming.imports.len() > IMPORT_COUNT
-            || self.imports.iter().chain(&incoming.imports).map(|t| t.memory()).sum::<usize>() > 64 * 1024 * 1024 {
+            || self
+                .imports
+                .iter()
+                .chain(&incoming.imports)
+                .map(|t| t.memory())
+                .sum::<usize>()
+                > 64 * 1024 * 1024
+        {
             self.status = 3;
             return false;
         }
@@ -658,7 +675,16 @@ impl Brushes {
         symmetry: Symmetry,
     ) -> bool {
         let controls = controls.map(|v| if v < 0 { -1. } else { v as f32 / 100. });
-        self.start(engine, kind, brush, point, controls, overflow, symmetry)
+        self.start(
+            engine,
+            kind,
+            brush,
+            point,
+            controls,
+            overflow,
+            symmetry,
+            brush.tip == Tip::Eraser,
+        )
     }
 
     fn start(
@@ -670,6 +696,7 @@ impl Brushes {
         [stabilizer, flow]: [f32; 2],
         overflow: Option<(u8, i8)>,
         symmetry: Symmetry,
+        erase: bool,
     ) -> bool {
         let (tip, mut dynamics) = match kind {
             0..=2 => {
@@ -728,8 +755,20 @@ impl Brushes {
         } else {
             None
         };
+        let material_tip = brush.tip;
+        if erase {
+            brush.tip = Tip::Eraser;
+        }
         engine.begin_guarded(
-            brush, dynamics, point, tip, symmetry, [255; 3], None, fence, brush.tip,
+            brush,
+            dynamics,
+            point,
+            tip,
+            symmetry,
+            [255; 3],
+            None,
+            fence,
+            material_tip,
         )
     }
 }

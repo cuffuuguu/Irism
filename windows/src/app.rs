@@ -609,15 +609,10 @@ impl App {
         if let Some(dir) = self.session.parent()
             && self.flow.save(dir).is_err()
         {
-            self.status = self
-                .work
-                .lang()
-                .text(
-                    "工作流程未能儲存。",
-                    "ワークフローを保存できませんでした。",
-                    "Workflow settings could not be saved.",
-                )
-                .into();
+            self.status = migration::tr(self.work.lang(), [
+                "工作區設定未能儲存。", "无法保存工作区设置。", "ワークスペース設定を保存できませんでした。",
+                "Could not save workspace settings.", "작업 공간 설정을 저장할 수 없습니다.",
+            ]).into();
         }
         if let Ok(data) = serde_json::to_vec_pretty(&self.spaces) {
             let dest = self.session.with_file_name("workspace.json");
@@ -753,7 +748,6 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
         flow::narrative::SEND => {
             if GetParent(l as HWND) == h && GetFocus() == l as HWND {
                 a.end_narrative(h,w as u16==VK_RETURN);
-                if w==VK_BACK as usize {a.invoke(h,"desk.guide.back");}
             }
         }
         WM_TIMER if w == pen::PLOT_TIMER => {

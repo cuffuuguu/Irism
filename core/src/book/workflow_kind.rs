@@ -50,10 +50,16 @@ impl Engine {
     pub fn init_workflow(&mut self, kind: WorkflowKind) -> bool {
         self.init_workflow_with_pages(kind, 1)
     }
+    /// Blank books do not carry a guided workflow.
+    pub fn init_pages(&mut self, count: usize) -> bool {
+        self.initialize_book(WorkflowKind::Blank, count)
+    }
     /// Only initialize a new, untouched sheet. Initial pages are not user edits.
     pub fn init_workflow_with_pages(&mut self, kind: WorkflowKind, count: usize) -> bool {
+        (count == 1 || kind == WorkflowKind::Comic) && self.initialize_book(kind, count)
+    }
+    fn initialize_book(&mut self, kind: WorkflowKind, count: usize) -> bool {
         if !(1..=MAX_PAGES).contains(&count)
-            || (count != 1 && kind != WorkflowKind::Comic)
             || self.state.version != 0
             || self.state.page_count() != 1
             || self.state.total_tiles() != 0

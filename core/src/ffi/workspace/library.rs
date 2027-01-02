@@ -1,4 +1,5 @@
-//! Private workflow shelf. The active stage never changes the current brush.
+//! Private numbered brush collections. Keep v1's serialized `stage` field as
+//! the collection index; changing collections never activates a tool or guide.
 use super::{
     Session,
     brushes::{Brushes, Slot},

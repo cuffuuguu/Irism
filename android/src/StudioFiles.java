@@ -21,7 +21,10 @@ final class StudioFiles {
     static final int IMPORT=100, PNG=101, IRSP=102, BRUSH=103;
     private static final int PLACE=104, PSD=105, PSB=106, CLIP=107, EXPORT_BRUSH=108;
     private static final int ALPHA_PNG=109, JPEG=110, WEBP=111, TIFF=112, MODEL=113, PHOTO=114;
-    private static final int EXPORT_SET=115, MiB=1024*1024;
+    private static final int EXPORT_SET=115, CMYK_TIFF=116, CMYK_JPEG=117, PROOF_ICC=118,
+            RGB_ICC=119, REFERENCE=120, MiB=1024*1024;
+    void profile(boolean proof){choose(proof?PROOF_ICC:RGB_ICC);}
+    private static boolean profileAction(int code){return code==PROOF_ICC||code==RGB_ICC;}
     private static final ExecutorService IO=Executors.newSingleThreadExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
     private final Runnable saveTask=()->writeDraft(false);
@@ -39,6 +42,7 @@ final class StudioFiles {
     private static final int MAX_DOCUMENTS=4;
     private static final class Document {
         final long doc;
+        final Palette.Inks inks=new Palette.Inks();
         final File file;
         long tracker;
         Uri source;
@@ -57,6 +61,7 @@ final class StudioFiles {
     }
     private final ArrayList<Document> open=new ArrayList<>();
     private Document active;
+    Palette.Inks inks(){return active.inks;}
     String title(){return active!=null?active.title:L10n.t("未命名");}
     boolean dirty(){return active!=null && (active.state() & ~Recovery.BUSY)!=0;}
     int documentCount(){return open.size();}
@@ -267,7 +272,10 @@ final class StudioFiles {
             if(!validName(name)){fail(L10n.t("找不到上一次的草稿"));return;}
             File f=new File(app.getFilesDir(),name);
             if(f.isFile() || sibling(f,".pending").isFile() || sibling(f,".bak").isFile())readLocal(f,false);
-            else if(!prefs.contains("latest"))blank(1024,768,6);
+            else if(!prefs.contains("latest")){
+                int size=MemoryBudget.mib()>=512?1800:1200;
+                blank(size,size,1);
+            }
             else fail(L10n.t("找不到上一次的草稿"));
         }));
     }
@@ -276,9 +284,9 @@ final class StudioFiles {
         String title=Bridge.info(app.doc,0)+" × "+Bridge.info(app.doc,1)+"　·　"+
                 (dirty()?L10n.t("儲存草稿中"):L10n.t("已存草稿"));
         new AlertDialog.Builder(app).setTitle(title).setItems(new String[]{
-            L10n.t("新增畫布"),L10n.t("開啟 IRSP／PNG、PSD／PSB、CLIP、Procreate 副本"),L10n.t("本機草稿"),L10n.t("另存 IRSP 分層原稿"),L10n.t("匯出 PNG 白底圖片"),
-            L10n.t("置入 PNG 為新圖層"),L10n.t("載入筆刷組或單支筆刷…"),L10n.t("工作區自我檢查"),L10n.t("更多輸出格式…"),
-            L10n.t("儲存歷史版本"),L10n.t("歷史版本…"),L10n.t("透過照片設定姿勢…"),L10n.t("切換文件…")
+            L10n.t("新增畫布"),L10n.t("開啟檔案副本…"),L10n.t("本機草稿"),L10n.t("另存 IRSP 分層原稿"),L10n.t("匯出 PNG 白底圖片"),
+            L10n.t("置入圖片為新圖層…"),L10n.t("載入筆刷組或單支筆刷…"),L10n.t("工作區自我檢查"),L10n.t("更多輸出格式…"),
+            L10n.t("儲存歷史版本"),L10n.t("歷史版本…"),L10n.t("透過照片設定姿勢…"),L10n.t("切換文件…"),L10n.t("開始學習…")
         },(d,n)->{
             switch(n){
                 case 0:create();break;
@@ -296,12 +304,16 @@ final class StudioFiles {
                 case 8:
                     new AlertDialog.Builder(app).setTitle(L10n.t("另存交換副本"))
                         .setItems(new String[]{"PSD","PSB","CLIP",L10n.t("透明 PNG"),L10n.t("白底 JPEG"),
-                            L10n.t("透明 WebP"),L10n.t("透明 TIFF")},(box,which)->extra(which<3?which+1:which+3)).show();
+                            L10n.t("透明 WebP"),L10n.t("透明 TIFF"),"CMYK TIFF","CMYK JPEG"},(box,which)->{
+                             if(which>=7)choose(which==7?CMYK_TIFF:CMYK_JPEG);
+                             else extra(which<3?which+1:which+3);
+                        }).show();
                     break;
                 case 9:saveVersion();break;
                 case 10:history();break;
                 case 11:choose(PHOTO);break;
                 case 12:documents();break;
+                case 13:app.guide.show();break;
             }
         }).show();
     }
@@ -320,6 +332,7 @@ final class StudioFiles {
             case 11:choose(PHOTO);break;
             case 12:history();break;
             case 13:saveVersion();break;
+            case 14:choose(REFERENCE);break;
         }
     }
     void create(){
@@ -514,9 +527,9 @@ final class StudioFiles {
     private static String exportExtension(int action){
         switch(action){
             case PNG:case ALPHA_PNG:return ".png";
-            case JPEG:return ".jpg";
+            case CMYK_JPEG:case JPEG:return ".jpg";
             case WEBP:return ".webp";
-            case TIFF:return ".tiff";
+            case CMYK_TIFF:case TIFF:return ".tiff";
             case IRSP:return ".irsp";
             case PSD:return ".psd";
             case PSB:return ".psb";
@@ -527,6 +540,7 @@ final class StudioFiles {
         }
     }
     private static int format(int action){
+        if(action==CMYK_TIFF||action==CMYK_JPEG)return action==CMYK_TIFF?9:10;
         if(action>=ALPHA_PNG && action<=TIFF)return action-ALPHA_PNG+4;
         return action>=PSD && action<=CLIP?action-PSD+1:0;
     }
@@ -559,7 +573,7 @@ final class StudioFiles {
     void choose(int action){
         if(!app.ready() || requested!=0)return;
         if(action==IMPORT && !room(1))return;
-        if(action==IMPORT || action==BRUSH || action==PLACE || action==PHOTO){
+        if(action==IMPORT || action==BRUSH || action==PLACE || action==PHOTO || action==REFERENCE || profileAction(action)){
             if(action==PLACE && Bridge.info(app.doc,2)>=MemoryBudget.layers()){
                 app.notice(L10n.t("已達圖層上限，請先騰出一層再置入圖片"));
                 return;
@@ -569,6 +583,13 @@ final class StudioFiles {
         if(format(action)!=0){
             if(!Workspace.canWrite(app.doc,format(action))){
                 app.notice(L10n.t("這份畫布無法安全匯出此格式，請另存 IRSP"));return;
+            }
+            if(format(action)==9||format(action)==10){
+                new AlertDialog.Builder(app).setTitle(action==CMYK_TIFF?"CMYK TIFF":"CMYK JPEG")
+                    .setMessage(L10n.t("輸出目前頁的合併副本，透明區域將轉為白底。")+
+                        (action==CMYK_JPEG?"\n"+L10n.t("JPEG 採有損壓縮，透明區域將轉為白色。"):""))
+                    .setPositiveButton(L10n.t("另存副本"),(d,n)->prepareExport(action))
+                    .setNegativeButton(L10n.t("取消"),null).show();return;
             }
             if(format(action)>=4 && action!=JPEG){
                 prepareExport(action);return;
@@ -583,11 +604,12 @@ final class StudioFiles {
     }
     private static String mime(int action,boolean input){
         switch(action){
-            case PLACE:case PNG:case ALPHA_PNG:return "image/png";
-            case JPEG:return "image/jpeg";
+            case PLACE:return "image/*";
+            case PNG:case ALPHA_PNG:return "image/png";
+            case CMYK_JPEG:case JPEG:return "image/jpeg";
             case WEBP:return "image/webp";
-            case TIFF:return "image/tiff";
-            case PHOTO:return "image/*";
+            case CMYK_TIFF:case TIFF:return "image/tiff";
+            case PHOTO:case REFERENCE:return "image/*";
             default:return input?"*/*":"application/octet-stream";
         }
     }
@@ -619,7 +641,7 @@ final class StudioFiles {
             discardExport();app.notice(L10n.t("請使用系統檔案選擇器"));return;
         }
         if(action==IMPORT)afterSave(()->load(uri,action,null));
-        else if(action==BRUSH || action==PLACE || action==MODEL || action==PHOTO)load(uri,action,refresh);
+        else if(action==BRUSH || action==PLACE || action==MODEL || action==PHOTO||action==REFERENCE||profileAction(action))load(uri,action,refresh);
         else if(stagedExport!=null){
             File file=stagedExport;stagedExport=null;
             for(Document d:open)if(uri.equals(d.source)){file.delete();app.notice(L10n.t("請另存到新檔，原稿未變更"));return;}
@@ -629,7 +651,8 @@ final class StudioFiles {
 
     // Only copy a whitelisted suffix onto a random file in the app's private cache.
     private String suffix(Uri uri,int action,int first,String[] display) throws IOException {
-        if(action==PHOTO){
+        if(profileAction(action))return ".icc";
+        if(action==PHOTO||action==REFERENCE){
             switch(first){
                 case 137:return ".png";
                 case 255:return ".jpg";
@@ -655,22 +678,28 @@ final class StudioFiles {
                 case ".irbrush":case ".irbrushset":case ".abr":case ".sut":
                 case ".brush":case ".brushset":case ".png":return ext;
             }
-        }else if(action==PLACE){
-            if(first==137)return ".png";
         }else{
-            switch(ext){
+            if(action==IMPORT)switch(ext){
                 case ".psd":case ".psb":case ".procreate":case ".clip":return ext;
             }
-            if(first==137)return ".png";
-            if(first=='I')return ".irsp";
+            switch(first){
+                case 137:return ".png";
+                case 255:return ".jpg";
+                case 'R':return ".webp";
+                case 'I':return action==IMPORT && !ext.startsWith(".tif")?".irsp":".tiff";
+                case 'M':return ".tiff";
+            }
         }
         throw new IOException("Unsupported format");
     }
-    void brushDrop(android.view.View view,AlertDialog sheet){
+    void brushDrop(android.view.View view,AlertDialog sheet){fileDrop(view,sheet,BRUSH);}
+    void imageDrop(android.view.View view){fileDrop(view,null,PLACE);}
+    private void fileDrop(android.view.View view,AlertDialog sheet,int action){
         view.setOnDragListener((v,e)->{
             switch(e.getAction()){
             case android.view.DragEvent.ACTION_DRAG_STARTED:
-                return app.ready() && requested==0 && e.getClipDescription()!=null;
+                return app.ready() && requested==0 && e.getClipDescription()!=null &&
+                        (action==BRUSH || e.getClipDescription().hasMimeType("image/*"));
             case android.view.DragEvent.ACTION_DROP:
                 android.content.ClipData clip=e.getClipData();
                 if(!app.ready() || requested!=0 || clip==null || clip.getItemCount()!=1)return false;
@@ -678,7 +707,7 @@ final class StudioFiles {
                 if(uri==null || !"content".equals(uri.getScheme()))return false;
                 android.view.DragAndDropPermissions grant=app.requestDragAndDropPermissions(e);
                 if(sheet!=null)sheet.dismiss();
-                load(uri,BRUSH,null,grant);
+                load(uri,action,null,grant);
                 return true;
             default:return true;
             }
@@ -686,7 +715,7 @@ final class StudioFiles {
     }
     private void load(Uri uri,int action,Runnable refresh){load(uri,action,refresh,null);}
     private void load(Uri uri,int action,Runnable refresh,android.view.DragAndDropPermissions grant){
-        final int cap=action==BRUSH || action==MODEL?8*MiB:action==PHOTO?32*MiB:MemoryBudget.inputBytes();
+        final int cap=profileAction(action)?16*MiB:action==BRUSH || action==MODEL?8*MiB:(action==PHOTO||action==REFERENCE)?32*MiB:MemoryBudget.inputBytes();
         final long document=app.doc;
         final boolean replace=replaceModel;
         app.loading=true;
@@ -713,11 +742,34 @@ final class StudioFiles {
                 if(temp!=null)temp.delete();
                 main.post(()->{if(app.alive())fail(brush?L10n.t("請選擇 8 MiB 內的筆刷或筆刷組"):
                     action==MODEL?L10n.t("請選擇 8 MiB 內的 OBJ 或 GLB"):
-                    action==PHOTO?L10n.t("請選擇 32 MiB 內的 PNG、JPEG、WebP 或 TIFF"):
+                    (action==PHOTO||action==REFERENCE)?L10n.t("請選擇 32 MiB 內的 PNG、JPEG、WebP 或 TIFF"):
                     L10n.t("無法讀取，請確認格式和檔案大小")+" ≤ "+(cap/MiB)+" MiB");});
                 return;
             }finally{if(grant!=null)main.post(grant::release);}
             File imported=temp;
+            if(action==REFERENCE){
+                android.graphics.Bitmap decoded=null;
+                try {
+                    java.nio.ByteBuffer buffer=java.nio.ByteBuffer.allocateDirect(1440*1440*4);
+                    int size=Workspace.photoDecode(imported.getAbsolutePath(),buffer);
+                    int w=size>>>16,h=size&65535;
+                    if(w>0 && h>0 && w<=1440 && h<=1440){
+                        android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888);
+                        buffer.rewind();bitmap.copyPixelsFromBuffer(buffer);decoded=bitmap;
+                    }
+                }catch(RuntimeException|OutOfMemoryError failure){
+                    // Keep the previous reference visible on failure.
+                }finally{imported.delete();}
+                final android.graphics.Bitmap image=decoded;
+                main.post(()->{
+                    if(!app.alive())return;
+                    app.loading=false;
+                    if(app.doc!=document)return;
+                    if(image==null)app.notice(L10n.t("請選擇 32 MiB 內的 PNG、JPEG、WebP 或 TIFF"));
+                    else app.drafting.reference(image);
+                });
+                return;
+            }
             if(action==IMPORT){
                 long next;
                 try{next=Workspace.open(imported.getAbsolutePath());}
@@ -742,7 +794,10 @@ final class StudioFiles {
                 }
                 try{
                     String path=imported.getAbsolutePath();
-                    if(brush)loadBrushes(path);
+                    if(profileAction(action)){
+                        if(Workspace.command(document,action==PROOF_ICC?1655:1656,0,path))app.refreshWorkspace();
+                        else app.notice(L10n.t("請確認 ICC 色彩模式與檔案大小。"));
+                    }else if(brush)loadBrushes(path);
                     else if(action==PLACE)place(path);
                     else if(action==MODEL){
                         if(Workspace.info(document,700)!=0 && Workspace.command(document,850,replace?1:0,path)){
@@ -769,7 +824,7 @@ final class StudioFiles {
     }
     private void place(String path){
         if(Bridge.info(app.doc,2)<MemoryBudget.layers() && Workspace.place(app.doc,path))app.refreshWorkspace();
-        else app.notice(L10n.t("無法加入圖片。請檢查 PNG 尺寸、圖層數和鎖定狀態。"));
+        else app.notice(L10n.t("請確認圖片尺寸、圖層數和鎖定狀態。"));
     }
     private void openCopy(Uri uri,long next,String display){
         if(next==0){
@@ -822,8 +877,8 @@ final class StudioFiles {
     }
     private static boolean matchesExtension(int action,String name){
         String lower=name.toLowerCase(Locale.ROOT);
-        return lower.endsWith(exportExtension(action)) || (action==JPEG && lower.endsWith(".jpeg")) ||
-                (action==TIFF && lower.endsWith(".tif"));
+        return lower.endsWith(exportExtension(action)) || ((action==JPEG||action==CMYK_JPEG) && lower.endsWith(".jpeg")) ||
+                ((action==TIFF||action==CMYK_TIFF) && lower.endsWith(".tif"));
     }
     private boolean emptyTarget(int action,Uri uri)throws IOException {
         ContentResolver resolver=app.getContentResolver();

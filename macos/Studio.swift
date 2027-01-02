@@ -3,14 +3,53 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 
-private enum InkDesk {
+// BEGIN generated desktop assets (tools/desktop_ui.py)
+enum IrismDesktop {
+    static let bg = 0x333538
+    static let field = 0x25272a
+    static let cap = 0x282a2d
+    static let active = 0x8edce5
+    static let select = 0x37545e
+    static let dim = 0xc0c5cb
+    static let ink = 0xe5e7e9
+    static let stroke = 0x1f2023
+    static let desk = 0x4a4b4d
+    static let toolbar = 0x383a3e
+    static let header_bg = 0x2d2f32
+    static let order = ["arrow.up.and.down.and.arrow.left.and.right", "lasso", "wand.and.stars", "eyedropper", "paintbrush", "pencil", "eraser", "drop.fill", "rectangle.dashed", "circle.dashed"]
+    static let paths: [String: String] = [
+        "paintbrush": "5,19 7,10 16,5 20,9 15,18 5,19 10,14|18,3 22,7|10,12 11,11 13,11 14,12 14,14 13,15 11,15 10,14 10,12",
+        "pencil": "4,20 5,15 16,4 20,8 9,19 4,20|14,6 18,10|6,15 9,18",
+        "eraser": "9,19 4,14 14,4 21,11 13,19 9,19|8,10 15,17|13,19 21,19",
+        "rectangle.dashed": "4,9 4,5 8,5|11,5 13,5|16,5 20,5 20,9|20,12 20,13|20,16 20,19 16,19|13,19 11,19|8,19 4,19 4,16|4,13 4,12",
+        "circle.dashed": "3,11 6,7 9,6|12,6 15,6|18,7 21,11|21,14 18,17 15,18|12,18 9,18|6,17 3,14",
+        "lasso": "10,17 6,16 3,13 3,9 6,6 11,4 16,4 20,6 21,10 19,14 15,16 10,17|10,16 8,19 9,21 11,21 13,19 13,17 11,16|13,19 15,21 18,21",
+        "wand.and.stars": "4,20 15,9|7,17 9,19 18,10 16,8 14,10 16,12|9,3 9,7|7,5 11,5|18,2 18,5|20,15 20,19|18,17 22,17",
+        "drop.fill": "4,12 12,4 20,12 12,20 4,12|5,12 19,12|6,4 12,10|20,16 18,19 19,21 21,21 22,19 20,16",
+        "arrow.up.and.down.and.arrow.left.and.right": "3,12 21,12|12,3 12,21|6,9 3,12 6,15|18,9 21,12 18,15|9,6 12,3 15,6|9,18 12,21 15,18",
+        "eyedropper": "4,20 5,15 14,6 18,10 9,19 4,20|12,5 19,12|15,7 18,4 20,4 21,5 21,7 18,10|8,13 12,13",
+        "doc.badge.plus": "5,3 14,3 19,8 19,21 5,21 5,3|14,3 14,8 19,8|9,14 15,14|12,11 12,17",
+        "folder": "3,18 3,6 9,6 11,8 19,8 19,11|3,19 6,11 22,11 19,19 3,19",
+        "square.and.arrow.down": "4,4 16,4 20,8 20,20 4,20 4,4|8,4 8,10 15,10 15,4|8,19 8,14 16,14 16,19",
+        "square.and.arrow.up": "5,12 5,20 19,20 19,12|12,15 12,3|7,8 12,3 17,8",
+        "doc.on.doc": "4,16 4,4 13,4 13,7|9,8 19,8 19,20 9,20 9,8|12,12 16,12|12,15 16,15",
+        "doc.on.clipboard": "8,5 5,5 5,21 19,21 19,5 16,5|8,4 16,4 16,8 8,8 8,4|9,13 15,13|9,16 14,16",
+        "scissors": "4,4 17,17|20,4 7,17|3,17 5,15 8,15 9,18 7,21 4,20 3,17|15,17 17,15 20,16 21,19 18,21 15,20 15,17",
+        "plus": "12,5 12,19|5,12 19,12",
+        "slider.horizontal.3": "3,6 20,6|3,12 20,12|3,18 20,18|7,4 7,8|15,10 15,14|10,16 10,20",
+        "trash": "4,7 20,7|9,7 9,4 15,4 15,7|6,8 7,20 17,20 18,8|10,11 10,17|14,11 14,17",
+    ]
+}
+// END generated desktop assets
+
+enum InkDesk {
     static func rgb(_ rgb: Int) -> NSColor {
         NSColor(srgbRed: CGFloat((rgb >> 16) & 255) / 255,
                 green: CGFloat((rgb >> 8) & 255) / 255, blue: CGFloat(rgb & 255) / 255, alpha: 1)
     }
-    static let panel = rgb(0x323437), header = rgb(0x282a2d), field = rgb(0x232528)
-    static let ink = rgb(0xe0e5eb), hint = rgb(0xb3b9c0), accent = rgb(0x8cdedc)
-    static let active = rgb(0x39535e), seam = rgb(0x191c20)
+    static let panel = rgb(IrismDesktop.bg), header = rgb(IrismDesktop.cap), field = rgb(IrismDesktop.field)
+    static let ink = rgb(IrismDesktop.ink), hint = rgb(IrismDesktop.dim), accent = rgb(IrismDesktop.active)
+    static let active = rgb(IrismDesktop.select), seam = rgb(IrismDesktop.stroke)
     static func text(_ title: String, in rect: NSRect, align: NSTextAlignment = .left,
                      color: NSColor = ink, bold: Bool = false) {
         let format = NSMutableParagraphStyle()
@@ -33,6 +72,35 @@ private final class DeskSurface: NSView {
         NSBezierPath(rect: bounds).fill()
         InkDesk.seam.setStroke()
         NSBezierPath(rect: bounds.insetBy(dx: 0.5, dy: 0.5)).stroke()
+    }
+}
+
+private final class InkChip: NSButton {
+    var colour: UInt32? {didSet {needsDisplay=true}}
+    var chosen=false {didSet {needsDisplay=true}}
+    override func draw(_ dirtyRect: NSRect) {
+        let frame=bounds.insetBy(dx:1,dy:1)
+        let outline=NSBezierPath(roundedRect:frame,xRadius:3,yRadius:3)
+        NSGraphicsContext.saveGraphicsState()
+        outline.addClip()
+        if let colour {
+            InkDesk.rgb(Int(colour)).setFill()
+            bounds.fill()
+        } else {
+            for y in stride(from:0,to:Int(bounds.height),by:4) {
+                for x in stride(from:0,to:Int(bounds.width),by:4) {
+                    NSColor(white: (x+y)%8==0 ? 0.94:0.52,alpha:1).setFill()
+                    NSRect(x:x,y:y,width:4,height:4).fill()
+                }
+            }
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        NSColor(white:0.07,alpha:1).setStroke()
+        outline.lineWidth=3
+        outline.stroke()
+        (chosen ? InkDesk.accent:NSColor(white:0.62,alpha:1)).setStroke()
+        outline.lineWidth=chosen ? 2:1
+        outline.stroke()
     }
 }
 
@@ -146,16 +214,19 @@ private final class NavigatorMiniature: NSView {
         ctx.interpolationQuality = .medium
         ctx.draw(image, in: CGRect(origin: .zero, size: rect.size))
         ctx.restoreGState()
-        let viewport = self.viewport
-        if viewport.contains(rect) { return }
+        let polygon = CGMutablePath()
+        guard let canvas else {return}
+        polygon.addLines(between:canvas.visibleCorners(in:rect))
+        polygon.closeSubpath()
+        if !canvas.mirrored && canvas.viewAngle == 0 && viewport.contains(rect) { return }
         ctx.saveGState()
         ctx.clip(to: rect)
         ctx.addRect(rect)
-        ctx.addRect(viewport)
+        ctx.addPath(polygon)
         ctx.setFillColor(NSColor.black.withAlphaComponent(0.32).cgColor)
         ctx.fillPath(using: .evenOdd)
         ctx.setStrokeColor(InkDesk.accent.cgColor)
-        ctx.stroke(viewport, width: 1.5)
+        ctx.setLineWidth(1.5);ctx.addPath(polygon);ctx.strokePath()
         ctx.restoreGState()
     }
     private func locate(_ event: NSEvent) {
@@ -171,7 +242,7 @@ private final class NavigatorMiniature: NSView {
         guard area.contains(p) else { return }
         window?.makeFirstResponder(canvas)
         let v = viewport
-        dragDelta = v.contains(p) && !v.contains(area)
+        dragDelta = canvas.viewAngle == 0 && !canvas.mirrored && v.contains(p) && !v.contains(area)
             ? CGPoint(x: p.x - v.midX, y: p.y - v.midY) : .zero
         dragging = true
         locate(event)
@@ -258,6 +329,7 @@ private final class SwatchGrid: NSView {
 @MainActor
 final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate, NSMenuItemValidation {
     let canvas: Canvas
+    private let draftPanel = DraftPanel()
     private var doc: Drawing { canvas.document }
     var activeDrawing: Drawing { doc }
     var openDrawings: [Drawing] { documents.map(\.drawing) }
@@ -277,7 +349,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         opacity.integerValue = max(1, min(100, opacityPercent))
         settings()
         saveBrushPreferences()
-        saveStagePreferences()
+        saveDeskPreferences()
         refreshWorkspace()
     }
 
@@ -344,7 +416,11 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
     private let navigationScale = NSTextField(labelWithString: "100%")
     private lazy var compactTab = button(L10n.t("導航與色板"), #selector(switchInspector))
     private let wheelTitle = NSTextField(labelWithString: L10n.t("◎  色環"))
-    private lazy var dockTitle = bar([wheelTitle, NSView(), compactTab])
+    private let colourPair = NSView()
+    private let foregroundChip = InkChip(frame:NSRect(x:0,y:27,width:26,height:26))
+    private let backgroundChip = InkChip(frame:NSRect(x:17,y:16,width:26,height:26))
+    private let transparentChip = InkChip(frame:NSRect(x:0,y:0,width:43,height:14))
+    private lazy var dockTitle = bar([colourPair,wheelTitle,NSView(),compactTab])
     private var dockConstraints = [NSLayoutConstraint]()
     private var compactOverview = false
     private var overviewRows: [NSView] = []
@@ -372,6 +448,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
     private var displayedPage: (w: Int, h: Int, page: Int)?
     private var syncingLayer = false
     private var railButtons: [NSButton] = []
+    private lazy var glazeRail = icon("paintpalette",L10n.t("藏色筆"),#selector(glazeBrush),width:33)
     private let extendedLabel = NSTextField(labelWithString: "")
     private lazy var workspaceMenu = NSMenu(title: L10n.t("工作室"))
     private lazy var brushes = picker(Drawing.Tip.allCases.map { $0.title }, #selector(tool))
@@ -399,21 +476,8 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
                                       button(L10n.t("旋轉…"), #selector(rotate)), button(L10n.t("縮放…"), #selector(resample))])
     private var previousPen: UInt32 = 0
     private var tipSizes: [UInt32: Double] = [:]
-    // Keys and slot numbers originate in the shared workspace. Persisting the
-    // key rather than the localized title keeps preference files portable.
+    // The shared catalogue still provides the document actions and pane layout.
     private struct DeskSpec: Decodable {
-        struct Stage: Decodable {
-            let id: Int
-            let key, title: String
-            let slot: Int
-            let tool, brush: UInt32
-            let prev, next: Int
-        }
-        struct Workflow: Decodable {
-            let id: Int
-            let key, title: String
-            let stages: [Stage]
-        }
         struct Pane: Decodable {
             let id: Int
             let key, title: String
@@ -421,7 +485,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             let column, weight, minHeight: Int
         }
         let version: Int
-        let workflows: [Workflow]
+        let actions: [MacTools.ActionGroup]
         let panes: [Pane]
         let columns: [Int]
         let tools, commands, tabs: Bool
@@ -436,63 +500,29 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             guard Int(count) == n else { return nil }
             data.count = n
             guard let spec = try? JSONDecoder().decode(DeskSpec.self, from: data),
-                  spec.version == 1, !spec.workflows.isEmpty, spec.columns.count == 4,
-                  Set(spec.workflows.map { $0.key }).count == spec.workflows.count else { return nil }
-            for flow in spec.workflows {
-                guard !flow.stages.isEmpty, !flow.key.isEmpty,
-                      Set(flow.stages.map { $0.key }).count == flow.stages.count,
-                      flow.stages.allSatisfy({ !$0.key.isEmpty && (0...7).contains($0.slot) }) else { return nil }
-            }
+                  spec.version == 1, spec.columns.count == 4 else { return nil }
             return spec
         }
     }
     private static let deskSpec: DeskSpec = {
         if let schema = DeskSpec.load() { return schema }
-        let blank = DeskSpec.Stage(id: 0, key: "blank", title: L10n.t("自由繪圖"),
-                                   slot: 0, tool: 0, brush: 0, prev: 0, next: 0)
-        let flow = DeskSpec.Workflow(id: 0, key: "blank", title: blank.title, stages: [blank])
-        return DeskSpec(version: 1, workflows: [flow], panes: [], columns: [178,178,247,228],
+        return DeskSpec(version: 1, actions: [], panes: [], columns: [178,178,247,228],
                         tools: true, commands: true, tabs: true)
     }()
-    private struct StageControls: Codable {
-        let tip, tool: UInt32
-        let diameter, opacity: Int
-        let combine, tolerance, sample, stabilization, flow: Int
-        var valid: Bool {
-            Drawing.Tip(rawValue: tip) != nil && Drawing.Tool(rawValue: tool) != nil &&
-                (1...2048).contains(diameter) && (1...100).contains(opacity) &&
-                (0...3).contains(combine) && (0...255).contains(tolerance) &&
-                (0...4).contains(sample) && (0...101).contains(stabilization) && (0...101).contains(flow)
-        }
-    }
     private struct DeskPrefs: Codable {
-        var kind = "blank"
-        var stages = [String: String]()
-        var controls = [String: StageControls]()
         var visibility = [String: Bool]()
         var compactOverview = false
         var layout = 0
         var shelfWidth = 0
     }
-    private static let steps = deskSpec.workflows.map { $0.stages.map { $0.title } }
-    private lazy var workflow = picker(Self.deskSpec.workflows.map { $0.title }, #selector(workflowChanged))
-    private lazy var phase = picker([L10n.t("工作階段")], #selector(phaseChanged))
-    private var phaseIndex = 0
-    private var workflowIndex = 0
     private var prefs = DeskPrefs()
     private var preferencesReady = false
-    private var restoringStage = false
-    private static let stagesKey = "IrismLab.Stages.v1"
-    private static let deskKey = "IrismLab.Desk.v2"
+    private static let deskKey = "IrismLab.Desk.v3"
     private var settingsDirectory: URL?
-    private var currentWorkflow: DeskSpec.Workflow { Self.deskSpec.workflows[workflowIndex] }
-    private var currentStage: DeskSpec.Stage { currentWorkflow.stages[phaseIndex] }
-    private var currentStageSlot: Int { currentStage.slot }
-    private var stageKey: String { currentWorkflow.key + "/" + currentStage.key }
-    private weak var stagedDocument: Drawing?
-    private var documentPhases = [ObjectIdentifier: (String,String)]()
-    private var extrasByStage = [String: StageControls]()
-    private var delayedPreferences: DispatchWorkItem?
+    private var compositionShown = false
+    private lazy var portrait = button(L10n.t("＋ 3D 人偶"), #selector(addFigure))
+    private lazy var composition = button(L10n.t("構圖"), #selector(toggleComposition))
+    private lazy var cleanupButton = button(L10n.t("智慧清稿"), #selector(toggleCleanup))
     private lazy var visibility = button(L10n.t("隱藏此層"), #selector(toggle))
     private lazy var undoButton = icon("arrow.uturn.backward", L10n.t("復原 ⌘Z"), #selector(undoStroke))
     private lazy var redoButton = icon("arrow.uturn.forward", L10n.t("重做 ⇧⌘Z"), #selector(redoStroke))
@@ -517,6 +547,29 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         control.font = .systemFont(ofSize: 12)
         return control
     }
+    private func desktopIcon(_ key: String, title: String) -> NSImage? {
+        guard let geometry = IrismDesktop.paths[key] else { return nil }
+        let image = NSImage(size: NSSize(width: 22, height: 22), flipped: true) { frame in
+            let path = NSBezierPath()
+            path.lineJoinStyle = .round
+            path.lineCapStyle = .round
+            path.lineWidth = 1.65
+            for part in geometry.split(separator: "|") {
+                for (index, xy) in part.split(separator: " ").enumerated() {
+                    let pair = xy.split(separator: ",")
+                    guard pair.count == 2, let x = Int(pair[0]), let y = Int(pair[1]) else { return false }
+                    let point = NSPoint(x: CGFloat(x) * frame.width / 24, y: CGFloat(y) * frame.height / 24)
+                    if index == 0 { path.move(to: point) } else { path.line(to: point) }
+                }
+            }
+            NSColor.black.setStroke()
+            path.stroke()
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = title
+        return image
+    }
     private func icon(_ name: String, _ title: String, _ action: Selector, width: CGFloat = 28) -> NSButton {
         let control = button(title, action)
         control.toolTip = title
@@ -524,7 +577,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         control.bezelStyle = .texturedRounded
         control.isBordered = false
         control.imageScaling = .scaleProportionallyDown
-        if let image = NSImage(systemSymbolName: name, accessibilityDescription: title) {
+        if let image = desktopIcon(name, title: title) ?? NSImage(systemSymbolName: name, accessibilityDescription: title) {
             control.image = image
             control.imagePosition = .imageOnly
         } else {
@@ -551,14 +604,27 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         let divider = NSBox()
         divider.boxType = .separator
         divider.widthAnchor.constraint(equalToConstant: 27).isActive = true
-        var controls: [NSView] = railButtons
+        // Keep model indices stable when reordering views.
+        var controls: [NSView] = IrismDesktop.order.compactMap { key in
+            guard let i = definitions.firstIndex(where: { $0.0 == key }) else { return nil }
+            return railButtons[i]
+        }
+        for (i, entry) in definitions.enumerated() where !IrismDesktop.order.contains(entry.0) {
+            controls.append(railButtons[i])
+        }
+        glazeRail.wantsLayer=true
+        glazeRail.layer?.cornerRadius=2
+        let penIndex=controls.firstIndex(where:{$0 === railButtons[0]}) ?? 0
+        controls.insert(glazeRail,at:penIndex+1)
+        controls.insert(icon("hand.raised",L10n.t("平移"),#selector(panTool),width:32), at:0)
+        controls.insert(icon("rotate.right",L10n.t("旋轉"),#selector(turnTool),width:32), at:1)
         controls.append(divider)
         controls.append(icon("person", L10n.t("3D 人偶編輯器"), #selector(editFigure), width: 32))
         controls.append(icon("slider.horizontal.3", L10n.t("筆刷編輯器"), #selector(editBrush), width: 32))
         let rail = NSStackView(views: controls)
         rail.orientation = .vertical
         rail.alignment = .centerX
-        rail.spacing = 3
+        rail.spacing = 1
         rail.translatesAutoresizingMaskIntoConstraints = false
         return rail
     }
@@ -575,7 +641,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         for (text, key, action) in items {
             let item = list.addItem(withTitle: text, action: action, keyEquivalent: key.lowercased())
             item.target = self
-            if ["Z","D","C","N"].contains(key) { item.keyEquivalentModifierMask = [.command, .shift] }
+            if ["Z","D","C","N","S"].contains(key) { item.keyEquivalentModifierMask = [.command, .shift] }
             if title == L10n.t("工具") { item.keyEquivalentModifierMask = [] }
             let id = NSStringFromSelector(action)
             if !menuActions.contains(where: { $0.id == id }) {
@@ -740,11 +806,6 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         if item.action == #selector(togglePanel), let key = item.representedObject as? String {
             item.state = visible(key) ? .on : .off
         }
-        if item.action == #selector(chooseStage), let key = item.representedObject as? String {
-            item.state = key == stageKey ? .on : .off
-        }
-        if item.action == #selector(previousPhase) && currentStage.prev == currentStage.id { return false }
-        if item.action == #selector(nextPhase) && currentStage.next == currentStage.id { return false }
         // Let search and text fields consume printable characters even
         // when the artist has configured single-key tool shortcuts.
         if editingText != nil && !item.keyEquivalent.isEmpty &&
@@ -754,32 +815,6 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         return true
     }
 
-    // Always reachable through the menu, including with the command bar hidden.
-    private func addStageMenu(to tools: NSMenu) {
-        tools.addItem(.separator())
-        for flow in Self.deskSpec.workflows {
-            let parent = tools.addItem(withTitle: flow.title, action: nil, keyEquivalent: "")
-            let list = NSMenu(title: flow.title)
-            parent.submenu = list
-            for stage in flow.stages {
-                let key = flow.key + "/" + stage.key
-                let item = list.addItem(withTitle: stage.title, action: #selector(chooseStage), keyEquivalent: "")
-                item.target = self
-                item.representedObject = key
-                menuActions.append(ShortcutAction(id: "stage." + key, title: flow.title + "  /  " + stage.title,
-                                                  item: item, original: Shortcut(item)))
-            }
-        }
-    }
-    @objc private func chooseStage(_ item: NSMenuItem) {
-        guard let key = item.representedObject as? String else { return }
-        for (index, flow) in Self.deskSpec.workflows.enumerated() {
-            if let step = flow.stages.firstIndex(where: { flow.key + "/" + $0.key == key }) {
-                switchPhase(index, step)
-                return
-            }
-        }
-    }
     private let panelKeys = ["tools","commands","tabs","status","Brush","Properties","Sizes",
                              "Navigator","Swatches","Wheel","Layers"]
     private func addPanelMenu(to main: NSMenu) {
@@ -851,7 +886,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         updateLayout()
         window.makeFirstResponder(canvas)
         refresh("", rebuildLayers: false)
-        saveStagePreferences()
+        saveDeskPreferences()
     }
 
     @objc private func closeTab() { closeDocument() }
@@ -880,17 +915,6 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         }
         documentPicker.isHidden = !multiple
         closeButton.isHidden = !multiple
-        guard stagedDocument !== doc else { return }
-        stagedDocument = doc
-        let ids = Set(docs.map { ObjectIdentifier($0) })
-        documentPhases = documentPhases.filter { ids.contains($0.key) }
-        if let saved = documentPhases[ObjectIdentifier(doc)],
-           let kind = Self.deskSpec.workflows.firstIndex(where: { $0.key == saved.0 }),
-           let step = Self.deskSpec.workflows[kind].stages.firstIndex(where: { $0.key == saved.1 }) {
-            selectPhase(kind, step)
-        } else {
-            selectPhase(workflowIndex, phaseIndex)
-        }
     }
 
     private func buildMenu() {
@@ -909,9 +933,10 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         main.addItem(app)
         main.addItem(menu(L10n.t("檔案"), [
             (L10n.t("新增畫布…"),"n",#selector(newDocument)), (L10n.t("開啟…"),"o",#selector(openDocument)),
+            (L10n.t("開始學習…"),"",#selector(startGuide)),
             (L10n.t("開啟復原草稿…"),"",#selector(recoverDocument)),
             (L10n.t("載入 Irism 筆刷…"),"",#selector(loadBrushes)),
-            (L10n.t("另存原生副本…"),"s",#selector(saveDocument)), (L10n.t("匯出白底 PNG…"),"",#selector(exportPNG))
+            (L10n.t("儲存"),"s",#selector(saveDocument)), (L10n.t("另存原生副本…"),"S",#selector(saveAsDocument)), (L10n.t("匯出白底 PNG…"),"",#selector(exportPNG))
         ]))
         main.addItem(menu(L10n.t("編輯"), [
             (L10n.t("復原"),"z",#selector(undoStroke)), (L10n.t("重做"),"Z",#selector(redoStroke)),
@@ -921,6 +946,11 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         ]))
         main.addItem(menu(L10n.t("工具"), [
             (L10n.t("返回畫筆"),"b",#selector(brushMode)),
+            (L10n.t("平移"),"h",#selector(panTool)),(L10n.t("旋轉"),"r",#selector(turnTool)),
+            (L10n.t("左右翻轉"),"f",#selector(mirrorDisplay)),
+            (L10n.t("藏色筆"),"",#selector(glazeBrush)),
+            (L10n.t("前景色／背景色"),"x",#selector(swapInk)),
+            (L10n.t("透明色"),"c",#selector(toggleClearInk)),
             (L10n.t("墨筆"),"p",#selector(ink)), (L10n.t("鉛筆"),"n",#selector(pencil)), (L10n.t("橡皮擦"),"e",#selector(erase)),
             (L10n.t("縮小筆徑"),"[",#selector(smaller)), (L10n.t("放大筆徑"),"]",#selector(bigger)),
             (L10n.t("矩形選取"),"m",#selector(rectangle)), (L10n.t("橢圓選取"),"",#selector(ellipse)),
@@ -932,10 +962,10 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             (L10n.t("3D 人偶編輯器…"),"",#selector(editFigure)),
             (L10n.t("筆刷編輯器…"),"",#selector(editBrush)),
             (L10n.t("重設與復原"),"",#selector(manageBrushes)),
-            (L10n.t("上一階段"),"",#selector(previousPhase)),
-            (L10n.t("下一階段"),"",#selector(nextPhase))
+            (L10n.t("＋ 3D 人偶"),"",#selector(addFigure)),
+            (L10n.t("構圖與明暗小稿"),"",#selector(toggleComposition)),
+            (L10n.t("智慧清稿"),"",#selector(toggleCleanup))
         ]))
-        if let tools = main.items.last?.submenu { addStageMenu(to: tools) }
         main.addItem(menu(L10n.t("圖層"), [
             (L10n.t("新增點陣圖層"),"N",#selector(newLayer)), (L10n.t("複製圖層"),"j",#selector(duplicate)),
             (L10n.t("刪除圖層…"),"",#selector(deleteLayer)), (L10n.t("上移一層"),"",#selector(raiseLayer)),
@@ -943,6 +973,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             (L10n.t("鎖定透明度"),"",#selector(lockAlpha)), (L10n.t("鎖定圖層"),"",#selector(lockLayer)),
             (L10n.t("設為參照圖層"),"",#selector(referenceLayer)), (L10n.t("剪裁至下層"),"",#selector(clipLayer))
         ]))
+        if let layerMenu=main.items.last?.submenu { MacTools.layerGroups(self,layerMenu,Self.deskSpec.actions) }
         main.addItem(menu(L10n.t("選取範圍"), [
             (L10n.t("全選"),"a",#selector(selectAllPixels)), (L10n.t("取消選取"),"d",#selector(deselect)),
             (L10n.t("重新選取"),"D",#selector(reselectPixels)),
@@ -957,14 +988,20 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         main.addItem(menu(L10n.t("顯示"), [
             (L10n.t("工作區面板…"),"k",#selector(showPanel)),
             (L10n.t("置中"),"0",#selector(fit)), (L10n.t("放大"),"=",#selector(zoomIn)), (L10n.t("縮小"),"-",#selector(zoomOut)),
+            (L10n.t("逆時針旋轉"),"",#selector(turnLeft)),(L10n.t("順時針旋轉"),"",#selector(turnRight)),
+            (L10n.t("重置旋轉"),"",#selector(resetDisplayAngle)),
             (L10n.t("顯示或隱藏側邊面板"),"",#selector(togglePalette))
         ]))
+        if let viewMenu=main.items.last?.submenu {MacTools.layerGroups(self,viewMenu,Self.deskSpec.actions,profiles:true)}
         addPanelMenu(to: main)
         let workspace = NSMenu(title: L10n.t("工作室"))
         let entry = NSMenuItem(title: workspace.title, action: nil, keyEquivalent: "")
         entry.submenu = workspace
         main.addItem(entry)
         for list in [workspace,workspaceMenu] {
+            let lookup = list.addItem(withTitle: L10n.t("搜尋指令"), action: #selector(findCommand), keyEquivalent: "/")
+            lookup.target = self
+            lookup.keyEquivalentModifierMask = [.command]
             let item = NSMenuItem(title: L10n.t("工作區面板…"), action: #selector(showPanel), keyEquivalent: "")
             item.target = self
             list.addItem(item)
@@ -993,9 +1030,99 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         canvas.finish()
         workspaceMenu.popUp(positioning: nil, at: CGPoint(x: 0, y: sender.bounds.maxY), in: sender)
     }
+    func rigHistoryChanged() {
+        guard canvas.editingRig else {return}
+        undoButton.isEnabled=doc.info(704) != 0
+        redoButton.isEnabled=doc.info(705) != 0
+    }
+    @objc private func addFigure() {
+        guard !canvas.interacting else {return}
+        if !canvas.editingRig {openRig(false)}
+        else if iw_action(doc.paletteSession,707,0) {canvas.redrawRig();refreshWorkspace()}
+    }
+    @objc private func toggleComposition() {
+        guard !canvas.interacting else {return}
+        if canvas.editingRig {window.makeFirstResponder(draftPanel.prompt);return}
+        if canvas.tool == .smartCleanup {activate(.brush)}
+        if collapsed {collapsed=false;updateLayout()}
+        compositionShown.toggle()
+        syncDraft()
+        if compositionShown {window.makeFirstResponder(draftPanel.prompt)}
+        else {window.makeFirstResponder(canvas)}
+    }
+    @objc private func toggleCleanup() {
+        guard !canvas.interacting else {return}
+        if collapsed {collapsed=false;updateLayout()}
+        activate(canvas.tool == .smartCleanup ? .brush:.smartCleanup)
+    }
+    func closeComposition() {
+        compositionShown=false
+        syncDraft()
+        window.makeFirstResponder(canvas)
+    }
+    func syncDraft(){
+        let cleanup = !collapsed && canvas.tool == .smartCleanup
+        let studio = !collapsed && compositionShown && !cleanup
+        composition.state = studio || canvas.editingRig ? .on:.off
+        cleanupButton.state = cleanup && !canvas.editingRig ? .on:.off
+        draftPanel.update(studio,shelfVisible:!shelf.isHidden,cleanup:cleanup)
+    }
+    func setCleanupValue(_ op: UInt32,_ value:Int) {
+        guard !canvas.interacting,!canvas.editingRig,(op == 379 || op == 392),
+              iw_action(doc.paletteSession,op,Int32(value)) else {return}
+        if op == 379 {window.invalidateCursorRects(for:canvas)}
+        draftPanel.syncCleanup()
+    }
+    @discardableResult func openRig(_ existing:Bool)->Bool {
+        guard !canvas.interacting, !writing else {return false}
+        if canvas.editingRig {return existing}
+        guard doc.info(700)==0 else {return false}
+        canvas.endPan()
+        canvas.spectrum.finish(false)
+        guard iw_action(doc.paletteSession,existing ? 1661:1660,0) else {
+            canvas.report(L10n.t(existing ? "先選擇人偶圖層":"無法開啟人偶編輯器，請檢查目前圖層與畫布尺寸"))
+            return false
+        }
+        canvas.navigationTool=0
+        refreshWorkspace()
+        if !canvas.cacheRig(){
+            leaveRig(false)
+            canvas.report(L10n.t("無法開啟人偶編輯器，請檢查目前圖層與畫布尺寸"))
+            return false
+        }
+        return true
+    }
+    @discardableResult func leaveRig(_ commit:Bool)->Bool {
+        guard canvas.editingRig else {return true}
+        canvas.finish()
+        guard iw_action(doc.paletteSession,commit ? 1662:703,0) else {
+            canvas.report(L10n.t("無法套用人偶，請確認圖層未鎖定。"))
+            return false
+        }
+        canvas.navigationTool=0
+        if commit {canvas.tool = .brush}
+        refreshWorkspace()
+        return true
+    }
+    @discardableResult func adjustFigure(_ input:String)->Bool {
+        let phrase=input.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard !phrase.isEmpty,!phrase.utf8.contains(0) else {canvas.report(L10n.t("請輸入描述"));return false}
+        guard openRig(true) else {return false}
+        guard phrase.withCString({iw_command(doc.paletteSession,727,0,$0)}) else {
+            canvas.report(L10n.t("未套用調整，請換個說法。"));return false
+        }
+        canvas.redrawRig()
+        refresh("",rebuildLayers:false)
+        return true
+    }
+    func advancedFigure() {
+        guard leaveRig(true) else {return}
+        FigureEditor.show(self,editingCurrent:true)
+    }
     @objc private func editFigure() {
         canvas.finish()
-        FigureEditor.show(self)
+        if canvas.editingRig {advancedFigure()}
+        else {openRig(doc.info(1662) != 0)}
     }
     @objc private func showPanel() {
         canvas.finish()
@@ -1037,7 +1164,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             tipSizes.removeAll()
         }
         doc.setBrush(id)
-        _ = brushCommand(1300, currentStageSlot)
+        _ = brushCommand(1300, 0)
         applyEditedBrush(id,size:diameter,opacityPercent:max(1,(alpha*100+127)/255),rebuild:true)
         canvas.report(sender.title)
     }
@@ -1167,40 +1294,100 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
     }
     private func loadBrushPreferences() {
         if let folder = settingsDirectory, brushCommand(1310, 0, folder.path) { rebuildBrushes() }
-        _ = brushCommand(1300, currentStageSlot)
+        _ = brushCommand(1300, 0)
+    }
+
+    func glazeSmoke() -> Bool {
+        guard !preferencesReady,!window.isVisible,!glazeRail.isHidden,glazeRail.superview != nil,
+              let wheelAction=canvas.spectrum.glazeBrush else {return false}
+        let revision=doc.revision
+        glazeRail.performClick(nil)
+        guard doc.brushID==3,canvas.tool == .brush,glazeRail.state == .on else {return false}
+        useBrush(13)
+        guard glazeRail.state == .off else {return false}
+        wheelAction()
+        return doc.brushID==3 && canvas.tool == .brush && glazeRail.state == .on && doc.revision==revision
+    }
+
+    func inkPairSmoke() -> Bool {
+        guard !preferencesReady,!window.isVisible,canvas.spectrum.supported,
+              foregroundChip.frame.intersects(backgroundChip.frame),
+              transparentChip.frame.maxY < backgroundChip.frame.minY else {return false}
+        let revision=doc.revision
+        let brush=doc.brushID
+        canvas.spectrum.choose(0x142943)
+        backgroundChip.performClick(nil)
+        guard doc.colours.secondary,canvas.spectrum.display==0xffffff else {return false}
+        swatches.onSelect?(0xb25922)
+        foregroundChip.performClick(nil)
+        guard doc.rgb==0x142943,doc.colours.background==0xb25922 else {return false}
+        swapInk()
+        guard canvas.spectrum.display==0xb25922,backgroundChip.chosen else {return false}
+        transparentChip.performClick(nil)
+        guard doc.colours.transparent,transparentChip.chosen,doc.brushID==brush else {return false}
+        toggleClearInk()
+        guard doc.rgb==0xb25922,!doc.colours.transparent,backgroundChip.chosen else {return false}
+        color.color=InkDesk.rgb(0xb25a24)
+        colorChanged()
+        swapInk()
+        guard doc.colours.background==0xb25a24,doc.colours.foreground==0x142943,
+              doc.revision==revision,doc.begin(26,48,1) else {return false}
+        doc.move(98,48,1)
+        guard doc.perform(.end),let ink=doc.pixels() else {return false}
+        transparentChip.performClick(nil)
+        guard doc.begin(26,48,1) else {return false}
+        doc.move(98,48,1)
+        guard doc.perform(.end),let faded=doc.pixels(),faded != ink,doc.perform(.undo),doc.pixels()==ink else {return false}
+        canvas.spectrum.choose(0x284669)
+        return !doc.colours.transparent && doc.brushID==brush && foregroundChip.chosen && doc.rgb==0x284669
+    }
+
+    func startCleanupSmoke() -> Bool {
+        guard !preferencesReady,!window.isVisible,canvas.tool == .brush else {return false}
+        cleanupButton.performClick(nil)
+        return !draftPanel.header.isHidden && draftPanel.cleanupVisible && canvas.tool == .smartCleanup
+    }
+
+    func openCompositionSmoke() -> Bool {
+        guard !preferencesReady,!window.isVisible,canvas.tool == .brush,
+              draftPanel.header.isHidden else {return false}
+        composition.performClick(nil)
+        return !draftPanel.header.isHidden && draftPanel.header.frame.height > 0
+            && draftPanel.hasCompositionControls && !canvas.editingRig && canvas.tool == .brush
+    }
+    func addFigureSmoke() -> Bool {
+        guard !preferencesReady,!window.isVisible,!canvas.editingRig else {return false}
+        portrait.performClick(nil)
+        return canvas.editingRig && draftPanel.cancelFits
     }
 
     // Runs only on a hidden, isolated AppKit window before preferences are enabled.
     func deskSmoke() -> Bool {
-        guard !preferencesReady, !window.isVisible, !canvas.interacting,
-              workflowIndex == 0, phaseIndex == 0, currentWorkflow.key == "blank",
-              let art = Self.deskSpec.workflows.firstIndex(where: { $0.key == "art" }),
-              let comic = Self.deskSpec.workflows.firstIndex(where: { $0.key == "comic" }),
-              let draft = Self.deskSpec.workflows[art].stages.firstIndex(where: { $0.key == "art.draft" }),
-              let frames = Self.deskSpec.workflows[comic].stages.firstIndex(where: { $0.key == "comic.frames" })
-        else { return false }
-        let original = prefs, originalTips = tipSizes, originalPen = previousPen
-        let oldSize = canvas.bounds.width, revision = doc.revision
-        rememberStage()
+        guard !preferencesReady,!window.isVisible,!canvas.interacting,canvas.tool == .brush,
+              draftPanel.header.isHidden,doc.info(1300)==0 else {return false}
+        let original=prefs, originalSize=brushSize.integerValue, originalOpacity=opacity.integerValue
+        let oldSize = canvas.bounds.width, revision = doc.revision, tip=doc.brushID
         defer {
-            switchPhase(0, 0)
-            previousPen = originalPen
-            tipSizes = originalTips
-            prefs = original
-            documentPhases.removeAll()
-            collapsed = false
+            prefs=original
+            brushSize.integerValue=originalSize
+            opacity.integerValue=originalOpacity
+            settings()
+            collapsed=false
             updateLayout()
         }
-        switchPhase(art, draft)
-        guard doc.brushID == 13, doc.info(1300) == 1 else { return false }
         brushSize.integerValue = 37
         opacity.integerValue = 72
         settings()
-        rememberStage()
-        switchPhase(comic, frames)
-        guard canvas.tool.rawValue == 20, doc.info(1300) == 5 else { return false }
-        switchPhase(art, preferredPhase(art))
-        guard doc.size == 37, opacity.integerValue == 72, doc.brushID == 13 else { return false }
+        guard openCompositionSmoke() else {return false}
+        composition.performClick(nil)
+        guard draftPanel.header.isHidden, startCleanupSmoke() else {return false}
+        cleanupButton.performClick(nil)
+        guard canvas.tool == .brush, draftPanel.header.isHidden else {return false}
+        guard brushCommand(1300,5) else {return false}
+        chooseWorkspaceTool(20)
+        guard canvas.tool.rawValue==20, doc.info(1300)==5 else {return false}
+        brushMode()
+        guard doc.info(1300)==5,brushCommand(1300,0),doc.size==37, opacity.integerValue==72, doc.brushID==tip, doc.info(1300)==0 else {return false}
         prefs.visibility["Brush"] = false
         prefs.visibility["Layers"] = false
         updateLayout()
@@ -1209,7 +1396,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         guard shelf.isHidden, colourDock.isHidden, canvas.bounds.width > oldSize else { return false }
         togglePalette()
         guard inspector.isHidden, !shelf.isHidden, !colourDock.isHidden else { return false }
-        print("PASS  Mac workflow stages, brush preferences and panel visibility")
+        print("PASS  Mac independent canvas tools, retained brush and panel visibility")
         return doc.revision == revision
     }
 
@@ -1227,133 +1414,22 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         }
         loadBrushPreferences()
         let defaults = UserDefaults.standard
-        if let data = defaults.data(forKey: Self.deskKey), data.count <= 256 * 1024,
-           let saved = try? JSONDecoder().decode(DeskPrefs.self, from: data) {
-            prefs = saved
-            prefs.controls = prefs.controls.filter { $0.value.valid }
-        } else if let old = defaults.dictionary(forKey: Self.stagesKey) {
-            migrateDesk(old)
-        }
-        compactOverview = prefs.compactOverview
-        let index = Self.deskSpec.workflows.firstIndex(where: { $0.key == prefs.kind }) ?? 0
-        stagedDocument = doc
-        switchPhase(index, preferredPhase(index))
-        preferencesReady = true
+        // Read only presentation preferences from earlier versions. A saved tool
+        // or stage must never intercept the first stroke on a new canvas.
+        if let data = defaults.data(forKey: Self.deskKey) ?? defaults.data(forKey:"IrismLab.Desk.v2"),
+           data.count <= 256 * 1024,
+           let saved = try? JSONDecoder().decode(DeskPrefs.self, from: data) {prefs=saved}
+        compactOverview=prefs.compactOverview
+        preferencesReady=true
         updateLayout()
     }
-
-    private func migrateDesk(_ old: [String: Any]) {
-        let flows = Self.deskSpec.workflows
-        if let kind = old["kind"] as? Int, let flow = flows.first(where: { $0.id == kind }) {
-            prefs.kind = flow.key
-        }
-        for (kind, number) in ((old["steps"] as? [Int]) ?? []).enumerated() {
-            guard let flow = flows.first(where: { $0.id == kind }),
-                  let stage = flow.stages.first(where: { $0.id == number }) else { continue }
-            prefs.stages[flow.key] = stage.key
-        }
-        for row in (old["tools"] as? [[Int]] ?? []) where row.count == 4 {
-            guard let flow = flows.first(where: { $0.id == row[0] / 10 }),
-                  let stage = flow.stages.first(where: { $0.id == row[0] % 10 }),
-                  let tip = UInt32(exactly: row[1]), let tool = UInt32(exactly: row[2]) else { continue }
-            let setting = StageControls(tip: tip, tool: tool, diameter: row[3], opacity: 100,
-                                        combine: 0, tolerance: 16, sample: 1, stabilization: 101, flow: 101)
-            if setting.valid { prefs.controls[flow.key + "/" + stage.key] = setting }
+    private func saveDeskPreferences() {
+        guard preferencesReady else {return}
+        prefs.compactOverview=compactOverview
+        if let data=try? JSONEncoder().encode(prefs) {
+            UserDefaults.standard.set(data,forKey:Self.deskKey)
         }
     }
-
-    private func preferredPhase(_ index: Int) -> Int {
-        let flow = Self.deskSpec.workflows[index]
-        return flow.stages.firstIndex(where: { $0.key == prefs.stages[flow.key] }) ?? 0
-    }
-
-    // Only stable preset IDs can be applied across files. Imported tips have
-    // session-local handles and are invalidated whenever the shelf is replaced.
-    private func rememberStage() {
-        let item = StageControls(tip: doc.brushID, tool: canvas.tool.rawValue,
-                                 diameter: max(1, Int(doc.size.rounded())),
-                                 opacity: max(1, Int((Double(doc.opacity) / 2.55).rounded())),
-                                 combine: doc.info(40), tolerance: doc.info(41), sample: doc.info(42),
-                                 stabilization: doc.info(43), flow: doc.info(44))
-        prefs.kind = currentWorkflow.key
-        prefs.stages[currentWorkflow.key] = currentStage.key
-        documentPhases[ObjectIdentifier(doc)] = (currentWorkflow.key, currentStage.key)
-        if item.tip >= 20 && item.tip < 148 {
-            extrasByStage[stageKey] = item
-        } else if item.valid {
-            extrasByStage[stageKey] = nil
-            prefs.controls[stageKey] = item
-        }
-    }
-    private func saveStagePreferences() {
-        guard preferencesReady, !restoringStage, stagedDocument === doc else { return }
-        delayedPreferences?.cancel()
-        delayedPreferences = nil
-        rememberStage()
-        prefs.compactOverview = compactOverview
-        if let data = try? JSONEncoder().encode(prefs) {
-            UserDefaults.standard.set(data, forKey: Self.deskKey)
-        }
-    }
-    private func queueStagePreferences() {
-        guard preferencesReady, !restoringStage, stagedDocument === doc else { return }
-        delayedPreferences?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.saveStagePreferences() }
-        delayedPreferences = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
-    }
-
-    private func selectPhase(_ kind: Int, _ step: Int) {
-        workflowIndex = kind
-        phaseIndex = step
-        _ = brushCommand(1300, currentStageSlot)
-        phase.removeAllItems()
-        phase.addItems(withTitles: Self.steps[kind])
-        workflow.selectItem(at: kind)
-        phase.selectItem(at: step)
-        phase.isEnabled = currentWorkflow.stages.count > 1
-        phase.isHidden = !phase.isEnabled
-    }
-
-    private func switchPhase(_ kind: Int, _ step: Int) {
-        guard Self.steps.indices.contains(kind), Self.steps[kind].indices.contains(step) else { return }
-        canvas.finish()
-        if preferencesReady { rememberStage() }
-        restoringStage = true
-        selectPhase(kind, step)
-        let saved = extrasByStage[stageKey] ?? prefs.controls[stageKey]
-        let tip = saved?.tip ?? currentStage.brush
-        let tool = Drawing.Tool(rawValue: saved?.tool ?? currentStage.tool) ?? .brush
-        // No document edits, layer changes or modal tools on stage entry.
-        useBrush(tip)
-        if let saved {
-            brushSize.maxValue = Double(max(256, saved.diameter))
-            brushSize.integerValue = saved.diameter
-            opacity.integerValue = saved.opacity
-            settings()
-            _ = doc.edit(.combine, saved.combine)
-            _ = doc.edit(.tolerance, saved.tolerance)
-            _ = doc.edit(.sample, saved.sample)
-            _ = doc.edit(.stabilizer, saved.stabilization == 101 ? -1 : saved.stabilization)
-            _ = doc.edit(.flow, saved.flow == 101 ? -1 : saved.flow)
-        }
-        activate(tool)
-        restoringStage = false
-        saveStagePreferences()
-    }
-    @objc private func workflowChanged() {
-        let index = workflow.indexOfSelectedItem
-        guard Self.steps.indices.contains(index) else { return }
-        switchPhase(index, preferredPhase(index))
-    }
-    @objc private func phaseChanged() { switchPhase(workflowIndex, phase.indexOfSelectedItem) }
-    private func navigateStage(_ id: Int) {
-        guard let step = currentWorkflow.stages.firstIndex(where: { $0.id == id }),
-              step != phaseIndex else { return }
-        switchPhase(workflowIndex, step)
-    }
-    @objc private func previousPhase() { navigateStage(currentStage.prev) }
-    @objc private func nextPhase() { navigateStage(currentStage.next) }
     private func bar(_ items: [NSView]) -> NSStackView {
         let row = NSStackView(views: items)
         row.orientation = .horizontal
@@ -1390,8 +1466,17 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             item.isEnabled = enabled
             item.target = self
         }
+        // Keep access to all eight existing shelves without changing the active brush.
+        let shelves=NSMenu()
+        let chosen=doc.info(1300)
+        for slot in 0..<8 {
+            entry(shelves,L10n.t("常用筆刷")+"  "+String(slot+1),1300,slot)
+            if slot==chosen {shelves.items.last?.state = .on}
+        }
+        let label=L10n.t("常用筆刷")+"  "+String(chosen+1)
+        menu.addItem(withTitle:label,action:nil,keyEquivalent:"").submenu=shelves
         let count = min(16, doc.info(1301))
-        entry(menu, L10n.t("收藏目前筆刷") + "  ·  " + Self.steps[workflowIndex][phaseIndex], 1301, 0, count < 16)
+        entry(menu, L10n.t("收藏目前筆刷"), 1301, 0, count < 16)
         if count > 0 {
             menu.addItem(.separator())
             let manage = NSMenu()
@@ -1426,6 +1511,11 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         let op = UInt32(sender.tag / 100), row = sender.tag % 100
         var arg = row, text = ""
         switch op {
+        case 1300:
+            if brushCommand(1300,row) {
+                DispatchQueue.main.async { [weak self] in self?.openFavourites() }
+            }
+            return
         case 1301:
             arg = Int(doc.brushID)
             text = "\(brushSize.integerValue) \(doc.opacity)"
@@ -1449,7 +1539,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         case 1308:
             let panel = NSSavePanel()
             panel.allowedContentTypes = [UTType(filenameExtension: "irbrushset") ?? .data]
-            panel.nameFieldStringValue = "Irism-" + Self.steps[workflowIndex][phaseIndex] + ".irbrushset"
+            panel.nameFieldStringValue = "Irism-" + String(doc.info(1300)+1) + ".irbrushset"
             guard panel.runModal() == .OK, let url = panel.url else { return }
             guard url.pathExtension.lowercased() == "irbrushset", !FileManager.default.fileExists(atPath: url.path) else {
                 alert(L10n.t("目標已存在"), L10n.t("請另選新的檔名。"))
@@ -1632,10 +1722,38 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         tool()
     }
     @objc private func pickDiameter(_ sender: NSButton) {
+        if canvas.tool == .smartCleanup {setCleanupValue(379,sender.tag);return}
         brushSize.integerValue = sender.tag
         settings()
         brushMode()
     }
+    private var strokeMarks: [UInt32: NSImage] = [:]
+
+    private func strokeMark(_ index: Int) -> NSImage? {
+        let builtin = Drawing.Tip.allCases
+        let id = index < builtin.count ? builtin[index].rawValue : UInt32(index - builtin.count + 20)
+        if let cached = strokeMarks[id] { return cached }
+        let size = id < 6 ? 19 : min(32,max(6,doc.info(490 + id)))
+        var coverage = [UInt8](repeating:0,count:224*48)
+        guard coverage.withUnsafeMutableBufferPointer({ b in
+            iw_brush_mark(doc.paletteSession,id,Float(size),b.baseAddress,b.count)
+        }), let rep = NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:224,pixelsHigh:48,
+                    bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,
+                    bytesPerRow:224*4,bitsPerPixel:32), let out = rep.bitmapData else { return nil }
+        for (i,alpha) in coverage.enumerated() {
+            let tone = UInt8(Int(alpha) * 230 / 255)
+            out[i*4] = tone
+            out[i*4+1] = tone
+            out[i*4+2] = tone
+            out[i*4+3] = alpha
+        }
+        let stroke = NSImage(size:NSSize(width:48,height:16))
+        rep.size = stroke.size
+        stroke.addRepresentation(rep)
+        strokeMarks[id] = stroke
+        return stroke
+    }
+
     private func brushView(_ row: Int) -> NSView? {
         guard presetRows.indices.contains(row) else { return nil }
         let index = presetRows[row]
@@ -1648,10 +1766,16 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         let glyphs = ["pencil.tip","pencil","eraser","paintbrush","hand.draw","drop","pencil.tip","pencil.tip","scribble","pencil",
                       "pencil","pencil.tip","wind","drop","drop.fill","paintbrush.fill"]
         let glyph = NSImageView()
-        glyph.image = NSImage(systemSymbolName: index < glyphs.count ? glyphs[index] : "paintbrush",
-                              accessibilityDescription: name)
-        glyph.contentTintColor = InkDesk.hint
-        glyph.widthAnchor.constraint(equalToConstant: 27).isActive = true
+        if let stroke = strokeMark(index) {
+            glyph.image = stroke
+            glyph.imageScaling = .scaleAxesIndependently
+        } else {
+            glyph.image = NSImage(systemSymbolName: index < glyphs.count ? glyphs[index] : "paintbrush",
+                                  accessibilityDescription: name)
+            glyph.contentTintColor = InkDesk.hint
+        }
+        glyph.widthAnchor.constraint(equalToConstant: 45).isActive = true
+        glyph.heightAnchor.constraint(equalToConstant: 16).isActive = true
         let r = bar([glyph,label,NSView()])
         r.translatesAutoresizingMaskIntoConstraints = true
         r.spacing = 4
@@ -1684,12 +1808,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         swatches.toolTip = L10n.t("點選取色 · 最下排保留最近加入的 16 色")
         swatches.onSelect = { [weak self] rgb in
             guard let self, !self.canvas.interacting else { return }
-            if self.canvas.spectrum.supported { self.canvas.spectrum.choose(rgb) }
-            else {
-                self.doc.rgb = rgb
-                self.swatches.current = rgb
-                self.color.color = InkDesk.rgb(Int(rgb))
-            }
+            self.pickInk(rgb)
             self.window.makeFirstResponder(self.canvas)
         }
         canvas.previewChanged = { [weak self] image in self?.navigator.accept(image) }
@@ -1701,6 +1820,21 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             row.trailingAnchor.constraint(equalTo: overview.trailingAnchor, constant: -9).isActive = true
             row.heightAnchor.constraint(equalToConstant: 25).isActive = true
         }
+        for (chip,tag,key) in [(backgroundChip,1,"背景色"),(foregroundChip,0,"前景色"),(transparentChip,2,"透明色")] {
+            chip.title=""
+            chip.isBordered=false
+            chip.tag=tag
+            chip.toolTip=L10n.t(key)
+            chip.setAccessibilityLabel(L10n.t(key))
+            chip.target=self
+            chip.action = #selector(chooseInk(_:))
+            colourPair.addSubview(chip)
+        }
+        colourPair.translatesAutoresizingMaskIntoConstraints=false
+        colourPair.widthAnchor.constraint(equalToConstant:44).isActive=true
+        colourPair.heightAnchor.constraint(equalToConstant:54).isActive=true
+        wheelTitle.setContentCompressionResistancePriority(.defaultLow,for:.horizontal)
+        wheelTitle.lineBreakMode = .byTruncatingTail
         wheelTitle.font = .systemFont(ofSize: 12, weight: .semibold)
         wheelTitle.textColor = InkDesk.ink
         dockTitle.spacing = 4
@@ -1721,7 +1855,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             swatches.bottomAnchor.constraint(equalTo: overview.bottomAnchor, constant: -4),
             dockTitle.leadingAnchor.constraint(equalTo: colourDock.leadingAnchor, constant: 9),
             dockTitle.trailingAnchor.constraint(equalTo: colourDock.trailingAnchor, constant: -8),
-            dockTitle.heightAnchor.constraint(equalToConstant: 26),
+            dockTitle.heightAnchor.constraint(equalToConstant: 58),
             palette.topAnchor.constraint(equalTo: dockTitle.bottomAnchor),
             palette.bottomAnchor.constraint(equalTo: colourDock.bottomAnchor)
         ])
@@ -1861,15 +1995,17 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         arrangeShelf()
         arrangeOverview()
         arrangeDock()
+        syncDraft()
         syncOptions()
         window.contentView?.layoutSubtreeIfNeeded()
+        draftPanel.arrange()
         window.invalidateCursorRects(for: canvas)
     }
 
     @objc private func switchInspector() {
         compactOverview.toggle()
         arrangeDock()
-        saveStagePreferences()
+        saveDeskPreferences()
         window.makeFirstResponder(canvas)
     }
     @objc private func pinColour() {
@@ -1931,7 +2067,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         layerList.headerView = nil
         layerList.rowHeight = 38
         layerList.intercellSpacing = NSSize(width: 0, height: 1)
-        layerList.allowsMultipleSelection = false
+        layerList.allowsMultipleSelection = true
         layerList.allowsEmptySelection = false
         layerList.backgroundColor = InkDesk.panel
         layerList.dataSource = self
@@ -1977,13 +2113,19 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         }
         thumb.widthAnchor.constraint(equalToConstant: 36).isActive = true
         thumb.heightAnchor.constraint(equalToConstant: 36).isActive = true
-        let title = NSTextField(labelWithString: doc.layerTitle(number))
+        let tag = Int((flags>>16)&15)
+        let colors = [0,0xe75c63,0xef9344,0xe8c746,0x59b973,0x40b8bf,0x5890e8,0xac77db,0x999da5]
+        let type = flags & 32 != 0 ? "▸  " : flags & 64 != 0 ? "◇  " : ""
+        let title = NSTextField(labelWithString:type + doc.layerTitle(number))
+        if tag>0 && tag<colors.count { title.textColor=InkDesk.rgb(colors[tag]) }
         title.lineBreakMode = .byTruncatingTail
         title.font = .systemFont(ofSize: 12, weight: .medium)
         title.toolTip = title.stringValue
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let percent = Int(((flags >> 8) & 255) * 100 + 127) / 255
         var values = ["\(percent)%"]
+        if flags & (1<<20) != 0 {values.append("◩")}
+        if flags & (1<<22) != 0 {values.append("fx")}
         if flags & 4 != 0 { values.append(L10n.t("鎖透明")) }
         if flags & 8 != 0 { values.append(L10n.t("參照")) }
         if flags & 16 != 0 { values.append(L10n.t("剪裁")) }
@@ -2002,9 +2144,23 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
     }
     func tableViewSelectionDidChange(_ notification: Notification) {
         guard (notification.object as? NSTableView) === layerList else { return }
-        let row = layerList.selectedRow
-        guard !syncingLayer, (0..<doc.layers).contains(row), doc.layers - row - 1 != doc.active else { return }
-        perform(.select, layer: doc.layers - row - 1)
+        guard !syncingLayer else { return }
+        guard !canvas.editingRig else {
+            canvas.report(L10n.t("請先確認或取消人偶調整。"))
+            syncList(true);return
+        }
+        let total = doc.layers
+        let selected = layerList.selectedRowIndexes.filter { (0..<total).contains($0) }
+        let active = layerList.clickedRow
+        var rows = selected.map { UInt32(total - 1 - $0) }
+        guard !rows.isEmpty else { return }
+        if let n = rows.firstIndex(where:{ Int($0) == total - 1 - active }) { rows.swapAt(0,n) }
+        canvas.finish()
+        let ok = rows.withUnsafeBufferPointer { iw_select_rows(doc.paletteSession,$0.baseAddress,$0.count) }
+        if ok {
+            refresh("", rebuildLayers:false)
+            if rows.count==1 && doc.info(1662) != 0 {openRig(true)}
+        } else {syncList(true)}
     }
     @objc private func toggleRow(_ sender: NSButton) {
         let number = sender.tag
@@ -2041,8 +2197,12 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         } else if shownRevision != doc.revision {
             layerList.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integer: 0))
         }
-        if layerList.selectedRow != row || shownLayer != row {
-            layerList.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        var selected=IndexSet(integer:row)
+        if doc.info(1600)>1 {
+            for i in 0..<doc.layers where doc.layerFlags(i)&128 != 0 { selected.insert(doc.layers-i-1) }
+        }
+        if layerList.selectedRowIndexes != selected || shownLayer != row {
+            layerList.selectRowIndexes(selected,byExtendingSelection:false)
             layerList.scrollRowToVisible(row)
         }
         shownRevision = doc.revision
@@ -2051,6 +2211,10 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
     func applicationDidFinishLaunching(_ notification: Notification) {
         recoveryEnabled = true
         currentRecord?.enableRecovery()
+        let first = !CommandLine.arguments.contains("--skip-setup") &&
+            !UserDefaults.standard.bool(forKey:"Irism.input.setup.v1") &&
+            UserDefaults.standard.data(forKey:Self.deskKey) == nil &&
+            UserDefaults.standard.data(forKey:"IrismLab.Desk.v2") == nil
         prepareWindow()
         restoreDesk()
         window.center()
@@ -2060,6 +2224,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         let previous = Drawing.Recovery.folder.flatMap {
             try? FileManager.default.contentsOfDirectory(atPath: $0.path)
         }?.contains(where: { $0.hasSuffix(".irsp") || $0.hasSuffix(".irsp.bak") || $0.hasSuffix(".irsp.pending") }) == true
+        if first && !previous { DispatchQueue.main.async { [weak self] in self?.startGuide() } }
         refresh(previous ? L10n.t("有復原草稿 · 檔案 → 開啟復原草稿") : L10n.t("空白鍵拖曳移動 · 雙指捏合縮放 · ⌘S 另存副本"))
     }
 
@@ -2070,7 +2235,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         window.isReleasedWhenClosed = false
         window.isRestorable = false
         window.appearance = NSAppearance(named: .darkAqua)
-        window.backgroundColor = NSColor(calibratedWhite: 0.145, alpha: 1)
+        window.backgroundColor = InkDesk.seam
         window.delegate = self
         window.contentMinSize = NSSize(width: 940, height: 560)
         let body = DeskSurface()
@@ -2104,15 +2269,12 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         status.lineBreakMode = .byTruncatingTail
         status.font = .systemFont(ofSize: 12)
         status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        workflow.selectItem(at: 0)
-        workflow.toolTip = L10n.t("工作流程")
-        phase.toolTip = L10n.t("工作階段")
-        phase.isHidden = true
-        let portrait = button(L10n.t("3D 人偶"), #selector(editFigure))
-        portrait.toolTip = L10n.t("3D 人偶編輯器")
+        portrait.toolTip = L10n.t("＋ 3D 人偶")
+        composition.toolTip = L10n.t("構圖與明暗小稿")
+        cleanupButton.toolTip = L10n.t("智慧清稿")
         let top = bar([icon("doc.badge.plus",L10n.t("新增 ⌘N"),#selector(newDocument)),
                        icon("folder",L10n.t("開啟 ⌘O"),#selector(openDocument)),
-                       icon("square.and.arrow.down",L10n.t("另存 ⌘S"),#selector(saveDocument)),
+                       icon("square.and.arrow.down",L10n.t("儲存 ⌘S"),#selector(saveDocument)),
                        icon("square.and.arrow.up",L10n.t("匯出 PNG"),#selector(exportPNG)),
                        undoButton,redoButton,icon("scissors",L10n.t("剪下"),#selector(cutPixels)),
                        icon("doc.on.doc",L10n.t("複製"),#selector(copyPixels)),
@@ -2120,7 +2282,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
                        icon("selection.pin.in.out",L10n.t("全選"),#selector(selectAllPixels)),
                        icon("xmark.square",L10n.t("取消選取"),#selector(deselect)),
                        icon("square.stack",L10n.t("新增圖層"),#selector(newLayer)), mode, portrait, NSView(),
-                       workflow, phase, icon("sidebar.left", L10n.t("工作區面板…"), #selector(showPanel)),
+                       composition, cleanupButton, icon("sidebar.left", L10n.t("工作區面板…"), #selector(showPanel)),
                        button(L10n.t("工作室 ▾"), #selector(popWorkspace))])
         top.spacing = 4
         extendedLabel.textColor = .systemTeal
@@ -2156,7 +2318,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             "tabs": (properties, properties.topAnchor.constraint(equalTo: top.bottomAnchor), -31)
         ]
         let commandBackground = DeskSurface()
-        commandBackground.tone = InkDesk.panel
+        commandBackground.tone = InkDesk.rgb(IrismDesktop.toolbar)
         commandBackground.translatesAutoresizingMaskIntoConstraints = false
         for v in [commandBackground,canvas,top,properties,shelf,rail,colourDock,inspector,bottom] as [NSView] { body.addSubview(v) }
         for r in [top,bottom] {
@@ -2177,8 +2339,6 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             shelf.topAnchor.constraint(equalTo: top.bottomAnchor),
             shelf.bottomAnchor.constraint(equalTo: bottom.topAnchor),
             mode.widthAnchor.constraint(equalToConstant: 112),
-            workflow.widthAnchor.constraint(equalToConstant: 96),
-            phase.widthAnchor.constraint(equalToConstant: 82),
             layerPercent.widthAnchor.constraint(equalToConstant: 40),
             tolerance.widthAnchor.constraint(equalToConstant: 90),
             color.widthAnchor.constraint(equalToConstant: 39),
@@ -2189,7 +2349,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             canvas.leadingAnchor.constraint(equalTo: shelf.trailingAnchor),
             colourDock.topAnchor.constraint(equalTo: top.bottomAnchor),
             inspector.bottomAnchor.constraint(equalTo: bottom.topAnchor),
-            canvas.topAnchor.constraint(equalTo: properties.bottomAnchor),
+
             canvas.bottomAnchor.constraint(equalTo: bottom.topAnchor)
         ])
         shelfLeading?.isActive = true
@@ -2197,11 +2357,19 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         canvasRight?.isActive = true
         NSLayoutConstraint.activate(chrome.values.map { $0.anchor })
         paletteWidth?.isActive = true
+        draftPanel.install(self,in:body,after:properties,shelf:shelf)
         updateLayout()
         attachPalette(initial: doc.rgb)
         canvas.report = { [weak self] note in self?.refresh(note, rebuildLayers: false) }
         canvas.togglePanels = { [weak self] in self?.togglePalette() }
         canvas.workspaceChanged = { [weak self] in self?.refreshWorkspace() }
+        canvas.spectrum.glazeBrush = { [weak self] in self?.glazeBrush() }
+        canvas.imageDrop = { [weak self] url in
+            guard let host = self else { return false }
+            return MacFiles.placeImage(host, url)
+        }
+        canvas.registerForDraggedTypes([.fileURL])
+        useBrush(13)
         settings()
         syncOptions()
         body.layoutSubtreeIfNeeded()
@@ -2211,6 +2379,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
     private func refresh(_ message: String = "", rebuildLayers: Bool = true) {
         let d = doc
         syncDocumentMenu()
+        syncDraft()
         let geometry = (w: d.width, h: d.height, page: d.info(240))
         let changedLayout = displayedPage.map { $0 != geometry } ?? false
         displayedPage = geometry
@@ -2222,11 +2391,14 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             attachPalette(initial: canvas.spectrum.display)
         }
         navigationScale.stringValue = String(canvas.zoom) + "%"
-        window.title = d.name + "    ·    Irism  0.1.3 experimental.8  Mac"
+        let version = Bundle.main.object(forInfoDictionaryKey:"IrismBuildLabel") as? String
+            ?? (Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String)
+            ?? ""
+        window.title = d.name + "    ·    Irism  " + version + "  Mac"
         canvas.spectrum.artworkChanged()
         window.isDocumentEdited = d.dirty
-        undoButton.isEnabled = d.canUndo
-        redoButton.isEnabled = d.canRedo
+        undoButton.isEnabled = canvas.editingRig ? d.info(704) != 0 : d.canUndo
+        redoButton.isEnabled = canvas.editingRig ? d.info(705) != 0 : d.canRedo
         if changedLayout || rebuildLayers || layers.numberOfItems != d.layers {
             layers.removeAllItems()
             layers.addItems(withTitles: (0..<d.layers).reversed().map { d.layerTitle($0) })
@@ -2261,8 +2433,14 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
 
     private func syncOptions() {
         let t = canvas.tool
+        for slider in [brushSize,opacity,flow,stabilizer] {slider.isEnabled = t != .smartCleanup}
         let railIndex: Int
-        if t == .brush {
+        let glaze = t == .brush && doc.tip == .glaze
+        glazeRail.state = glaze ? .on:.off
+        glazeRail.contentTintColor = glaze ? InkDesk.accent:InkDesk.hint
+        glazeRail.layer?.backgroundColor = glaze ? InkDesk.active.cgColor:NSColor.clear.cgColor
+        if glaze {railIndex = -1}
+        else if t == .brush {
             railIndex = doc.tip == .eraser ? 2 : (doc.tip == .pencil ? 1 : 0)
         } else { railIndex = Int(t.rawValue) + 2 }
         for (i,b) in railButtons.enumerated() {
@@ -2273,7 +2451,8 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         extendedLabel.isHidden = t == .brush || t == .translate
         extendedLabel.stringValue = extendedLabel.isHidden ? "" : t.title
         sheetTitle.isHidden = t != .brush || !documentPicker.isHidden
-        sheetTitle.stringValue = "▱   " + doc.name + "    ·    " + String(canvas.zoom) + "%"
+        let proof = doc.info(1650)
+        sheetTitle.stringValue = "▱   " + doc.name + "    ·    " + String(canvas.zoom) + "%" + (proof==0 ? "" : proof==1 ? "  CMYK" : "  Δ CMYK")
         syncPreset()
         sampling.isHidden = t != .wand && t != .bucket
         sample.isHidden = sampling.isHidden
@@ -2375,6 +2554,10 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             alert(L10n.t("正在另存副本"), L10n.t("請等寫入完成後再試。"))
             return false
         }
+        if canvas.editingRig {
+            canvas.report(L10n.t("請先確認或取消人偶調整。"))
+            return false
+        }
         guard window.attachedSheet == nil, doc.info(700) == 0,
               WorkspacePanel.allowDocumentChange(self) else { return false }
         canvas.finish()
@@ -2429,7 +2612,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         guard readyToSwitch() else { return .terminateCancel }
         let response = closeChoice(for: documents)
         guard response != .cancel else { return .terminateCancel }
-        saveStagePreferences()
+        saveDeskPreferences()
         saveBrushPreferences()
         queued?.cancel()
         queued = nil
@@ -2446,7 +2629,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
               let position = documents.firstIndex(where: { $0 === active }) else { return }
         let response = closeChoice(for: [active])
         guard response != .cancel else { return }
-        saveStagePreferences()
+        saveDeskPreferences()
         let next = documents[position > 0 ? position - 1 : 1]
         documents.remove(at: position)
         if response == .discard, let slot = active.slot { writer.async { slot.discard() } }
@@ -2507,8 +2690,8 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
 
     private func parkDocument() {
         guard let record = currentRecord else { return }
-        saveStagePreferences()
-        record.display = canvas.spectrum.display
+        saveDeskPreferences()
+        record.display = doc.colours.display
         record.viewport = canvas.documentViewport
         record.tool = canvas.tool
         record.previousPen = previousPen
@@ -2523,6 +2706,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         shownRevision = -1
         shownLayer = -1
         navigator.reset()
+        if canvas.document !== next { _ = iw_transfer_clipboard(canvas.document.paletteSession,next.paletteSession) }
         canvas.document = next
         canvas.tool = record.tool
         if fresh { loadBrushPreferences() }
@@ -2558,8 +2742,9 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         }
         next.size = doc.size
         next.opacity = doc.opacity
+        next.colours=doc.colours
         let record = OpenDrawing(next, recover: recoveryEnabled)
-        record.display = canvas.spectrum.display
+        record.display = doc.colours.display
         record.previousPen = previousPen < 20 || previousPen >= 148 ? previousPen : 0
         record.tipSizes = tipSizes.filter { $0.key < 20 || $0.key >= 148 }
         documents.append(record)
@@ -2579,7 +2764,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         let originalViewport = canvas.documentViewport
         install(another)
         guard doc === another, openDrawings.count == 2, let blank = another.pixels() else { return false }
-        canvas.documentViewport = (2, CGPoint(x: 8, y: -12))
+        canvas.documentViewport = (2, CGPoint(x: 8, y: -12),0,false)
         another.setBrush(0)
         another.rgb = 0x1b2334
         guard another.begin(15, 18, 0.8) else { return false }
@@ -2610,23 +2795,25 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         let panel = NSAlert()
         panel.messageText = L10n.t("新增畫布")
         panel.informativeText = L10n.t("尺寸單位為像素。")
-        let width = NSTextField(string: "2048"), height = NSTextField(string: "2048")
-        let count = NSTextField(string: "12")
+        let width = NSTextField(string: "1800"), height = NSTextField(string: "1800")
+        let count = NSTextField(string: "1")
         let row = bar([NSTextField(labelWithString: L10n.t("寬")),width,NSTextField(labelWithString: L10n.t("高")),height,
                        NSTextField(labelWithString: L10n.t("圖層")),count])
         row.frame = NSRect(x: 0, y: 0, width: 350, height: 32)
-        panel.accessoryView = row
+        row.translatesAutoresizingMaskIntoConstraints=true
+        panel.accessoryView=row
         panel.addButton(withTitle: L10n.t("新增"))
         panel.addButton(withTitle: L10n.t("取消"))
         guard panel.runModal() == .alertFirstButtonReturn, canOpenDocument() else { return }
         guard let w = Int(width.stringValue), let h = Int(height.stringValue),
               let n = Int(count.stringValue), let next = Drawing.blank(w,h,n) else {
-            alert(L10n.t("無法建立畫布"), L10n.t("請輸入正整數。面積上限為 9,600 萬像素，最多 512 個圖層。"))
+            alert(L10n.t("無法建立畫布"), L10n.t("請輸入正整數。面積上限為 9,600 萬像素，最多 2048 個圖層。"))
             return
         }
         install(next)
     }
     private var nativeType: UTType { UTType(filenameExtension: "irsp") ?? .data }
+    @objc private func findCommand() { MacTools.find(self, Self.deskSpec.actions) }
     @objc private func openDocument() {
         open(from: nil)
     }
@@ -2643,7 +2830,10 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
     private func open(from directory: URL?) {
         let panel = NSOpenPanel()
         panel.directoryURL = directory
-        panel.allowedContentTypes = [nativeType,.png]
+        let extra = ["psd","psb","procreate"] + (doc.info(499) != 0 ? ["clip"] : [])
+        panel.allowedContentTypes = directory != nil ? [nativeType] :
+            [nativeType,.png,.jpeg,.tiff,UTType(filenameExtension:"webp") ?? .image] +
+                extra.compactMap { UTType(filenameExtension:$0) }
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
         if ownsDraft(url) {
@@ -2651,47 +2841,69 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             return
         }
         guard canOpenDocument() else { return }
-        guard let next = Drawing.load(url) else {
-            alert(L10n.t("無法開啟這份檔案"), L10n.t("目前畫布已保留。請選擇完整的 Irism 原生檔或 PNG。"))
+        if directory == nil && extra.contains(url.pathExtension.lowercased()) {
+            MacFiles.openCopy(self, url)
+            return
+        }
+        guard let next = Drawing.load(url, forEditing: directory == nil) else {
+            alert(L10n.t("無法開啟這份檔案"), L10n.t("請確認檔案格式及大小。目前畫布已保留。"))
             return
         }
         if directory != nil { next.markImported() }
         install(next)
     }
     @objc private func saveDocument() { save(png: false) }
+    @objc private func saveAsDocument() { save(png: false, saveAs: true) }
     @objc private func exportPNG() { save(png: true) }
-    private func save(png: Bool) {
-        guard !writing else { return }
+    private func save(png: Bool, saveAs: Bool = false) {
+        guard !writing, leaveRig(true) else { return }
         canvas.finish()
-        let panel = NSSavePanel()
-        panel.title = png ? L10n.t("匯出白底 PNG") : L10n.t("另存原生副本")
-        panel.message = L10n.t("請使用新的檔名。預覽版不會覆寫原稿。")
-        panel.allowedContentTypes = [png ? .png : nativeType]
-        let base = (doc.name as NSString).deletingPathExtension
-        panel.nameFieldStringValue = base + (png ? L10n.t("-白底.png") : L10n.t("-副本.irsp"))
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        guard !FileManager.default.fileExists(atPath: url.path) else {
-            alert(L10n.t("目標已存在"), L10n.t("請另選新的檔名。"))
+        let destination: Drawing.NativeDestination
+        if !png && !saveAs, let current = doc.destination {
+            destination = current
+        } else {
+            let panel = NSSavePanel()
+            panel.title = png ? L10n.t("匯出白底 PNG") : L10n.t("另存 IRSP")
+            panel.message = L10n.t("請另選新的檔名。")
+            panel.allowedContentTypes = [png ? .png : nativeType]
+            let base = (doc.name as NSString).deletingPathExtension
+            panel.nameFieldStringValue = base + (png ? L10n.t("-白底.png") : ".irsp")
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            guard !FileManager.default.fileExists(atPath: url.path) else {
+                alert(L10n.t("目標已存在"), L10n.t("請另選新的檔名。"))
+                return
+            }
+            destination = Drawing.NativeDestination(url)
+        }
+        guard let owner = currentRecord, let copy = doc.snapshot() else {
+            alert(L10n.t("無法另存"), L10n.t("請先完成目前的筆觸。"))
             return
         }
-        guard let owner = currentRecord, let copy = doc.snapshot() else { alert(L10n.t("無法另存"), L10n.t("請先完成目前的筆觸。")); return }
         let ownerID = owner.id
         writing = true
         refresh()
         writer.async {
-            let result = Result {
-                try copy.write(to: url, png: png)
-                if !png { MacFiles.savedVersion(at: url) }
+            let result = Result { () throws -> Drawing.NativeDestination in
+                if png {
+                    try copy.write(to: destination.url, png: true)
+                    return destination
+                }
+                let actual = try copy.writeChecked(destination)
+                MacFiles.savedVersion(at: actual.url)
+                return actual
             }
             DispatchQueue.main.async {
                 self.writing = false
                 switch result {
-                case .success:
+                case .success(let actual):
                     if !png, let target = self.documents.first(where: { $0.id == ownerID }) {
-                        target.drawing.saved(copy, at: url)
+                        target.drawing.saved(copy, destination: actual)
                         if target.drawing === self.doc && !target.drawing.dirty { self.savedCheckpoint() }
                     }
-                    self.refresh(png ? L10n.t("已匯出白底 PNG") : (self.doc.dirty ? L10n.t("已另存，仍有新修改") : L10n.t("已另存副本")))
+                    self.refresh(png ? L10n.t("已匯出白底 PNG") : (self.doc.dirty ? L10n.t("已另存，仍有新修改") : L10n.t("已儲存")))
+                    if actual.conflict {
+                        self.alert(L10n.t("原檔已變動，已另存副本"), actual.url.path)
+                    }
                 case .failure(let error):
                     self.refresh(L10n.t("另存失敗，畫布仍保留"))
                     self.alert(L10n.t("無法另存"), error.localizedDescription)
@@ -2701,7 +2913,16 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
     }
     private func perform(_ action: Drawing.Action, layer: Int = 0) {
         canvas.finish()
+        if canvas.editingRig {
+            if action == .undo || action == .redo {
+                _ = iw_action(doc.paletteSession,action == .undo ? 704:705,0)
+                canvas.redrawRig()
+                refresh("",rebuildLayers:false)
+            } else {canvas.report(L10n.t("請先確認或取消人偶調整。"))}
+            return
+        }
         let ok = doc.perform(action, layer: layer)
+        if ok && action == .select && doc.info(1662) != 0 {openRig(true);return}
         canvas.invalidateImage(selection: true)
         window.makeFirstResponder(canvas)
         refresh(ok ? "" : L10n.t("無法執行這項操作"), rebuildLayers: action != .select)
@@ -2711,13 +2932,15 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
     @objc private func layerChanged() { perform(.select, layer: doc.layers - layers.indexOfSelectedItem - 1) }
     @objc private func toggle() { perform(.toggle) }
     private func activate(_ next: Drawing.Tool) {
+        guard leaveRig(true) else {return}
         canvas.finish()
         canvas.tool = next
+        if next == .smartCleanup {compositionShown=false}
         let count = Drawing.Tool.allCases.count
         if mode.numberOfItems > count { mode.removeItem(at: count) }
         if next.extended { mode.addItem(withTitle: next.title) }
         mode.selectItem(at: next.extended ? count : Int(next.rawValue))
-        saveStagePreferences()
+        saveDeskPreferences()
         window.makeFirstResponder(canvas)
         refresh("", rebuildLayers: false)
     }
@@ -2744,7 +2967,6 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             refresh(ok ? "" : L10n.t("沒有變更，請確認選取範圍、鎖定或圖層種類。"))
         } else {
             syncOptions()
-            queueStagePreferences()
         }
     }
     @objc private func newLayer() { edit(.add) }
@@ -2829,11 +3051,18 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
     @objc private func rotate() { prompt(.rotate, "\(L10n.t("旋轉"))\(movement.stringValue) · °", 90, -359...359) }
     @objc private func resample() { prompt(.scale, "\(L10n.t("縮放"))\(movement.stringValue) · %", 80, 1...1000) }
     @objc private func fit() { canvas.fit(); refresh() }
+    @objc private func turnLeft(){canvas.turn(-5)}
+    @objc private func turnRight(){canvas.turn(5)}
+    @objc private func mirrorDisplay(){canvas.turn(0,flip:true)}
+    @objc private func resetDisplayAngle(){canvas.turn(-canvas.viewAngle)}
+    @objc private func panTool(){canvas.finish();canvas.navigationTool=1;window.makeFirstResponder(canvas)}
+    @objc private func turnTool(){canvas.finish();canvas.navigationTool=2;window.makeFirstResponder(canvas)}
     @objc private func zoomIn() { zoom(1.25) }
     @objc private func zoomOut() { zoom(0.8) }
     private func zoom(_ delta: CGFloat) {
         canvas.zoom(by: delta, at: CGPoint(x: canvas.bounds.midX, y: canvas.bounds.midY))
     }
+    @objc private func glazeBrush() { useBrush(3) }
     @objc private func ink() { useBrush(0) }
     @objc private func pencil() { useBrush(1) }
     @objc private func erase() { useBrush(2) }
@@ -2848,9 +3077,11 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         return Drawing.Tip.allCases.firstIndex(where: { $0.rawValue == id }) ?? 0
     }
     private func useBrush(_ id: UInt32) {
+        guard leaveRig(true) else {return}
         guard Drawing.Tip(rawValue: id) != nil || (id >= 20 && id - 20 < UInt32(doc.info(17))) else { return }
         canvas.finish()
         tipSizes[doc.brushID] = brushSize.doubleValue
+        if id==2 {doc.colours.transparent=false;syncInk()}
         doc.setBrush(id)
         let selected = index(doc.brushID)
         if selected < brushes.numberOfItems { brushes.selectItem(at: selected) }
@@ -2862,7 +3093,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         brushMode()
     }
     private func rebuildBrushes() {
-        extrasByStage.removeAll()
+        strokeMarks.removeAll(keepingCapacity:true)
         brushes.removeAllItems()
         brushes.addItems(withTitles: Drawing.Tip.allCases.map { $0.title })
         for i in 0..<doc.info(17) {
@@ -2877,8 +3108,12 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         canvas.finish()
         MacFiles.brushes(self)
     }
-    @objc private func smaller() { brushSize.doubleValue = max(1, (brushSize.doubleValue / 1.2).rounded(.down)); settings() }
+    @objc private func smaller() {
+        if canvas.tool == .smartCleanup {setCleanupValue(379,max(1,doc.info(379)*5/6));return}
+        brushSize.doubleValue = max(1, (brushSize.doubleValue / 1.2).rounded(.down)); settings()
+    }
     @objc private func bigger() {
+        if canvas.tool == .smartCleanup {setCleanupValue(379,min(256,(doc.info(379)*6+4)/5));return}
         let diameter = min(2048, (brushSize.doubleValue * 1.2).rounded(.up))
         brushSize.maxValue = max(brushSize.maxValue, diameter)
         brushSize.doubleValue = diameter
@@ -2890,7 +3125,6 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         doc.opacity = UInt8((opacity.doubleValue * 2.55).rounded())
         sizeLabel.stringValue = "\(brushSize.integerValue) px"
         opacityLabel.stringValue = "\(opacity.integerValue)%"
-        queueStagePreferences()
     }
     @objc private func togglePalette() {
         canvas.finish()
@@ -2900,24 +3134,285 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         window.makeFirstResponder(canvas)
         refresh("", rebuildLayers: false)
     }
+    private func syncInk() {
+        let pair=doc.colours
+        foregroundChip.colour=pair.foreground
+        backgroundChip.colour=pair.background
+        foregroundChip.chosen = !pair.transparent && !pair.secondary
+        backgroundChip.chosen = !pair.transparent && pair.secondary
+        transparentChip.chosen=pair.transparent
+    }
+    private func applyInk(_ working:UInt32, _ display:UInt32, pick:Bool) {
+        doc.rgb=working
+        doc.colours.display=display
+        if pick {doc.colours.transparent=false}
+        swatches.current=display
+        color.color=InkDesk.rgb(Int(display))
+        syncInk()
+        if pick && doc.tip == .eraser && canvas.tool == .brush {useBrush(previousPen)}
+    }
+    private func pickInk(_ display:UInt32) {
+        if canvas.spectrum.supported {canvas.spectrum.choose(display)}
+        else {applyInk(display,display,pick:true)}
+    }
+    private func selectInk(_ slot:Int) {
+        guard !canvas.interacting,!canvas.editingRig else {return}
+        canvas.spectrum.finish(false)
+        if slot==2 {
+            if doc.tip == .eraser {useBrush(previousPen)}
+            if canvas.tool != .brush {activate(.brush)}
+            doc.colours.transparent.toggle()
+            syncInk()
+        } else {
+            let target=slot==1 ? doc.colours.background:doc.colours.foreground
+            doc.colours.secondary=slot==1
+            doc.colours.transparent=false
+            let wheel=canvas.spectrum
+            let locked=wheel.supported && wheel.locked
+            if locked {wheel.toggleLock()}
+            pickInk(target)
+            if locked {wheel.toggleLock()}
+        }
+        window.makeFirstResponder(canvas)
+    }
+    @objc private func chooseInk(_ sender:NSButton) {selectInk(sender.tag)}
+    @objc private func swapInk() {selectInk(doc.colours.secondary ? 0:1)}
+    @objc private func toggleClearInk() {selectInk(2)}
+
     private func attachPalette(initial: UInt32) {
         canvas.spectrum.attach(initial: initial, session: { [weak self] in
             self?.doc.paletteSession
         }) { [weak self] working, display, pick in
             guard let self else { return }
-            self.swatches.current = display
-            self.doc.rgb = working
-            self.color.color = NSColor(srgbRed: CGFloat(display >> 16) / 255,
-                                       green: CGFloat(display >> 8 & 255) / 255,
-                                       blue: CGFloat(display & 255) / 255, alpha: 1)
-            if pick && self.doc.tip == .eraser && self.canvas.tool == .brush { self.useBrush(self.previousPen) }
+            self.applyInk(working,display,pick:pick)
         }
+        if !canvas.spectrum.supported {applyInk(doc.rgb,initial,pick:false)}
     }
     @objc private func colorChanged() {
         guard let rgb = color.color.usingColorSpace(.sRGB) else { return }
         func byte(_ f: CGFloat) -> UInt32 { UInt32((min(1,max(0,f)) * 255).rounded()) }
         let chosen = (byte(rgb.redComponent) << 16) | (byte(rgb.greenComponent) << 8) | byte(rgb.blueComponent)
-        if canvas.spectrum.supported { canvas.spectrum.choose(chosen) }
-        else { doc.rgb = chosen; if doc.tip == .eraser { ink() } }
+        pickInk(chosen)
+    }
+}
+
+// This surface never receives a drawing handle. Pressure calibration and
+// editing the personal response do not create layers or undo entries.
+@MainActor
+private final class PenSetup: NSView {
+    private let pad=NSRect(x:0,y:49,width:348,height:200)
+    private let plot=NSRect(x:370,y:59,width:176,height:180)
+    private var trail:[(CGPoint,Float?,Bool)]=[]
+    private var raw:[Float]=[]
+    private var tracking=false
+    private var node:Int?
+    private var lastTime: TimeInterval = -1
+    private var knots:[Float] = [0.10,0.10,0.50,0.50,0.95,0.95]
+    private var dirty=false
+    private let enabled=NSButton(checkboxWithTitle:L10n.t("使用個人曲線"),target:nil,action:nil)
+    private let status=NSTextField(labelWithString:"")
+    init(_ response:PenResponse) {
+        super.init(frame:NSRect(x:0,y:0,width:558,height:285))
+        if let saved=response.personal?.points, response.personal?.usable==true {
+            knots=saved
+            enabled.state=response.mode==4 ? .on:.off
+        }
+        enabled.target=self;enabled.action = #selector(enable)
+        enabled.frame=NSRect(x:0,y:8,width:187,height:26)
+        addSubview(enabled)
+        let choices = [L10n.t("自動調整筆壓"),L10n.t("還原線性"),L10n.t("清除試筆")]
+        for (i,name) in choices.enumerated() {
+            let button = NSButton(title:name,target:self,action:#selector(change(_:)))
+            button.bezelStyle = .rounded;button.font = .systemFont(ofSize:12)
+            button.tag=i
+            button.frame=NSRect(x:190+CGFloat(i)*123,y:6,width:122,height:30)
+            addSubview(button)
+        }
+        status.frame=NSRect(x:0,y:253,width:555,height:21)
+        status.stringValue=L10n.t("請用平常的力道，從輕到重畫幾筆。")
+        addSubview(status)
+        toolTip=L10n.t("拖曳控制點，點空白處新增，雙擊刪除。")
+    }
+    required init?(coder:NSCoder){return nil}
+    @objc private func enable(){dirty=true;needsDisplay=true}
+    private func value(_ p:Float) -> Float {
+        enabled.state == .on ? knots.withUnsafeBufferPointer { iw_pressure_value(p,$0.baseAddress,$0.count/2) } : p
+    }
+    private func controlPoint(_ i:Int) -> CGPoint {
+        CGPoint(x:plot.minX + CGFloat(knots[2*i])*plot.width,y:plot.minY + CGFloat(knots[2*i+1])*plot.height)
+    }
+    @objc private func change(_ b:NSButton) {
+        switch b.tag {
+        case 0:
+            var result=[Float](repeating:0,count:6)
+            let ok=raw.withUnsafeBufferPointer { iw_pressure_fit($0.baseAddress,$0.count,&result,6) }
+            if !ok { status.stringValue=L10n.t("筆壓變化不足，請再試幾筆。");return }
+            knots=result;enabled.state = .on;dirty=true
+        case 1:knots=[0.10,0.10,0.50,0.50,0.95,0.95];enabled.state = .off;dirty=true
+        default:trail.removeAll();raw.removeAll()
+        }
+        status.stringValue="";needsDisplay=true
+    }
+    func accept(_ response: PenResponse) {
+        guard dirty else { return }
+        if enabled.state == .off {response.select(0);return}
+        response.adopt(PenCurve(light:0.10,firm:0.95,points:knots))
+    }
+    override func draw(_ dirtyRect:NSRect) {
+        NSColor(white:0.98,alpha:1).setFill();pad.fill()
+        NSGraphicsContext.saveGraphicsState();NSBezierPath(rect:pad).addClip()
+        NSColor(srgbRed:0.10,green:0.17,blue:0.23,alpha:1).setStroke()
+        var previous=CGPoint.zero
+        for (p,input,start) in trail {
+            let stroke=NSBezierPath()
+            stroke.move(to:start ? p:previous);stroke.line(to:p)
+            stroke.lineCapStyle = .round
+            stroke.lineWidth=max(0.7,CGFloat(input.map(value) ?? 0.26)*17)
+            stroke.stroke();previous=p
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        InkDesk.field.setFill();plot.insetBy(dx:-9,dy:-9).fill()
+        NSColor(white:0.34,alpha:1).setStroke()
+        let lines=NSBezierPath()
+        for j in 0...4 {
+            let x=plot.minX+plot.width*CGFloat(j)/4,y=plot.minY+plot.height*CGFloat(j)/4
+            lines.move(to:CGPoint(x:x,y:plot.minY));lines.line(to:CGPoint(x:x,y:plot.maxY))
+            lines.move(to:CGPoint(x:plot.minX,y:y));lines.line(to:CGPoint(x:plot.maxX,y:y))
+        }
+        lines.stroke()
+        InkDesk.accent.setFill();InkDesk.accent.setStroke()
+        let line=NSBezierPath();line.move(to:plot.origin)
+        for i in 0..<(knots.count/2) {
+            let at=controlPoint(i)
+            line.line(to:at)
+            NSBezierPath(ovalIn:NSRect(x:at.x-4,y:at.y-4,width:8,height:8)).fill()
+        }
+        line.line(to:CGPoint(x:plot.maxX,y:plot.maxY));line.lineWidth=2;line.stroke()
+    }
+    private func move(_ at:CGPoint, index:Int) {
+        let i=index*2
+        guard knots.indices.contains(i+1) else { return }
+        let left:Float=i>0 ? knots[i-2]+0.01:0.01
+        let right:Float=i+2<knots.count ? knots[i+2]-0.01:0.99
+        let bottom:Float=i>0 ? knots[i-1]:0
+        let top:Float=i+3<knots.count ? knots[i+3]:1
+        knots[i]=max(left,min(right,Float((at.x-plot.minX)/plot.width)))
+        knots[i+1]=max(bottom,min(top,Float((at.y-plot.minY)/plot.height)))
+        enabled.state = .on;enable()
+    }
+    override func mouseDown(with event:NSEvent) {
+        let p=convert(event.locationInWindow,from:nil)
+        if pad.contains(p) {
+            tracking=true;lastTime = -1;feed(event,true);return
+        }
+        guard plot.insetBy(dx:-6,dy:-6).contains(p) else {return}
+        for i in 0..<(knots.count/2) {
+            let pt=controlPoint(i)
+            if hypot(pt.x-p.x,pt.y-p.y)<10 {
+                if event.clickCount>=2 && knots.count>2 {
+                    knots.removeSubrange((2*i)..<(2*i+2));enable();return
+                }
+                node=i;return
+            }
+        }
+        guard knots.count<32 else {return}
+        var j=0
+        while j*2<knots.count && controlPoint(j).x<p.x { j+=1 }
+        let near:Float=j>0 ? knots[2*j-2]:0
+        let far:Float=2*j<knots.count ? knots[2*j]:1
+        guard far-near>=0.021 else {return}
+        knots.insert(contentsOf:[0,0],at:2*j)
+        node=j;move(p,index:j)
+    }
+    private func feed(_ event:NSEvent,_ begin:Bool) {
+        guard tracking,trail.count<8192,event.timestamp>lastTime else {return}
+        lastTime=event.timestamp
+        let p=convert(event.locationInWindow,from:nil)
+        let stylus=event.type == .tabletPoint || event.subtype == .tabletPoint
+        let input: Float? = stylus && event.pressure.isFinite ? min(1,max(0,event.pressure)):nil
+        if let v=input,v>0 {
+            raw.append(v)
+            status.stringValue="\(Int(100*v))% → \(Int(100*value(v)))%    ·    \(raw.count)"
+        } else if !stylus { status.stringValue=L10n.t("只接受數位筆筆壓") }
+        trail.append((p,input,begin));needsDisplay=true
+    }
+    override func mouseDragged(with event:NSEvent) {
+        if let index=node {move(convert(event.locationInWindow,from:nil),index:index)}
+        else { feed(event,false) }
+    }
+    override func tabletPoint(with event:NSEvent) {feed(event,false)}
+    override func mouseUp(with event:NSEvent){tracking=false;node=nil}
+    override func tabletProximity(with event:NSEvent){if !event.isEnteringProximity{tracking=false;node=nil}}
+    static func selfCheck() -> Bool {
+        let response=PenResponse(defaults:nil)
+        let pad=PenSetup(response)
+        for i in 0..<100 {pad.raw.append(0.03+Float(i)*0.007)}
+        let b=NSButton();b.tag=0;pad.change(b);pad.accept(response)
+        guard response.mode==4, response.response(0)==0, response.response(1)==1,
+              abs(response.response(pad.knots[2])-0.5)<0.001 else {return false}
+        pad.move(CGPoint(x:460,y:160),index:1)
+        return pad.knots.withUnsafeBufferPointer {iw_pressure_valid($0.baseAddress,3)}
+    }
+}
+
+extension Studio {
+    static func verifyPenGuide() -> Bool { PenSetup.selfCheck() }
+    @objc private func startGuide() {
+        canvas.finish()
+        let response=canvas.spectrum.pressure
+        let test=PenSetup(response)
+        let old=canvas.navigation
+        let form=NSView(frame:NSRect(x:0,y:0,width:490,height:193))
+        let buttons=[old.right,old.middle].enumerated().map { i,value -> NSPopUpButton in
+            let y=CGFloat(158-i*33)
+            let label=NSTextField(labelWithString:L10n.t(i==0 ? "滑鼠右鍵":"滑鼠中鍵"))
+            label.frame=NSRect(x:0,y:y,width:192,height:22);form.addSubview(label)
+            let menu=NSPopUpButton(frame:NSRect(x:199,y:y,width:220,height:26),pullsDown:false)
+            menu.addItems(withTitles:[L10n.t("跟隨系統"),L10n.t("取色"),L10n.t("平移"),L10n.t("橡皮擦")])
+            menu.selectItem(at:value);form.addSubview(menu);return menu
+        }
+        var numbers=[NSTextField](),inverted=[NSButton]()
+        let names=["縮放速度","旋轉速度","平移速度"]
+        for k in 0..<3 {
+            let y=CGFloat(83-36*k)
+            let label=NSTextField(labelWithString:L10n.t(names[k]) + "  %")
+            label.frame=NSRect(x:0,y:y,width:189,height:24);form.addSubview(label)
+            let item=NSTextField(string:String([old.zoom,old.turn,old.pan][k]))
+            item.frame=NSRect(x:199,y:y,width:82,height:24);form.addSubview(item);numbers.append(item)
+            let check=NSButton(checkboxWithTitle:L10n.t("轉向相反"),target:nil,action:nil)
+            check.frame=NSRect(x:302,y:y,width:180,height:24)
+            check.state=[old.reverseZoom,old.reverseTurn,old.reversePan][k] ? .on:.off
+            form.addSubview(check);inverted.append(check)
+        }
+        let finish = NSView(frame:NSRect(x:0,y:0,width:420,height:42))
+        let edit=NSButton(title:L10n.t("自訂快捷鍵"),target:self,action:#selector(editShortcuts))
+        edit.bezelStyle = .rounded;edit.frame=NSRect(x:0,y:6,width:240,height:30);finish.addSubview(edit)
+        let messages=["你希望筆壓有什麼手感？","你希望如何操作畫布？","你希望如何使用快捷鍵？"]
+        let views:[NSView]=[test,form,finish]
+        var page=0
+        defer {
+            UserDefaults.standard.set(true,forKey:"Irism.input.setup.v1")
+            window.makeFirstResponder(canvas)
+        }
+        while true {
+            let dialog=NSAlert()
+            dialog.messageText=L10n.t(messages[page]);dialog.accessoryView=views[page]
+            dialog.addButton(withTitle:L10n.t(page==2 ? "完成":"下一步"))
+            dialog.addButton(withTitle:L10n.t("略過"))
+            if page>0 { dialog.addButton(withTitle:L10n.t("上一步")) }
+            let decision=dialog.runModal()
+            if decision == .alertThirdButtonReturn { page=max(0,page-1);continue }
+            guard decision == .alertFirstButtonReturn else {return}
+            if page<2 {page+=1;continue}
+            let values=numbers.map {Int($0.stringValue) ?? 0}
+            guard values.allSatisfy({(10...400).contains($0)}) else {NSSound.beep();page=1;continue}
+            test.accept(response)
+            let nav=Canvas.Navigation(right:buttons[0].indexOfSelectedItem,middle:buttons[1].indexOfSelectedItem,
+                zoom:values[0],turn:values[1],pan:values[2],
+                reverseZoom:inverted[0].state == .on,reverseTurn:inverted[1].state == .on,reversePan:inverted[2].state == .on)
+            canvas.navigation=nav
+            nav.save()
+            return
+        }
     }
 }

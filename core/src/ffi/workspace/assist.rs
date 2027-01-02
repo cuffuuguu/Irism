@@ -5,6 +5,7 @@ use crate::*;
 
 pub(super) struct Settings {
     diameter: u16,
+    local_strength: u8,
     erase: bool,
     mode: u8,
     show: bool,
@@ -14,6 +15,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             diameter: 8,
+            local_strength: 65,
             erase: false,
             mode: 0,
             show: true,
@@ -39,6 +41,8 @@ pub(super) fn info(s: &Session, field: u32) -> u32 {
         385 => options.erase as u32,
         386 => options.mode.into(),
         391 => options.show as u32,
+        392 => options.local_strength.into(),
+        393 => s.engine.can_cleanup_brush() as u32,
         _ => 0,
     }
 }
@@ -127,6 +131,10 @@ pub(super) fn action(s: &mut Session, op: u32, arg: i32, _text: &str) -> bool {
             e.invalidate();
             true
         }
+        392 if (1..=100).contains(&arg) => {
+            options.local_strength = arg as u8;
+            true
+        }
         _ => false,
     }
 }
@@ -138,6 +146,9 @@ pub(super) fn gesture(s: &mut Session, tool: u32, points: &[[f32; 2]], rgb: Rgb)
     }
     let options = &s.workspace.assist;
     let layer = e.doc().active();
+    if tool == 25 && e.target() == Target::Pixels {
+        return e.cleanup_brush(points, options.diameter.into(), options.local_strength);
+    }
     if tool == 28 {
         if !fillable(e) {
             return false;
@@ -153,7 +164,8 @@ pub(super) fn gesture(s: &mut Session, tool: u32, points: &[[f32; 2]], rgb: Rgb)
         };
     }
     let (row, channel, erase) = match tool {
-        25 | 26 => {
+        // Only legacy cleanup layers have an editable influence map.
+        25 | 26 if e.target() == Target::Influence => {
             let Some(row) = e.doc().cleanup_index(layer) else {
                 return false;
             };

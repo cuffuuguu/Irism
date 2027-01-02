@@ -163,6 +163,7 @@ impl App {
         if old == index || index >= self.tab_count() || self.work.busy() {
             return;
         }
+        if self.inline_active() && !self.inline_finish(true){return;}
         let mut target = self
             .documents
             .parked
@@ -216,6 +217,7 @@ impl App {
     }
 
     fn prepare_tab(&mut self) -> Result<(), String> {
+        if self.inline_active() && !self.inline_finish(true){return Err(self.status.clone());}
         if self.work.busy() {
             return Err(self
                 .work
@@ -370,6 +372,7 @@ impl App {
 
     // A failure in any inactive tab must not be masked by saving the front one.
     pub(super) unsafe fn save_before_exit(&mut self, h: HWND) -> bool {
+        if self.inline_active() && !self.inline_finish(true){return false;}
         for index in 0..self.tab_count() {
             if self.tab_info(index).1 {
                 self.activate(index);

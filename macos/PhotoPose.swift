@@ -137,7 +137,7 @@ final class PhotoPose: NSView {
             let ok=points.withUnsafeBufferPointer { buf in
                 iw_photo_set(doc.paletteSession,buf.baseAddress,.init(buf.count),UInt32(photo.width),UInt32(photo.height))
             }
-            if ok {host.refreshWorkspace();return}
+            if ok {host.refreshWorkspace();host.openRig(true);return}
             dialog.informativeText=L10n.t("請調整重疊的關節，或檢查圖層限制")
         }
     }

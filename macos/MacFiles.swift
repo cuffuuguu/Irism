@@ -102,12 +102,12 @@ enum MacFiles {
     private enum Command: Int {
         case importCopy, place, brushes
         case psd, psb, clip
-        case png, jpeg, webp, tiff, keepVersion, browseVersions, photoPose
+        case png, jpeg, webp, tiff, keepVersion, browseVersions, photoPose, cmykTiff, cmykJpeg
 
         var title: String {
             switch self {
             case .importCopy: return L10n.t("開啟外部稿件副本…")
-            case .place: return L10n.t("將 PNG 置入新圖層…")
+            case .place: return L10n.t("置入圖片為新圖層…")
             case .brushes: return L10n.t("匯入筆刷或筆刷組…")
             case .psd: return L10n.t("匯出 PSD 副本…")
             case .psb: return L10n.t("匯出 PSB 副本…")
@@ -116,6 +116,8 @@ enum MacFiles {
             case .jpeg: return L10n.t("匯出白底 JPEG…")
             case .webp: return L10n.t("匯出透明 WebP…")
             case .tiff: return L10n.t("匯出透明 TIFF…")
+            case .cmykTiff: return L10n.t("匯出 CMYK TIFF…")
+            case .cmykJpeg: return L10n.t("匯出 CMYK JPEG…")
             case .keepVersion: return L10n.t("保留目前版本")
             case .browseVersions: return L10n.t("瀏覽歷史版本…")
             case .photoPose: return L10n.t("透過照片設定姿勢…")
@@ -147,6 +149,8 @@ enum MacFiles {
         row(.jpeg)
         row(.webp)
         row(.tiff)
+        row(.cmykTiff)
+        row(.cmykJpeg)
         group.addItem(.separator())
         row(.keepVersion)
         row(.browseVersions)
@@ -166,6 +170,8 @@ enum MacFiles {
         case .jpeg: save(studio, format: 5, ext: "jpg")
         case .webp: save(studio, format: 6, ext: "webp")
         case .tiff: save(studio, format: 7, ext: "tiff")
+        case .cmykTiff:save(studio,format:9,ext:"tiff")
+        case .cmykJpeg:save(studio,format:10,ext:"jpg")
         case .keepVersion: keepVersion(studio)
         case .browseVersions: browseVersions(studio)
         case .photoPose: photoPose(studio)
@@ -212,6 +218,10 @@ enum MacFiles {
         guard let url = select(L10n.t("開啟外部稿件副本"), types: types,
                                message: formats + " \(L10n.t("轉換可能有損。請保留原稿。"))")
         else { return }
+        openCopy(studio, url)
+    }
+
+    static func openCopy(_ studio: Studio, _ url: URL) {
         var flags: UInt32 = 0
         let handle = url.path.withCString { iw_import($0, false, &flags) }
         guard let next = Drawing(handle, name: url.deletingPathExtension().lastPathComponent + L10n.t("（轉換副本）")) else {
@@ -232,18 +242,24 @@ enum MacFiles {
         studio.installImported(next)
     }
 
-    private static func place(_ studio: Studio) {
-        guard let url = select(L10n.t("將 PNG 置入新圖層"), types: ["png"],
-                               message: L10n.t("置入目前畫布，原始 PNG 檔案不會改變。")) else { return }
-        let session = studio.activeDrawing.paletteSession
-        guard url.path.withCString({ iw_place(session, $0) }) else {
-            problem(L10n.t("無法置入圖片"), L10n.t("請確認 PNG 可讀取、圖層允許新增且尺寸未超出限制。"))
-            return
-        }
-        studio.refreshWorkspace()
+    static func place(_ studio: Studio) {
+        guard let url = select(L10n.t("置入圖片為新圖層…"), types: ["png","jpg","jpeg","webp","tif","tiff"],
+                               message: L10n.t("原始檔案不會改變。")) else { return }
+        _ = placeImage(studio, url)
     }
 
-    private static func photoPose(_ studio: Studio) {
+    static func placeImage(_ studio: Studio, _ url: URL) -> Bool {
+        guard !studio.canvas.interacting else { return false }
+        let session = studio.activeDrawing.paletteSession
+        guard url.path.withCString({ iw_place(session, $0) }) else {
+            problem(L10n.t("無法置入圖片"), L10n.t("請確認圖片尺寸、圖層數和鎖定狀態。"))
+            return false
+        }
+        studio.refreshWorkspace()
+        return true
+    }
+
+    static func photoPose(_ studio: Studio) {
         let note = L10n.t("選擇單人照片，檔案上限 32 MiB。每邊 32 至 8,192 px，總面積不超過 1,600 萬像素。")
         guard let url = select(Command.photoPose.title, types: ["png","jpg","jpeg","webp","tif","tiff"], message: note) else { return }
         guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
@@ -388,7 +404,7 @@ enum MacFiles {
 
     private static func save(_ studio: Studio, format: UInt32, ext: String) {
         let doc = studio.activeDrawing
-        let type = [5: "JPEG", 6: "WebP"][Int(format)] ?? ext.uppercased()
+        let type = [5: "JPEG", 6: "WebP",9:"CMYK TIFF",10:"CMYK JPEG"][Int(format)] ?? ext.uppercased()
         guard iw_can_write(doc.paletteSession, format) else {
             problem("\(L10n.t("目前無法匯出")) \(type)", L10n.t("請以 ⌘S 另存 IRSP 保留圖層。也可以將目前畫面匯出為 PNG。"))
             return
@@ -396,7 +412,8 @@ enum MacFiles {
         var warning = format >= 4
             ? L10n.t("只匯出目前頁的合成圖片，不保留可編輯圖層。請另外保留 IRSP 原稿。")
             : L10n.t("僅匯出目前頁，不含明暗稿等輔助層及 3D 參考層。特效、文字、向量或蒙版可能點陣化或合併，色彩與混合效果可能改變。請另外保留 IRSP 原稿。")
-        if format == 5 { warning += "\n" + L10n.t("JPEG 採有損壓縮，透明區域將轉為白色。") }
+        if format == 9 || format == 10 { warning += "\n" + L10n.t("輸出目前頁的合併副本，透明區域將轉為白底。") }
+        if format == 5 || format == 10 { warning += "\n" + L10n.t("JPEG 採有損壓縮，透明區域將轉為白色。") }
         guard accept("\(L10n.t("匯出")) \(type) \(L10n.t("副本？"))", warning, action: L10n.t("選擇位置")) else { return }
         let panel = NSSavePanel()
         panel.title = "\(L10n.t("匯出")) \(type) \(L10n.t("副本"))"
@@ -425,9 +442,9 @@ enum MacFiles {
         case 2: return ext == "psb"
         case 3: return ext == "clip"
         case 4: return ext == "png"
-        case 5: return ext == "jpg" || ext == "jpeg"
+        case 5,10: return ext == "jpg" || ext == "jpeg"
         case 6: return ext == "webp"
-        case 7: return ext == "tif" || ext == "tiff"
+        case 7,9: return ext == "tif" || ext == "tiff"
         default: return false
         }
     }

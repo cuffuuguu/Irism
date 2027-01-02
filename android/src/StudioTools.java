@@ -163,6 +163,7 @@ final class StudioTools {
         if(!live())return false;
         boolean ok=Workspace.action(doc,op,value);
         if(!ok)app.notice(L10n.t("無法使用此設定"));
+        else if(op==379||op==392)app.updateCorrection();
         return ok;
     }
     private void choices(String title,int op,String...items){
@@ -394,18 +395,10 @@ final class StudioTools {
         group(tool(L10n.t("拖曳效果線"),24));
     }
     private void cleanup(){
-        boolean exists=info(370)!=0;
-        heading(L10n.t("清稿"));
-        if(!exists)group(range(L10n.t("新增清稿"),370,0,100,65,"%"));
-        group(needs(range(L10n.t("選區清稿"),371,0,100,65,"%"),selected()));
-        if(!exists)return;
-        group(action(info(373)==0?L10n.t("顯示清稿"):L10n.t("隱藏清稿"),373),
-                range(L10n.t("清稿強度"),372,0,100,info(372),"%"),action(L10n.t("返回原稿"),374),action(L10n.t("清稿副本"),375));
-        heading(L10n.t("局部調整"));
-        group(tool(L10n.t("加強筆"),25),tool(L10n.t("還原原稿筆"),26));
+        heading(L10n.t("智慧清稿"));
+        group(tool(L10n.t("智慧清稿"),Board.CLEAN),tool(L10n.t("返回畫筆"),0));
         slider(L10n.t("修稿筆徑"),379,1,256," px");
-        group(needs(action(L10n.t("保護選區原稿"),376),selected()),needs(action(L10n.t("重設選區強度"),377),selected()),
-                action(L10n.t("選取不確定線條"),378));
+        slider(L10n.t("局部強度"),392,1,100,"%");
     }
     private void flats(){
         boolean exists=info(380)!=0;
@@ -649,11 +642,16 @@ final class StudioTools {
     private String prompt="";
     private int candidate(){return info(442);}
     private void composition(){
-        heading(info(430)==0||info(438)==1?L10n.t("構圖提案 · MiniLM + DDIM"):L10n.t("構圖提案 · 本機規則"));
+        boolean values=info(456)!=0&&info(430)>0;
+        heading(values?L10n.t("明暗小稿"):info(430)==0||info(438)==1?L10n.t("構圖提案 · MiniLM + DDIM"):L10n.t("構圖提案 · 本機規則"));
         EditText text=input(body,prompt,L10n.t("例：女孩向鏡頭比耶，低角度，逆光"),320);
         group(key(L10n.t("三張構圖"),()->propose(text,430,3)),key(L10n.t("四張構圖"),()->propose(text,430,4)));
         int count=Math.max(0,Math.min(4,info(430)));
         if(count>0){
+            Button studies=key(L10n.t("構圖與明暗小稿"),()->{
+                prompt=text.getText().toString();openStudies();
+            });
+            body.addView(studies,-1,app.dp(46));
             LinearLayout previews=new LinearLayout(app);
             previews.setOrientation(LinearLayout.VERTICAL);
             body.addView(previews,-1,-2);
@@ -665,9 +663,9 @@ final class StudioTools {
                 b.setPadding(app.dp(3),app.dp(3),app.dp(3),app.dp(3));
                 b.setBackgroundColor(candidate()==index?ACTIVE:FACE);
                 b.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-                java.nio.ByteBuffer data=java.nio.ByteBuffer.allocateDirect(256*192*4);
-                if(Workspace.preview(doc,i,data,256,192)){
-                    android.graphics.Bitmap frame=android.graphics.Bitmap.createBitmap(256,192,
+                java.nio.ByteBuffer data=java.nio.ByteBuffer.allocateDirect(512*384*4);
+                if(Workspace.preview(doc,i,data,512,384)){
+                    android.graphics.Bitmap frame=android.graphics.Bitmap.createBitmap(512,384,
                             android.graphics.Bitmap.Config.ARGB_8888);
                     data.rewind();frame.copyPixelsFromBuffer(data);b.setImageBitmap(frame);
                 }else {b.setEnabled(false);}
@@ -691,29 +689,44 @@ final class StudioTools {
                 prompt=text.getText().toString();
                 if(config(435,n))select(11);
             });
-            group(key(L10n.t("插入 3D 參照"),()->command(431,candidate())),
+            if(values)group(key(L10n.t("插入明暗稿"),()->command(433,candidate())),
+                    key(L10n.t("清除候選"),()->propose(text,434,0)));
+            else group(key(L10n.t("插入 3D 參照"),()->command(431,candidate())),
                     key(L10n.t("插入明暗稿"),()->command(433,candidate())),
                     key(L10n.t("固定姿勢換光"),()->propose(text,432,candidate())),
                     key(L10n.t("清除候選"),()->propose(text,434,0)));
         }
+        if(values)return;
         heading(L10n.t("文字微調"));
         EditText edit=input(body,"",L10n.t("例：改成逆光"),320);
         group(needs(key(L10n.t("修改候選"),()->{
             prompt=text.getText().toString();propose(edit,436,candidate());
-        }),count>0),key(L10n.t("修改參照層"),()->{
+        }),count>0),needs(key(L10n.t("調整目前人偶"),()->{
             String change=edit.getText().toString().trim();
             if(change.isEmpty()){edit.setError(L10n.t("請輸入修改內容"));return;}
-            finish(Workspace.command(doc,437,0,change));
-        }));
+            dialog.dismiss();app.drafting.adjust(change);
+        }),info(1661)!=0));
+    }
+    private void openStudies(){
+        if(!live()||!dialog.isShowing())return;
+        ValueEditor.open(app,()->{if(live()&&dialog.isShowing())select(11);},()->finish(true));
     }
     private void propose(EditText field,int op,int n){
+        if(info(448)!=0 && (op==430||op==432||op==434||op==436)){
+            new AlertDialog.Builder(app).setTitle(L10n.t("替換目前的明暗小稿？"))
+                    .setMessage(L10n.t("未插入畫布的加筆會遺失。"))
+                    .setPositiveButton(L10n.t("繼續"),(d,k)->{if(live())confirmed(field,op,n);})
+                    .setNegativeButton(L10n.t("取消"),null).show();
+        }else confirmed(field,op,n);
+    }
+    private void confirmed(EditText field,int op,int n){
         String text=field.getText().toString().trim();
         if(op!=436)prompt=text;
         if((op==430||op==436)&&text.isEmpty()){field.setError(L10n.t("請輸入描述"));return;}
         if(op==430){
             PoseRunner.run(app,dialog,text,n,loaded->{
                 if(loaded){
-                    select(11);
+                    select(11);openStudies();
                 }else app.notice(L10n.t("無法更新構圖，請檢查描述或候選"));
             });
             return;

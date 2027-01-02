@@ -11,11 +11,13 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod inline;
 #[path = "mesh.rs"]
 mod mesh;
 mod pose;
 
 mod viewport;
+pub(super) use inline::{current_scene, paint_above};
 use viewport::{Drag, Viewport};
 
 #[derive(Default)]
@@ -33,6 +35,7 @@ struct Editor {
     last: Option<(u32, Instant)>,
     handles: bool,
     mode: u32,
+    canvas: Option<inline::Canvas>,
     // Only the dimensions of the last successful presentation are needed.
     // Like all workspace calls, preview and drag are serialized by the host.
     viewport: Cell<Option<Viewport>>,
@@ -55,6 +58,7 @@ impl Editor {
             last: None,
             handles: true,
             mode: 0,
+            canvas: None,
             viewport: Cell::new(None),
             drag: None,
         })
@@ -141,6 +145,9 @@ impl Editor {
     fn change(&mut self, op: u32, arg: i32, text: &str) -> bool {
         if self.drag.is_some() {
             return false;
+        }
+        if op == 727 && self.canvas.is_some() {
+            return self.revise(text);
         }
         match op {
             704 | 705 => {
@@ -234,16 +241,28 @@ pub(super) fn action(s: &mut Session, op: u32, arg: i32, text: &str) -> bool {
     if s.engine.is_drawing() || s.engine.quick_mask() || s.contact.active().is_some() {
         return false;
     }
-    if matches!(op, 700 | 701) {
+    if matches!(op, 700 | 701 | 1660 | 1661) {
         if state.editor.is_some() {
             return false;
         }
-        state.editor = Editor::open(s.engine.doc(), op == 701).map(Box::new);
+        state.editor = if op >= 1660 {
+            Editor::on_canvas(s.engine.doc(), op == 1661)
+        } else {
+            Editor::open(s.engine.doc(), op == 701)
+        }
+        .map(Box::new);
         return state.editor.is_some();
     }
     let Some(editor) = state.editor.as_mut() else {
         return false;
     };
+    if op == 1662 {
+        if editor.canvas.is_none() || !editor.commit_canvas(&mut s.engine, text) {
+            return false;
+        }
+        state.editor = None;
+        return true;
+    }
     if op == 702 {
         if !editor.commit(&mut s.engine, text) {
             return false;
@@ -258,6 +277,9 @@ pub(super) fn info(s: &Session, field: u32) -> u32 {
     match field {
         700 => u32::from(editor.is_some()),
         701 => u32::from(existing(s.engine.doc()).is_some()),
+        1660 => u32::from(editor.is_some_and(|e| e.canvas.is_some())),
+        1661 => u32::from(current_scene(s.engine.doc()).is_some()),
+        1662 => u32::from(s.engine.doc().current().kind == crate::Kind::Scene),
         _ => editor.map_or(0, |e| e.value(field)),
     }
 }

@@ -3,6 +3,7 @@ package studio.irism.experimental;
 import android.graphics.*;
 import android.os.Build;
 import android.view.InputDevice;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import java.nio.ByteBuffer;
@@ -11,7 +12,7 @@ import java.nio.ByteBuffer;
 // keeps its stream until lift even when another pointer starts or leaves.
 final class Board extends View {
     static final int DRAW=0, RECT=1, ELLIPSE=2, LASSO=3, WAND=4, BUCKET=5,
-            MOVE=6, PICK=7, PAN=-1;
+            MOVE=6, PICK=7, PAN=-1, FIGURE=-2, CLEAN=25;
     private final Studio app;
     private final CanvasTransform view;
     private final Bitmap image;
@@ -104,7 +105,8 @@ final class Board extends View {
     }
     @Override protected void onDraw(Canvas c){
         if(app.doc==0 || image.isRecycled())return;
-        if(dirty){
+        boolean editing=app.drafting.active();
+        if(dirty&&!editing){
             if(BitmapRenderer.renderBitmap(app.doc,image,full)){
                 dirty=full=false;
             }else{
@@ -122,6 +124,10 @@ final class Board extends View {
         c.scale(view.flipped?-view.scale:view.scale,view.scale);
         c.translate(-view.width/2f,-view.height/2f);
         paint.setFilterBitmap(view.scale<3f);
+        if(editing){
+            app.drafting.draw(c,view);
+            c.restore();app.meter(view.scale,0);return;
+        }
         c.drawBitmap(image,0,0,paint);
         if(border!=null){
             c.save();
@@ -131,6 +137,15 @@ final class Board extends View {
         if(owner>=0 && operation!=DRAW && operation!=PAN){
             rect.set(Math.min(startX,x),Math.min(startY,y),Math.max(startX,x),Math.max(startY,y));
             if(operation==MOVE && border==null)rect.set(x-startX,y-startY,view.width+x-startX,view.height+y-startY);
+            // Local correction is only committed on UP. Trace the brush footprint
+            // without touching the source or creating an effect during the drag.
+            if(operation==CLEAN){
+                c.save();c.clipRect(0,0,view.width,view.height);
+                outline.setStrokeWidth(Workspace.info(app.doc,379));
+                outline.setStrokeCap(Paint.Cap.ROUND);outline.setColor(0x5351dfca);
+                if(path.isEmpty())c.drawPoint(x,y,outline);else c.drawPath(path,outline);
+                outline.setStrokeCap(Paint.Cap.BUTT);c.restore();
+            }
             for(int pass=0;pass<2;pass++){
                 outline.setColor(pass==0?0xc0000000:0xffe2fff9);
                 outline.setStrokeWidth((pass==0?4f:1.5f)/view.scale);
@@ -138,7 +153,7 @@ final class Board extends View {
                 else if(ellipse(operation))c.drawOval(rect,outline);
                 else if(line(operation))c.drawLine(startX,startY,x,y,outline);
                 else if(pathTool(operation)){
-                    c.drawPath(path,outline);
+                    if(operation!=CLEAN)c.drawPath(path,outline);
                     if(operation==LASSO)c.drawLine(startX,startY,x,y,outline);
                     else {
                         float radius=operation>=25?Workspace.info(app.doc,379)*0.5f:app.dp(8)/view.scale;
@@ -152,8 +167,9 @@ final class Board extends View {
             }
         }
         c.restore();
-        if(hover && owner<0 && pairA<0 && app.tool==DRAW && view.contains(hoverX,hoverY)){
-            float radius=Math.max(2f,view.scale*app.size*0.5f);
+        if(hover && owner<0 && pairA<0 && (app.tool==DRAW || app.tool==CLEAN) && view.contains(hoverX,hoverY)){
+            int diameter=app.tool==DRAW?app.size:Workspace.info(app.doc,379);
+            float radius=Math.max(2f,view.scale*diameter*0.5f);
             outline.setStrokeWidth(3);outline.setColor(0xa0000000);
             c.drawCircle(hoverX,hoverY,radius,outline);
             outline.setStrokeWidth(1);outline.setColor(Color.WHITE);
@@ -188,6 +204,7 @@ final class Board extends View {
             return true;
         }
         x=view.toX(sx,sy);y=view.toY(sx,sy);
+        if(operation==FIGURE)return app.drafting.drag(phase,x/view.width,y/view.height);
         if(operation!=DRAW){
             if(pathTool(operation) && phase==1)path.lineTo(x,y);
             return Workspace.gesture(app.doc,operation,phase,x,y);
@@ -204,7 +221,7 @@ final class Board extends View {
             ty=(float)(-deg*Math.cos(direction));
         }
         int ms=(int)(live?e.getEventTime():e.getHistoricalEventTime(n));
-        return Bridge.point(app.doc,phase==0,x,y,stylus?force:1f,stylus?3:0,tip,app.size,app.curve,
+        return Bridge.point(app.doc,phase==0,x,y,stylus?app.guide.map(force):1f,stylus?3:0,tip,app.size,app.curve,
                 tx,ty,ms,e.getButtonState(),app.opacity);
     }
     private void restoreCombine(){
@@ -214,6 +231,7 @@ final class Board extends View {
     private void rollback(){
         if(owner>=0 && app.doc!=0){
             if(operation==DRAW)Bridge.action(app.doc,1,0);
+            else if(operation==FIGURE)app.drafting.drag(3,0,0);
             else if(operation!=PAN)Workspace.gesture(app.doc,operation,3,x,y);
             changed();
         }
@@ -282,6 +300,11 @@ final class Board extends View {
         if((decision&16)!=0){startPair(e);return true;}
         if((decision&32)!=0){pairA=pairB=-1;return true;}
         if((decision&2)!=0){
+            if(app.drafting.active()){
+                operation=(app.space||e.isButtonPressed(MotionEvent.BUTTON_TERTIARY))?PAN:FIGURE;
+                if(sample(e,i,-1,0)){owner=e.getPointerId(i);ownerSource=source(e,i);}
+                return true;
+            }
             int type=toolType(e,i);
             boolean stylus=pen(type);
             tip=type==MotionEvent.TOOL_TYPE_ERASER?2:app.tip;
@@ -291,6 +314,12 @@ final class Board extends View {
             boolean selecting=operation>=RECT && operation<=WAND;
             boolean alt=app.alt || (e.getMetaState() & android.view.KeyEvent.META_ALT_ON)!=0;
             boolean shift=(e.getMetaState() & android.view.KeyEvent.META_SHIFT_ON)!=0 || app.shift;
+            if(shift&&(e.getMetaState()&(KeyEvent.META_CTRL_ON|KeyEvent.META_META_ON))!=0){
+                float sx=e.getX(i),sy=e.getY(i);
+                if(view.contains(sx,sy)&&Workspace.action(app.doc,1630,
+                        ((int)view.toY(sx,sy))*view.width+(int)view.toX(sx,sy)))app.refreshWorkspace();
+                return true;
+            }
             int mapped=CanvasTransform.button(side,(app.space?1:0)|
                 (e.isButtonPressed(MotionEvent.BUTTON_SECONDARY)?2:0)|
                 (e.isButtonPressed(MotionEvent.BUTTON_TERTIARY)?4:0)|
@@ -303,6 +332,11 @@ final class Board extends View {
                 previousCombine=Workspace.info(app.doc,40);
                 Workspace.action(app.doc,40,mapped-4);
             }
+            if(operation==CLEAN && Workspace.info(app.doc,393)==0){
+                app.notice(L10n.t("請選擇可編輯的線稿圖層"));return true;
+            }
+            // 0x100 keeps the original nib/pressure curve for transparent ink.
+            if(operation==DRAW && tip!=2 && app.inks().transparent)tip|=0x100;
             if(operation==DRAW && (Bridge.info(app.doc,5)==0 || Workspace.info(app.doc,12)!=0)){
                 app.notice(L10n.t("請選擇可見且未鎖定的圖層"));return true;
             }
@@ -326,6 +360,11 @@ final class Board extends View {
             sample(e,index,-1,1);
             if(operation==DRAW)changed();else postInvalidateOnAnimation();
         }else if((decision&8)!=0){
+            if(operation==FIGURE){
+                if(!sample(e,index,-1,2))app.drafting.drag(3,0,0);
+                owner=-1;ownerSource=0;force=0;
+                app.drafting.afterDrag();return true;
+            }
             if(operation==DRAW)Bridge.action(app.doc,0,0);
             else if(operation!=PAN && !sample(e,index,-1,2)){
                 Workspace.gesture(app.doc,operation,3,x,y);
@@ -348,8 +387,15 @@ final class Board extends View {
     @Override public boolean onGenericMotionEvent(MotionEvent e){
         if(!busy() && e.isFromSource(InputDevice.SOURCE_CLASS_POINTER) &&
                 e.getActionMasked()==MotionEvent.ACTION_SCROLL){
-            view.scroll(e.getX(),e.getY(),e.getAxisValue(MotionEvent.AXIS_HSCROLL),
-                    e.getAxisValue(MotionEvent.AXIS_VSCROLL));
+            float x=e.getAxisValue(MotionEvent.AXIS_HSCROLL),y=e.getAxisValue(MotionEvent.AXIS_VSCROLL);
+            if(!Float.isFinite(x)||!Float.isFinite(y))return false;
+            PenGuide guide=app.guide;
+            if((e.getMetaState()&KeyEvent.META_ALT_ON)!=0){
+                view.change(1,(Math.abs(y)>Math.abs(x)?y:x)*(guide.invertTurn?1:-1)*5f*guide.rotation/100,false);
+            }else{
+                float rate=x!=0?guide.pan*(guide.invertPan?-1:1):guide.zoom*(guide.invertZoom?-1:1);
+                view.scroll(e.getX(),e.getY(),x*rate/100,y*rate/100);
+            }
             postInvalidateOnAnimation();return true;
         }
         return super.onGenericMotionEvent(e);

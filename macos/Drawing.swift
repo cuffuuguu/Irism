@@ -46,9 +46,10 @@ final class Drawing {
         let rawValue: UInt32
         private init(_ id: UInt32) { rawValue = id }
         init?(rawValue: UInt32) {
-            guard rawValue <= 30 else { return nil }
+            guard rawValue <= 30, rawValue != 26 else { return nil }
             self.rawValue = rawValue
         }
+        static let smartCleanup = Tool(25)
         static let brush = Tool(0), rectangle = Tool(1), ellipse = Tool(2), lasso = Tool(3)
         static let wand = Tool(4), bucket = Tool(5), translate = Tool(6), dropper = Tool(7)
         static let allCases: [Tool] = [.brush, .rectangle, .ellipse, .lasso, .wand, .bucket, .translate, .dropper]
@@ -62,6 +63,19 @@ final class Drawing {
     enum Phase: UInt32 { case begin, move, commit, cancel }
     private let handle: UnsafeMutableRawPointer
     var paletteSession: UnsafeMutableRawPointer { handle }
+    struct NativeDestination: Sendable {
+        let url: URL
+        let length: UInt64
+        let checksum: UInt32
+        let conflict: Bool
+        init(_ url: URL, revision: IrismFileRevision = IrismFileRevision(), conflict: Bool = false) {
+            self.url = url
+            self.length = revision.length
+            self.checksum = revision.checksum
+            self.conflict = conflict
+        }
+    }
+    private(set) var destination: NativeDestination?
     private var savedRevision: Int
     private var savedLayer: Int
     private var savedPage: Int
@@ -102,6 +116,18 @@ final class Drawing {
     }
     var size: Float = 16
     var opacity: UInt8 = 255
+    // Slots retain display colours. rgb remains the working-space ink used by the engine.
+    struct InkPair {
+        var foreground: UInt32 = 0x203348
+        var background: UInt32 = 0xffffff
+        var secondary = false
+        var transparent = false
+        var display: UInt32 {
+            get {secondary ? background : foreground}
+            set {if secondary {background=newValue} else {foreground=newValue}}
+        }
+    }
+    var colours = InkPair()
     var rgb: UInt32 = 0x203348
     var width: Int { Int(gw_info(handle, 0)) }
     var height: Int { Int(gw_info(handle, 1)) }
@@ -113,7 +139,7 @@ final class Drawing {
     var canUndo: Bool { gw_info(handle, 7) != 0 }
     var canRedo: Bool { gw_info(handle, 8) != 0 }
     var dirty: Bool { drawing || savedRevision != revision || savedLayer != active || savedPage != info(240) }
-    func markImported() { savedRevision = -1 }
+    func markImported() { savedRevision = -1; destination = nil }
     var hasSelection: Bool { info(16) != 0 }
     func info(_ field: UInt32) -> Int { Int(iw_info(handle, field)) }
     func layerName(_ index: Int) -> String {
@@ -179,19 +205,26 @@ final class Drawing {
 
     static func blank(_ w: Int, _ h: Int, _ layers: Int) -> Drawing? {
         guard (1...300000).contains(w), (1...300000).contains(h), w * h <= 96_000_000,
-              (1...512).contains(layers) else { return nil }
+              (1...2048).contains(layers) else { return nil }
         return Drawing(gw_create(UInt32(w), UInt32(h), UInt32(layers)), name: L10n.t("未命名"))
     }
 
-    static func load(_ url: URL) -> Drawing? {
-        guard url.isFileURL, ["irsp", "png"].contains(url.pathExtension.lowercased()) else { return nil }
+    static func load(_ url: URL, forEditing: Bool = false) -> Drawing? {
+        guard url.isFileURL, ["irsp", "png", "jpg", "jpeg", "tif", "tiff", "webp"].contains(url.pathExtension.lowercased()) else { return nil }
+        if forEditing, url.pathExtension.lowercased() == "irsp" {
+            var stamp = IrismFileRevision()
+            guard let doc = Drawing(url.path.withCString { iw_open_checked($0, &stamp) }, name: url.lastPathComponent) else { return nil }
+            doc.destination = NativeDestination(url, revision: stamp)
+            return doc
+        }
         return Drawing(url.path.withCString { gw_open($0, false) }, name: url.lastPathComponent)
     }
 
     func begin(_ x: Float, _ y: Float, _ pressure: Float, inverted: Bool = false) -> Bool {
         guard !drawing, visible, pressure > 0, x >= 0, y >= 0,
               x < Float(width), y < Float(height) else { return false }
-        let kind = inverted ? Tip.eraser.rawValue : brushID
+        let mask: UInt32 = colours.transparent && tip != .eraser ? 0x100 : 0
+        let kind = inverted ? Tip.eraser.rawValue : (brushID | mask)
         drawing = gw_begin(handle, x, y, min(1, pressure), kind, size, rgb, opacity)
         return drawing
     }
@@ -250,7 +283,12 @@ final class Drawing {
         return Copy(address: UInt(bitPattern: pointer), revision: revision, layer: active, page: info(240))
     }
 
+    func saved(_ copy: Copy, destination: NativeDestination) {
+        saved(copy, at: destination.url)
+        self.destination = destination
+    }
     func saved(_ copy: Copy, at url: URL) {
+        destination = nil
         savedRevision = copy.revision
         savedLayer = copy.layer
         savedPage = copy.page
@@ -301,6 +339,25 @@ final class Drawing {
             return slot.url.path.withCString { iw_recovery_write(pointer, $0) }
         }
 
+        func writeChecked(_ target: NativeDestination) throws -> NativeDestination {
+            let url = target.url
+            guard url.isFileURL && url.pathExtension.lowercased() == "irsp" else {
+                throw CocoaError(.fileWriteInvalidFileName)
+            }
+            var stamp = IrismFileRevision(length: target.length, checksum: target.checksum)
+            var bytes = [UInt8](repeating: 0, count: url.path.utf8.count + 80)
+            guard let pointer = take() else { throw CocoaError(.fileWriteUnknown) }
+            let state = url.path.withCString { file in
+                bytes.withUnsafeMutableBufferPointer { buf in
+                    iw_save_checked(pointer, file, &stamp, buf.baseAddress, .init(buf.count))
+                }
+            }
+            guard state == 1 || state == 2 else {
+                throw CocoaError(state == 3 ? .fileWriteOutOfSpace : .fileWriteUnknown)
+            }
+            let path = String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+            return NativeDestination(URL(fileURLWithPath: path), revision: stamp, conflict: state == 2)
+        }
         func write(to url: URL, png: Bool) throws {
             let fm = FileManager.default
             guard url.isFileURL, url.pathExtension.lowercased() == (png ? "png" : "irsp") else {
@@ -359,7 +416,7 @@ final class OpenDrawing {
     var tool = Drawing.Tool.brush
     var tipSizes: [UInt32: Double] = [:]
     var previousPen: UInt32 = 0
-    var viewport: (CGFloat, CGPoint) = (1, .zero)
+    var viewport: (CGFloat, CGPoint, CGFloat, Bool) = (1, .zero, 0, false)
     var display: UInt32
 
     init(_ drawing: Drawing, recover: Bool) {

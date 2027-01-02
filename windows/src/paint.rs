@@ -187,6 +187,16 @@ unsafe fn slider(a: &App, dc: HDC, r: RECT, kind: Slider) {
     let b = a.work.brush;
     let w = r.right - r.left;
     let (name, text, f) = match kind {
+        Slider::Diameter if a.work.cleanup_brush_strength().is_some() => (
+            migration::tr(l, ["筆徑", "笔径", "サイズ", "Size", "크기"]),
+            format!("{} px", b.diameter),
+            ((b.diameter - 1.) / 255.).clamp(0., 1.).sqrt(),
+        ),
+        Slider::Opacity if a.work.cleanup_brush_strength().is_some() => (
+            a.local_strength_title(),
+            format!("{}%", a.smart_strength()),
+            a.smart_strength() as f32 / 100.,
+        ),
         Slider::Diameter => (
             l.text("尺寸", "サイズ", "Size"),
             format!("{} px", b.diameter),
@@ -434,6 +444,13 @@ unsafe fn controls(a: &App, dc: HDC) {
     sampling::paint_source(dc, a, selection_tools::controls::compact(a).1);
     for (r, what) in a.layout() {
         if sampling::is_control(what) {
+            continue;
+        }
+        if matches!(what, Click::Cmd("desk.guide.toggle")) && r.top == 6 {
+            let on = a.guide_enabled();
+            let over = a.hover.is_some_and(|(x, y)| hit(r, x, y));
+            boxy(dc, r, if on {ACC} else if over {0xe7e9f0} else {BAR}, 7);
+            label(dc, r, a.composition_title(r.right - r.left), if on {WHITE} else {TEXT}, 12, on, true);
             continue;
         }
         if matches!(what, Click::Menu("guide")) || matches!(what, Click::Cmd(k) if k.starts_with("desk.guide.")) {
@@ -891,6 +908,14 @@ unsafe fn overlay(a: &App, dc: HDC) {
     if let Some((tool, first, last, pts)) = a.work.gesture() {
         let (ax, ay) = map(first);
         let (bx, by) = map(last);
+        if tool == Tool::Line && a.work.cleanup_brush_strength().is_some() {
+            for pair in pts.windows(2) {
+                seg(pair[0], pair[1]);
+            }
+            let d = (a.work.brush.diameter.min(256.) * a.scale()).round().clamp(3., 1024.) as i32;
+            ring(dc, rect(bx - d / 2, by - d / 2, d, d), ACC, 1);
+            return;
+        }
         if tool == Tool::Line
             && let Some(repair) = a.work.line_repair()
         {
@@ -1192,7 +1217,7 @@ unsafe fn draw_frame(
                     && ((area.right - area.left) % width as i32 != 0
                         || (area.bottom - area.top) % height as i32 != 0));
         if !(moving || matches!(a.drag,Drag::Pan(..))) || a.transform_ui.is_some() || a.liquify.is_some() || a.shapes.reviewing()
-            || !std::ptr::eq(a.reference_screen(),a.screen.as_slice())
+            || a.inline_active() || !std::ptr::eq(a.reference_screen(),a.screen.as_slice())
             || !a.pan_preview.borrow_mut().draw(a,dc,area,smooth,updated) {
             a.display_bitmap(dc,area,pixels,[width,height],smooth,divisor);
         }
@@ -1205,7 +1230,9 @@ unsafe fn draw_frame(
     a.polygon_overlay(dc);
     a.vector_overlay(dc);
     a.direct_overlay(dc);
-    if a.shapes.reviewing() {
+    if a.inline_active() {
+        a.inline_bar(dc);
+    } else if a.shapes.reviewing() {
         a.shape_overlay(dc);
     } else if a.liquify.is_none() {
         aids::launcher(a, dc);

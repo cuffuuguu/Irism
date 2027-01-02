@@ -2,10 +2,10 @@
 //! retargeting, not a depth estimate. No photo is stored in IRSP.
 use super::Session;
 use crate::reference::{self, Camera, Figure, Gesture3, Joint, Pose, Scene, Vec3};
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", target_os = "linux", test))]
 mod detector;
 
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", target_os = "linux", test))]
 pub(super) fn detect(
     dir: &std::path::Path,
     rgba: &[u8],

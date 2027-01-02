@@ -33,6 +33,7 @@ impl Studio {
         if self.busy() || !brush.preset.valid() {
             return Err(BrushIssue::Invalid);
         }
+        self.leave_cleanup_brush();
         self.remember();
         self.resume_scene_draft();
         self.tool = brush.preset.tool;

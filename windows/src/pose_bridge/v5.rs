@@ -2,8 +2,8 @@
 //! current action phrases cross the pipe. Drop the child after an idle minute.
 use super::*;
 mod cast;
-use irism_core::workbench::pose::{linked, apply_predictions};
 use irism_core::reference::*;
+use irism_core::workbench::pose::{apply_predictions, linked};
 use std::{
     io::{BufRead, BufReader},
     sync::OnceLock,
@@ -131,12 +131,20 @@ fn run_on(
     text: &str,
     study: &mut Interpretation,
 ) -> Option<(Vec<Hypotheses>, Vec<bool>)> {
+    run_seeded(dir, text, study, 450)
+}
+fn run_seeded(
+    dir: &Path,
+    text: &str,
+    study: &mut Interpretation,
+    seed: u32,
+) -> Option<(Vec<Hypotheses>, Vec<bool>)> {
     let count = study.scenes.first()?.figures.len();
     if count == 0 {
         return None;
     }
     let prompts = inputs(text, count);
-    let batch = infer(dir, &prompts, 450)?;
+    let batch = infer(dir, &prompts, seed)?;
     let mut used = vec![false; count];
     for (j, scene) in study.scenes.iter_mut().enumerate() {
         let flags = apply_predictions(scene, &batch, !study.default_pose);
@@ -176,6 +184,30 @@ pub(crate) fn propose_with(
     study: &mut Interpretation,
     l: Lang,
 ) -> (String, Vec<Vec<SceneEdit>>) {
+    propose_seeded(dir, text, study, l, 0)
+}
+
+pub(crate) fn propose_round(
+    text: &str,
+    study: &mut Interpretation,
+    l: Lang,
+    round: u32,
+) -> (String, Vec<Vec<SceneEdit>>) {
+    if round == 0 {
+        return propose(text, study, l);
+    }
+    propose_seeded(bundled().as_deref(), text, study, l, round)
+}
+
+fn propose_seeded(
+    dir: Option<&Path>,
+    text: &str,
+    study: &mut Interpretation,
+    l: Lang,
+    round: u32,
+) -> (String, Vec<Vec<SceneEdit>>) {
+    // Keep the original batch reproducible; later requests sample fresh poses.
+    let seed = |base: u32| base.wrapping_add(round.wrapping_mul(1_000_003)) & 0x7fff_ffff;
     let Some(original) = study.scenes.first().cloned() else {
         return (String::new(), vec![]);
     };
@@ -183,9 +215,9 @@ pub(crate) fn propose_with(
     if n == 0 {
         return (String::new(), vec![]);
     }
-    let Some((dir, batch, used)) =
-        dir.and_then(|dir| run_on(dir, text, study).map(|(batch, flags)| (dir, batch, flags)))
-    else {
+    let Some((dir, batch, used)) = dir.and_then(|dir| {
+        run_seeded(dir, text, study, seed(450)).map(|(batch, flags)| (dir, batch, flags))
+    }) else {
         return (note(l, 0, n), vec![]);
     };
     let count = used.iter().filter(|v| **v).count();
@@ -193,7 +225,7 @@ pub(crate) fn propose_with(
         return (note(l, count, n), vec![]);
     }
     let prompts = inputs(text, n);
-    let extra = sample(dir, &prompts, 1169, true);
+    let extra = sample(dir, &prompts, seed(1169), true);
     let mut batches = vec![batch.as_slice()];
     if let Some(hypotheses) = extra.as_deref() {
         batches.push(hypotheses);
@@ -203,7 +235,7 @@ pub(crate) fn propose_with(
     // otherwise reuse the first skeleton. Never perturb an edited scene.
     if let Some(prior) = extra.as_deref()
         && choices.iter().any(Vec::is_empty)
-        && let Some(more) = sample(dir, &prompts, 2719, true)
+        && let Some(more) = sample(dir, &prompts, seed(2719), true)
     {
         choices = motion_options(&original, &study.scenes[0], &[&batch, prior, &more], &used);
     }

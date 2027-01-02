@@ -59,7 +59,7 @@ fn fits([w, h]: [usize; 2], layers: usize) -> bool {
         && if cfg!(target_os = "android") {
             super::limits::mobile().fits(w, h, layers)
         } else {
-            layers <= 512
+            layers <= crate::MAX_LAYERS
         }
 }
 

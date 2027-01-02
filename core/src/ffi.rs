@@ -128,6 +128,8 @@ unsafe extern "C" fn gw_pen_context(
             1 => PenSource::AppKit,
             2 => PenSource::ApplePencil,
             3 => PenSource::AndroidStylus,
+            #[cfg(target_os = "linux")]
+            4 => PenSource::LinuxStylus,
             _ => PenSource::Mouse,
         };
         s.next_context = Some((source, eraser, buttons as u16, reported));
@@ -191,6 +193,10 @@ unsafe extern "C" fn gw_begin(
     rgb: u32,
     opacity: u8,
 ) -> bool {
+    // Transparent ink changes the operation without substituting a generic
+    // eraser for the selected material. A physical pen eraser still wins.
+    let transparent = kind & 0x100 != 0;
+    let kind = kind & !0x100;
     let tip = match kind {
         1 => Tip::Pencil,
         2 => Tip::Eraser,
@@ -212,18 +218,27 @@ unsafe extern "C" fn gw_begin(
     };
     s.last_pressure = event.sample_with(pressure).pressure;
     let brush = Brush {
-        tip: if event.eraser { Tip::Eraser } else { tip },
+        tip: if event.eraser || transparent {
+            Tip::Eraser
+        } else {
+            tip
+        },
         diameter: size,
         rgb: [(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8],
         opacity,
     };
     let point = event.sample_with(pressure);
+    #[cfg(feature = "experimental-workspace")]
+    let use_eraser = event.eraser
+        || (transparent
+            && (3..=5).contains(&kind)
+            && s.engine.doc().current().kind == Kind::Vector);
     #[cfg(not(feature = "experimental-workspace"))]
     let started = s.engine.begin(brush, point);
     #[cfg(feature = "experimental-workspace")]
     let started = s.workspace.begin(
         &mut s.engine,
-        if event.eraser { 2 } else { kind },
+        if use_eraser { 2 } else { kind },
         brush,
         point,
     );
@@ -304,13 +319,24 @@ unsafe extern "C" fn gw_action(ptr: *mut Session, what: u32, arg: usize) -> bool
             s.display.clear();
             e.invalidate();
         }
+        workspace::proof::resync(s);
     }
     applied
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn gw_pixels(ptr: *mut Session) -> *const u8 {
     let s = unsafe { &mut *ptr };
+    #[cfg(feature = "experimental-workspace")]
+    let region = s.engine.dirty_bounds();
     let dirty = s.engine.render(&mut s.view, false);
+    #[cfg(feature = "experimental-workspace")]
+    if workspace::proof::active(s) {
+        if let Some(rendered) = workspace::proof::render(s, region) {
+            return rendered;
+        }
+        s.display.clear();
+        workspace::proof::disable(s);
+    }
     // The renderer updates dirty tiles only. Never transform the working buffer in place.
     let space = &s.wheel.space;
     if space.is_supported() && !space.is_srgb() {

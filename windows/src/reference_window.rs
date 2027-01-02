@@ -8,6 +8,7 @@ pub(crate) use irism_core::workbench::pose::pose_choices;
 
 mod actions;
 mod direct;
+mod inline;
 mod closet;
 mod assets;
 mod face_ui;
@@ -511,6 +512,7 @@ impl App {
     }
 
     pub(super) fn reference_screen(&self) -> &[u8] {
+        if self.inline_active() && let Some(pixels)=self.observer.direct.inline.as_ref().and_then(|f| f.image.as_deref()) && pixels.len()==self.screen.len() { return pixels; }
         if self.drag==Drag::Scene && let Some(pixels)=self.observer.direct.preview.as_deref()
             && pixels.len()==self.screen.len(){return pixels;}
         self.observer

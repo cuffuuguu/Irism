@@ -16,6 +16,7 @@ pub(crate) use self::reference::Reference;
 pub(crate) use labels::tooltip;
 pub(crate) use panel::view_area;
 
+
 const MAX_COUNT: usize = 32;
 const MAX_PIXELS_BYTES: usize = 384 * 1024 * 1024;
 
@@ -136,6 +137,10 @@ impl App {
         } else {
             self.status = failed(l).into();
         }
+    }
+
+    pub(crate) fn loading_reference(&self) -> bool {
+        self.colors.subview.job.is_some()
     }
 
     pub(crate) fn poll_subview(&mut self) -> bool {

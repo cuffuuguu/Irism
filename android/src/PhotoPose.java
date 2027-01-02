@@ -195,7 +195,7 @@ final class PhotoPose extends View {
             if(!Workspace.photoSet(doc,points,bitmap.getWidth(),bitmap.getHeight())){
                 app.notice(L10n.t("請調整重疊的關節，或檢查圖層限制"));return;
             }
-            dialog.dismiss();app.refreshWorkspace();
+            dialog.dismiss();app.photoInserted();
         });
         apply.setTextColor(Studio.MINT);
         refresh();

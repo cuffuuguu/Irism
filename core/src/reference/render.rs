@@ -805,7 +805,7 @@ impl Scene {
         }
         self.render_pass(cam, w, h, quality, mode, false)
     }
-    pub(super) fn render_layer(&self, w: usize, h: usize, quality: Quality) -> Vec<u8> {
+    pub(crate) fn render_layer(&self, w: usize, h: usize, quality: Quality) -> Vec<u8> {
         if !self.figures_only {
             return self.render(self.camera, w, h, quality);
         }

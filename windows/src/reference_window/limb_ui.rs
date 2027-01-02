@@ -2,6 +2,7 @@
 //! relative to the initial immutable scene. Their previews are never stacked.
 use super::*;
 
+
 const PARTS: [&str; 4] = ["limb_rh", "limb_lh", "limb_rf", "limb_lf"];
 const MOVE: [&str; 3] = ["limb_x", "limb_y", "limb_z"];
 const ROTATE: [&str; 3] = ["limb_pitch", "limb_yaw", "limb_roll"];
@@ -16,7 +17,7 @@ const CHAINS: [[Joint; 4]; 4] = {
     ]
 };
 
-fn tr(l: Lang, words: [&'static str; 5]) -> &'static str {
+pub(super) fn tr(l: Lang, words: [&'static str; 5]) -> &'static str {
     words[match l {
         Lang::Zh => 0,
         Lang::ZhHans => 1,

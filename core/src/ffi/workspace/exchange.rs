@@ -53,9 +53,9 @@ impl Limits {
         } else {
             Self {
                 bytes: 256 * MIB,
-                side: 16384,
-                area: 48 * MIB,
-                layers: 512,
+                side: crate::MAX_DIM,
+                area: crate::MAX_PIXELS,
+                layers: crate::MAX_LAYERS,
                 planes: 256 * MIB,
             }
         }
@@ -128,7 +128,7 @@ fn psd_preflight(data: &[u8], limits: Limits, large: bool) -> Option<()> {
     }
     let w = u32::from_be_bytes(data[18..22].try_into().ok()?) as usize;
     let h = u32::from_be_bytes(data[14..18].try_into().ok()?) as usize;
-    if !limits.dimensions(w, h) {
+    if !limits.dimensions(w, h) || (!large && w.max(h) > 30_000) {
         return None;
     }
     // Parse compressed records first. Signed layer and mask bounds need
@@ -216,7 +216,7 @@ fn procreate_preflight(data: &[u8], limits: Limits) -> Option<()> {
         return None;
     }
     let mut zip = zip::ZipArchive::new(Cursor::new(data)).ok()?;
-    if zip.len() > limits.layers * 512 || zip.has_duplicate_names() {
+    if zip.len() > limits.layers.min(512) * 512 || zip.has_duplicate_names() {
         return None;
     }
     let mut archive = None;
@@ -296,6 +296,7 @@ fn procreate_preflight(data: &[u8], limits: Limits) -> Option<()> {
 pub(super) fn can_write(doc: &Snapshot, format: u32) -> bool {
     let limits = Limits::new(cfg!(target_os = "android"));
     if !(matches!(format, 1 | 2) || format == 3 && cfg!(feature = "clip-interop"))
+        || (format == 1 && doc.width().max(doc.height()) > 30_000)
         || !limits.dimensions(doc.width(), doc.height())
         || doc.layer_count() > limits.layers
     {

@@ -111,8 +111,16 @@ impl ValueSheet {
     // Only the bounded thumbnails are converted to display sRGB. The sheet
     // UI, adaptive cuts and fixed-bin comparison consume these same samples.
     fn sample(d: &Snapshot, source: StudySource) -> Option<([usize; 2], Vec<u8>)> {
+        Self::sample_view(d, source, MAX_EDGE, View::EXPORT)
+    }
+    fn sample_view(
+        d: &Snapshot,
+        source: StudySource,
+        edge: usize,
+        view: View,
+    ) -> Option<([usize; 2], Vec<u8>)> {
         let (dw, dh) = (d.width(), d.height());
-        let scale = (MAX_EDGE as f64 / dw.max(dh) as f64).min(1.);
+        let scale = (edge as f64 / dw.max(dh) as f64).min(1.);
         let scaled = |n| ((n as f64 * scale).round() as usize).max(1);
         let (w, h) = (scaled(dw), scaled(dh));
         let mut original = vec![0; w * h * 4];
@@ -151,7 +159,7 @@ impl ValueSheet {
                     let tile = if let Some(i) = index {
                         d.visible_ink(i).get(&k).map(|p| p.as_slice())
                     } else {
-                        d.compose(k, &mut scratch, Some(d.settings.paper), View::EXPORT);
+                        d.compose(k, &mut scratch, Some(d.settings.paper), view);
                         Some(scratch.as_slice())
                     };
                     for (y, &v) in ys.iter().enumerate().take(y1).skip(y0) {
@@ -194,6 +202,27 @@ impl ValueSheet {
     }
     pub fn capture(d: &Snapshot, source: StudySource) -> Option<Self> {
         let ([w, h], original) = Self::sample(d, source)?;
+        Self::from_sample(d, source, w, h, original)
+    }
+    /// Sketch layers can be excluded from export. The drafting study samples
+    /// what the artist can see, without allocating a page-sized bitmap.
+    pub fn draft(d: &Snapshot, blank: bool, edge: usize) -> Option<Self> {
+        let source = if blank {
+            StudySource::Blank
+        } else {
+            StudySource::Artwork
+        };
+        let ([w, h], original) =
+            Self::sample_view(d, source, edge.clamp(1, MAX_EDGE), View::DISPLAY)?;
+        Self::from_sample(d, source, w, h, original)
+    }
+    fn from_sample(
+        d: &Snapshot,
+        source: StudySource,
+        w: usize,
+        h: usize,
+        original: Vec<u8>,
+    ) -> Option<Self> {
         let luminance = value_plane(&original);
         let initial = if source == StudySource::Blank {
             [ValueBlocks::new(3); 3]
@@ -468,7 +497,13 @@ impl ValueSheet {
     }
     /// A map is drawn at sketch resolution. Preserve its deliberately hard
     /// edges on the full-size page and share solid tiles across the sheet.
-    fn raster(&self, i: usize, w: usize, h: usize, convert: Option<&Convert>) -> Option<Ink> {
+    pub(crate) fn raster(
+        &self,
+        i: usize,
+        w: usize,
+        h: usize,
+        convert: Option<&Convert>,
+    ) -> Option<Ink> {
         let mut result = Ink::default();
         let mut colors = self.cards[i].map.colours.map(|[r, g, b]| [r, g, b, 255]);
         if let Some(op) = convert {
@@ -857,5 +892,83 @@ impl ValueSheet {
             || e.doc()
                 .prepare_scene_edits(id, &edits, Quality::Fine)
                 .is_some_and(|f| e.commit_scene(f))
+    }
+}
+
+// Adapters for the document-independent proposal tray. Reuse the same
+// brush, fill, lasso, thresholds, and history semantics as the Windows sheet.
+#[cfg(feature = "experimental-workspace")]
+impl ValueSheet {
+    pub(crate) fn proposals<'a>(
+        d: &Snapshot,
+        [w, h]: [usize; 2],
+        inputs: impl Iterator<Item = (&'a [u8], ValueBlocks)>,
+    ) -> Self {
+        let mut cards = Vec::new();
+        for (source, map) in inputs {
+            debug_assert_eq!(source.len(), w * h * 4);
+            let original = Self::opaque_study(source);
+            let lum = Arc::new(value_plane(&original));
+            cards.push(ValueCard::new(map, Arc::new(original), lum));
+        }
+        Self {
+            source: StudySource::Blank,
+            identity: key(d),
+            w,
+            h,
+            cards,
+            can_relight: false,
+            undo: vec![],
+            redo: vec![],
+            drag: None,
+        }
+    }
+    fn opaque_study(source: &[u8]) -> Vec<u8> {
+        let mut pixels = source.to_vec();
+        for p in pixels.chunks_exact_mut(4) {
+            for k in 0..3 {
+                p[k] = mix(255, p[k], p[3]);
+            }
+            p[3] = 255;
+        }
+        pixels
+    }
+    pub(crate) fn replace_proposal(&mut self, i: usize, source: &[u8], map: ValueBlocks) {
+        let original = Self::opaque_study(source);
+        let lum = Arc::new(value_plane(&original));
+        self.cards[i] = ValueCard::new(map, Arc::new(original), lum);
+        self.undo.retain(|(k, _)| *k != i);
+        self.redo.retain(|(k, _)| *k != i);
+    }
+    pub(crate) fn copy_paint(&mut self, from: usize, to: usize) -> bool {
+        if from >= self.count() || from == to || !self.begin(to) {
+            return false;
+        }
+        self.cards[to].map = self.cards[from].map;
+        self.cards[to].marks = self.cards[from].marks.clone();
+        self.end(true)
+    }
+    pub(crate) fn can_traverse(&self, redo: bool) -> bool {
+        if redo {
+            !self.redo.is_empty()
+        } else {
+            !self.undo.is_empty()
+        }
+    }
+    // Re-render scene edges at full document resolution. Only the user's
+    // explicit marks use the study's pixel grid, including outside the figure.
+    pub(crate) fn overlay_study(&self, i: usize, pixels: &mut [u8], w: usize, h: usize) {
+        let c = &self.cards[i];
+        if c.marks.iter().all(|&x| x == UNPAINTED) {
+            return;
+        }
+        for (j, p) in pixels.chunks_exact_mut(4).enumerate() {
+            let x = ((j % w) * 2 + 1) * self.w / (2 * w);
+            let y = ((j / w) * 2 + 1) * self.h / (2 * h);
+            if let k @ 0..=2 = c.marks[y * self.w + x] {
+                p[..3].copy_from_slice(&c.map.colours[k as usize]);
+                p[3] = 255;
+            }
+        }
     }
 }

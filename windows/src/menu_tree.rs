@@ -147,6 +147,9 @@ unsafe fn choose_impl(
 impl App {
     pub(super) fn all_menus(&self) -> Vec<Menu> {
         let mut menus = self.work.menus();
+        if let Some(m) = menus.iter_mut().find(|m| m.key == "favorites") {
+            m.add("favorite.groups", stage_brushes::title(self.work.lang())).divider = true;
+        }
         if self.work.doc().current().kind == Kind::Glaze {
             menus.push(self.work.glaze_menu());
         }
@@ -247,7 +250,10 @@ impl App {
         win.add("menu.assets", &assets.title).divider=true;
         assets.add("assets.place", imported);
         menus.push(assets);
-        win.add("menu.flow", l.text("工作流程", "ワークフロー", "Workflows"));
+        win.add("menu.flow", migration::tr(l, ["工作區設定", "工作区设置", "ワークスペース設定", "Workspace settings", "작업 공간 설정"]));
+        win.mark("desk.guide.toggle", migration::tr(l, [
+            "人偶與構圖", "人偶与构图", "人形と構図", "Figures and composition", "인형과 구도",
+        ]), self.guide_enabled());
         win.add("menu.coach",l.text("試筆與試色", "試し描きと色", "Practice"));
         win.add("menu.scene",l.text("3D 參考與構圖","3D 参照と構図","3D reference and composition"));
         win.mark(

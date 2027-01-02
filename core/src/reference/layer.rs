@@ -509,6 +509,85 @@ impl Engine {
         self.edit(|s| frame.install(s))
     }
 }
+
+// Preview a pending reference on the actual draft, including the layer
+// stack above it. The preview never enters the document's history or saves.
+impl Snapshot {
+    pub fn inline_scene_preview(
+        &self, target: Option<u32>, scene: &Scene, opacity: u8, quality: Quality,
+    ) -> Option<(Vec<u8>, [usize; 2])> {
+        if !scene.valid() {
+            return None;
+        }
+        let mut copy = self.clone();
+        let tiles = raster(scene, self, quality)?;
+        if let Some(id) = target {
+            let i = copy.find(id)?;
+            copy.scene(id)?;
+            copy.layers[i].tiles = tiles;
+        } else {
+            if !copy.can_insert_scene() {return None;}
+            let p = &mut copy.page;
+            let at = p.below_clip_chain(p.active)?;
+            let mut layer = p.fresh("3D");
+            layer.kind = Kind::Scene;
+            layer.role = Role::Reference;
+            layer.opacity = opacity;
+            layer.parent = p.current().parent;
+            layer.tiles = tiles;
+            Arc::make_mut(&mut layer.extra).scene = Some(scene.clone());
+            p.layers.insert(at, layer);
+            p.active += 1;
+        }
+        // Keep the reference at its exact stack position and sample the
+        // composed tiles, without allocating another full-size display image.
+        let (mut out, size) = if self.w.checked_mul(self.h)? > 8_388_608 {
+            let (w,h,mut pixels)=copy.framing_preview(1536);
+            for pixel in pixels.chunks_exact_mut(4) {
+                let a=pixel[3];
+                for channel in &mut pixel[..3] {
+                    *channel=crate::composite::mix(255,*channel,a);
+                }
+                pixel[3]=255;
+            }
+            (pixels,[w,h])
+        } else {
+            (copy.preview(true),[self.w,self.h])
+        };
+        if let Some(convert) = copy.display_transform(false).ok()? {
+            convert.paint(&mut out).ok()?;
+        }
+        for pixel in out.chunks_exact_mut(4) { pixel.swap(0, 2); }
+        Some((out,size))
+    }
+}
+
+impl Engine {
+    /// Replay a validated interactive edit session without rendering any
+    /// intermediate frames. Retain the document's ordinary one-step undo.
+    pub fn commit_inline_scene(
+        &mut self, id: u32, previous: &Scene, edits: &[SceneEdit],
+    ) -> bool {
+        if self.is_drawing() || self.quick_mask() || edits.is_empty() || edits.len()>4096 {
+            return false;
+        }
+        let d = self.doc();
+        if d.scene(id)!=Some(previous) || !d.find(id).is_some_and(|i|d.editable(i)) {
+            return false;
+        }
+        let mut next = previous.clone();
+        for &edit in edits {
+            if !next.apply(edit) {return false;}
+        }
+        if next==*previous {return true;}
+        let Some(pixels) = raster(&next, d, Quality::Fine) else {return false;};
+        self.commit_scene(SceneFrame {
+            document:d.id(), revision:d.version(), page:d.page_index(), size:[d.w,d.h],
+            id, previous:previous.clone(), next,pixels
+        })
+    }
+}
+
 impl SceneFrame {
     pub(crate) fn install(self, s:&mut Snapshot)->bool {
             let frame=self;

@@ -28,6 +28,28 @@ final class FigureEditor {
     private final TextView title;
     private final Button undo,redo,expand;
     private final Button[] tabs,modes;
+    // A docked property deck drives the same native editor as the drawing
+    // board. Its detached preview must never take over the drag viewport.
+    private boolean embedded;
+    static FigureEditor embed(Studio host){
+        FigureEditor e=new FigureEditor(host);
+        e.embedded=true;e.split.removeView(e.deck);
+        e.deck.setLayoutParams(new LinearLayout.LayoutParams(-1,-1));return e;
+    }
+    void unbind(){finished=true;}
+    View panel(){return deck;}
+    void rebuild(){refresh(true);}
+    void focusJoint(){
+        int mode=get(709),joint=get(730);
+        tab=mode==1||mode==2?1:mode==3?4:joint==3?5:0;
+        if(mode==0){
+            int[] parts=PoseRunner.values("limbJoints");
+            for(int n=0;n<parts.length;n++)if(joint==parts[n]||joint==parts[n]+1){part=n;tab=2;}
+        }
+        refresh(false);
+        Button item=tabs[tab];
+        item.post(()->{if(live())item.requestRectangleOnScreen(new Rect(0,0,item.getWidth(),item.getHeight()),false);});
+    }
     private int tab;
     private boolean collapsed,finished;
 
@@ -39,14 +61,7 @@ final class FigureEditor {
         };
         root=column();
         root.setBackgroundColor(BG);
-        root.setOnApplyWindowInsetsListener((v,insets)->{
-            if(Build.VERSION.SDK_INT>=30){
-                Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
-                v.setPadding(bars.left,bars.top,bars.right,bars.bottom);
-            }else v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),
-                    insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
-            return insets;
-        });
+        Studio.keepSystemBarsClear(root);
         LinearLayout top=row();
         root.addView(top,-1,dp(50));
         top.addView(key(L10n.t("取消"),this::cancel));
@@ -522,6 +537,10 @@ final class FigureEditor {
             setBackgroundColor(BG);
         }
         void redraw(boolean quick){
+            if(embedded){
+                if(live()){app.drafting.sync();app.drafting.redraw(quick);}
+                return;
+            }
             light=quick;
             dirty=true;
             postInvalidateOnAnimation();

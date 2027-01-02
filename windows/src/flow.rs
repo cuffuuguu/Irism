@@ -23,7 +23,9 @@ pub struct Desk {
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub struct FlowBook {
+    #[serde(skip_serializing)]
     guide: guide::Guide,
+    pub smart_strength: u8,
     pub cursor: pointer_preview::Style,
     pub desks: Vec<Desk>,
     pub quick: Vec<String>,
@@ -45,6 +47,7 @@ impl Default for FlowBook {
         let chrome = Chrome::default();
         Self {
             guide: guide::Guide::default(),
+            smart_strength: 65,
             cursor: Default::default(),
             desks: vec![],
             quick: DEFAULT_QUICK.into_iter().map(str::to_owned).collect(),
@@ -72,6 +75,9 @@ impl FlowBook {
             return None;
         }
         let mut b: Self = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
+        if let Some(old) = b.guide.strength.take() {
+            b.smart_strength = old.clamp(1, 100);
+        }
         if !workflow::commands_valid(CMD_ROW.len(), &b.bar, &b.quick)
             || b.desks.len() > DESK_LIMIT
             || b.recipes.len() > 64
@@ -162,7 +168,7 @@ impl App {
                 let Some(v) = dialogs::prompt(
                     h,
                     l,
-                    l.text("工作流程名稱", "ワークフロー名", "Workflow name"),
+                    workflow::tr(l, ["工作區名稱", "工作区名称", "ワークスペース名", "Workspace name", "작업 영역 이름"]),
                     "",
                 ) else {
                     return Ok(());
@@ -173,11 +179,13 @@ impl App {
                 }
                 let desk = self.desk(v);
                 if let Some(i) = self.flow.desks.iter().position(|d| d.name == v) {
-                    if confirm(l.text(
-                        "更新同名工作流程？",
+                    if confirm(workflow::tr(l, [
+                        "更新同名工作區？",
+                        "更新同名工作区？",
                         "上書きしますか？",
-                        "Update the existing workflow?",
-                    )) {
+                        "Update the existing workspace?",
+                        "같은 이름의 작업 영역을 덮어쓸까요?",
+                    ])) {
                         self.flow.desks[i] = desk
                     }
                 } else if self.flow.desks.len() < DESK_LIMIT {
@@ -200,11 +208,13 @@ impl App {
             }
             s if s.starts_with("desk.delete.") => {
                 if pos < self.flow.desks.len()
-                    && confirm(l.text(
-                        "移除這個工作流程？",
-                        "ワークフローを削除しますか？",
-                        "Remove this workflow?",
-                    ))
+                    && confirm(workflow::tr(l, [
+                        "移除這個工作區？",
+                        "移除此工作区？",
+                        "ワークスペースを削除しますか？",
+                        "Remove this workspace?",
+                        "이 작업 영역을 삭제할까요?",
+                    ]))
                 {
                     self.flow.desks.remove(pos);
                 }
@@ -278,17 +288,17 @@ impl App {
     }
     pub(super) fn flow_menus(&self, menus: &mut Vec<Menu>) {
         let l = self.work.lang();
-        let mut home = Menu::new("flow", l.text("工作流程", "ワークフロー", "Workflows"));
+        let mut home = Menu::new("flow", workflow::tr(l, ["工作區", "工作区", "ワークスペース", "Workspace", "작업 영역"]));
         let guide = self.guide_menu();
-        self.add_workflow_choices(&mut home);
-        home.add("menu.guide", &guide.title).enabled = self.work.doc().workflow() != WorkflowKind::Blank;
         home.add(
             "desk.add",
-            l.text(
-                "儲存目前工作流程…",
-                "現在のワークフローを保存…",
-                "Save current workflow…",
-            ),
+            workflow::tr(l, [
+                "儲存目前工作區…",
+                "保存当前工作区…",
+                "現在のワークスペースを保存…",
+                "Save current workspace…",
+                "현재 작업 영역 저장…",
+            ]),
         );
         home.add(
             "desk.back",
@@ -301,7 +311,7 @@ impl App {
         );
         let mut remove = Menu::new(
             "flow.remove",
-            l.text("移除工作流程", "ワークフローを削除", "Remove workflow"),
+            workflow::tr(l, ["移除工作區", "移除工作区", "ワークスペースを削除", "Remove workspace", "작업 영역 삭제"]),
         );
         for (i, d) in self.flow.desks.iter().enumerate() {
             home.add(&format!("desk.all.{i}"), &d.name).divider = i == 0;

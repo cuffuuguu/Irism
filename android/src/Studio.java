@@ -12,7 +12,7 @@ import android.widget.*;
 
 // The live Rust session and all command dispatch belong to the UI thread.
 public final class Studio extends Activity {
-    static final int MINT=0xff8fdfd1, TEXT=0xffe5e8ec, BAR=0xff23262c, DIM=0xffaeb6bd;
+    static final int MINT=DeskStyle.ACTIVE, TEXT=DeskStyle.INK, BAR=DeskStyle.FIELD, DIM=DeskStyle.DIM;
     private final String[] CURVES={L10n.t("線性"),L10n.t("輕柔"),L10n.t("用力"),L10n.t("固定")};
     private final String[] INKS={L10n.t("墨筆"),L10n.t("鉛筆"),L10n.t("G 筆"),L10n.t("圓筆"),L10n.t("粗糙沾水筆"),L10n.t("2B 鉛筆"),L10n.t("自動鉛筆"),
             L10n.t("代針筆"),L10n.t("柔邊噴槍"),L10n.t("濕潤水彩"),L10n.t("乾筆不透明水彩"),L10n.t("厚塗平筆"),L10n.t("圓頭筆"),L10n.t("榛形筆"),L10n.t("鬃毛筆"),
@@ -26,16 +26,25 @@ public final class Studio extends Activity {
     private StudioFiles files;
     private StudioKeys keys;
     private StudioPens library;
+    private EditorActions editorActions;
     private SharedPreferences prefs;
+    PenGuide guide;
+    private boolean firstRun;
+    DraftDesk drafting;
+    private LinearLayout brushDock;
+    private View cleanupStrip;
+    private Button cleanBrush,cleanWidth,cleanStrength,cleanInk;
     Board board;
-    private Button pen,eraser,undo,redo,layer,eye,color,select,move,fill,pick,hand;
+    private Button pen,glaze,paletteGlaze,eraser,undo,redo,layer,eye,color,select,move,fill,pick,hand;
     private Button advanced, layoutMenu,activeBrush,blendButton;
     private String[] blends;
     private LinearLayout layerStack;
     private TextView activeLayer;
     private SeekBar layerOpacity;
     private boolean rail, focusMode, compact,desktop;
-    private View ring;
+    private Palette ring;
+    private android.graphics.drawable.BitmapDrawable checker;
+    Palette.Inks inks(){return files.inks();}
     private NavigatorView navigator;
     private LinearLayout paintControls,contextControls;
     private ScrollView propertyScroll;
@@ -43,15 +52,14 @@ public final class Studio extends Activity {
     private int inspected=-100;
     private Button[] chips,roles,choices;
     private SeekBar opacityBar,flowBar,smoothBar;
-    private int stage,layoutMode;
+    private int layoutMode;
     private String extraLabel="";
     private final SparseBooleanArray held=new SparseBooleanArray();
     boolean space,alt,shift,twist;
     int barrel,barrel2;
-    private final String[] STAGES={L10n.t("自由"),L10n.t("草稿"),L10n.t("清稿"),L10n.t("上色"),L10n.t("完稿"),L10n.t("構圖"),L10n.t("底色"),L10n.t("光影")};
     private final String[] LAYOUTS={L10n.t("自動"),L10n.t("下方"),L10n.t("左側"),L10n.t("右側")};
-    private final String[] BARRELS={L10n.t("跟隨驅動"),L10n.t("滴管"),L10n.t("平移"),L10n.t("橡皮擦")};
-    private static final int[][] STAGE_PENS={{10,11,13,17},{13,14,1,10},{10,11,12,15},{16,17,18,19},{11,15,16,19},{13,1,14,10},{10,15,19,18},{3,16,4,5}};
+    final String[] BARRELS={L10n.t("跟隨驅動"),L10n.t("滴管"),L10n.t("平移"),L10n.t("橡皮擦")};
+    private static final int[] QUICK_PENS={13,10,11,17};
     private TextView status,pressure;
     private SeekBar width;
     private int zoom,level;
@@ -65,8 +73,10 @@ public final class Studio extends Activity {
         super.onCreate(state);
         MemoryBudget.initialize(this);
         prefs=getSharedPreferences("hand",MODE_PRIVATE);
-        workflow=new Flows(setting("stage",STAGES.length));
-        stage=workflow.active.slot;
+        firstRun=prefs.getAll().isEmpty()&&!getSharedPreferences("drawing",MODE_PRIVATE).contains("latest");
+        guide=new PenGuide(this,prefs);
+        panels=new PanelLayout();
+        drafting=new DraftDesk(this,prefs);
         layoutMode=setting("layout",LAYOUTS.length);
         barrel=setting("barrel",BARRELS.length);barrel2=setting("barrel2",BARRELS.length);
         twist=prefs.getBoolean("twist",false);
@@ -78,43 +88,11 @@ public final class Studio extends Activity {
         splash.setGravity(Gravity.CENTER);setContentView(splash);
         files=new StudioFiles(this);
         library=new StudioPens(this);
+        editorActions=new EditorActions(this);
         configureKeys();
         files.start();
     }
-    private static final class Step {
-        final String key,title;
-        final int slot,tool,brush,prev,next;
-        Step(org.json.JSONObject item) throws org.json.JSONException {
-            key=item.getString("key");title=item.getString("title");
-            slot=item.getInt("slot");tool=item.getInt("tool");brush=item.getInt("brush");
-            prev=item.optInt("prev",-1);next=item.optInt("next",-1);
-            if(slot<0 || slot>=STAGE_PENS.length || key.isEmpty() || title.isEmpty())
-                throw new org.json.JSONException("stage");
-        }
-        Step(String label,int shelf){
-            slot=shelf;title=label;key="legacy."+shelf;
-            tool=0;brush=slot==0?0:STAGE_PENS[slot][0];prev=next=-1;
-        }
-    }
-    private static final class Pathway {
-        final String key,title;
-        final Step[] stages;
-        Pathway(org.json.JSONObject source) throws org.json.JSONException {
-            key=source.getString("key");title=source.getString("title");
-            org.json.JSONArray list=source.getJSONArray("stages");
-            if(list.length()==0 || key.isEmpty())throw new org.json.JSONException("workflow");
-            stages=new Step[list.length()];
-            for(int i=0;i<stages.length;i++)stages[i]=new Step(list.getJSONObject(i));
-        }
-        Pathway(String[] fallback){
-            key="legacy";title=L10n.t("工作流程");
-            stages=new Step[fallback.length];
-            for(int i=0;i<stages.length;i++)stages[i]=new Step(fallback[i],i);
-        }
-    }
-    // Keep the previous eight shelf indices. Localized text and workflow
-    // display order are never persisted as keys or used as palette indexes.
-    private final class Flows {
+    private final class PanelLayout {
         final String[] panels={"tools","commands","tabs","Brush","Properties","Sizes",
             "Navigator","Swatches","Wheel","Layers"};
         final String[] titles={L10n.t("工具列"),L10n.t("命令列"),L10n.t("文件分頁"),
@@ -122,19 +100,11 @@ public final class Studio extends Activity {
             L10n.t("導航器"),L10n.t("色板"),L10n.t("色環"),L10n.t("圖層")};
         final boolean[] defaults=new boolean[panels.length],shown=new boolean[panels.length];
         final int[] columns={174,178,215,210};
-        Pathway[] paths;
-        Pathway current;
-        Step active;
-        boolean valid;
-        Flows(int previous){
+        PanelLayout(){
             java.util.Arrays.fill(defaults,true);
             try{
                 org.json.JSONObject data=new org.json.JSONObject(Workspace.workflow());
                 if(data.getInt("version")!=1)throw new org.json.JSONException("version");
-                org.json.JSONArray all=data.getJSONArray("workflows");
-                if(all.length()==0)throw new org.json.JSONException("paths");
-                paths=new Pathway[all.length()];
-                for(int i=0;i<paths.length;i++)paths[i]=new Pathway(all.getJSONObject(i));
                 for(int i=0;i<3;i++)defaults[i]=data.optBoolean(panels[i],true);
                 org.json.JSONArray defs=data.getJSONArray("panes");
                 for(int p=0;p<defs.length();p++){
@@ -147,37 +117,17 @@ public final class Studio extends Activity {
                 org.json.JSONArray widths=data.optJSONArray("columns");
                 if(widths!=null)for(int i=0;i<columns.length;i++)
                     columns[i]=Math.min(256,Math.max(126,widths.optInt(i,columns[i])));
-                valid=true;
             }catch(org.json.JSONException|IllegalArgumentException|IllegalStateException e){
-                paths=new Pathway[]{new Pathway(STAGES)};
+                java.util.Arrays.fill(defaults,true);
             }
             for(int i=0;i<shown.length;i++)shown[i]=prefs.getBoolean("pane."+panels[i],defaults[i]);
-            String last=prefs.getString("flow.step","");
-            for(Pathway path:paths)for(Step s:path.stages){
-                if(s.key.equals(last)){current=path;active=s;return;}
-                if(active==null && s.slot==previous){current=path;active=s;}
-            }
-            if(active==null){current=paths[0];active=current.stages[0];}
         }
         boolean visible(String key){
             for(int i=0;i<panels.length;i++)if(panels[i].equals(key))return shown[i];
             return false;
         }
-        Step previousStep(Pathway path){
-            if(path==current)return active;
-            String key=prefs.getString("flow.last."+path.key,"");
-            for(Step s:path.stages)if(s.key.equals(key))return s;
-            return path.stages[0];
-        }
-        Step neighbour(int delta){
-            int i=delta<0?active.prev:active.next;
-            if(!valid)i=java.util.Arrays.asList(current.stages).indexOf(active)+delta;
-            return i>=0 && i<current.stages.length && current.stages[i]!=active?current.stages[i]:null;
-        }
-        void save(Pathway path,Step step,boolean[] enabled){
-            current=path;active=step;
-            SharedPreferences.Editor editor=prefs.edit().putInt("stage",step.slot).putInt("layout",layoutMode);
-            if(valid)editor.putString("flow.step",step.key).putString("flow.last."+path.key,step.key);
+        void save(boolean[] enabled){
+            SharedPreferences.Editor editor=prefs.edit().putInt("layout",layoutMode);
             for(int i=0;i<shown.length;i++){
                 shown[i]=enabled[i];
                 editor.putBoolean("pane."+panels[i],shown[i]);
@@ -185,19 +135,17 @@ public final class Studio extends Activity {
             editor.apply();
         }
     }
-    private Flows workflow;
-    private String stageTitle(){return workflow.active.title;}
-    private void stepStage(int direction){
-        Step step=workflow.neighbour(direction);
-        if(step!=null && ready())applyWorkspace(workflow.current,step,layoutMode,workflow.shown);
+    private PanelLayout panels;
+    void resumeInk(){draw(ink);}
+    void openFigure(){if(ready())drafting.begin(Workspace.info(doc,1661)!=0);}
+    void photoInserted(){
+        refreshWorkspace();
+        if(ready() && Workspace.info(doc,1661)!=0)drafting.begin(true);
     }
-    private void applyWorkspace(Pathway path,Step target,int layout,boolean[] visible){
+    private void applyWorkspace(int layout,boolean[] visible){
         if(!ready())return;
-        boolean switched=workflow.active!=target;
-        if(switched)rememberStage();
         layoutMode=layout;
-        workflow.save(path,target,visible);
-        if(switched)activateStage(target.slot);
+        panels.save(visible);
         workspace();
     }
     // A view snapshot records document coordinates at the centre, not device
@@ -259,7 +207,7 @@ public final class Studio extends Activity {
             if(!text.contentEquals(tab.getText()))tab.setText(text);
             tab.setSelected(i==current);
             tab.setTextColor(i==current?TEXT:DIM);
-            tab.setBackgroundColor(i==current?0xff38545e:0xff26282c);
+            tab.setBackgroundColor(i==current?DeskStyle.SELECT:0xff26282c);
             tab.setContentDescription(L10n.t("切換文件")+" "+(i+1)+"　"+text);
         }
         if(current==lastActive || current<0 || current>=count)return;
@@ -297,7 +245,7 @@ public final class Studio extends Activity {
         return b;
     }
     private void documentBar(LinearLayout parent){
-        if(!workflow.visible("tabs") || focusMode)return;
+        if(!panels.visible("tabs") || focusMode)return;
         int height=desktop?30:36;
         docBar=strip(parent,height);
         docBar.setBackgroundColor(0xff26282c);
@@ -318,19 +266,6 @@ public final class Studio extends Activity {
         nextDocument=stripButton(docBar,"›",height,()->files.cycle(1));
         nextDocument.setLayoutParams(new LinearLayout.LayoutParams(dp(36),-1));
         nextDocument.setContentDescription(L10n.t("下一份文件"));
-        Button back=stripButton(docBar,"◂",height,()->stepStage(-1));
-        back.setContentDescription(L10n.t("上一階段"));
-        enabled(back,workflow.neighbour(-1)!=null);
-        Button stageTitle=stripButton(docBar,workflow.active.title,height,this::stages);
-        stageTitle.setTextColor(MINT);
-        stageTitle.setMaxWidth(dp(compact?96:166));
-        Button next=stripButton(docBar,"▸",height,()->stepStage(1));
-        next.setContentDescription(L10n.t("下一階段"));
-        enabled(next,workflow.neighbour(1)!=null);
-        for(Button b:new Button[]{back,next}){
-            b.setLayoutParams(new LinearLayout.LayoutParams(dp(32),-1));
-            if(workflow.current.stages.length<2)b.setVisibility(View.GONE);
-        }
         refreshDocumentBar();
     }
     private int setting(String key,int count){
@@ -340,7 +275,14 @@ public final class Studio extends Activity {
     void chooseWorkspaceTool(int id,String label){
         if(!ready())return;
         if(id==0){draw(ink);return;}
-        if(id<8 || id>30)return;
+        if(id>=1 && id<=7){mode(id);return;}
+        if(id<8 || id==26 || id>30)return;
+        if(id==Board.CLEAN){
+            if(Workspace.info(doc,393)==0){
+                notice(L10n.t("請選擇可編輯的線稿圖層"));return;
+            }
+            label=L10n.t("智慧清稿");
+        }
         extraLabel=label==null || label.isEmpty()?L10n.t("進階工具"):label;
         mode(id);
     }
@@ -369,16 +311,22 @@ public final class Studio extends Activity {
     void install(long next){install(next,false,false);}
     void install(long next,boolean keepCurrent){install(next,keepCurrent,false);}
     void install(long next,boolean keepCurrent,boolean resumed){
-        if(doc!=0){rememberStage();library.flush();}
+        drafting.reset();
+        if(doc!=0){rememberBrush();library.flush();}
         if(board!=null){board.cancel();board.release();board=null;}
+        if(doc!=0 && next!=doc)Workspace.transferClipboard(doc,next);
         if(doc!=0 && !keepCurrent && next!=doc)Bridge.drop(doc);
         if(ink>=20 && ink<148){ink=0;inkSize=12;}
         doc=next;tool=Board.DRAW;tip=ink;size=inkSize;
         blends=Workspace.labels(doc,30);
         library.load(resumed);
-        activateStage(stage);
+        loadBrush();
         loading=false;
         workspace();
+        if(firstRun){
+            firstRun=false;
+            board.post(()->{if(ready()&&!prefs.getBoolean("pen.setup.done",false))guide.show();});
+        }
     }
     void unavailable(){
         if(doc!=0)return;
@@ -429,10 +377,7 @@ public final class Studio extends Activity {
     private static void enabled(Button b,boolean on){
         b.setEnabled(on);b.setAlpha(on?1f:0.38f);
     }
-    private void workspace(){
-        docBar=null;tabScroll=null;documentTabs=null;lastActive=-1;
-        LinearLayout root=new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(BAR);
+    static void keepSystemBarsClear(View root){
         root.setOnApplyWindowInsetsListener((v,i)->{
             if(Build.VERSION.SDK_INT>=30){
                 android.graphics.Insets in=i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
@@ -441,7 +386,14 @@ public final class Studio extends Activity {
                     i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());
             return i;
         });
-        if(board==null)board=new Board(this,Bridge.info(doc,0),Bridge.info(doc,1));
+    }
+    private void workspace(){
+        docBar=null;tabScroll=null;documentTabs=null;lastActive=-1;
+        brushDock=null;
+        LinearLayout root=new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(BAR);
+        keepSystemBarsClear(root);
+        if(board==null){board=new Board(this,Bridge.info(doc,0),Bridge.info(doc,1));files.imageDrop(board);}
         else {
             board.cancel();
             if(board.getParent()!=null)((ViewGroup)board.getParent()).removeView(board);
@@ -452,8 +404,9 @@ public final class Studio extends Activity {
         desktop=inspector && rail;
         compact=screen.screenWidthDp<540;
         activeBrush=null;layerStack=null;activeLayer=null;layerOpacity=null;blendButton=null;
-        ring=null;chips=roles=choices=null;opacityBar=flowBar=smoothBar=null;
+        glaze=paletteGlaze=null;ring=null;chips=roles=choices=null;opacityBar=flowBar=smoothBar=null;
         navigator=null;inspected=-100;paintControls=contextControls=null;propertyScroll=null;
+        drafting.beforeLayout();
         if(desktop){desktop(root,screen.screenWidthDp);return;}
         board.setBackgroundColor(0xff141619);
         LinearLayout header=new LinearLayout(this);
@@ -475,8 +428,8 @@ public final class Studio extends Activity {
             button(top,L10n.t("快捷鍵"),this::shortcuts);
         }
         layoutMenu=button(header,focusMode?L10n.t("顯示面板"):L10n.t("工作區")+" ▾",
-                ()->{if(focusMode)focus(false);else stages();});
-        layoutMenu.setContentDescription((L10n.t("工作區 ·") + " ")+stageTitle());
+                ()->{if(focusMode)focus(false);else layoutSettings();});
+        layoutMenu.setContentDescription(L10n.t("工作區"));
         advanced=button(header,L10n.t("工作室 ▾"),()->StudioTools.show(this));
         advanced.setContentDescription(L10n.t("工作室 · 進階工具"));
         advanced.setSingleLine(true);
@@ -495,8 +448,10 @@ public final class Studio extends Activity {
                 button.setAutoSizeTextTypeUniformWithConfiguration(10,13,1,android.util.TypedValue.COMPLEX_UNIT_SP);
             }
         }
-        if(!workflow.visible("commands")){undo.setVisibility(View.GONE);redo.setVisibility(View.GONE);}
+        if(!panels.visible("commands")){undo.setVisibility(View.GONE);redo.setVisibility(View.GONE);}
         documentBar(root);
+        drafting.header(root,!focusMode);
+        cleanupHeader(root);
         LinearLayout body=new LinearLayout(this);
         root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout tools;
@@ -509,13 +464,16 @@ public final class Studio extends Activity {
             scroller.addView(tools,-1,-2);
             body.addView(scroller,dp(108),-1);
         }else tools=bar(root);
-        ((View)tools.getParent()).setVisibility(focusMode || !workflow.visible("tools")?View.GONE:View.VISIBLE);
+        ((View)tools.getParent()).setVisibility(focusMode || !panels.visible("tools")?View.GONE:View.VISIBLE);
         pen=button(tools,L10n.t("墨筆"),this::brushes);
+        glaze=button(tools,L10n.t("藏色筆"),this::glazeBrush);
+        glaze.setContentDescription(L10n.t("藏色筆"));
+        drafting.brushButton(glaze);
         eraser=button(tools,L10n.t("橡皮擦"),()->draw(2));
         pick=button(tools,L10n.t("滴管"),()->mode(Board.PICK));
         if(compact){
             button(tools,L10n.t("筆刷編輯器"),()->BrushEditor.show(this));
-            button(tools,L10n.t("人偶"),()->FigureEditor.show(this));
+            button(tools,L10n.t("人偶"),this::openFigure);
         }
         fill=button(tools,L10n.t("填色"),()->sampling(Board.BUCKET));
         select=button(tools,L10n.t("選取"),this::selection);
@@ -523,12 +481,15 @@ public final class Studio extends Activity {
         hand=button(tools,L10n.t("平移"),()->mode(Board.PAN));
         if(!compact){
             button(tools,L10n.t("筆刷編輯器"),()->BrushEditor.show(this));
-            button(tools,L10n.t("人偶"),()->FigureEditor.show(this));
+            button(tools,L10n.t("人偶"),this::openFigure);
         }
         button(tools,L10n.t("常用筆刷"),this::favorites);
         button(tools,L10n.t("切換文件…"),files::documents);
         button(tools,L10n.t("搜尋筆刷"),this::brushSearch);
         button(tools,L10n.t("指令面板"),this::workspacePanel);
+        button(tools,L10n.t("搜尋指令"),()->editorActions.open(""));
+        button(tools,L10n.t("色彩管理"),()->editorActions.open("profile"));
+        button(tools,L10n.t("頁面"),()->editorActions.open("pages"));
         button(tools,L10n.t("筆刷設定"),this::brushSettings);
         button(tools,L10n.t("導航器"),this::navigatorDialog);
         button(tools,L10n.t("語言"),()->L10n.choose(this));
@@ -541,9 +502,9 @@ public final class Studio extends Activity {
                 b.setSingleLine(true);b.setEllipsize(android.text.TextUtils.TruncateAt.END);
             }
         }
-        body.addView(board,rail && layoutMode==3?0:-1,new LinearLayout.LayoutParams(0,-1,1));
+        body.addView(drafting.mount(board),rail && layoutMode==3?0:-1,new LinearLayout.LayoutParams(0,-1,1));
         layerStack=null;activeLayer=null;activeBrush=null;layerOpacity=null;
-        if(inspector && workflow.visible("Layers"))inspector(body);
+        if(inspector && panels.visible("Layers"))inspector(body);
 
         LinearLayout bottom=new LinearLayout(this);
         bottom.setGravity(Gravity.CENTER_VERTICAL);
@@ -551,27 +512,72 @@ public final class Studio extends Activity {
         status=label(bottom,""); status.setTextColor(MINT);
         status.setMinWidth(dp(62));
         status.setContentDescription(L10n.t("筆刷設定"));
-        status.setOnClickListener(v->{if(ready())brushSettings();});
+        status.setOnClickListener(v->{
+            if(!ready())return;
+            if(tool==Board.CLEAN)correctionSettings();else brushSettings();
+        });
         width=new SeekBar(this);width.setMax(511);width.setProgress(size-1);
         width.setContentDescription(L10n.t("筆刷尺寸"));
         width.setOnSeekBarChangeListener(new Slider(){
             public void onProgressChanged(SeekBar b,int n,boolean user){
                 if(user && ready()){
-                    size=n+1;if(tip==2)eraserSize=size;else inkSize=size;
+                    if(tool==Board.CLEAN){
+                        if(Workspace.action(doc,379,n+1)){
+                            cleanWidth.setText(n+1+" px");board.invalidate();
+                        }
+                    }else{size=n+1;if(tip==2)eraserSize=size;else inkSize=size;}
                     status.setText(n+1+" px");
                 }
             }
-            public void onStopTrackingTouch(SeekBar b){b.setProgress(size-1);rememberStage();}
+            public void onStopTrackingTouch(SeekBar b){
+                if(tool==Board.CLEAN){refresh();return;}
+                b.setProgress(size-1);rememberBrush();
+            }
         });
         bottom.addView(width,new LinearLayout.LayoutParams(0,dp(44),1));
         pressure=label(bottom,"");pressure.setMinWidth(dp(96));pressure.setGravity(Gravity.END);
         pressure.setContentDescription(L10n.t("顯示比例與置中"));
         pressure.setOnClickListener(v->{if(ready())board.center();});
-        bottom.setVisibility(focusMode || !workflow.visible("Sizes")?View.GONE:View.VISIBLE);
+        bottom.setVisibility(focusMode || !panels.visible("Sizes")?View.GONE:View.VISIBLE);
         root.addView(bottom);setContentView(root);root.requestApplyInsets();
         zoom=level=-1;refresh();syncLayers();board.updateSelection();
     }
 
+    private int nibSize(){return tool==Board.CLEAN?Workspace.info(doc,379):size;}
+    private void cleanupHeader(LinearLayout root){
+        int height=desktop?37:42;
+        LinearLayout row=bar(root);
+        cleanupStrip=(View)row.getParent();
+        cleanupStrip.getLayoutParams().height=dp(height);
+        cleanBrush=dockButton(row,L10n.t("智慧清稿"),()->chooseWorkspaceTool(Board.CLEAN,""),height);
+        cleanWidth=dockButton(row,"",this::correctionSettings,height);
+        cleanStrength=dockButton(row,"",this::correctionSettings,height);
+        cleanInk=dockButton(row,L10n.t("返回畫筆"),this::resumeInk,height);
+    }
+    void syncCleanup(){
+        if(cleanupStrip==null)return;
+        boolean brush=tool==Board.CLEAN;
+        boolean visible=!focusMode && !drafting.active() && brush;
+        cleanupStrip.setVisibility(visible?View.VISIBLE:View.GONE);
+        if(!visible)return;
+        highlight(cleanBrush,brush);
+        cleanWidth.setText(Workspace.info(doc,379)+" px");
+        cleanWidth.setContentDescription(L10n.t("修稿筆徑")+" "+cleanWidth.getText());
+        cleanStrength.setText(Workspace.info(doc,392)+"%");
+        cleanStrength.setContentDescription(L10n.t("局部強度")+" "+cleanStrength.getText());
+        cleanInk.setVisibility(brush?View.VISIBLE:View.GONE);
+    }
+    private void correctionSettings(){
+        LinearLayout box=panel();
+        range(box,L10n.t("修稿筆徑"),1,256,Workspace.info(doc,379)," px",n->correctionSetting(379,n));
+        range(box,L10n.t("局部強度"),1,100,Workspace.info(doc,392),"%",n->correctionSetting(392,n));
+        dialog(L10n.t("智慧清稿"),box).setPositiveButton(L10n.t("完成"),null).show();
+    }
+    private void correctionSetting(int op,int n){
+        if(!ready()||!Workspace.action(doc,op,n))return;
+        updateCorrection();
+    }
+    void updateCorrection(){inspected=-100;refresh();board.invalidate();}
     private DockIcon glyph(LinearLayout parent,int id,String name,Runnable action,int width,int height){
         DockIcon b=new DockIcon(this,id,name,action);
         parent.addView(b,dp(width),dp(height));return b;
@@ -581,7 +587,7 @@ public final class Studio extends Activity {
         b.setTypeface(android.graphics.Typeface.DEFAULT);
         b.setMinimumWidth(0);b.setMinWidth(0);b.setMinimumHeight(0);b.setMinHeight(0);
         b.setTextSize(12);b.setSingleLine(true);b.getLayoutParams().height=dp(height);
-        b.setBackgroundColor(0xff2b2d30);return b;
+        b.setBackgroundColor(DeskStyle.HEADER_BG);return b;
     }
     private TextView heading(LinearLayout parent,String label){
         TextView h=label(parent,label);
@@ -595,17 +601,17 @@ public final class Studio extends Activity {
     }
     private LinearLayout strip(LinearLayout root,int height){
         LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackgroundColor(0xff2b2d30);root.addView(row,-1,dp(height));return row;
+        row.setBackgroundColor(DeskStyle.HEADER_BG);root.addView(row,-1,dp(height));return row;
     }
     private LinearLayout dock(LinearLayout parent,int width){
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackgroundColor(0xff323437);
+        panel.setBackgroundColor(DeskStyle.PANEL);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(width),-1);
         lp.setMargins(dp(1),0,dp(1),0);parent.addView(panel,lp);return panel;
     }
     private void iconRail(LinearLayout body){
         ScrollView scroll=new ScrollView(this);
-        if(!workflow.visible("tools"))scroll.setVisibility(View.GONE);
+        if(!panels.visible("tools"))scroll.setVisibility(View.GONE);
         LinearLayout tools=new LinearLayout(this);tools.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(tools,-1,-2);body.addView(scroll,dp(38),-1);
         hand=glyph(tools,DockIcon.PAN,L10n.t("平移"),()->mode(Board.PAN),38,35);
@@ -614,8 +620,10 @@ public final class Studio extends Activity {
         glyph(tools,DockIcon.WAND,L10n.t("魔術棒"),()->sampling(Board.WAND),38,35);
         pick=glyph(tools,DockIcon.PICK,L10n.t("滴管"),()->mode(Board.PICK),38,35);
         pen=glyph(tools,DockIcon.INK,L10n.t("筆刷"),this::brushes,38,35);
-        glyph(tools,DockIcon.PENCIL,L10n.t("鉛筆"),()->useInk(13),38,35);
-        glyph(tools,DockIcon.BRUSH,L10n.t("水彩"),()->useInk(17),38,35);
+        drafting.brushButton(glyph(tools,DockIcon.PENCIL,L10n.t("鉛筆"),()->useInk(13),38,35));
+        drafting.brushButton(glyph(tools,DockIcon.BRUSH,L10n.t("水彩"),()->useInk(17),38,35));
+        glaze=glyph(tools,DockIcon.GLAZE,L10n.t("藏色筆"),this::glazeBrush,38,35);
+        drafting.brushButton(glaze);
         eraser=glyph(tools,DockIcon.ERASE,L10n.t("橡皮擦"),()->draw(2),38,35);
         fill=glyph(tools,DockIcon.FILL,L10n.t("填色"),()->sampling(Board.BUCKET),38,35);
         glyph(tools,DockIcon.LINE,L10n.t("直線"),()->chooseWorkspaceTool(8,L10n.t("直線")),38,35);
@@ -729,6 +737,7 @@ public final class Studio extends Activity {
     private void propertySlider(String label,int op,int min,int max){
         slider(contextControls,label,Workspace.info(doc,op),min,max,n->{
             if(!Workspace.action(doc,op,n))notice(L10n.t("目前工具無法套用這項設定"));
+            else if(op==379 || op==392){refresh();board.invalidate();}
         });
     }
     private void propertyChoice(String[] labels,int op){
@@ -740,7 +749,7 @@ public final class Studio extends Activity {
                     if(Workspace.action(doc,op,value)){inspected=-100;refresh();}
                 },32);
                 b.setPadding(dp(1),0,dp(1),0);b.setLayoutParams(new LinearLayout.LayoutParams(0,-1,1));
-                if(Workspace.info(doc,op)==j){b.setTextColor(MINT);b.setBackgroundColor(0xff38545e);}
+                if(Workspace.info(doc,op)==j){b.setTextColor(MINT);b.setBackgroundColor(DeskStyle.SELECT);}
             }
         }
     }
@@ -748,9 +757,9 @@ public final class Studio extends Activity {
         int current=tool+100*Workspace.info(doc,16);
         if(inspected==current)return;
         inspected=current;
-        paintScroll.setVisibility(tool==Board.DRAW && (workflow.visible("Properties") ||
-                workflow.visible("Sizes"))?View.VISIBLE:View.GONE);
-        propertyScroll.setVisibility(tool!=Board.DRAW && workflow.visible("Properties")?View.VISIBLE:View.GONE);
+        paintScroll.setVisibility(tool==Board.DRAW && (panels.visible("Properties") ||
+                panels.visible("Sizes"))?View.VISIBLE:View.GONE);
+        propertyScroll.setVisibility(tool!=Board.DRAW && panels.visible("Properties")?View.VISIBLE:View.GONE);
         contextControls.removeAllViews();
         if(tool==Board.DRAW)return;
         propertyScroll.scrollTo(0,0);
@@ -803,18 +812,22 @@ public final class Studio extends Activity {
             if(tool==22)propertyChoice(new String[]{L10n.t("橢圓"),L10n.t("圓角"),L10n.t("爆炸")},345);
             if(tool==24)propertySlider(L10n.t("線數"),348,2,512);
             property(L10n.t("漫畫…"),()->studioPage(5));
-        }else if(tool>=25 && tool<=28){
+        }else if(tool==Board.CLEAN || tool==27 || tool==28){
             propertySlider(L10n.t("筆徑"),379,1,256);
-            if(tool>=27){
+            if(tool==Board.CLEAN){
+                propertySlider(L10n.t("局部強度"),392,1,100);
+                property(L10n.t("返回畫筆"),this::resumeInk);
+            }else{
                 propertySlider(L10n.t("封閉間隙"),382,0,12);
                 propertySlider(L10n.t("修邊"),383,0,6);
             }
-            property(tool<=26?L10n.t("清稿…"):L10n.t("鋪色…"),()->studioPage(tool<=26?7:8));
+            if(tool!=Board.CLEAN)property(L10n.t("鋪色…"),()->studioPage(8));
         }else if(tool>=29)property(L10n.t("文字…"),()->studioPage(6));
     }
     void exportBrush(int kind){if(ready())files.exportBrush(kind);}
     private void leftDock(LinearLayout body,int extent){
         LinearLayout panel=dock(body,extent);
+        brushDock=panel;
         LinearLayout header=strip(panel,28);
         activeBrush=dockButton(header,L10n.t("輔助工具"),this::brushes,28);
         activeBrush.setLayoutParams(new LinearLayout.LayoutParams(0,-1,1));
@@ -823,7 +836,7 @@ public final class Studio extends Activity {
         glyph(header,DockIcon.SETTINGS,L10n.t("筆刷編輯器"),()->BrushEditor.show(this),30,27);
         Button search=dockButton(panel,L10n.t("搜尋筆刷"),this::brushSearch,29);
         search.setTextColor(DIM);search.setGravity(Gravity.CENTER_VERTICAL);
-        search.getLayoutParams().width=-1;search.setBackgroundColor(0xff202328);
+        search.getLayoutParams().width=-1;search.setBackgroundColor(DeskStyle.FIELD);
         search.setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_menu_search,0,0,0);
         ScrollView scroll=new ScrollView(this);
         panel.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -831,15 +844,15 @@ public final class Studio extends Activity {
         scroll.addView(pens,-1,-2);
         LinearLayout brushBar=brushButtons(panel,null);
         files.brushDrop(scroll,null);
-        if(!workflow.visible("Brush"))brushBar.setVisibility(View.GONE);
-        if(!workflow.visible("Brush")){
+        if(!panels.visible("Brush"))brushBar.setVisibility(View.GONE);
+        if(!panels.visible("Brush")){
             header.setVisibility(View.GONE);search.setVisibility(View.GONE);scroll.setVisibility(View.GONE);
-            if(!workflow.visible("Properties") && !workflow.visible("Sizes"))panel.setVisibility(View.GONE);
+            if(!panels.visible("Properties") && !panels.visible("Sizes"))panel.setVisibility(View.GONE);
         }
         int[] order=new int[brushCount()];
         for(int i=0;i<order.length;i++)order[i]=tipId(i);
         for(int i=0;i<5;i++){
-            int id=i==0?ink:STAGE_PENS[stage][i-1];
+            int id=i==0?ink:QUICK_PENS[i-1];
             for(int k=i;k<order.length;k++)if(order[k]==id){order[k]=order[i];order[i]=id;break;}
         }
         choices=new Button[order.length];
@@ -849,14 +862,15 @@ public final class Studio extends Activity {
             b.setOnLongClickListener(v->{useInk(id);brushCommands();return true;});
             b.setGravity(Gravity.CENTER_VERTICAL);
             b.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            b.setCompoundDrawablesWithIntrinsicBounds(new BrushMark(dp(33),dp(19),id),null,null,null);
+            b.setTooltipText(brushName(id));b.setTextSize(11.5f);
+            b.setCompoundDrawablesWithIntrinsicBounds(new BrushMark(this,dp(40),dp(19),id),null,null,null);
             b.setCompoundDrawablePadding(dp(7));b.getLayoutParams().width=-1;
             b.setTag(id);choices[i]=b;
         }
         paintControls=new LinearLayout(this);paintControls.setOrientation(LinearLayout.VERTICAL);
         int available=Math.max(150,getResources().getConfiguration().screenHeightDp-275);
         paintScroll=new ScrollView(this);paintScroll.addView(paintControls,-1,-2);
-        int paintHeight=(workflow.visible("Properties")?217:0)+(workflow.visible("Sizes")?81:0);
+        int paintHeight=(panels.visible("Properties")?217:0)+(panels.visible("Sizes")?81:0);
         panel.addView(paintScroll,-1,dp(Math.min(paintHeight,available)));
         propertyScroll=new ScrollView(this);
         contextControls=new LinearLayout(this);contextControls.setOrientation(LinearLayout.VERTICAL);
@@ -866,21 +880,21 @@ public final class Studio extends Activity {
         heading(panel,L10n.t("工具屬性     ·     筆刷設定").split("·")[0].trim()+"  ▾").setOnClickListener(v->{if(ready())brushSettings();});
         width=slider(panel,L10n.t("筆刷尺寸"),size,1,512,n->{
             size=n;if(tip==2)eraserSize=n;else inkSize=n;
-            rememberStage();refresh();
+            rememberBrush();refresh();
         });
         opacityBar=slider(panel,L10n.t("不透明度 %"),Math.round(opacity/2.55f),1,100,n->{opacity=Math.round(2.55f*n);refresh();});
         int flow=Workspace.info(doc,44),smooth=Workspace.info(doc,43);
         flowBar=slider(panel,L10n.t("流量 %"),flow>100?-1:flow,-1,100,n->command(44,n));
         smoothBar=slider(panel,L10n.t("手震修正"),smooth>100?-1:smooth,-1,100,n->command(43,n));
-        if(!workflow.visible("Properties"))
+        if(!panels.visible("Properties"))
             for(int i=0;i<panel.getChildCount();i++)panel.getChildAt(i).setVisibility(View.GONE);
-        if(!workflow.visible("Sizes"))return;
+        if(!panels.visible("Sizes"))return;
         heading(panel,L10n.t("筆刷尺寸"));
         for(int[] steps:new int[][]{{1,3,5,8},{12,20,36,60}}){
             LinearLayout preset=strip(panel,28);
             for(int v:steps){
                 Button b=dockButton(preset,String.valueOf(v),()->{
-                    size=v;if(tip==2)eraserSize=v;else inkSize=v;rememberStage();refresh();
+                    size=v;if(tip==2)eraserSize=v;else inkSize=v;rememberBrush();refresh();
                 },28);
                 b.setLayoutParams(new LinearLayout.LayoutParams(0,-1,1));
             }
@@ -889,19 +903,25 @@ public final class Studio extends Activity {
     private void colorDock(LinearLayout panel,int extent){
         LinearLayout head=strip(panel,28);
         Button title=dockButton(head,L10n.t("色環    OKLCH"),()->new Palette(this).show(),28);
-        title.setTextColor(MINT);
-        color=dockButton(head,L10n.t("調色"),()->new Palette(this).show(),27);
-        color.setLayoutParams(new LinearLayout.LayoutParams(0,-1,1));
-        int side=Math.min(extent-8,getResources().getConfiguration().screenHeightDp/4);
-        ring=new Palette(this).inlineDisc();
-        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(dp(side),dp(side));
-        params.gravity=Gravity.CENTER_HORIZONTAL;panel.addView(ring,params);
+        title.setTextColor(MINT);title.setTextSize(11);
+        title.setLayoutParams(new LinearLayout.LayoutParams(0,-1,1));
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        color=dockButton(head,"",()->new Palette(this).show(),27);
+        color.setContentDescription(L10n.t("調色"));
+        color.setTooltipText(L10n.t("調色"));
+        color.setLayoutParams(new LinearLayout.LayoutParams(dp(33),dp(26)));
+        int side=Math.max(80,Math.min(extent-55,getResources().getConfiguration().screenHeightDp/4));
+        ring=new Palette(this);
+        panel.addView(ring.inlineDisc(dp(side),true),-1,dp(side));
         LinearLayout row=strip(panel,27);
-        TextView caption=label(row,L10n.t("藏色"));caption.setTextSize(11);caption.setPadding(dp(5),0,dp(4),0);
+        Button caption=dockButton(row,L10n.t("藏色筆"),this::glazeBrush,27);
+        paletteGlaze=caption;
+        caption.setTextSize(10.5f);caption.setTextColor(MINT);caption.setPadding(dp(4),0,dp(4),0);
+        caption.setTooltipText(L10n.t("藏色筆"));
         chips=new Button[5];
         for(int i=0;i<5;i++){
             int k=i;
-            Button b=dockButton(row,"",()->{Bridge.pick(doc,4,k);refresh();},25);
+            Button b=dockButton(row,"",()->{if(Bridge.pick(doc,4,k))inks().transparent=false;refresh();},25);
             b.setLayoutParams(new LinearLayout.LayoutParams(0,dp(23),1));
             b.setContentDescription((L10n.t("藏色") + " ")+(k+1));chips[k]=b;
         }
@@ -909,17 +929,17 @@ public final class Studio extends Activity {
         roles=new Button[4];row=strip(panel,30);
         for(int i=0;i<4;i++){
             int k=i;
-            Button b=dockButton(row,names[i],()->{Workspace.action(doc,55,k);refresh();},28);
+            Button b=dockButton(row,names[i],()->{if(Workspace.action(doc,55,k))inks().transparent=false;refresh();},28);
             b.setLayoutParams(new LinearLayout.LayoutParams(0,dp(27),1));
             b.setPadding(0,0,0,0);b.setTextSize(11);roles[k]=b;
         }
     }
     private void rightDock(LinearLayout body,int extent,boolean separate){
-        boolean wheel=!separate && workflow.visible("Wheel");
-        if(!wheel && !workflow.visible("Layers"))return;
+        boolean wheel=!separate && panels.visible("Wheel");
+        if(!wheel && !panels.visible("Layers"))return;
         LinearLayout panel=dock(body,extent);
         if(wheel)colorDock(panel,extent);
-        if(!workflow.visible("Layers"))return;
+        if(!panels.visible("Layers"))return;
         activeLayer=heading(panel,L10n.t("圖層"));activeLayer.setTextColor(MINT);
         activeLayer.setOnClickListener(v->{if(ready())layers();});
         blendButton=blendSelector(panel,30);
@@ -999,51 +1019,56 @@ public final class Studio extends Activity {
         top.addView(commands,new LinearLayout.LayoutParams(0,-1,1));
         LinearLayout header=commands;
         buttonInHeader(header,L10n.t("檔案"),files::menu);
-        buttonInHeader(header,L10n.t("指令面板"),this::workspacePanel);
-        buttonInHeader(header,L10n.t("畫布"),this::stages);
+        buttonInHeader(header,L10n.t("編輯"),()->editorActions.open("edit"));
+        buttonInHeader(header,L10n.t("畫布"),this::workspacePanel);
         layer=buttonInHeader(header,L10n.t("圖層"),this::layers);
         buttonInHeader(header,L10n.t("選擇範圍"),this::selection);
+        color=buttonInHeader(header,L10n.t("調色"),()->new Palette(this).show());
+        buttonInHeader(header,L10n.t("色彩管理"),()->editorActions.open("profile"));
+        buttonInHeader(header,L10n.t("濾鏡"),()->studioPage(10));
+        buttonInHeader(header,L10n.t("頁面"),()->editorActions.open("pages"));
+        buttonInHeader(header,L10n.t("搜尋指令"),()->editorActions.open(""));
         buttonInHeader(header,L10n.t("筆刷"),this::brushes);
         buttonInHeader(header,L10n.t("常用筆刷"),this::favorites);
         buttonInHeader(header,L10n.t("筆刷編輯器"),()->BrushEditor.show(this));
-        buttonInHeader(header,L10n.t("人偶"),()->FigureEditor.show(this));
+        buttonInHeader(header,L10n.t("人偶"),this::openFigure);
         buttonInHeader(header,L10n.t("變形"),this::transform);
-        buttonInHeader(header,L10n.t("濾鏡"),()->studioPage(10));
         buttonInHeader(header,L10n.t("構圖"),()->studioPage(11));
         buttonInHeader(header,L10n.t("切換文件…"),files::documents);
         buttonInHeader(header,L10n.t("筆壓"),this::pressureSettings);
         buttonInHeader(header,L10n.t("快捷鍵"),this::shortcuts);
         buttonInHeader(header,L10n.t("語言"),()->L10n.choose(this));
-        if(!workflow.visible("Wheel"))color=buttonInHeader(header,L10n.t("調色"),()->new Palette(this).show());
         commands.finishMenu();
         header=top;
-        layoutMenu=buttonInHeader(header,L10n.t("工作區")+" ▾",this::stages);
-        layoutMenu.setContentDescription(L10n.t("工作區")+" · "+stageTitle());
+        layoutMenu=buttonInHeader(header,L10n.t("工作區")+" ▾",this::layoutSettings);
+        layoutMenu.setContentDescription(L10n.t("工作區"));
         advanced=buttonInHeader(header,L10n.t("工作室 ▾"),()->StudioTools.show(this));
         advanced.setMaxWidth(dp(120));advanced.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        drafting.header(root,!focusMode);
+        cleanupHeader(root);
         LinearLayout body=new LinearLayout(this);
-        body.setBackgroundColor(0xff181a1c);
+        body.setBackgroundColor(DeskStyle.STROKE);
         root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
-        int left=Math.min(workflow.columns[0],screenWidth<960?133:screenWidth<1200?148:178);
-        int right=Math.max(180,Math.min(workflow.columns[3],screenWidth<1000?180:screenWidth<1240?192:210));
+        int left=Math.min(panels.columns[0],screenWidth<960?143:screenWidth<1200?160:178);
+        int right=Math.max(180,Math.min(panels.columns[3],screenWidth<1000?180:screenWidth<1240?184:210));
         int screenHeight=getResources().getConfiguration().screenHeightDp;
-        boolean separate=screenWidth>=1250 && screenHeight>=620;
+        boolean separate=screenWidth>=1040 && screenHeight>=594;
         if(layoutMode!=3){iconRail(body);leftDock(body,left);}
         else rightDock(body,right,separate);
         LinearLayout middle=new LinearLayout(this);middle.setOrientation(LinearLayout.VERTICAL);
         body.addView(middle,new LinearLayout.LayoutParams(0,-1,1));
         HorizontalScrollView scroll=new HorizontalScrollView(this);
         scroll.setFillViewport(true);scroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout operations=new LinearLayout(this);operations.setBackgroundColor(0xff393b3e);
+        LinearLayout operations=new LinearLayout(this);operations.setBackgroundColor(DeskStyle.TOOLBAR);
         scroll.addView(operations);middle.addView(scroll,-1,dp(35));
-        if(!workflow.visible("commands"))scroll.setVisibility(View.GONE);
+        if(!panels.visible("commands"))scroll.setVisibility(View.GONE);
         glyph(operations,DockIcon.NEW,L10n.t("新增畫布"),files::create,34,35);
         glyph(operations,DockIcon.OPEN,L10n.t("開啟副本"),()->files.choose(StudioFiles.IMPORT),34,35);
         glyph(operations,DockIcon.SAVE,L10n.t("另存 IRSP"),()->files.choose(StudioFiles.IRSP),34,35);
         glyph(operations,DockIcon.EXPORT,L10n.t("匯出 PNG"),()->files.choose(StudioFiles.PNG),34,35);
         undo=glyph(operations,DockIcon.UNDO,L10n.t("復原"),()->command(2,0),34,35);
         redo=glyph(operations,DockIcon.REDO,L10n.t("重做"),()->command(3,0),34,35);
-        glyph(operations,DockIcon.PERSON,L10n.t("人偶"),()->FigureEditor.show(this),34,35);
+        glyph(operations,DockIcon.PERSON,L10n.t("人偶"),this::openFigure,34,35);
         glyph(operations,DockIcon.EDIT_PEN,L10n.t("筆刷編輯器"),()->BrushEditor.show(this),34,35);
         glyph(operations,DockIcon.CUT,L10n.t("剪下"),()->clipboardCommand(232),34,35);
         glyph(operations,DockIcon.COPY,L10n.t("複製"),()->clipboardCommand(230),34,35);
@@ -1057,38 +1082,40 @@ public final class Studio extends Activity {
         glyph(operations,DockIcon.MIRROR,L10n.t("鏡像"),()->board.changeView(1,0,true),34,35);
         glyph(operations,DockIcon.FULL,L10n.t("專注模式"),()->focus(true),34,35);
         documentBar(middle);
-        board.setBackgroundColor(0xff494b4d);
-        middle.addView(board,new LinearLayout.LayoutParams(-1,0,1));
-        if(separate && (workflow.visible("Wheel") || workflow.visible("Navigator") || workflow.visible("Swatches"))){
-            LinearLayout palette=dock(body,Math.max(180,Math.min(right,workflow.columns[2])));
-            if(workflow.visible("Navigator")){
+        board.setBackgroundColor(DeskStyle.DESK);
+        FrameLayout canvasHost=drafting.mount(board);
+        middle.addView(canvasHost,new LinearLayout.LayoutParams(-1,0,1));
+        if(separate && (panels.visible("Wheel") || panels.visible("Navigator") || panels.visible("Swatches"))){
+            LinearLayout palette=dock(body,Math.max(180,Math.min(right,panels.columns[2])));
+            if(panels.visible("Navigator")){
             heading(palette,L10n.t("導航器"));
             navigator=new NavigatorView(this);
             palette.addView(navigator,new LinearLayout.LayoutParams(-1,0,1));
             navigatorButtons(palette);
             }
-            if(workflow.visible("Swatches")){
+            if(panels.visible("Swatches")){
             heading(palette,L10n.t("色板   ·   標準色板"));
-            for(int j=0;j<6;j++){
-                LinearLayout tones=strip(palette,screenHeight<720?18:23);
-                for(int i=0;i<8;i++){
-                    int shade=j==0?Color.HSVToColor(new float[]{0,0,i/7f}):
-                        Color.HSVToColor(new float[]{i*45f,Math.min(1,j*0.24f),Math.min(1,1.4f-j*0.19f)});
-                    Button b=dockButton(tones,"",()->{Bridge.pick(doc,0,shade&0xffffff);refresh();},26);
-                    b.setBackgroundColor(shade);b.setLayoutParams(new LinearLayout.LayoutParams(0,-1,1));
+            for(int j=0;j<7;j++){
+                LinearLayout tones=strip(palette,screenHeight<720?11:16);
+                for(int i=0;i<12;i++){
+                    int shade=j==0?Color.HSVToColor(new float[]{0,0,i/11f}):
+                        Color.HSVToColor(new float[]{i*30f,Math.min(1,j*0.24f),Math.min(1,1.4f-j*0.16f)});
+                    Button b=dockButton(tones,"",()->{if(Bridge.pick(doc,0,shade&0xffffff))inks().transparent=false;refresh();},26);
+                    b.setMinimumWidth(0);b.setMinimumHeight(0);b.setBackgroundColor(shade);b.setLayoutParams(new LinearLayout.LayoutParams(0,-1,1));
                     b.setContentDescription(String.format(java.util.Locale.ROOT,"#%06X",shade&0xffffff));
                 }
             }
             palette.addView(new Space(this),-1,dp(3));
             }
-            if(workflow.visible("Wheel"))colorDock(palette,Math.min(right,Math.max(180,workflow.columns[2])));
+            if(panels.visible("Wheel"))colorDock(palette,Math.min(right,Math.max(180,panels.columns[2])));
         }
         if(layoutMode==3){leftDock(body,left);iconRail(body);}
         else rightDock(body,right,separate);
+        drafting.bindDock(brushDock);
         LinearLayout footer=strip(root,26);
         status=label(footer,"");status.setTextColor(MINT);
         status.setPadding(dp(10),0,dp(10),0);status.setTextSize(11);
-        TextView document=label(footer,Bridge.info(doc,0)+" × "+Bridge.info(doc,1)+" px    ·    "+stageTitle());
+        TextView document=label(footer,Bridge.info(doc,0)+" × "+Bridge.info(doc,1)+" px");
         document.setTextSize(11);document.setPadding(0,0,0,0);
         footer.addView(new Space(this),new LinearLayout.LayoutParams(0,0,1));
         pressure=label(footer,"");pressure.setPadding(dp(6),0,dp(10),0);pressure.setTextSize(11);
@@ -1100,21 +1127,22 @@ public final class Studio extends Activity {
         Button b=dockButton(header,name,action,36);
         b.setPadding(dp(9),0,dp(9),0);return b;
     }
+    private String proofBadge(){int mode=Workspace.info(doc,1650);return mode==0?"":mode==1?"CMYK  ·  ":"Δ CMYK  ·  ";}
     private void syncDock(){
         if(!desktop)return;
         syncProperties();
-        if(ring!=null)ring.invalidate();
+        if(ring!=null)ring.sync();
         if(chips!=null)for(int i=0;i<5;i++)swatch(chips[i],Bridge.color(doc,10+i));
         if(roles!=null)for(int i=0;i<4;i++)swatch(roles[i],Workspace.info(doc,60+i));
         for(Button b:choices){
             boolean chosen=tool==Board.DRAW && tip==(Integer)b.getTag();
-            b.setBackgroundColor(chosen?0xff38545e:0xff323437);
+            b.setBackgroundColor(chosen?DeskStyle.SELECT:DeskStyle.PANEL);
             b.setTextColor(chosen?0xffddffff:TEXT);
         }
         opacityBar.setProgress(Math.round(opacity/2.55f)-1);
         int flow=Workspace.info(doc,44),smooth=Workspace.info(doc,43);
         flowBar.setProgress(flow>100?0:flow+1);smoothBar.setProgress(smooth>100?0:smooth+1);
-        status.setText(toolName()+"   ·   "+size+" px");
+        status.setText(proofBadge()+toolName()+"   ·   "+nibSize()+" px");
     }
 
     @Override public void onConfigurationChanged(Configuration configuration){
@@ -1136,6 +1164,7 @@ public final class Studio extends Activity {
     }
     void refresh(){
         if(board==null || doc==0)return;
+        drafting.sync();
         if(!desktop){
             pen.setText(brushName(ink)+" ▾");
             pen.setSingleLine(true);pen.setMaxWidth(dp(rail?100:156));
@@ -1146,7 +1175,14 @@ public final class Studio extends Activity {
         advanced.setContentDescription(tool>=8?(L10n.t("工作室 ·") + " ")+extraLabel:L10n.t("工作室 · 進階工具"));
         highlight(advanced,tool>=8);
         if(tool<8)advanced.setTextColor(MINT);
-        highlight(pen,tool==Board.DRAW && tip!=2);
+        boolean glazing=tool==Board.DRAW && tip==3;
+        if(glaze!=null){highlight(glaze,glazing);glaze.setSelected(glazing);}
+        if(paletteGlaze!=null){
+            paletteGlaze.setSelected(glazing);
+            paletteGlaze.setTextColor(glazing?Color.WHITE:MINT);
+            paletteGlaze.setBackgroundColor(glazing?DeskStyle.SELECT:DeskStyle.HEADER_BG);
+        }
+        highlight(pen,tool==Board.DRAW && tip!=2 && !glazing);
         highlight(eraser,tool==Board.DRAW && tip==2);
         highlight(move,tool==Board.MOVE);highlight(fill,tool==Board.BUCKET);
         highlight(pick,tool==Board.PICK);highlight(hand,tool==Board.PAN);
@@ -1164,12 +1200,28 @@ public final class Studio extends Activity {
             String action=Bridge.info(doc,5)==0?L10n.t("顯示"):L10n.t("隱藏");
             if(desktop)eye.setContentDescription(action+L10n.t("圖層"));else eye.setText(action);
         }
-        swatch(color,Bridge.color(doc,1));
-        width.setProgress(size-1);status.setText(size+" px");syncDock();
+        if(inks().transparent){
+            if(checker==null)checker=Palette.checker(this);
+            color.setBackground(checker);color.setTextColor(0xff111315);
+            color.setContentDescription(L10n.t("調色")+" · "+L10n.t("透明色"));
+        }else{
+            swatch(color,Bridge.color(doc,1));
+            color.setContentDescription(L10n.t("調色"));
+        }
+        if(!desktop){
+            boolean correction=tool==Board.CLEAN;
+            width.setMax(correction?255:511);
+            width.setContentDescription(correction?L10n.t("修稿筆徑"):L10n.t("筆刷尺寸"));
+            status.setContentDescription(correction?L10n.t("智慧清稿"):L10n.t("筆刷設定"));
+        }
+        width.setProgress(desktop?size-1:nibSize()-1);status.setText(proofBadge()+nibSize()+" px");syncDock();
     }
     void finishEdit(int gesture){
         if(gesture>=8){refreshWorkspace();return;}
-        if(gesture==Board.PICK && tool==Board.PICK)draw(ink);
+        if(gesture==Board.PICK){
+            inks().transparent=false;
+            if(tool==Board.PICK)draw(ink);
+        }
         if(gesture==Board.DRAW || gesture==Board.BUCKET || gesture==Board.MOVE)updatePreview();
         if(gesture>=Board.RECT && gesture<=Board.WAND || gesture==Board.MOVE)
             board.updateSelection();
@@ -1238,7 +1290,7 @@ public final class Studio extends Activity {
     }
     private LinearLayout brushButtons(LinearLayout box,AlertDialog sheet){
         LinearLayout row=strip(box,sheet==null?34:46);
-        int[] icons={DockIcon.PLUS,DockIcon.COPY,DockIcon.DOWN,DockIcon.EXPORT,DockIcon.SETTINGS,DockIcon.CLEAR};
+        int[] icons={DockIcon.PLUS,DockIcon.COPY,DockIcon.IMPORT,DockIcon.EXPORT,DockIcon.SETTINGS,DockIcon.DELETE};
         for(int i=0;i<icons.length;i++){
             int which=i;
             DockIcon button=glyph(row,icons[i],L10n.t(ACTION_KEYS[i]),()->{
@@ -1330,8 +1382,8 @@ public final class Studio extends Activity {
         opacity=nextOpacity;curve=nextCurve;
         prefs.edit().putInt("curve",curve).apply();
         if(nextTip==2)eraserSize=nextSize;
-        else{ink=nextTip;inkSize=nextSize;rememberStage();}
-        draw(nextTip);board.invalidate();rememberStage();saveBrushLibrary();
+        else{ink=nextTip;inkSize=nextSize;rememberBrush();}
+        draw(nextTip);board.invalidate();rememberBrush();saveBrushLibrary();
     }
     void saveBrushLibrary(){if(library!=null && doc!=0)library.schedule();}
     void brushLibraryChanged(){
@@ -1342,7 +1394,7 @@ public final class Studio extends Activity {
     private int brushCount(){return INKS.length+3+Workspace.info(doc,17);}
     private int tipId(int index){return index<2?index:index<12?index+8:index<18?index+136:index<21?index-15:index-1;}
     private int brushIndex(int id){return id<2?id:id<6?id+15:id<20?id-8:id>=148?id-136:id+1;}
-    private void favorites(){library.show(stageTitle());}
+    private void favorites(){library.show();}
     void brushResets(){library.resets();}
     String brushName(int id){
         if(id==3)return L10n.t("藏色筆");
@@ -1353,28 +1405,21 @@ public final class Studio extends Activity {
     int defaultSize(int id){
         return id==2?28:id==3?48:id==4||id==5?36:id<10?12:Math.max(1,Math.min(512,Workspace.info(doc,490+id)));
     }
-    private void rememberStage(){
+    private void rememberBrush(){
         if(doc==0)return;
-        String key="step."+workflow.active.key;
+        String key="global";
         SharedPreferences.Editor e=prefs.edit();
         e.putInt("pen."+key,ink).putInt("size."+key,inkSize)
             .putInt("eraser."+key,eraserSize).putInt("opacity."+key,opacity)
             .putInt("smooth."+key,Workspace.info(doc,43)).putInt("flow."+key,Workspace.info(doc,44));
         if(ink>=20 && ink<148)e.putString("import."+key,brushName(ink));
         else e.remove("import."+key);
-        if(tool>=0 && tool<=30 && tool!=Board.PICK &&
-                (tool<8 || tool==workflow.active.tool))e.putInt("tool."+key,tool);
         e.apply();
     }
-    private void activateStage(int next){
-        stage=next;
-        Step phase=workflow.active;
-        Workspace.action(doc,1300,phase.slot);
-        String stable="step."+phase.key;
-        // Read the unmodified legacy slot only while this stage has no own
-        // preferences. The Rust favourite shelf remains indexed by slot.
-        String key=prefs.contains("pen."+stable)?stable:Integer.toString(phase.slot);
-        int base=phase.brush;
+    private void loadBrush(){
+        // One brush preference. The numbered favourite shelves remain independent.
+        String key="global";
+        int base=13;
         int chosen=prefs.getInt("pen."+key,base);
         if(chosen<0 || chosen==2 || (chosen>5 && chosen<10) ||
             chosen>153 || chosen>=20 && chosen<148 && (chosen>=20+Workspace.info(doc,17)
@@ -1387,61 +1432,29 @@ public final class Studio extends Activity {
         Workspace.action(doc,43,smooth>100?-1:smooth);
         Workspace.action(doc,44,flow>100?-1:flow);
         tip=ink;size=inkSize;
-        int saved=prefs.getInt("tool."+stable,prefs.contains("pen."+key)?Board.DRAW:phase.tool);
-        tool=saved>=0 && (saved<=Board.MOVE || saved==phase.tool)?saved:Board.DRAW;
-        if(tool>=8)extraLabel=phase.title;
+        tool=Board.DRAW;
     }
+    void glazeBrush(){ if(ready())useInk(3); }
     private void useInk(int id){
         ink=id;inkSize=defaultSize(id);
-        draw(id);rememberStage();
+        draw(id);rememberBrush();
     }
-    void stages(){
+    void layoutSettings(){
         LinearLayout box=panel();
-        AlertDialog[] stageDialog=new AlertDialog[1];
+        AlertDialog[] layoutDialog=new AlertDialog[1];
         LinearLayout access=bar(box);
-        button(access,L10n.t("切換文件…"),()->{stageDialog[0].dismiss();files.documents();});
-        button(access,L10n.t("常用筆刷"),()->{stageDialog[0].dismiss();favorites();});
-        button(access,L10n.t("指令面板"),()->{stageDialog[0].dismiss();workspacePanel();});
-        button(access,L10n.t("語言"),()->{stageDialog[0].dismiss();L10n.choose(this);});
+        button(access,L10n.t("切換文件…"),()->{layoutDialog[0].dismiss();files.documents();});
+        button(access,L10n.t("常用筆刷"),()->{layoutDialog[0].dismiss();favorites();});
+        button(access,L10n.t("指令面板"),()->{layoutDialog[0].dismiss();workspacePanel();});
+        button(access,L10n.t("語言"),()->{layoutDialog[0].dismiss();L10n.choose(this);});
         button(access,L10n.t("導航器"),this::navigatorDialog);
         button(access,L10n.t("搜尋筆刷"),this::brushSearch);
-        if(compact || !workflow.visible("commands")){
+        if(compact || !panels.visible("commands")){
             LinearLayout inputs=bar(box);
             button(inputs,L10n.t("筆壓"),this::pressureSettings);
             button(inputs,L10n.t("快捷鍵"),this::shortcuts);
             button(inputs,L10n.t("置中"),()->board.center());
         }
-        label(box,L10n.t("工作流程"));
-        LinearLayout workflows=bar(box);
-        label(box,L10n.t("工作階段"));
-        LinearLayout stepRow=bar(box);
-        LinearLayout pens=bar(box);
-        Pathway[] chosen={workflow.current};
-        Step[] phase={workflow.active};
-        Runnable rebuildSteps=()->{
-            stepRow.removeAllViews();
-            for(Step s:chosen[0].stages){
-                Button b=button(stepRow,s.title,()->{
-                    phase[0]=s;
-                    updateChoices(stepRow,s);
-                    stageList(pens,s);
-                });
-                b.setTag(s);highlight(b,s==phase[0]);
-            }
-            updateChoices(stepRow,phase[0]);
-            stageList(pens,phase[0]);
-        };
-        for(Pathway path:workflow.paths){
-            Button b=button(workflows,path.title,()->{
-                if(chosen[0]==path)return;
-                chosen[0]=path;
-                phase[0]=workflow.previousStep(path);
-                updateChoices(workflows,path);
-                rebuildSteps.run();
-            });
-            b.setTag(path);highlight(b,path==workflow.current);
-        }
-        rebuildSteps.run();
         label(box,L10n.t("工具盤位置"));
         int[] layout={layoutMode};
         options(box,LAYOUTS,layout[0],n->layout[0]=n);
@@ -1455,39 +1468,24 @@ public final class Studio extends Activity {
         boolean[] rotate={twist};
         options(box,new String[]{L10n.t("雙指平移縮放"),L10n.t("加上旋轉")},twist?1:0,n->rotate[0]=n==1);
         label(box,L10n.t("面板"));
-        CheckBox[] panes=new CheckBox[workflow.panels.length];
+        CheckBox[] panes=new CheckBox[panels.panels.length];
         LinearLayout pair=null;
         for(int i=0;i<panes.length;i++){
             if(i%2==0){pair=new LinearLayout(this);box.addView(pair,-1,-2);}
-            CheckBox b=new CheckBox(this);b.setText(workflow.titles[i]);b.setChecked(workflow.shown[i]);
+            CheckBox b=new CheckBox(this);b.setText(panels.titles[i]);b.setChecked(panels.shown[i]);
             b.setTextSize(13);b.setMinHeight(dp(46));
             pair.addView(b,new LinearLayout.LayoutParams(0,-2,1));panes[i]=b;
         }
         button(box,L10n.t("還原預設面板"),()->{
-            for(int i=0;i<panes.length;i++)panes[i].setChecked(workflow.defaults[i]);
+            for(int i=0;i<panes.length;i++)panes[i].setChecked(panels.defaults[i]);
         });
-        stageDialog[0]=dialog(L10n.t("工作區"),box).setPositiveButton(L10n.t("套用"),(d,n)->{
+        layoutDialog[0]=dialog(L10n.t("工作區"),box).setPositiveButton(L10n.t("套用"),(d,n)->{
             if(!ready())return;
             boolean[] visible=new boolean[panes.length];
             for(int i=0;i<visible.length;i++)visible[i]=panes[i].isChecked();
             twist=rotate[0];prefs.edit().putBoolean("twist",twist).apply();
-            applyWorkspace(chosen[0],phase[0],layout[0],visible);
+            applyWorkspace(layout[0],visible);
         }).setNeutralButton(L10n.t("專注模式"),(d,n)->focus(true)).setNegativeButton(L10n.t("取消"),null).show();
-    }
-    private void updateChoices(LinearLayout row,Object target){
-        for(int i=0;i<row.getChildCount();i++){
-            Button b=(Button)row.getChildAt(i);
-            highlight(b,b.getTag()==target);
-            if(b.getTag()==target)b.post(()->{
-                if(b.getParent()!=row || !(row.getParent() instanceof HorizontalScrollView))return;
-                HorizontalScrollView parent=(HorizontalScrollView)row.getParent();
-                parent.scrollTo(Math.max(0,b.getLeft()-(parent.getWidth()-b.getWidth())/2),0);
-            });
-        }
-    }
-    private void stageList(LinearLayout row,Step phase){
-        row.removeAllViews();
-        for(int id:STAGE_PENS[phase.slot])label(row,brushName(id)).setTextColor(MINT);
     }
     private void brushSettings(){
         LinearLayout box=panel();
@@ -1500,8 +1498,11 @@ public final class Studio extends Activity {
             .setNegativeButton(L10n.t("筆刷編輯器"),(d,n)->BrushEditor.show(this))
             .setNeutralButton(L10n.t("重設"),(d,i)->{command(43,-1);command(44,-1);opacity=255;}).show();
     }
+    void findCommand(){editorActions.open("");}
+    void pickProfile(boolean proof){files.profile(proof);}
     private void pressureSettings(){
         LinearLayout box=panel();
+        button(box,L10n.t("開始學習…"),guide::show);
         options(box,new String[]{L10n.t("手寫筆＋手指"),L10n.t("僅手寫筆")},penOnly?1:0,n->{
             penOnly=n==1;prefs.edit().putBoolean("penOnly",penOnly).apply();
         });
@@ -1528,7 +1529,7 @@ public final class Studio extends Activity {
         activeBrush.setEllipsize(android.text.TextUtils.TruncateAt.END);
         int index=0;
         LinearLayout quick=null;
-        for(int id:STAGE_PENS[stage]){
+        for(int id:QUICK_PENS){
             if(index++%2==0){
                 quick=new LinearLayout(this);
                 panel.addView(quick,-1,dp(44));
@@ -1596,19 +1597,33 @@ public final class Studio extends Activity {
         layerStack.removeAllViews();
         for(int i=total-1;i>=0;i--)layerRow(layerStack,i,current,null);
     }
+    private static final int[] LAYER_TAGS={0,0xffe75c63,0xffef9344,0xffe8c746,0xff59b973,0xff40b8bf,
+            0xff5890e8,0xffac77db,0xff999da5};
+    private void toggleLayerSelection(int i,AlertDialog dialog){
+        if(!ready()||!Workspace.action(doc,1601,i))return;
+        refreshWorkspace();
+        if(dialog!=null){dialog.dismiss();layers();}
+    }
     private void layerRow(LinearLayout list,int i,int active,AlertDialog dialog){
         int state=Workspace.layerState(doc,i);
         String name=Workspace.layerName(doc,i);
         if(name==null || name.isEmpty())name=(L10n.t("圖層") + " ")+(i+1);
         LinearLayout row=new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackgroundColor(i==active?0xff2e5152:BAR);
+        boolean selected=(state&128)!=0;
+        row.setBackgroundColor(i==active?DeskStyle.SELECT:selected?0xff344750:BAR);
+        row.setSelected(selected);
+        row.setOnLongClickListener(v->{toggleLayerSelection(i,dialog);return true;});
         row.setPadding(dp(5),dp(3),dp(5),dp(3));
         String detail=(state&1)==0?(L10n.t("隱藏") + "　"):"";
         if((state&2)!=0)detail+=(L10n.t("鎖定") + "　");
         if((state&4)!=0)detail+=(L10n.t("鎖透明") + "　");
         if((state&8)!=0)detail+=(L10n.t("參照") + "　");
         if((state&16)!=0)detail+=(L10n.t("剪裁") + "　");
+        if((state&32)!=0)detail+="▸ ";
+        if((state&64)!=0)detail+="◇ ";
+        if((state&(1<<20))!=0)detail+="◩ ";
+        if((state&(1<<22))!=0)detail+="fx ";
         if(i==active && mask())detail+=(L10n.t("蒙版") + "　");
         ImageView thumb=new ImageView(this);
         thumb.setImageBitmap(thumbnail(i));
@@ -1618,18 +1633,30 @@ public final class Studio extends Activity {
         LinearLayout text=new LinearLayout(this);text.setOrientation(LinearLayout.VERTICAL);
         text.setPadding(dp(9),0,0,0);
         TextView title=new TextView(this);title.setText((i+1)+"   "+name);title.setTextSize(dense?12:14);
-        title.setTextColor(i==active?MINT:TEXT);
+        int label=state>>16&15;
+        title.setTextColor(label>0&&label<LAYER_TAGS.length?LAYER_TAGS[label]:selected?MINT:TEXT);
         TextView meta=new TextView(this);meta.setText(detail+Math.round((state>>8&255)/2.55f)+"%");
         meta.setTextSize(dense?10:12);meta.setTextColor(DIM);
         for(TextView v:new TextView[]{title,meta}){
             v.setSingleLine(true);v.setEllipsize(android.text.TextUtils.TruncateAt.END);text.addView(v);
         }
         row.addView(text,new LinearLayout.LayoutParams(0,-2,1));
+        if(!dense||Workspace.info(doc,1600)>1){
+            CheckBox box=new CheckBox(this);box.setChecked(selected);
+            box.setContentDescription(L10n.t("多選")+"  "+name);
+            box.setOnClickListener(v->toggleLayerSelection(i,dialog));
+            row.addView(box,dp(dense?36:46),dp(dense?40:46));
+        }
         row.setMinimumHeight(dp(dense?40:54));row.setFocusable(true);
         row.setOnClickListener(v->{
             if(!ready())return;
-            if(i==active && dialog==null){layers();return;}
-            if(i==active || command(4,i)){if(dialog!=null)dialog.dismiss();}
+            if(i==active&&Workspace.info(doc,1600)>1){
+                Workspace.action(doc,1600,0);refreshWorkspace();if(dialog!=null)dialog.dismiss();return;
+            }
+            if(i==active && dialog==null && Workspace.info(doc,1662)==0){layers();return;}
+            if(i!=active&&!command(4,i))return;
+            if(dialog!=null)dialog.dismiss();
+            if(Workspace.info(doc,1662)!=0)drafting.begin(true);
         });
         list.addView(row,-1,-2);
         if(dialog==null && i==active){
@@ -1657,7 +1684,7 @@ public final class Studio extends Activity {
         Button b=dockButton(parent,blendTitle(),()->{},height);
         b.getLayoutParams().width=-1;
         b.setSingleLine(true);b.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        b.setBackgroundColor(0xff202328);
+        b.setBackgroundColor(DeskStyle.FIELD);
         b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         b.setOnClickListener(v->{
             if(!ready() || blends==null || blends.length==0)return;
@@ -1678,6 +1705,10 @@ public final class Studio extends Activity {
         LinearLayout box=panel();
         LinearLayout actions=bar(box);
         AlertDialog d=dialog(layerHeading(current,total),box).setPositiveButton(L10n.t("完成"),null).create();
+        LinearLayout group=bar(box);
+        button(group,L10n.t("圖層多選")+"  "+Workspace.info(doc,1600),()->{d.dismiss();editorActions.open("multi");});
+        button(group,L10n.t("批次編輯圖層"),()->{d.dismiss();editorActions.open("batch");});
+        button(group,L10n.t("圖層效果"),()->{d.dismiss();editorActions.open("style");});
         button(actions,Bridge.info(doc,5)==0?L10n.t("顯示"):L10n.t("隱藏"),()->{if(command(5,0))d.dismiss();});
         String[] edits={L10n.t("新增"),L10n.t("複製"),L10n.t("上移"),L10n.t("下移"),L10n.t("刪除"),L10n.t("清除")};
         int[] ops={10,11,13,14,12,6};
@@ -1767,8 +1798,7 @@ public final class Studio extends Activity {
         keys.add("documents",L10n.t("切換文件…"),0,files::documents);
         keys.add("nextDoc",L10n.t("下一份文件"),StudioKeys.CTRL|KeyEvent.KEYCODE_TAB,()->files.cycle(1));
         keys.add("prevDoc",L10n.t("上一份文件"),StudioKeys.CTRL|StudioKeys.SHIFT|KeyEvent.KEYCODE_TAB,()->files.cycle(-1));
-        keys.add("nextStage",L10n.t("下一階段"),0,()->stepStage(1));
-        keys.add("prevStage",L10n.t("上一階段"),0,()->stepStage(-1));
+
         keys.add("undo",L10n.t("復原"),StudioKeys.CTRL|KeyEvent.KEYCODE_Z,()->command(2,0));
         keys.add("redo",L10n.t("重做"),StudioKeys.CTRL|KeyEvent.KEYCODE_Y,()->command(3,0));
         keys.add("redo2",L10n.t("重做"),StudioKeys.CTRL|StudioKeys.SHIFT|KeyEvent.KEYCODE_Z,()->command(3,0));
@@ -1786,6 +1816,12 @@ public final class Studio extends Activity {
         keys.add("cut",L10n.t("剪下"),StudioKeys.CTRL|KeyEvent.KEYCODE_X,()->clipboardCommand(232));
         keys.add("copy",L10n.t("複製"),StudioKeys.CTRL|KeyEvent.KEYCODE_C,()->clipboardCommand(230));
         keys.add("paste",L10n.t("貼上為新層"),StudioKeys.CTRL|KeyEvent.KEYCODE_V,()->clipboardCommand(233));
+        keys.add("switchInk",L10n.t("前景色／背景色"),KeyEvent.KEYCODE_X,()->{
+            inks().select(doc,1-inks().selected);refresh();
+        });
+        keys.add("clearInk",L10n.t("透明色"),KeyEvent.KEYCODE_C,()->{
+            inks().select(doc,2);refresh();
+        });
         keys.add("ink",L10n.t("G 筆"),KeyEvent.KEYCODE_P,()->useInk(10));
         keys.add("pencil",L10n.t("2B 鉛筆"),KeyEvent.KEYCODE_N,()->useInk(13));
         keys.add("water",L10n.t("濕潤水彩"),KeyEvent.KEYCODE_B,()->useInk(17));
@@ -1805,8 +1841,18 @@ public final class Studio extends Activity {
         keys.add("increase",L10n.t("放大筆徑"),KeyEvent.KEYCODE_RIGHT_BRACKET,true,()->stepSize(1));
         keys.add("zoomIn",L10n.t("放大"),KeyEvent.KEYCODE_EQUALS,true,()->board.changeView(1.2f,0,false));
         keys.add("zoomOut",L10n.t("縮小"),KeyEvent.KEYCODE_MINUS,true,()->board.changeView(1/1.2f,0,false));
+        keys.add("zoomPlus",L10n.t("放大")+"  2",StudioKeys.CTRL|KeyEvent.KEYCODE_EQUALS,true,
+            ()->board.changeView((float)Math.exp(.15*guide.zoom/100),0,false));
+        keys.add("zoomMinus",L10n.t("縮小")+"  2",StudioKeys.CTRL|KeyEvent.KEYCODE_MINUS,true,
+            ()->board.changeView((float)Math.exp(-.15*guide.zoom/100),0,false));
+        int left=KeyEvent.keyCodeFromString("KEYCODE_F14"),right=KeyEvent.keyCodeFromString("KEYCODE_F13");
+        keys.add("turn-left",L10n.t("逆時針旋轉"),left>0?StudioKeys.ALT|left:0,true,
+            ()->board.changeView(1,5f*(guide.invertTurn?1:-1)*guide.rotation/100,false));
+        keys.add("turn-right",L10n.t("順時針旋轉"),right>0?StudioKeys.ALT|right:0,true,
+            ()->board.changeView(1,5f*(guide.invertTurn?-1:1)*guide.rotation/100,false));
+        keys.add("guide",L10n.t("開始學習…"),0,guide::show);
         keys.add("panel",L10n.t("指令面板"),StudioKeys.CTRL|StudioKeys.SHIFT|KeyEvent.KEYCODE_P,()->workspacePanel());
-        keys.add("stages",L10n.t("工作階段"),KeyEvent.KEYCODE_F6,()->stages());
+        keys.add("workspace",L10n.t("工作區"),KeyEvent.KEYCODE_F6,this::layoutSettings);
         keys.add("color",L10n.t("調色"),KeyEvent.KEYCODE_F7,()->new Palette(this).show());
         keys.add("tools",L10n.t("工作室"),KeyEvent.KEYCODE_F8,()->StudioTools.show(this));
         keys.add("layers",L10n.t("圖層"),KeyEvent.KEYCODE_F9,()->layers());
@@ -1814,14 +1860,47 @@ public final class Studio extends Activity {
         keys.add("glaze",L10n.t("藏色筆"),0,()->useInk(3));
         keys.add("smudge",L10n.t("塗抹"),0,()->useInk(4));
         keys.add("blur",L10n.t("模糊"),0,()->useInk(5));
-        keys.add("figure",L10n.t("人偶"),0,()->FigureEditor.show(this));
+        keys.add("figure",L10n.t("人偶"),0,this::openFigure);
         keys.add("pens",L10n.t("筆刷編輯器"),0,()->BrushEditor.show(this));
         keys.add("favorites",L10n.t("常用筆刷"),0,()->favorites());
+        keys.add("find",L10n.t("搜尋指令"),StudioKeys.CTRL|KeyEvent.KEYCODE_SLASH,()->editorActions.open(""));
+        keys.add("pages",L10n.t("頁面"),0,()->editorActions.open("pages"));
+        editorActions.shortcuts(keys);
     }
     private void stepSize(int direction){
+        if(tool==Board.CLEAN){
+            int diameter=nibSize();
+            correctionSetting(379,Math.max(1,Math.min(256,diameter+direction*Math.max(1,Math.round(diameter/10f)))));
+            return;
+        }
         size=Math.max(1,Math.min(512,size+direction*Math.max(1,Math.round(size/10f))));
-        if(tip==2)eraserSize=size;else{inkSize=size;rememberStage();}
+        if(tip==2)eraserSize=size;else{inkSize=size;rememberBrush();}
         refresh();board.invalidate();
+    }
+    @Override public boolean dispatchTouchEvent(MotionEvent event){
+        if(drafting!=null && drafting.active() && event.getActionMasked()==MotionEvent.ACTION_DOWN
+                && !drafting.owns(event)){
+            if(board.busy())return true;
+            if(DraftDesk.hit(undo,event)||DraftDesk.hit(redo,event)){
+                drafting.edit(DraftDesk.hit(undo,event)?704:705,0);return true;
+            }
+            if(DraftDesk.hit(pen,event)){drafting.accept();return true;}
+            if(DraftDesk.hit(eraser,event)){
+                if(drafting.accept())draw(2);
+                return true;
+            }
+            if(choices!=null)for(Button b:choices)if(DraftDesk.hit(b,event)){
+                if(drafting.accept())useInk((Integer)b.getTag());
+                return true;
+            }
+            if(drafting.tryBrush(event))return true;
+            notice(L10n.t("套用並回畫筆"));return true;
+        }
+        return super.dispatchTouchEvent(event);
+    }
+    @Override public void onBackPressed(){
+        if(drafting!=null && drafting.active()){drafting.cancel();return;}
+        super.onBackPressed();
     }
     @Override public boolean dispatchKeyEvent(KeyEvent e){
         if(board==null || doc==0)return super.dispatchKeyEvent(e);
@@ -1832,7 +1911,11 @@ public final class Studio extends Activity {
             if(key==KeyEvent.KEYCODE_SHIFT_LEFT || key==KeyEvent.KEYCODE_SHIFT_RIGHT)shift=false;
             if(held.get(key)){held.delete(key);return true;}
         }
-        if(!down || loading)return super.dispatchKeyEvent(e);
+        if(!down || loading || getCurrentFocus() instanceof EditText)return super.dispatchKeyEvent(e);
+        if(drafting.active() && key!=KeyEvent.KEYCODE_SPACE){
+            if(drafting.key(e)){held.put(key,true);return true;}
+            return super.dispatchKeyEvent(e);
+        }
         if(key==KeyEvent.KEYCODE_ESCAPE){
             if(board.busy())board.cancel();
             else if(focusMode)focus(false);
@@ -1859,9 +1942,10 @@ public final class Studio extends Activity {
         }
     }
     @Override protected void onPause(){
-        super.onPause();if(board!=null){board.cancel();rememberStage();library.flush();files.flush();}
+        super.onPause();if(board!=null){board.cancel();rememberBrush();library.flush();files.flush();}
     }
     @Override protected void onDestroy(){
+        if(drafting!=null)drafting.reset();
         if(files!=null)files.stop();
         if(board!=null){board.cancel();library.flush();board.release();}
         if(doc!=0){Bridge.drop(doc);doc=0;}

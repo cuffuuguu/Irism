@@ -41,12 +41,12 @@ final class FigureEditor: NSObject, NSWindowDelegate {
     private var callbacks: [ObjectIdentifier: (NSControl) -> Void] = [:]
     private var refreshers: [() -> Void] = []
 
-    static func show(_ host: Studio) {
+    static func show(_ host: Studio, editingCurrent:Bool = false) {
         guard !host.canvas.interacting else { NSSound.beep(); return }
         let doc = host.activeDrawing
         guard doc.info(700) == 0 else { NSSound.beep(); return }
-        var edit = false
-        if doc.info(701) != 0 {
+        var edit = editingCurrent
+        if !edit && doc.info(701) != 0 {
             let panel = NSAlert()
             panel.messageText = L10n.t("人偶編輯器")
             panel.addButton(withTitle: L10n.t("編輯目前場景"))
@@ -848,5 +848,348 @@ final class FigureEditor: NSObject, NSWindowDelegate {
             }
         }
         @objc private func settle(_ sender: Any?) { if !tracking { invalidate(false) } }
+    }
+}
+
+// Host for the common editor session. All document changes, including
+// committing a draft and choosing a paintable layer, belong to Rust.
+@MainActor
+final class DraftPanel: NSObject {
+    private weak var host: Studio?
+    let header = NSView(), floating = NSView(), controls = NSView()
+    let prompt = NSTextField(string:"")
+    let quantity = NSPopUpButton(frame:.zero,pullsDown:false)
+    private let cleanupStrip = NSView()
+    private let smart = NSButton()
+    private let cleanupSize = NSSlider(value:8,minValue:1,maxValue:256,target:nil,action:nil)
+    private let cleanupStrength = NSSlider(value:65,minValue:1,maxValue:100,target:nil,action:nil)
+    private let sizeTitle = NSTextField(labelWithString:""), strengthTitle = NSTextField(labelWithString:"")
+    var cleanupVisible:Bool {!cleanupStrip.isHidden}
+    private let fold = NSButton()
+    private var sources = [NSButton]()
+    private let adjust = NSButton(), regenerate = NSButton()
+    private let modes = NSSegmentedControl(labels:[L10n.t("關節"),L10n.t("環繞鏡頭"),L10n.t("平移鏡頭"),L10n.t("光源")],
+                                            trackingMode:.selectOne,target:nil,action:nil)
+    private let joint = NSPopUpButton(frame:.zero,pullsDown:false)
+    private let subject = NSPopUpButton(frame:.zero,pullsDown:false)
+    private let caption = NSTextField(labelWithString:"")
+    private var nudgeLabels = [NSTextField]()
+    private var nudgeButtons = [NSButton]()
+    private var axisSteps = [Int]()
+    private var grip = NSButton(), lock = NSButton()
+    private let accept = NSButton(), cancel = NSButton(), more = NSButton()
+    private var constraint: NSLayoutConstraint?
+    private var visible = false
+    private weak var owner: Drawing?
+    private let accent = NSColor(srgbRed:0.55,green:0.88,blue:0.91,alpha:1)
+    private func button(_ b:NSButton, _ label:String, _ action:Int, on parent:NSView) {
+        b.title=label
+        b.toolTip=label
+        b.tag=action
+        b.bezelStyle = .rounded
+        b.font = .systemFont(ofSize:11,weight:.medium)
+        b.target=self
+        b.action = #selector(hit(_:))
+        parent.addSubview(b)
+    }
+    func install(_ host:Studio, in body:NSView, after tabs:NSView, shelf:NSView) {
+        self.host=host
+        let canvas=host.canvas
+        for v in [header,floating,controls] {
+            v.translatesAutoresizingMaskIntoConstraints=false
+            v.wantsLayer=true
+            v.layer?.backgroundColor=NSColor(srgbRed:0.15,green:0.16,blue:0.18,alpha:0.98).cgColor
+            v.layer?.cornerRadius=v===header ? 0:5
+            v.isHidden=true
+            body.addSubview(v)
+        }
+        let height=header.heightAnchor.constraint(equalToConstant:0)
+        constraint=height
+        NSLayoutConstraint.activate([
+            height,header.leadingAnchor.constraint(equalTo:canvas.leadingAnchor),
+            header.trailingAnchor.constraint(equalTo:canvas.trailingAnchor),
+            header.topAnchor.constraint(equalTo:tabs.bottomAnchor),
+            canvas.topAnchor.constraint(equalTo:header.bottomAnchor),
+            floating.centerXAnchor.constraint(equalTo:canvas.centerXAnchor),
+            floating.bottomAnchor.constraint(equalTo:canvas.bottomAnchor,constant:-6),
+            floating.widthAnchor.constraint(lessThanOrEqualTo:canvas.widthAnchor,constant:-8),
+            floating.widthAnchor.constraint(lessThanOrEqualToConstant:610),
+            floating.heightAnchor.constraint(equalToConstant:62),
+            controls.widthAnchor.constraint(equalTo:shelf.widthAnchor),
+            controls.heightAnchor.constraint(equalToConstant:249),
+            controls.bottomAnchor.constraint(equalTo:shelf.bottomAnchor),
+            controls.leadingAnchor.constraint(equalTo:shelf.leadingAnchor)
+        ])
+        let grow=floating.widthAnchor.constraint(equalToConstant:610)
+        grow.priority = .defaultHigh
+        grow.isActive=true
+        button(fold,"",0,on:header)
+        prompt.font = .systemFont(ofSize:13)
+        prompt.placeholderString=L10n.t("描述你想畫的畫面…")
+        prompt.target=self;prompt.action = #selector(hit(_:));prompt.tag=30
+        header.addSubview(prompt)
+        button(adjust,L10n.t("調整目前人偶"),1,on:header)
+        button(regenerate,L10n.t("重新生成"),2,on:header)
+        regenerate.contentTintColor=accent
+        quantity.addItems(withTitles:[L10n.t("三張"),L10n.t("四張")])
+        quantity.font = .systemFont(ofSize:11)
+        header.addSubview(quantity)
+        for (i,k) in ["＋ 3D 人偶","照片姿勢","明暗小稿","參考圖片"].enumerated() {
+            let b=NSButton()
+            button(b,L10n.t(k),i+3,on:header)
+            sources.append(b)
+        }
+        header.addSubview(cleanupStrip)
+        cleanupStrip.isHidden=true
+        button(smart,L10n.t("返回畫筆"),50,on:cleanupStrip)
+        for (slider,title,op,key) in [(cleanupSize,sizeTitle,379,"修線筆徑"),(cleanupStrength,strengthTitle,392,"局部強度")] {
+            slider.target=self;slider.action = #selector(hit(_:));slider.tag=op
+            slider.isContinuous=true
+            slider.controlSize = .small
+            slider.toolTip=L10n.t(key)
+            slider.setAccessibilityLabel(L10n.t(key))
+            title.font = .systemFont(ofSize:11,weight:.medium)
+            title.lineBreakMode = .byTruncatingTail
+            cleanupStrip.addSubview(slider);cleanupStrip.addSubview(title)
+        }
+        modes.target=self;modes.action = #selector(hit(_:));modes.tag=7
+        modes.font = .systemFont(ofSize:11);floating.addSubview(modes)
+        button(accept,L10n.t("回到畫筆"),8,on:floating)
+        accept.contentTintColor=accent
+        button(cancel,L10n.t("取消"),9,on:floating)
+        button(more,L10n.t("進階編輯"),10,on:floating)
+        subject.tag=11;joint.tag=12
+        for menu in [subject,joint] {
+            menu.target=self;menu.action = #selector(hit(_:));menu.font = .systemFont(ofSize:12)
+            controls.addSubview(menu)
+        }
+        joint.addItems(withTitles:PoseRunner.choices(730))
+        caption.font = .systemFont(ofSize:12,weight:.semibold)
+        caption.textColor=accent;controls.addSubview(caption)
+        for i in 0..<4 {
+            let label=NSTextField(labelWithString:"")
+            label.font = .monospacedDigitSystemFont(ofSize:11,weight:.regular)
+            label.lineBreakMode = .byTruncatingTail
+            controls.addSubview(label)
+            nudgeLabels.append(label)
+            for j in 0..<2 {
+                let b=NSButton()
+                button(b,j==0 ? "−":"＋",40+i*2+j,on:controls)
+                b.isContinuous=true
+                nudgeButtons.append(b)
+            }
+        }
+        button(lock,L10n.t("只保留此部位可動"),13,on:controls)
+        button(grip,L10n.t("解除手腳鎖定"),14,on:controls)
+        canvas.rigChanged = { [weak self, weak host] in self?.updateRig();host?.rigHistoryChanged() }
+        canvas.cancelRig = { [weak host] in _ = host?.leaveRig(false) }
+    }
+    private func box(_ v:NSView,_ x:CGFloat,_ y:CGFloat,_ width:CGFloat,_ h:CGFloat=24){
+        v.frame=NSRect(x:x,y:y,width:max(0,width),height:h)
+    }
+    func arrange() {
+        let width=header.bounds.width
+        if cleanupVisible {
+            cleanupStrip.frame=header.bounds
+            let mainWidth=min(158,width*0.32)
+            let segment=min(236,max(0,(width-mainWidth-32)/2))
+            box(smart,4,16,mainWidth)
+            for (i,slider) in [cleanupSize,cleanupStrength].enumerated() {
+                let x = mainWidth+10+CGFloat(i)*(segment+10)
+                box(i==0 ? sizeTitle:strengthTitle,x+2,29,segment-4,17)
+                box(slider,x,6,segment,20)
+            }
+            return
+        }
+        let compact=width<560
+        let y:CGFloat=30
+        box(fold,1,y,28)
+        let a:CGFloat=compact ? 99:135
+        let b:CGFloat=compact ? 89:113
+        let n:CGFloat=compact ? 65:83
+        box(regenerate,width-b-4,y,b)
+        box(adjust,width-b-a-5,y,a)
+        box(quantity,width-b-a-n-7,y,n)
+        box(prompt,31,y+1,width-b-a-n-42,22)
+        let cell=(width-8)/4
+        for (i,v) in sources.enumerated(){box(v,4+CGFloat(i)*cell,2,cell)}
+        let fw=floating.bounds.width
+        // Reserve a complete row for camera modes so the localized action
+        // buttons keep their full intrinsic title widths on narrow canvases.
+        box(modes,5,33,fw-10)
+        let close=max(88,ceil(cancel.intrinsicContentSize.width)+6)
+        let next=max(106,ceil(accept.intrinsicContentSize.width)+6)
+        let available=fw-close-next-14
+        more.title=L10n.t("進階編輯")
+        if available < more.intrinsicContentSize.width {more.title="…"}
+        box(cancel,fw-close-4,4,close)
+        box(accept,fw-close-next-6,4,next)
+        box(more,4,4,min(available,max(105,ceil(more.intrinsicContentSize.width)+6)))
+        let cw=controls.bounds.width
+        box(subject,6,217,cw-12)
+        box(joint,6,190,cw-12)
+        box(caption,10,166,cw-20,18)
+        for i in 0..<4 {
+            let y=CGFloat(136-i*26)
+            box(nudgeLabels[i],10,y+2,cw-83,20)
+            box(nudgeButtons[i*2],cw-70,y,31)
+            box(nudgeButtons[i*2+1],cw-38,y,31)
+        }
+        box(lock,6,30,cw-12)
+        box(grip,6,4,cw-12)
+    }
+    var hasCompositionControls:Bool {
+        sources.count==4 && sources.allSatisfy{!$0.isHidden} && !prompt.isHidden &&
+            !adjust.isHidden && !regenerate.isHidden && !quantity.isHidden
+    }
+    var cancelFits:Bool {
+        !floating.isHidden && cancel.frame.width >= cancel.intrinsicContentSize.width &&
+            cancel.frame.minX >= accept.frame.maxX && cancel.frame.maxX <= floating.bounds.width
+    }
+    func syncCleanup() {
+        guard cleanupVisible,let host else {return}
+        let d=host.activeDrawing
+        smart.contentTintColor = host.canvas.tool == .smartCleanup ? accent:nil
+        smart.toolTip=L10n.t("返回畫筆")
+        cleanupSize.integerValue=d.info(379)
+        cleanupStrength.integerValue=d.info(392)
+        sizeTitle.stringValue=L10n.t("修線筆徑")+"  \(cleanupSize.integerValue) px"
+        strengthTitle.stringValue=L10n.t("局部強度")+"  \(cleanupStrength.integerValue)%"
+        sizeTitle.toolTip=sizeTitle.stringValue
+        strengthTitle.toolTip=strengthTitle.stringValue
+    }
+    func update(_ show:Bool, shelfVisible:Bool,cleanup:Bool){
+        guard let host else {return}
+        let doc=host.activeDrawing
+        if owner !== doc {
+            owner=doc;prompt.stringValue=""
+        }
+        let rig=host.canvas.editingRig
+        let cleaning=cleanup && !rig
+        cleanupStrip.isHidden = !cleaning
+        fold.isHidden=cleaning
+        visible=show || rig || cleaning
+        let h: CGFloat=visible ? 56:0
+        let needsLayout=constraint?.constant != h
+        constraint?.constant=h
+        header.isHidden = !visible
+        floating.isHidden = !rig
+        controls.isHidden = !rig || !shelfVisible
+        fold.title="×"
+        fold.toolTip=L10n.t("關閉")
+        fold.isHidden=rig || cleaning
+        for b in sources {b.isHidden=false;b.isEnabled = !rig}
+        if let first=sources.first {
+            first.contentTintColor=accent
+            first.isEnabled=true
+            first.title=L10n.t(rig ? "新增人偶":"＋ 3D 人偶")
+            first.toolTip=first.title
+        }
+        for v in [adjust,quantity,prompt,regenerate] as [NSView] {v.isHidden=false}
+        adjust.isEnabled=rig || doc.info(1661) != 0
+        if cleaning {
+            for v in header.subviews where v !== cleanupStrip {v.isHidden=true}
+            syncCleanup()
+        }
+        if needsLayout {host.editorWindow.contentView?.layoutSubtreeIfNeeded()}
+        arrange()
+        if rig {updateRig()}
+    }
+    func updateRig() {
+        guard let host,host.canvas.editingRig else {return}
+        let d=host.activeDrawing
+        let count=d.info(707)
+        if subject.numberOfItems != count {
+            subject.removeAllItems()
+            for i in 0..<count {subject.addItem(withTitle:L10n.t("人偶")+"  \(i+1) / \(count)")}
+        }
+        if (0..<count).contains(d.info(706)) {subject.selectItem(at:d.info(706))}
+        subject.isEnabled=count>1
+        let index=d.info(730)
+        if (0..<joint.numberOfItems).contains(index) {joint.selectItem(at:index)}
+        let camera=d.info(709)
+        modes.selectedSegment=camera
+        let part=limb(index)
+        var names=["X","Y","Z"]
+        axisSteps=[5,5,5]
+        var ops=[731,732,733]
+        caption.stringValue=joint.title
+        if camera==3 {
+            caption.stringValue=L10n.t("光源")
+            names=[L10n.t("光源強度"),L10n.t("環境光"),L10n.t("冷暖")]
+            ops=[716,717,718]
+        }else if camera>0 {
+            caption.stringValue=L10n.t("鏡頭")
+            names=[L10n.t("水平旋轉"),L10n.t("俯仰"),L10n.t("距離"),L10n.t("視角")]
+            ops=[710,711,712,713];axisSteps=[5,5,8,2]
+        }else if let p=part{
+            names.append(L10n.t("俯仰"))
+            ops=(0..<4).map{760+p*6+$0}
+            axisSteps.append(5)
+        }else if index==3{
+            names=[L10n.t("轉頭"),L10n.t("臉寬"),L10n.t("臉長")]
+            ops=[739,800,801]
+        }
+        axisOps=ops
+        for i in 0..<4{
+            nudgeLabels[i].isHidden=i>=ops.count
+            for j in 0...1{nudgeButtons[i*2+j].isHidden=i>=ops.count}
+            if i<ops.count {
+                let val=Int(Int32(bitPattern:iw_info(d.paletteSession,UInt32(ops[i]))))
+                nudgeLabels[i].stringValue=names[i]+"   \(val)"
+            }
+        }
+        lock.isHidden=part==nil || camera != 0
+        grip.isHidden=camera != 0
+    }
+    private var axisOps=[Int]()
+    private func limb(_ index:Int) -> Int? {
+        PoseRunner.limbJoints.firstIndex(where: { index == $0 || index == $0+1 })
+    }
+    @objc private func hit(_ b:NSControl) {
+        guard let host,!host.canvas.interacting else {return}
+        let d=host.activeDrawing
+        var op=0,arg=0
+        switch b.tag {
+        case 50:host.chooseWorkspaceTool(0);return
+        case 379,392:host.setCleanupValue(UInt32(b.tag),b.integerValue);return
+        case 0:host.closeComposition();return
+        case 1:host.adjustFigure(prompt.stringValue);return
+        case 2:MacTools.regenerate(host,phrase:prompt.stringValue,count:quantity.indexOfSelectedItem==1 ? 4:3);return
+        case 3:
+            if host.canvas.editingRig {op=707}
+            else {host.openRig(false);return}
+        case 4:MacFiles.photoPose(host);return
+        case 5:MacTools.values(host);return
+        case 6:MacFiles.place(host);return
+        case 7:op=709;arg=modes.selectedSegment
+        case 8:host.leaveRig(true);return
+        case 9:host.leaveRig(false);return
+        case 10:host.advancedFigure();return
+        case 11:op=706;arg=subject.indexOfSelectedItem
+        case 12:op=730;arg=joint.indexOfSelectedItem;_ = iw_action(d.paletteSession,709,0)
+        case 13:guard let part=limb(d.info(730)) else {return};op=751;arg=part
+        case 14:op=752
+        case 30:
+            if host.canvas.editingRig {host.adjustFigure(prompt.stringValue)}
+            else if !adjust.isEnabled {MacTools.regenerate(host,phrase:prompt.stringValue,count:quantity.indexOfSelectedItem==1 ? 4:3)}
+            else {host.editorWindow.makeFirstResponder(adjust)}
+            return
+        case 40...47:
+            let i=(b.tag-40)/2
+            guard axisOps.indices.contains(i),axisSteps.indices.contains(i) else {return}
+            op=axisOps[i]
+            arg=(b.tag%2==0 ? -1:1)*axisSteps[i]
+            if !(731...733).contains(op) && !(760...783).contains(op) {
+                arg+=Int(Int32(bitPattern:iw_info(d.paletteSession,UInt32(op))))
+                if op==710 {arg=(arg+360)%360}
+                if let range=PoseRunner.range(UInt32(op)) {arg=min(range.upperBound,max(range.lowerBound,arg))}
+            }
+        default:return
+        }
+        if !iw_action(d.paletteSession,UInt32(op),Int32(arg)) {NSSound.beep()}
+        host.editorWindow.invalidateCursorRects(for:host.canvas)
+        host.canvas.redrawRig()
+        host.editorWindow.makeFirstResponder(host.canvas)
     }
 }

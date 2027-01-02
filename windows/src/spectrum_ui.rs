@@ -16,6 +16,7 @@ mod theory;
 pub(crate) use settings::settings_name;
 pub(crate) use theory::{Lighting, Model};
 
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Options {
@@ -75,6 +76,7 @@ pub enum Control {
     Harmony,
     Dots,
     Glaze,
+    GlazePen,
     Chip(usize),
 }
 use Control::*;
@@ -218,8 +220,19 @@ impl App {
             let n = circle.right - circle.left;
             put(circle.left, circle.top, n, n, Wheel);
         }
-        let lead = (w / 3).clamp(40, 54);
+        let wanted = match self.work.lang() {
+            Lang::Zh | Lang::ZhHans => 54,
+            Lang::Ja => 94,
+            Lang::Ko => 86,
+            _ => 80,
+        };
+        let lead = wanted.min((w - 86).max(38));
+        // Put the paint pair beside the first two rows, outside the disc.
+        // The top square wins hit testing where the two overlap.
+        let pair = rows >= 2 && w >= 126;
+        let inset = if pair { 38 } else { 0 };
         if rows > 0 {
+            let (x, w) = (x + inset, w - inset);
             let tab = ((w - 36) / 3).clamp(14, 27);
             for (i, control) in [Lock, ChromaLock, HueLock].into_iter().enumerate() {
                 put(x + i as i32 * tab, frame, tab - 2, row, control);
@@ -227,6 +240,7 @@ impl App {
             put(x + 3 * tab, frame, w - 3 * tab, row, Light);
         }
         if rows > 1 {
+            let (x, w) = (x + inset, w - inset);
             let split = w * 39 / 100;
             let compare = w * 71 / 100;
             put(
@@ -246,24 +260,34 @@ impl App {
             put(x + compare, frame + step, w - compare, row, Compare);
         }
         if rows > 2 {
-            put(
-                x,
-                frame + step * 2,
-                if o.glaze { lead } else { w },
-                row,
-                Glaze,
-            );
+            let y = frame + step * 2;
+            let fold = (w / 9).clamp(15, 22);
+            let pen = if o.glaze { lead } else { w - fold - 2 };
+            put(x, y, pen, row, GlazePen);
+            put(x + w - fold, y, fold, row, Glaze);
             if o.glaze {
-                let width = w - lead - 2;
+                let width = w - lead - fold - 3;
                 for i in 0..5 {
                     let a = x + lead + 2 + i * width / 5;
                     let b = x + lead + 2 + (i + 1) * width / 5;
-                    put(a, frame + step * 2, b - a - 1, row, Chip(i as usize));
+                    put(a, y, b - a - 1, row, Chip(i as usize));
                 }
             }
         }
+        if pair {
+            let side = (step - 4).clamp(18, 22);
+            let front = rect(x, frame, side, side);
+            v.push((front, Click::Cmd("wheel.foreground")));
+            v.push((paired_background(front), Click::Cmd("wheel.background")));
+            v.push((rect(x, frame + 2 * step - 14, 34, 13), Click::Cmd("wheel.transparent")));
+        }
         lab
     }
+}
+
+pub(crate) fn paired_background(front: RECT) -> RECT {
+    let side = front.right - front.left;
+    rect(front.left + 34 - side, front.top + side / 2, side, side)
 }
 fn harmony(l: Lang, i: u8) -> &'static str {
     tr(
@@ -554,7 +578,45 @@ impl Control {
                     ],
                 ),
             ),
-            Glaze | Chip(_) => (
+            GlazePen => (
+                tr(
+                    l,
+                    [
+                        "藏色筆",
+                        "藏色笔",
+                        "明度固定ブラシ",
+                        "Value glaze",
+                        "명도 유지 붓",
+                    ],
+                ),
+                tr(
+                    l,
+                    [
+                        "切換至藏色筆，保留目前筆色。",
+                        "切换到藏色笔，保留当前颜色。",
+                        "描画色を変えずに明度固定ブラシを選択します。",
+                        "Select the glaze brush without changing the current color.",
+                        "현재 색을 유지한 채 명도 유지 붓을 선택합니다.",
+                    ],
+                ),
+            ),
+            Glaze => (
+                tr(
+                    l,
+                    ["藏色", "藏色", "色の変化", "Colour variations", "색 변주"],
+                ),
+                tr(
+                    l,
+                    [
+                        "顯示或收合五格藏色。",
+                        "显示或收起五格藏色。",
+                        "5色の表示を切り替えます。",
+                        "Show or hide the five swatches.",
+                        "다섯 색 견본을 표시하거나 접습니다.",
+                    ],
+                ),
+            ),
+            Chip(_) => (
                 tr(
                     l,
                     ["藏色", "藏色", "色の変化", "Colour variations", "색 변주"],

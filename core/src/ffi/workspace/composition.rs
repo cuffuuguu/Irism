@@ -6,7 +6,7 @@ use crate::workbench::pose::light;
 use crate::workbench::pose::{self as controller, Job};
 use crate::*;
 
-const EDGE: usize = 256;
+const EDGE: usize = 512;
 const INSERT_PIXELS: usize = 8 * 1024 * 1024;
 
 type PageKey = (u128, usize, usize, usize);
@@ -14,6 +14,7 @@ type PageKey = (u128, usize, usize, usize);
 #[derive(Default)]
 pub(super) struct State {
     cards: Vec<Card>,
+    sheet: Option<ValueSheet>,
     pub(super) pending: Option<(String, reference::Hypotheses)>,
     used_model: bool,
     job: Option<Job>,
@@ -28,6 +29,200 @@ struct Card {
     size: [usize; 2],
     pixels: Vec<u8>,
     values: ValueBlocks,
+}
+
+impl State {
+    fn count(&self) -> usize {
+        self.sheet.as_ref().map_or(0, ValueSheet::count)
+    }
+    fn standalone(&self) -> u32 {
+        if !self.cards.is_empty() {
+            return 0;
+        }
+        match self.sheet.as_ref().map(ValueSheet::source) {
+            Some(StudySource::Artwork) => 1,
+            Some(StudySource::Blank) => 2,
+            _ => 0,
+        }
+    }
+    fn offer(&mut self, cards: Vec<Card>, d: &Snapshot) {
+        self.sheet = cards.first().map(|first| {
+            ValueSheet::proposals(
+                d,
+                first.size,
+                cards.iter().map(|c| (c.pixels.as_slice(), c.values)),
+            )
+        });
+        self.cards = cards;
+        self.selected = 0;
+    }
+    fn values(&mut self, op: u32, arg: i32) -> bool {
+        let i = self.selected;
+        let Some(sheet) = self.sheet.as_mut() else {
+            return false;
+        };
+        if i >= sheet.count() {
+            return false;
+        }
+        match op {
+            443 | 444 | 445 => {
+                let mut map = sheet.card(i).map;
+                if op == 445 {
+                    let art = sheet.card(i).original();
+                    let mut auto = match arg {
+                        0 | 1 => ValueBlocks::auto(3, art, arg == 1),
+                        2 => ValueBlocks::proportions(art, 0.55, 0.08),
+                        3 => ValueBlocks::proportions(art, 0.14, 0.48),
+                        _ => return false,
+                    };
+                    if arg != 1 {
+                        auto.colours = ValueBlocks::new(3).colours;
+                    }
+                    map = auto;
+                } else if let Ok(cut) = u8::try_from(arg) {
+                    map.cuts[(op - 443) as usize] = cut;
+                } else {
+                    return false;
+                }
+                if !map.valid() || !sheet.begin(i) {
+                    return false;
+                }
+                let ok = sheet.update_map(map);
+                sheet.end(ok);
+                if ok {
+                    self.mode = 2;
+                }
+                ok
+            }
+            446 | 447 => {
+                if let Some(index) = sheet.history(op == 447) {
+                    self.selected = index;
+                    self.mode = 2;
+                    true
+                } else {
+                    false
+                }
+            }
+            448 => sheet.clear_marks(i),
+            449 => sheet.copy_paint(i, arg as usize),
+            _ => false,
+        }
+    }
+    fn study_info(&self, op: u32) -> u32 {
+        let Some(sheet) = self.sheet.as_ref() else {
+            return 0;
+        };
+        let i = self.selected;
+        if i >= sheet.count() {
+            return 0;
+        }
+        match op {
+            443 | 444 => sheet.card(i).map.cuts[(op - 443) as usize] as u32,
+            446 | 447 => sheet.can_traverse(op == 447) as u32,
+            448 => sheet.edited() as u32,
+            450..=453 if ((op - 450) as usize) < sheet.count() => {
+                let a = sheet.areas((op - 450) as usize);
+                let low = (a[0] * 100.).round() as u32;
+                let high = ((a[2] * 100.).round() as u32).min(100 - low);
+                low | ((100 - low - high) << 8) | (high << 16)
+            }
+            454 => sheet.size()[0] as u32,
+            455 => sheet.size()[1] as u32,
+            _ => 0,
+        }
+    }
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn iw_value_mark(
+    p: *mut Session,
+    tool: u32,
+    tone: u32,
+    diameter: f32,
+    xy: *const f32,
+    count: usize,
+) -> bool {
+    let Some(s) = (unsafe { p.as_mut() }) else {
+        return false;
+    };
+    if xy.is_null()
+        || !(1..=8192).contains(&count)
+        || tone > 2
+        || !(1.0..=256.0).contains(&diameter)
+        || s.workspace.busy()
+        || s.engine.is_drawing()
+        || s.contact.active().is_some()
+        || s.workspace.composition.page != Some(key(&s.engine))
+    {
+        return false;
+    }
+    let points = unsafe { std::slice::from_raw_parts(xy.cast::<[f32; 2]>(), count) };
+    paint_study(
+        &mut s.workspace.composition,
+        tool,
+        tone as u8,
+        diameter,
+        points,
+    )
+}
+fn paint_study(state: &mut State, tool: u32, tone: u8, diameter: f32, points: &[[f32; 2]]) -> bool {
+    let mode = match tool {
+        0 => BlockTool::Brush,
+        1 if points.len() >= 3 => BlockTool::Lasso,
+        2 => BlockTool::Bucket,
+        3 => BlockTool::Restore,
+        _ => return false,
+    };
+    if points.iter().flatten().any(|p| !(0.0..=1.0).contains(p)) {
+        return false;
+    }
+    let Some(sheet) = state.sheet.as_mut() else {
+        return false;
+    };
+    let [w, h] = sheet.size();
+    let convert = |&[x, y]: &[f32; 2]| {
+        [
+            (x * w as f32).min(w as f32 - 0.001),
+            (y * h as f32).min(h as f32 - 0.001),
+        ]
+    };
+    let mut path: Vec<[f32; 2]> = Vec::new();
+    if path.try_reserve_exact(points.len()).is_err() {
+        return false;
+    }
+    let mut effort = 0.0;
+    let radius = diameter * 0.5;
+    for step in points.iter().map(convert) {
+        if let Some(p) = path.last() {
+            let dx = (p[0] - step[0]).abs();
+            let dy = (p[1] - step[1]).abs();
+            if dx + dy < 0.25 {
+                continue;
+            }
+            effort += (dx + diameter + 1.) * (dy + diameter + 1.);
+        }
+        path.push(step);
+        if mode == BlockTool::Bucket {
+            break;
+        }
+    }
+    if (mode == BlockTool::Lasso && path.len() < 3)
+        || effort > 130_000_000.
+        || !sheet.begin(state.selected)
+    {
+        return false;
+    }
+    if mode == BlockTool::Lasso {
+        sheet.close_lasso(&path, tone);
+    } else {
+        let mut previous = path[0];
+        for p in path {
+            sheet.mark(mode, p, previous, radius, tone);
+            previous = p;
+        }
+    }
+    sheet.end(true);
+    state.mode = 2;
+    true
 }
 
 fn key(e: &Engine) -> PageKey {
@@ -207,7 +402,12 @@ fn sample(pixels: &[u8], sw: usize, sh: usize, x: f32, y: f32) -> [u8; 4] {
     out
 }
 
-fn rendered(d: &Snapshot, scene: &Scene, values: Option<ValueBlocks>) -> Option<Ink> {
+fn rendered(
+    d: &Snapshot,
+    scene: &Scene,
+    values: Option<ValueBlocks>,
+    marks: Option<(&ValueSheet, usize)>,
+) -> Option<Ink> {
     let (w, h) = (d.width(), d.height());
     let [sw, sh] = raster_size(w, h);
     // Use the exact integer render gate on these unregistered scenes. If the
@@ -222,6 +422,9 @@ fn rendered(d: &Snapshot, scene: &Scene, values: Option<ValueBlocks>) -> Option<
     }
     if scene.figures_only && sw <= w {
         coverage(&mut pixels, sw, sh);
+    }
+    if let Some((sheet, i)) = marks {
+        sheet.overlay_study(i, &mut pixels, sw, sh);
     }
     if !d.rgb_profile.is_empty() {
         Convert::new(&[], false, &d.rgb_profile, false, d.settings.intent)
@@ -251,14 +454,70 @@ fn rendered(d: &Snapshot, scene: &Scene, values: Option<ValueBlocks>) -> Option<
     (!ink.is_empty()).then_some(ink)
 }
 
-fn insert(e: &mut Engine, card: &Card, label: &str, guide: bool) -> bool {
+fn insert(
+    e: &mut Engine,
+    card: &Card,
+    label: &str,
+    guide: bool,
+    marks: Option<(&ValueSheet, usize)>,
+) -> bool {
     let d = e.doc();
-    if !guide && d.width().max(d.height()) <= 1536 {
-        return e.add_scene(label, card.scene.clone(), 220).is_some();
-    }
-    let Some(tiles) = rendered(d, &card.scene, guide.then_some(card.values)) else {
+    let pixels = if !guide && d.width().max(d.height()) <= 1536 {
+        reference::figure_pixels(&card.scene, d)
+    } else {
+        rendered(
+            d,
+            &card.scene,
+            guide.then_some(marks.map(|(s, i)| s.card(i).map).unwrap_or(card.values)),
+            marks,
+        )
+    };
+    let Some(tiles) = pixels else {
         return false;
     };
+    place(e, tiles, label, (!guide).then_some(&card.scene))
+}
+
+// Use the value sheet's tile renderer so large sketches do not require a
+// second full-size buffer. The chosen card is inserted below the drawing.
+fn insert_study(e: &mut Engine, sheet: &ValueSheet, index: usize) -> bool {
+    let d = e.doc();
+    if index >= sheet.count()
+        || e.target() != Target::Pixels
+        || !sheet.current_for(d)
+        || d.total_tiles().saturating_add(d.span()) > e.allocation_limit()
+    {
+        return false;
+    }
+    let convert = if d.rgb_profile.is_empty() {
+        None
+    } else {
+        let Ok(op) = Convert::new(&[], false, &d.rgb_profile, false, d.settings.intent) else {
+            return false;
+        };
+        Some(op)
+    };
+    let Some(tiles) = sheet.raster(index, d.width(), d.height(), convert.as_ref()) else {
+        return false;
+    };
+    let suffix = (b'A' + index as u8) as char;
+    place(e, tiles, &format!("Value · {suffix}"), None)
+}
+
+fn place(e: &mut Engine, tiles: Ink, label: &str, scene: Option<&Scene>) -> bool {
+    let d = e.doc();
+    let limit = if cfg!(target_os = "android") {
+        super::limits::mobile().layers
+    } else {
+        MAX_LAYERS
+    };
+    if d.layer_count() >= limit || !d.parent_unlocked(d.active()) {
+        return false;
+    }
+    let previous = scene
+        .and_then(|_| super::figure::current_scene(d))
+        .and_then(|id| d.find(id))
+        .filter(|&i| d.editable(i) && d.visible(i) && d.layers[i].role == Role::Reference);
     e.edit(|s| {
         let p = &mut s.page;
         let Some(i) = p.below_clip_chain(p.active) else {
@@ -267,17 +526,20 @@ fn insert(e: &mut Engine, card: &Card, label: &str, guide: bool) -> bool {
         let mut layer = p.fresh(label);
         layer.parent = p.current().parent;
         layer.tiles = tiles;
-        if guide {
-            layer.role = Role::Guide;
-        } else {
+        if let Some(scene) = scene {
+            if let Some(old) = previous {
+                p.layers[old].hidden = true;
+            }
             layer.role = Role::Reference;
             layer.kind = Kind::Scene;
             layer.opacity = 220;
-            std::sync::Arc::make_mut(&mut layer.extra).scene = Some(card.scene.clone());
+            std::sync::Arc::make_mut(&mut layer.extra).scene = Some(scene.clone());
+        } else {
+            layer.role = Role::Guide;
         }
         p.layers.insert(i, layer);
         p.active += 1;
-        true
+        super::figure::paint_above(s, i) && s.layer_count() <= limit
     })
 }
 
@@ -286,7 +548,7 @@ fn edit_reference(e: &mut Engine, text: &str) -> bool {
         return false;
     }
     let d = e.doc();
-    let Some(row) = controller::existing(d).and_then(|id| d.find(id)) else {
+    let Some(row) = super::figure::current_scene(d).and_then(|id| d.find(id)) else {
         return false;
     };
     let layer = &d.layers[row];
@@ -306,7 +568,7 @@ fn edit_reference(e: &mut Engine, text: &str) -> bool {
     if d.width().max(d.height()) <= 1536 || scene.registration.is_some() {
         return e.edit_scene(id, change.edit);
     }
-    let Some(tiles) = rendered(d, &change.preview, None) else {
+    let Some(tiles) = rendered(d, &change.preview, None, None) else {
         return false;
     };
     e.edit(|s| {
@@ -331,6 +593,20 @@ pub(super) fn action(s: &mut Session, op: u32, arg: i32, text: &str) -> bool {
     let page = key(&s.engine);
     let state = &mut s.workspace.composition;
     match (op, arg) {
+        (456, 0 | 1) => {
+            let Some(sheet) = ValueSheet::draft(s.engine.doc(), arg == 1, EDGE) else {
+                return false;
+            };
+            *state = State {
+                sheet: Some(sheet),
+                mode: 2,
+                page: Some(page),
+                seed: state.seed,
+                ..Default::default()
+            };
+            return true;
+        }
+        (443..=449, _) if state.page == Some(page) => return state.values(op, arg),
         (439, 3 | 4) => {
             let Some(job) = Job::begin(s.engine.doc(), arg, text) else {
                 return false;
@@ -351,7 +627,7 @@ pub(super) fn action(s: &mut Session, op: u32, arg: i32, text: &str) -> bool {
             // present, inference failed, or a prediction was unusable.
             return action(s, 430, job.count, &job.prompt);
         }
-        (442, 0..=3) if state.page == Some(page) && (arg as usize) < state.cards.len() => {
+        (442, 0..=3) if state.page == Some(page) && (arg as usize) < state.count() => {
             state.selected = arg as usize;
             return true;
         }
@@ -373,20 +649,18 @@ pub(super) fn action(s: &mut Session, op: u32, arg: i32, text: &str) -> bool {
             ) else {
                 return false;
             };
-            state.cards = cards;
+            state.offer(cards, s.engine.doc());
             state.used_model = used;
-            state.selected = 0;
+            state.mode = 0;
             state.seed = seed;
             state.page = Some(page);
             return true;
         }
         (434, 0) => {
-            state.used_model = false;
-            state.job = None;
-            state.selected = 0;
-            state.pending = None;
-            state.cards.clear();
-            state.page = None;
+            *state = State {
+                seed: state.seed,
+                ..Default::default()
+            };
             return true;
         }
         (435, 0..=3) => {
@@ -394,6 +668,12 @@ pub(super) fn action(s: &mut Session, op: u32, arg: i32, text: &str) -> bool {
             return true;
         }
         (437, 0) => return edit_reference(&mut s.engine, text.trim()),
+        (433, 0..=2) if state.page == Some(page) && state.standalone() != 0 => {
+            return state
+                .sheet
+                .as_ref()
+                .is_some_and(|sheet| insert_study(&mut s.engine, sheet, arg as usize));
+        }
         (431..=433 | 436, 0..=3) if state.page == Some(page) => (),
         _ => return false,
     }
@@ -415,9 +695,15 @@ pub(super) fn action(s: &mut Session, op: u32, arg: i32, text: &str) -> bool {
             }
             let suffix = (b'A' + index as u8) as char;
             if op == 431 {
-                insert(e, card, &format!("3D · {suffix}"), false)
+                insert(e, card, &format!("3D · {suffix}"), false, None)
             } else {
-                insert(e, card, &format!("Value · {suffix}"), true)
+                insert(
+                    e,
+                    card,
+                    &format!("Value · {suffix}"),
+                    true,
+                    state.sheet.as_ref().map(|s| (s, index)),
+                )
             }
         }
         432 => {
@@ -430,7 +716,7 @@ pub(super) fn action(s: &mut Session, op: u32, arg: i32, text: &str) -> bool {
             else {
                 return false;
             };
-            state.cards = cards;
+            state.offer(cards, s.engine.doc());
             state.selected = 0;
             true
         }
@@ -444,6 +730,9 @@ pub(super) fn action(s: &mut Session, op: u32, arg: i32, text: &str) -> bool {
             let Some(next) = Card::new(change.preview, page) else {
                 return false;
             };
+            if let Some(sheet) = state.sheet.as_mut() {
+                sheet.replace_proposal(index, &next.pixels, next.values);
+            }
             state.cards[index] = next;
             true
         }
@@ -454,7 +743,9 @@ pub(super) fn action(s: &mut Session, op: u32, arg: i32, text: &str) -> bool {
 pub(super) fn info(s: &Session, field: u32) -> u32 {
     let state = &s.workspace.composition;
     match field {
-        430 if state.page == Some(key(&s.engine)) => state.cards.len() as u32,
+        443..=455 if state.page == Some(key(&s.engine)) => state.study_info(field),
+        430 if state.page == Some(key(&s.engine)) => state.count() as u32,
+        456 if state.page == Some(key(&s.engine)) => state.standalone(),
         435 => state.mode,
         439 => state.job.as_ref().map_or(0, |job| job.ticket as u32),
         442 if state.page == Some(key(&s.engine)) => state.selected as u32,
@@ -478,10 +769,32 @@ pub(super) fn preview(
         return false;
     }
     let state = &s.workspace.composition;
-    let card = &state.cards[index as usize];
-    let source = card.image(state.mode);
-    let [sw, sh] = card.size;
-    let [w, h] = fit(card.size, width, height);
+    let Some(sheet) = state.sheet.as_ref() else {
+        return false;
+    };
+    let [sw, sh] = sheet.size();
+    let i = index as usize;
+    let source = if let Some(card) = state.cards.get(i) {
+        if state.mode == 2 {
+            let mut pixels = card.image(0);
+            sheet.card(i).map.apply(&mut pixels);
+            sheet.overlay_study(i, &mut pixels, sw, sh);
+            pixels
+        } else {
+            card.image(state.mode)
+        }
+    } else if state.mode == 2 {
+        sheet.rgba(i)
+    } else {
+        let mut pixels = sheet.card(i).original().to_vec();
+        match state.mode {
+            1 => ValueMode::Gray.apply(&mut pixels),
+            3 => ValueMode::Five.apply(&mut pixels),
+            _ => (),
+        }
+        pixels
+    };
+    let [w, h] = fit([sw, sh], width, height);
     rgba.fill(255);
     for y in 0..h {
         let sy = (2 * y + 1) * sh / (2 * h);

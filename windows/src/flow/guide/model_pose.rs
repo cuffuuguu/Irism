@@ -85,10 +85,6 @@ impl App {
             self.guide_scene(scene, existing.is_some(), &mut p)?
         };
         if changed {
-            if self.work.doc().workflow() == WorkflowKind::Illustration {
-                p.next = 1;
-                p.explicit = false;
-            }
             self.flow.guide.store(p);
             self.work.helpers = true;
             self.status = l

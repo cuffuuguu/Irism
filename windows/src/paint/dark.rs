@@ -218,6 +218,13 @@ unsafe fn brush_slider(a: &App, dc: HDC, r: RECT, kind: Slider) {
     let l = a.work.lang();
     let dyns = a.work.dynamics;
     let (name, f) = match kind {
+        Slider::Diameter if a.work.cleanup_brush_strength().is_some() => (
+            tr(l, ["筆徑", "笔径", "ブラシサイズ", "Size", "크기"]),
+            ((a.work.brush.diameter - 1.).max(0.) / 255.).sqrt(),
+        ),
+        Slider::Opacity if a.work.cleanup_brush_strength().is_some() => (
+            a.local_strength_title(), a.smart_strength() as f32 / 100.,
+        ),
         Slider::Diameter => (
             l.text("筆刷尺寸", "ブラシサイズ", "Size"),
             ((a.work.brush.diameter - 1.).max(0.) / 511.).sqrt(),
@@ -597,6 +604,7 @@ unsafe fn background(a: &App, dc: HDC, d: &Dock, z: Zone) {
         Pane::Layers if !a.history => {
             fill(dc, rect(x + 7, y + 112, w - 14, 1), RULE_DARK);
         }
+        Pane::Properties if a.inline_active() => a.paint_inline_properties(dc,r),
         Pane::Properties if a.work.tool.comic() => (),
         Pane::Properties if a.work.tool.selection() => {
             use selection_tools::controls as bar;
@@ -606,6 +614,9 @@ unsafe fn background(a: &App, dc: HDC, d: &Dock, z: Zone) {
             } else if !bar::visible(a) {
                 label(dc, bar::strip(r), LassoMode::Fill.title(a.work.lang()), INK, 13, false, true);
             }
+        }
+        Pane::Properties if a.work.cleanup_brush_strength().is_some() => {
+            label(dc, rect(x + 7, y + 24, w - 14, 33), a.local_cleanup_title(), ACTIVE, 13, true, true);
         }
         Pane::Properties if sampling::paint_source(dc, a, d.brush_preview()) => sampling::paint_details(dc, a, r),
         Pane::Properties => {
@@ -767,11 +778,14 @@ unsafe fn items(a: &App, dc: HDC, d: &Dock, elements: Vec<Element>, floating: bo
                     icon(dc, r, "star", if over { ACTIVE } else { DIM }, bg, 18)
                 } else if key == "flow" {
                     let bg = if over { HOVER } else { HEADER_BG };
-                    let name = tr(l, ["工作流程", "工作流程", "ワークフロー", "Workflow", "작업 흐름"]);
+                    let name = tr(l, ["工作區", "工作区", "ワークスペース", "Workspace", "작업 영역"]);
                     fill(dc, r, bg);
-                    icon(dc, rect(x, y, 23, hh), "workflow", DIM, bg, 17);
-                    label(dc, rect(x + 23, y, ww - 42, hh), name, INK, 12, false, true);
-                    icon(dc, rect(r.right - 19, y, 19, hh), "arrow", DIM, bg, 14);
+                    if ww < 88 {
+                        icon(dc, r, "workflow", DIM, bg, 17);
+                    } else {
+                        label(dc, rect(x, y, ww - 19, hh), name, INK, 12, false, true);
+                        icon(dc, rect(r.right - 19, y, 19, hh), "arrow", DIM, bg, 14);
+                    }
                 } else if y == 0 && !floating {
                     if over {
                         fill(dc, r, HOVER)
@@ -1020,6 +1034,12 @@ unsafe fn items(a: &App, dc: HDC, d: &Dock, elements: Vec<Element>, floating: bo
                 )
             }
             Click::Layer(i) => layer(a, dc, r, i, over),
+            Click::Cmd("desk.guide.toggle") if y == 1 && !floating => {
+                let on = a.guide_enabled();
+                let bg = if on { SELECT } else if over { HOVER } else { FIELD };
+                boxy(dc, r, bg, 4);
+                local_label(l, dc, r, a.composition_title(ww), if on { ACTIVE } else { INK }, 12, on, true);
+            }
             Click::Cmd(id) => {
                 if y == b && !floating {
                     continue;
@@ -1133,6 +1153,14 @@ unsafe fn items(a: &App, dc: HDC, d: &Dock, elements: Vec<Element>, floating: bo
                         label(dc, r, tr(l, ["＋  加入色板", "＋  添加颜色", "＋  色を登録",
                             "＋  Add colour", "＋  색상 등록"]), if over { INK } else { DIM }, 12, false, true)
                     }
+                    "wheel.foreground" => {
+                        let back = spectrum_ui::paired_background(r);
+                        let hot = !over && a.hover.is_some_and(|(x, y)| hit(back, x, y));
+                        device::chip(dc, back, hex(a.work.bg), &[STROKE, if hot { WHITE } else { DIM }]);
+                        let edge = if over { WHITE } else if a.transparent { DIM } else { ACTIVE };
+                        device::chip(dc, r, hex(a.work.brush.rgb), &[STROKE, edge]);
+                    }
+                    "wheel.background" => (),
                     "color.fg" if !(0..DK_RAIL).contains(&x) => {
                         let [_, sat, v] = rgb_hsv(a.work.brush.rgb);
                         label(
@@ -1155,7 +1183,7 @@ unsafe fn items(a: &App, dc: HDC, d: &Dock, elements: Vec<Element>, floating: bo
                         device::chip(dc, front, hex(a.work.brush.rgb), &[STROKE, edge]);
                     }
                     "color.bg" => (),
-                    "transparent" => {
+                    "transparent" | "wheel.transparent" => {
                         for x0 in 0..8 {
                             for y0 in 0..3 {
                                 fill(

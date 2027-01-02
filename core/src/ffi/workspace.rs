@@ -1,11 +1,9 @@
 //! Shared editor commands for the experimental native clients.
 use super::*;
 mod advanced;
-mod catalogs;
-mod navigation;
-mod recovery;
 mod assist;
 mod brushes;
+mod catalogs;
 mod colour;
 mod composition;
 mod diffusion;
@@ -20,13 +18,19 @@ mod layers;
 mod lettering;
 mod library;
 pub(super) mod limits;
+#[cfg(not(target_os = "android"))]
+mod native_file;
+mod navigation;
 mod output;
 mod panels;
 mod photo;
+pub(super) mod proof;
+mod recovery;
 mod render;
 mod rulers;
 mod semantic;
 mod shapes;
+mod stack;
 pub(super) mod vector;
 
 struct Gesture {
@@ -38,6 +42,7 @@ pub(super) struct Workspace {
     fill: fill::State,
     library: library::State,
     colour: colour::State,
+    proof: proof::Proof,
     rulers: rulers::State,
     brushes: brushes::Brushes,
     gesture: Option<Gesture>,
@@ -49,6 +54,7 @@ pub(super) struct Workspace {
     levels: [u8; 3],
     pub(super) vector: vector::State,
     clipboard: Option<crate::Clipboard>,
+    clip_profile: std::sync::Arc<Vec<u8>>,
     liquify: filters::LiquifySettings,
     shapes: shapes::Settings,
     assist: assist::Settings,
@@ -65,6 +71,7 @@ impl Default for Workspace {
             fill: Default::default(),
             library: Default::default(),
             colour: Default::default(),
+            proof: Default::default(),
             rulers: Default::default(),
             brushes: Default::default(),
             gesture: None,
@@ -76,6 +83,7 @@ impl Default for Workspace {
             levels: [42, 40, 28],
             vector: Default::default(),
             clipboard: Default::default(),
+            clip_profile: Default::default(),
             liquify: Default::default(),
             shapes: Default::default(),
             assist: Default::default(),
@@ -156,10 +164,18 @@ impl Session {
         if colour::info(self, 1420) != 0 && !(1420..=1429).contains(&op) {
             return false;
         }
-        if (700..=899).contains(&op) {
+        if matches!(op,700..=899|1660..=1699) {
             return figure::action(self, op, arg, text);
         }
         if figure::info(self, 700) != 0 {
+            // Fresh proposals leave the current draft alone until insertion succeeds.
+            if figure::info(self, 1660) != 0 && matches!(op,430..=436|438..=469) {
+                let applied = composition::action(self, op, arg, text);
+                if applied && matches!(op, 431 | 433) {
+                    figure::action(self, 703, 0, "");
+                }
+                return applied;
+            }
             return false;
         }
         match op {
@@ -168,6 +184,8 @@ impl Session {
             1300..=1399 => return library::action(self, op, arg, text),
             1400..=1499 => return colour::action(self, op, arg, text),
             1500..=1599 => return rulers::action(self, op, arg, text),
+            1600..=1649 => return stack::action(self, op, arg, text),
+            1650..=1659 => return proof::action(self, op, arg, text),
             900..=1099 => return brushes::action(self, op, arg, text),
             200..=259 => return layers::action(self, op, arg, text),
             260..=289 => return vector::action(self, op, arg, text),
@@ -185,7 +203,8 @@ impl Session {
                     return false;
                 }
                 let [r, g, b] = rgb(self.wheel.value(0));
-                return crate::workbench::commands::Command::Fill([r,g,b,255]).apply(&mut self.engine);
+                return crate::workbench::commands::Command::Fill([r, g, b, 255])
+                    .apply(&mut self.engine);
             }
             (40, 0..=3) => self.workspace.combine = arg as u32,
             (41, 0..=255) => self.workspace.tolerance = arg as u8,
@@ -306,12 +325,14 @@ unsafe extern "C" fn iw_info(ptr: *const Session, field: u32) -> u32 {
         400..=429 => brushes::info(s, field),
         430..=469 => composition::info(s, field),
         470..=489 => lettering::info(s, field),
-        700..=899 => figure::info(s, field),
+        700..=899 | 1660..=1699 => figure::info(s, field),
         1100..=1199 => geometry::info(s, field),
         1200..=1299 => fill::info(s, field),
         1300..=1399 => library::info(s, field),
         1400..=1499 => colour::info(s, field),
         1500..=1599 => rulers::info(s, field),
+        1600..=1649 => stack::info(s, field),
+        1650..=1659 => proof::info(s, field),
         30 => edit::info(&s.engine, 15),
         900..=1099 => brushes::info(s, field),
         499 => u32::from(cfg!(feature = "clip-interop")),
@@ -326,7 +347,9 @@ unsafe extern "C" fn iw_info(ptr: *const Session, field: u32) -> u32 {
         40 => w.combine,
         41 => w.tolerance.into(),
         42 => w.source,
-        43 | 44 => w.controls[(field - 43) as usize].try_into().unwrap_or_else(|_|crate::workbench::brush::default_info(field)),
+        43 | 44 => w.controls[(field - 43) as usize]
+            .try_into()
+            .unwrap_or_else(|_| crate::workbench::brush::default_info(field)),
         50 | 51 => w.lights[(field - 50) as usize],
         52..=54 => w.levels[(field - 52) as usize].into(),
         60..=63 => pack(s.palette()[(field - 60) as usize]),
@@ -383,7 +406,21 @@ unsafe extern "C" fn iw_layer_state(ptr: *const Session, index: u32) -> u32 {
         | (l.clip as u32) << 4
         | ((l.kind == Kind::Group) as u32) << 5
         | ((l.kind == Kind::Vector) as u32) << 6
+        | (s.engine.layer_selected(index as usize) as u32) << 7
         | (l.opacity as u32) << 8
+        | (crate::LAYER_COLORS
+            .iter()
+            .position(|c| *c == l.palette_color)
+            .unwrap_or_default() as u32)
+            << 16
+        | (l.mask as u32) << 20
+        | (l.position_locked as u32) << 21
+        | (s.engine
+            .doc()
+            .layer_style(index as usize)
+            .is_some_and(|v| v.enabled()) as u32)
+            << 22
+        | ((l.role == crate::Role::Guide) as u32) << 23
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn iw_layer_name(

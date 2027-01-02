@@ -16,7 +16,7 @@ struct IrismMac {
         }
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
-        guard let doc = Drawing.blank(2048, 2048, 12) else { exit(1) }
+        guard let doc = Drawing.blank(1800, 1800, 1) else { exit(1) }
         let studio = Studio(document: doc)
         app.delegate = studio
         withExtendedLifetime(studio) { app.run() }
@@ -30,6 +30,27 @@ struct IrismMac {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
         try workspaceSmoke(in: folder)
         try MacFiles.smoke(in: folder)
+        let checked = folder.appendingPathComponent("shared-document.irsp")
+        guard let fresh = Drawing.blank(48,48,1), let initial = fresh.snapshot() else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let first = try initial.writeChecked(.init(checked))
+        guard let second = Drawing.load(checked, forEditing: true), let stale = second.destination else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        try check(fresh.begin(16,16,1))
+        try check(fresh.perform(.end))
+        guard let update = fresh.snapshot() else { throw CocoaError(.fileWriteUnknown) }
+        let next = try update.writeChecked(first)
+        try check(!next.conflict && next.url.path == checked.path)
+        try check(second.begin(32,32,1))
+        try check(second.perform(.end))
+        guard let competing = second.snapshot() else { throw CocoaError(.fileWriteUnknown) }
+        let copyURL = try competing.writeChecked(stale)
+        try check(copyURL.conflict && copyURL.url.path != checked.path)
+        try check(Drawing.load(checked)?.pixels() == fresh.pixels())
+        try check(Drawing.load(copyURL.url)?.pixels() == second.pixels())
+        print("PASS  concurrent IRSP drafts keep both edits")
         let irsp = folder.appendingPathComponent("筆跡.irsp")
         let png = folder.appendingPathComponent("試筆.png")
         guard let d = Drawing.blank(240, 150, 3) else { throw CocoaError(.coderInvalidValue) }

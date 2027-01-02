@@ -8,6 +8,8 @@ void *gw_open(const char *path, bool allow_backup);
 void gw_drop(void *session);
 // width, height, layers, active, revision, visible, limit, canUndo, canRedo
 size_t gw_info(const void *session,uint32_t property);
+// OR 0x100 into the original tip for transparent ink. Keep size, opacity
+// and tablet pressure unchanged; pen inversion is a separate input signal.
 bool gw_begin(void *session,float x,float y,float pressure,uint32_t tip,float diameter,uint32_t rgb,uint8_t opacity);
 void gw_move(void *session,float x,float y,float pressure);
 // end, cancel, undo, redo, select (0-based), toggle, clear
@@ -37,5 +39,5 @@ float gw_pressure(float raw,uint32_t mode);
 // clockwise roll in [0,360) or -1 if unavailable. Time in milliseconds.
 void gw_pen_axes(void *session,float tilt_x,float tilt_y,float roll,uint32_t ms);
 // Optional context for the next begin or move only. 0 mouse, 1 AppKit tablet,
-// 2 Apple Pencil, 3 Android stylus. Unknown axes and absent pressure remain absent.
+// 2 Apple Pencil, 3 Android stylus, 4 Linux stylus. Absent pressure remains absent.
 void gw_pen_context(void *session,uint32_t source,bool eraser,uint32_t buttons,bool reported);

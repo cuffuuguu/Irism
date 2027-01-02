@@ -18,25 +18,21 @@ Choose **File → Start learning** to set up pen pressure, shortcuts, your touch
 
 By default, Irism checks GitHub for updates at startup and every 24 hours while running. In Help, you can turn off automatic checks. Stable builds can also download updates automatically and install them on normal exit. Release candidates only notify you when a new stable version is available.
 
-**Explore compositions from a description**
-
-Describe a scene and Irism sets up 3D figures in different poses and camera angles. Compare three or four compositions side by side. Keep the camera and pose fixed to try different lighting, or keep just the value study and draw the first line yourself. This feature uses a compact language model and a diffusion model.
-
 **Colour swatches based on colour theory**
 
 Set the colours of the light source and the surroundings. Each time you pick a colour, the wheel shows it alongside its variations in direct light, reflected light and shadow. To bring subtle shifts of warmth or coolness into a dark passage, choose from five swatches or paint them in with the Value glaze brush.
 
+**Explore compositions from a description**
+
+Start sketching right away or drag a figure’s joints on the canvas. Enter a description and choose “Adjust current” to change the pose or “Generate new” to explore fresh compositions. Describe a scene and Irism sets up 3D figures in different poses and camera angles. Compare three or four compositions side by side. Keep the camera and pose fixed to try different lighting, or keep just the value study and draw the first line yourself. This feature uses a compact language model and a diffusion model.
+
 **Line cleanup**
 
-The cleanup effect sits above your original linework. You can hide it at any time. Use the Strengthen brush where a line needs a little more refinement, or the Restore original brush where you want to keep the energy of the first stroke.
+Select the raster layer with your linework and brush over the lines you want to refine with Smart cleanup. Adjust the brush size and strength to taste. Each stroke edits the selected layer directly and can be undone individually.
 
 **Flat colours**
 
 If a fill spills from one area into another, draw a boundary that stays out of the finished artwork. You can then colour each side separately. When you edit the linework and refill the flats, you can keep the details you painted by hand.
-
-**Keep your favourite tools close at each stage**
-
-Save your sketching pencils, inking pens and watercolour brushes by stage. When you move on, the brushes you use most are within reach. You can also turn off the guide and start with a blank canvas.
 
 **Irism’s position on AI**
 
@@ -50,11 +46,9 @@ Rules correct joint angles and ground contact. Composition rules and 3D renderin
 
 All the processing needed to create your artwork happens on your device, so you can work offline. Irism never sends your artwork or the text you enter off your device or uses either to train models.
 
-## Workflows
+## Workspace
 
 **Illustration**
-
-Compose → Sketch → Clean lines → Flats → Colour → Light → Polish
 
 ![Irism · Three composition studies](./readme-assets/en-illustration.png)
 
@@ -62,12 +56,8 @@ Compose → Sketch → Clean lines → Flats → Colour → Light → Polish
 
 **Comics**
 
-Pages → Panels → Sketch → Clean lines → Dialogue → Tone
-
 ![Irism · Comic panel layout](./readme-assets/en-comic.png)
 
 **Blank canvas**
-
-Draw in your own order with the guide hidden.
 
 ![Irism · Blank canvas](./readme-assets/en-blank.png)

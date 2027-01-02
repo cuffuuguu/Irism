@@ -34,5 +34,6 @@ final class MemoryBudget {
     static int side() { return limit(0); }
     static int pixels() { return limit(1); }
     static int layers() { return limit(2); }
+    static int pages() { return limit(6); }
     static int inputBytes() { return limit(3); }
 }

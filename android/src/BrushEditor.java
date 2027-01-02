@@ -612,7 +612,8 @@ final class BrushEditor {
             path.reset();path.moveTo(x,y+h);
             for(int i=1;i<=100;i++){
                 float n=i/100f;
-                float output=curve==1?(float)Math.sqrt(n):curve==2?n*n:curve==3?1:n;
+                float v=app.guide.map(n);
+                float output=curve==1?(float)Math.sqrt(v):curve==2?v*v:curve==3?1:v;
                 path.lineTo(x+n*w,y+h*(1-output));
             }
             p.setColor(MINT);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));

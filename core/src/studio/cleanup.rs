@@ -70,9 +70,21 @@ impl Studio {
     pub fn vector_guide(&self, start: Sample, rulers: bool, stabilize: bool) -> VectorGuide {
         let size = [self.doc().width() as f32, self.doc().height() as f32];
         VectorGuide {
-            perspective: self.effective_ruler().stroke(size, start, rulers && self.view.snap_enabled),
-            copies: if rulers { self.view.symmetry.copies(size).collect() } else { Vec::new() },
-            stabilizer: if stabilize { self.dynamics.stabilizer.clamp(0., 1.) } else { 0. },
+            perspective: self.effective_ruler().stroke(
+                size,
+                start,
+                rulers && self.view.snap_enabled,
+            ),
+            copies: if rulers {
+                self.view.symmetry.copies(size).collect()
+            } else {
+                Vec::new()
+            },
+            stabilizer: if stabilize {
+                self.dynamics.stabilizer.clamp(0., 1.)
+            } else {
+                0.
+            },
             start,
             last: start,
             tip: start,
@@ -80,6 +92,18 @@ impl Studio {
     }
 
     pub(super) fn cleanup_menu(&self) -> Menu {
+        let mut m = self.cleanup_commands();
+        let legacy = self.doc().cleanup_index(self.doc().active).is_some();
+        m.items.retain(|item| match item.key.as_str() {
+            "cleanup.local" | "cleanup.full" | "cleanup.next" => false,
+            "cleanup.strength" | "cleanup.show" | "cleanup.source" | "cleanup.protect"
+            | "cleanup.reset" => legacy,
+            _ => true,
+        });
+        m
+    }
+
+    fn cleanup_commands(&self) -> Menu {
         let l = self.lang();
         let d = self.doc();
         let source = d.cleanup_index(d.active).map_or(d.active, |i| i - 1);
@@ -135,6 +159,18 @@ impl Studio {
         ] {
             m.mark(key, title, self.line_repair() == Some(tool)).enabled = manual;
         }
+        let title = match l {
+            Lang::Ko => "스마트 선 정리",
+            Lang::ZhHans => "智能清稿",
+            _ => l.text("智慧清稿", "スマート線画補正", "Smart cleanup"),
+        };
+        let smart = m.mark(
+            "cleanup.smart",
+            title,
+            self.cleanup_brush_strength().is_some(),
+        );
+        smart.divider = true;
+        smart.enabled = self.prefs.assists && self.e.can_cleanup_brush();
         let local = m.add(
             "cleanup.local",
             l.text(
@@ -193,22 +229,6 @@ impl Studio {
         );
         item.divider = true;
         item.enabled = fx.is_some() && d.editable(source);
-        m.mark(
-            "cleanup.paint",
-            l.text("加強筆刷", "効果を強めるブラシ", "Strengthen brush"),
-            self.e.target() == Target::Influence && self.tool == Tool::Ink,
-        )
-        .enabled = edit;
-        m.mark(
-            "cleanup.erase",
-            l.text(
-                "還原原稿筆刷",
-                "元の線に戻すブラシ",
-                "Restore original brush",
-            ),
-            self.e.target() == Target::Influence && self.tool == Tool::Erase,
-        )
-        .enabled = edit;
         m.add(
             "cleanup.protect",
             l.text(
@@ -282,7 +302,7 @@ impl Studio {
     pub(super) fn cleanup_action(&mut self, id: &str, arg: &str) -> Result<bool, String> {
         let l = self.lang();
         let Some(item) = self
-            .cleanup_menu()
+            .cleanup_commands()
             .items
             .into_iter()
             .find(|i| i.key == id && i.enabled)
@@ -342,14 +362,11 @@ impl Studio {
                 }
                 ok
             }
-            "cleanup.source" | "cleanup.paint" | "cleanup.erase" => {
+            "cleanup.smart" => self.start_cleanup_brush(65),
+            "cleanup.source" => {
                 let Some(i) = fx else { return Ok(false) };
-                self.choose(if id == "cleanup.erase" {
-                    Tool::Erase
-                } else {
-                    Tool::Ink
-                });
-                self.choose_layer(if id == "cleanup.source" { i - 1 } else { i })
+                self.choose(Tool::Ink);
+                self.choose_layer(i - 1)
             }
             _ => false,
         };

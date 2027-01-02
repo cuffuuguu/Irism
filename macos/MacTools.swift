@@ -169,7 +169,7 @@ enum MacTools {
     private static let gestures: [String] = [
         L10n.t("直線"),L10n.t("矩形"),L10n.t("橢圓"),L10n.t("漸層"),L10n.t("捏住向量線"),L10n.t("局部校正"),L10n.t("線條換色"),L10n.t("簡化控制點"),
         L10n.t("推移"),L10n.t("膨脹"),L10n.t("收縮"),L10n.t("旋轉扭曲"),L10n.t("漫畫框"),L10n.t("分格"),L10n.t("對話框"),L10n.t("對話框尾巴"),L10n.t("效果線"),
-        L10n.t("加強筆刷"),L10n.t("還原原稿筆刷"),L10n.t("隱形分界筆"),L10n.t("智慧鋪色筆"),L10n.t("移動文字"),L10n.t("選取文字")
+        L10n.t("智慧清稿"),"",L10n.t("隱形分界筆"),L10n.t("智慧鋪色筆"),L10n.t("移動文字"),L10n.t("選取文字")
     ]
     static func name(_ id: UInt32) -> String {
         let i = Int(id) - 8
@@ -333,20 +333,10 @@ enum MacTools {
     }
 
     private static func paintMenus(_ root: Menu) {
-        let cleanup = root.group(L10n.t("輔助清稿"))
-        cleanup.number(L10n.t("新增清稿層"),370,0...100,50,unit:"%")
-        cleanup.number(L10n.t("選區清稿"),371,0...100,50,unit:"%")
-        cleanup.number(L10n.t("清稿強度"),372,0...100,50,unit:"%",load:372)
-        cleanup.toggle(L10n.t("顯示清稿"),373,status:373,enabled:{ $0.info(370) != 0 })
-        cleanup.action(L10n.t("選取不確定線條"),378)
-        cleanup.action(L10n.t("選區保留原稿"),376,enabled:{ $0.hasSelection })
-        cleanup.action(L10n.t("重設選區強度"),377,enabled:{ $0.hasSelection })
-        cleanup.divide()
+        let cleanup = root.group(L10n.t("智慧清稿"))
         cleanup.tool(25)
-        cleanup.tool(26)
         cleanup.number(L10n.t("修線筆徑"),379,1...256,8,unit:"px",load:379)
-        cleanup.action(L10n.t("選取原稿層"),374)
-        cleanup.action(L10n.t("建立下一輪清稿"),375)
+        cleanup.number(L10n.t("局部強度"),392,1...100,65,unit:"%",load:392)
 
         let flats = root.group(L10n.t("輔助鋪色"))
         let hasFlats: (Drawing) -> Bool = { $0.info(380) != 0 }
@@ -645,28 +635,243 @@ enum MacTools {
         }
     }
 
-    @MainActor private final class Candidates: NSObject {
-        var buttons: [NSButton] = []
-        var selected = 0
-        weak var document: Drawing?
-        @objc func changeTone(_ sender: NSPopUpButton) {
-            guard let doc = document else { return }
-            let old = doc.info(435)
-            guard iw_action(doc.paletteSession,435,Int32(sender.indexOfSelectedItem)) else {
-                sender.selectItem(at: old)
-                return
+    @MainActor private final class Candidates: NSView {
+        let document: Drawing
+        var images: [NSImage] = [], ratios: [String] = []
+        var selected: Int { document.info(442) }
+        var large = false
+        private var path: [Float] = []
+        private var moving = -1
+        var tool = 0, band = 0, diameter: Float = 24
+        var changed: (() -> Void)?
+        override var isFlipped: Bool { true }
+        override var acceptsFirstResponder: Bool { true }
+
+        init(_ doc: Drawing,_ area: NSRect) {
+            document = doc
+            super.init(frame: area)
+        }
+        required init?(coder: NSCoder) { return nil }
+        @discardableResult func reload() -> Bool {
+            let n = min(4,document.info(430))
+            guard n > 0 else { return false }
+            let w = max(1,min(512,document.info(454))), h = max(1,min(512,document.info(455)))
+            let size = NSSize(width:CGFloat(w) / 2,height:CGFloat(h) / 2)
+            var next: [NSImage] = []
+            var stats: [String] = []
+            for i in 0..<n {
+                guard let image = MacTools.thumbnail(document,i,size) else { return false }
+                next.append(image)
+                let raw = document.info(450 + UInt32(i))
+                stats.append("\(raw & 255) / \((raw >> 8) & 255) / \((raw >> 16) & 255)%")
             }
-            for tile in buttons {
-                if let size = tile.image?.size, let next = MacTools.thumbnail(doc,tile.tag,size) {
-                    tile.image = next
+            images = next
+            ratios = stats
+            needsDisplay = true
+            return true
+        }
+        func card(_ i: Int) -> NSRect {
+            let cols = large ? 1 : images.count == 4 ? 2 : max(1,images.count)
+            let w = bounds.width / CGFloat(cols)
+            let h = bounds.height / (large || images.count != 4 ? 1 : 2)
+            return NSRect(x:large ? 0 : CGFloat(i%cols)*w, y:large ? 0 : CGFloat(i/cols)*h, width:w,height:h)
+                .insetBy(dx:3,dy:3)
+        }
+        func rect(_ i:Int) -> NSRect {
+            let tile = card(i).insetBy(dx:8,dy:24)
+            let img = images[i].size
+            let factor = min(tile.width/img.width,tile.height/img.height)
+            let width = img.width*factor, height = img.height*factor
+            return NSRect(x:tile.midX-width/2,y:tile.midY-height/2,width:width,height:height)
+        }
+        override func draw(_ dirtyRect:NSRect) {
+            NSColor(white:0.115,alpha:1).setFill()
+            dirtyRect.fill()
+            for i in images.indices where !large || selected == i {
+                let tile = card(i), target = rect(i)
+                let shape = NSBezierPath(roundedRect:tile,xRadius:4,yRadius:4)
+                NSColor(white:0.18,alpha:1).setFill()
+                shape.fill()
+                (selected==i ? InkDesk.accent : InkDesk.hint).setStroke()
+                shape.lineWidth = selected==i ? 2 : 0.5
+                shape.stroke()
+                let head = ["A","B","C","D"][i] + "     " + ratios[i]
+                head.draw(at:NSPoint(x:tile.minX+8,y:tile.minY+4),withAttributes:[
+                    .font:NSFont.monospacedDigitSystemFont(ofSize:12,weight:.medium),
+                    .foregroundColor:selected==i ? InkDesk.accent : InkDesk.ink])
+                images[i].draw(in:target,from:.zero,operation:.copy,fraction:1,respectFlipped:true,hints:nil)
+                if moving == i, path.count >= 2 {
+                    NSGraphicsContext.saveGraphicsState()
+                    NSBezierPath(rect:target).addClip()
+                    let line = NSBezierPath()
+                    for j in stride(from:0,to:path.count,by:2) {
+                        let at = NSPoint(x:target.minX+CGFloat(path[j])*target.width,
+                                         y:target.minY+CGFloat(path[j+1])*target.height)
+                        if j==0 { line.move(to:at) }
+                        line.line(to:at)
+                    }
+                    line.lineWidth = tool==1 ? 1.5 : max(1,CGFloat(diameter)*target.width/(2*images[i].size.width))
+                    line.lineCapStyle = .round
+                    line.lineJoinStyle = .round
+                    NSColor(white:0.20 + CGFloat(band)*0.30,alpha:0.9).setStroke()
+                    line.stroke()
+                    NSGraphicsContext.restoreGraphicsState()
                 }
             }
         }
-        @objc func selectItem(_ sender: NSButton) {
-            guard let doc = document, iw_action(doc.paletteSession,442,Int32(sender.tag)) else { return }
-            selected = doc.info(442)
-            for b in buttons { b.state = b.tag == selected ? .on : .off }
+        private func append(_ event:NSEvent) {
+            guard images.indices.contains(moving),path.count<16384 else { return }
+            let p = convert(event.locationInWindow, from:nil)
+            let a = rect(moving)
+            path.append(Float(min(1,max(0,(p.x-a.minX)/a.width))))
+            path.append(Float(min(1,max(0,(p.y-a.minY)/a.height))))
+            needsDisplay = true
         }
+        override func mouseDown(with event:NSEvent) {
+            window?.makeFirstResponder(self)
+            let point=convert(event.locationInWindow,from:nil)
+            guard let i = images.indices.first(where: { (!large || selected == $0) && card($0).contains(point) }),
+                  iw_action(document.paletteSession,442,Int32(i)) else { return }
+            needsDisplay = true
+            if document.info(435)==2 && rect(i).contains(point) {
+                moving = i; path.removeAll(keepingCapacity:true);append(event)
+            } else if event.clickCount==2 { large.toggle() }
+            changed?()
+        }
+        override func mouseDragged(with event:NSEvent) { append(event) }
+        override func mouseUp(with event:NSEvent) {
+            guard moving >= 0 else { return }
+            append(event)
+            defer { cancelOperation(nil) }
+            guard selected==moving else {return}
+            if path.withUnsafeBufferPointer({ b in
+                iw_value_mark(document.paletteSession, UInt32(tool), UInt32(band),diameter,b.baseAddress,b.count/2)
+            }) { reload(); changed?() }
+        }
+        override func cancelOperation(_ sender:Any?) { moving = -1;path.removeAll(keepingCapacity:true);needsDisplay = true }
+        override func keyDown(with event:NSEvent) {
+            guard let key=event.charactersIgnoringModifiers?.lowercased() else {return}
+            switch key {
+            case "a","b","c","d":
+                if let index=["a","b","c","d"].firstIndex(of:key), images.indices.contains(index) {
+                    _=iw_action(document.paletteSession,442,Int32(index))
+                }
+            case "1","2","3":
+                band=(Int(key) ?? 1)-1
+                _=iw_action(document.paletteSession,435,2);reload()
+            case "f":large.toggle()
+            case "z" where event.modifierFlags.contains(.command):
+                _=iw_action(document.paletteSession,event.modifierFlags.contains(.shift) ? 447:446,0);reload()
+            default:super.keyDown(with:event);return
+            }
+            needsDisplay = true
+            changed?()
+        }
+    }
+
+    @MainActor private final class ValueTools: NSObject {
+        let grid: Candidates
+        let view: NSView
+        let task = NSPopUpButton(), tone = NSPopUpButton(), recipe = NSPopUpButton()
+        let tool = NSPopUpButton(), shades = NSPopUpButton()
+        let text=NSTextField(string:""), low=NSTextField(string:""), high=NSTextField(string:"")
+        let undo=NSButton(), redo=NSButton(), copy=NSButton(), clear=NSButton(), zoom=NSButton()
+        let width=NSSlider(value:24,minValue:1,maxValue:128,target:nil,action:nil)
+        init(_ doc: Drawing) {
+            let height = min(510,max(315,(NSScreen.main?.visibleFrame.height ?? 770)-280))
+            let w = min(824,max(650,(NSScreen.main?.visibleFrame.width ?? 1080)-184))
+            grid=Candidates(doc,NSRect(x:0,y:109,width:w,height:height-147))
+            view=NSView(frame:NSRect(x:0,y:0,width:w,height:height))
+            super.init()
+            view.addSubview(grid)
+            func add(_ b:NSControl, _ x:CGFloat,_ y:CGFloat,_ size:CGFloat,_ op:Int) {
+                b.frame = NSRect(x:x,y:y,width:size,height:26)
+                b.tag = op
+                if op>=0 { b.target=self;b.action = #selector(handle(_:)) }
+                b.font = .systemFont(ofSize:12)
+                view.addSubview(b)
+            }
+            func button(_ b:NSButton,_ title:String,_ x:CGFloat,_ y:CGFloat,_ size:CGFloat,_ op:Int) {
+                b.title = title;b.bezelStyle = .rounded;add(b,x,y,size,op)
+            }
+            tone.addItems(withTitles:PoseRunner.choices(435))
+            add(tone,0,height-30,126,435)
+            button(zoom,L10n.t("放大此案"),132,height-30,144,1)
+            button(undo,L10n.t("復原"),w-188,height-30,90,446)
+            button(redo,L10n.t("重做"),w-93,height-30,92,447)
+            shades.addItems(withTitles:[L10n.t("暗"),L10n.t("中"),L10n.t("亮")])
+            add(shades,0,80,82,2)
+            tool.addItems(withTitles:[L10n.t("筆刷"),L10n.t("套索"),L10n.t("填色"),L10n.t("還原區域")])
+            add(tool,87,80,124,3)
+            add(width,222,80,w-506,4)
+            button(copy,L10n.t("複製至下一案"),w-275,80,141,449)
+            button(clear,L10n.t("清除加筆"),w-132,80,130,448)
+            add(NSTextField(labelWithString:L10n.t("暗部上限")),0,49,104,-1)
+            add(low,109,49,54,443)
+            add(NSTextField(labelWithString:L10n.t("亮部起點")),176,49,116,-1)
+            add(high,298,49,54,444)
+            recipe.addItems(withTitles:[L10n.t("自適應分界"),L10n.t("取樣色"),L10n.t("暗調"),L10n.t("亮調")])
+            add(recipe,363,49,w-470,-1)
+            button(NSButton(),L10n.t("套用"),w-100,49,98,445)
+            task.addItems(withTitles:[L10n.t("插入 3D 參考層"),L10n.t("插入三階明暗稿"),L10n.t("固定姿勢與鏡位換光"),L10n.t("依文字調整候選")])
+            add(task,0,5,245,-1)
+            text.placeholderString=L10n.t("調整候選，例如「只改成逆光」")
+            add(text,249,5,w-249,-1)
+            if doc.info(456) != 0 {
+                task.removeAllItems()
+                task.addItem(withTitle:L10n.t("插入三階明暗稿"))
+                task.isEnabled=false
+                text.isHidden=true
+            }
+            grid.changed = { [weak self] in self?.sync() }
+            sync()
+        }
+        func sync() {
+            let doc=grid.document
+            tone.selectItem(at:doc.info(435))
+            zoom.title = L10n.t(grid.large ? "並排比較" : "放大此案")
+            shades.selectItem(at:grid.band)
+            low.integerValue=doc.info(443);high.integerValue=doc.info(444)
+            undo.isEnabled=doc.info(446) != 0;redo.isEnabled=doc.info(447) != 0
+            copy.isEnabled=doc.info(430)>1;clear.isEnabled=doc.info(448) != 0
+        }
+        @objc func handle(_ sender:NSControl) {
+            let op=sender.tag
+            let doc=grid.document
+            var arg=0
+            switch op {
+            case 1: grid.large.toggle();grid.needsDisplay=true;sync();return
+            case 2,3:
+                grid.band=shades.indexOfSelectedItem;grid.tool=tool.indexOfSelectedItem
+                _=iw_action(doc.paletteSession,435,2)
+                grid.reload();sync();return
+            case 4: grid.diameter=width.floatValue;return
+            case 435:arg=tone.indexOfSelectedItem
+            case 443,444:
+                guard let n=Int(sender.stringValue),(1...255).contains(n) else {sync();return}
+                arg=n
+            case 445:arg=recipe.indexOfSelectedItem
+            case 449:arg=(grid.selected+1) % max(1,doc.info(430))
+            default:break
+            }
+            if iw_action(doc.paletteSession,UInt32(op),Int32(arg)) {grid.reload()}
+            sync()
+        }
+    }
+
+    static func verifyValueTools(_ doc:Drawing) -> Bool {
+        let tools=ValueTools(doc)
+        let start=doc.info(442)
+        guard tools.grid.reload(), tools.grid.images.count>=2 else { return false }
+        tools.tone.selectItem(at:2); tools.handle(tools.tone)
+        let points:[Float]=[0.2,0.2,0.6,0.6,0.7,0.3]
+        guard points.withUnsafeBufferPointer({iw_value_mark(doc.paletteSession,1,0,15,$0.baseAddress,3)}),
+              doc.info(446)==1,doc.info(435)==2 else {return false}
+        tools.handle(tools.undo)
+        guard tools.redo.isEnabled else {return false}
+        tools.handle(tools.redo);tools.handle(tools.copy)
+        tools.handle(tools.undo);tools.handle(tools.undo)
+        return doc.info(442)==start && doc.info(448)==0 && iw_action(doc.paletteSession,435,0)
     }
 
     private static func thumbnail(_ doc: Drawing, _ index: Int, _ size: NSSize) -> NSImage? {
@@ -685,6 +890,30 @@ enum MacTools {
         return NSImage(cgImage:cg,size:size)
     }
 
+    private static func allowReplaceStudies(_ doc:Drawing) -> Bool {
+        guard doc.info(448) != 0 else { return true }
+        let a=NSAlert()
+        a.messageText=L10n.t("替換目前的明暗小稿？")
+        a.informativeText=L10n.t("未插入畫布的加筆會遺失。")
+        a.addButton(withTitle:L10n.t("取消"))
+        a.addButton(withTitle:L10n.t("繼續"))
+        return a.runModal() == .alertSecondButtonReturn
+    }
+    static func values(_ host: Studio){
+        let doc=host.activeDrawing
+        let sheet=NSAlert()
+        sheet.messageText=L10n.t("明暗小稿")
+        sheet.addButton(withTitle:L10n.t("從目前畫面"))
+        sheet.addButton(withTitle:L10n.t("從空白開始"))
+        sheet.addButton(withTitle:L10n.t("取消"))
+        let answer=sheet.runModal()
+        guard answer == .alertFirstButtonReturn || answer == .alertSecondButtonReturn,
+              allowReplaceStudies(doc), doc === host.activeDrawing else {return}
+        guard iw_action(doc.paletteSession,456,answer == .alertSecondButtonReturn ? 1:0) else {
+            host.canvas.report(L10n.t("無法繪製構圖預覽"));return
+        }
+        compare(host)
+    }
     private static func plan(_ host: Studio) {
         let box = NSView(frame: NSRect(x:0,y:0,width:450,height:68))
         let text = NSTextField(string: "")
@@ -701,7 +930,14 @@ enum MacTools {
         let phrase = text.stringValue.trimmingCharacters(in:.whitespacesAndNewlines)
         guard !phrase.isEmpty else {return}
         let amount:Int32=count.selectedSegment == 1 ? 4 : 3
-        PoseRunner.run(host,phrase:phrase,count:amount) { ok in
+        regenerate(host,phrase:phrase,count:amount)
+    }
+
+    static func regenerate(_ host: Studio, phrase:String, count:Int32) {
+        let input=phrase.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard !input.isEmpty,!input.utf8.contains(0) else {host.canvas.report(L10n.t("請輸入描述"));return}
+        guard allowReplaceStudies(host.activeDrawing) else {return}
+        PoseRunner.run(host,phrase:input,count:count) { ok in
             if ok { host.refreshWorkspace(); compare(host) }
             else { host.canvas.report(L10n.t("無法更新構圖，請檢查描述或候選")) }
         }
@@ -714,49 +950,27 @@ enum MacTools {
         while doc === host.activeDrawing {
             let n = min(4,doc.info(430))
             guard n > 0 else { return }
-            let ratio = CGFloat(doc.width) / CGFloat(doc.height)
-            let thumb = NSSize(width:max(50, min(208,148*ratio)),height:max(50,min(148,208/ratio)))
-            let rows = (n+1)/2
-            let view = NSView(frame:NSRect(x:0,y:0,width:464,height:CGFloat(rows * 180 + 104)))
-            let grid = Candidates()
-            grid.document = doc
-            var first = 0
-            for i in 0..<n {
-                guard let image = thumbnail(doc,i,thumb) else { continue }
-                let tile = NSButton(title:["A","B","C","D"][i],image:image,target:grid,
-                                    action:#selector(Candidates.selectItem(_:)))
-                tile.frame = NSRect(x:CGFloat((i%2)*232),y:CGFloat(104+(rows-1-i/2)*180),width:230,height:178)
-                tile.tag = i
-                tile.setButtonType(.pushOnPushOff)
-                tile.bezelStyle = .regularSquare
-                tile.imagePosition = .imageAbove
-                if i == selected { first = grid.buttons.count }
-                grid.buttons.append(tile)
-                view.addSubview(tile)
-            }
-            guard !grid.buttons.isEmpty else { host.canvas.report(L10n.t("無法繪製構圖預覽")); return }
-            grid.selectItem(grid.buttons[first])
-            let task = NSPopUpButton(frame:NSRect(x:0,y:62,width:223,height:28),pullsDown:false)
-            task.addItems(withTitles:[L10n.t("插入 3D 參考層"),L10n.t("插入三階明暗稿"),L10n.t("固定姿勢與鏡位換光"),L10n.t("依文字調整候選")])
-            let tone = NSPopUpButton(frame:NSRect(x:232,y:62,width:224,height:28),pullsDown:false)
-            tone.addItems(withTitles:PoseRunner.choices(435))
-            tone.selectItem(at:min(3,doc.info(435)))
-            tone.target = grid
-            tone.action = #selector(Candidates.changeTone(_:))
-            let phrase = NSTextField(string:note)
-            phrase.placeholderString = L10n.t("調整候選，例如「只改成逆光」")
-            phrase.frame = NSRect(x:0,y:23,width:456,height:26)
-            for child: NSView in [task,tone,phrase] { view.addSubview(child) }
-            let panel = dialog(doc.info(438)==1 ? L10n.t("構圖候選 · MiniLM + DDIM") : L10n.t("構圖候選 · 本機規則"),view)
-            if doc.width * doc.height > 8 * 1024 * 1024 {
+            let controls = ValueTools(doc)
+            let grid = controls.grid, view = controls.view
+            let task = controls.task, phrase = controls.text
+            phrase.stringValue=note
+            guard grid.reload() else {host.canvas.report(L10n.t("無法繪製構圖預覽"));return}
+            let valuesOnly=doc.info(456) != 0
+            let heading=doc.info(438)==1 ? L10n.t("構圖候選 · MiniLM + DDIM") : L10n.t("構圖候選 · 本機規則")
+            let panel = dialog(valuesOnly ? L10n.t("明暗小稿") : heading,view)
+            panel.window.initialFirstResponder = grid
+            if !valuesOnly && doc.width * doc.height > 8 * 1024 * 1024 {
                 panel.informativeText = L10n.t("此畫布可比較構圖。插入參考層或明暗稿限 8,388,608 像素以內。")
             }
             guard panel.runModal() == .alertFirstButtonReturn else { return }
             selected = grid.selected
+            if task.indexOfSelectedItem >= 2 && !allowReplaceStudies(doc) { continue }
             note = phrase.stringValue.trimmingCharacters(in:.whitespacesAndNewlines)
             switch task.indexOfSelectedItem {
             case 0,1:
-                apply(host,task.indexOfSelectedItem == 0 ? 431 : 433,selected,L10n.t("插入構圖"))
+                let figure = !valuesOnly && task.indexOfSelectedItem == 0
+                guard apply(host,figure ? 431:433,selected,L10n.t("插入構圖")) else {continue}
+                if figure {host.openRig(true)}
                 return
             case 2:
                 guard apply(host,432,selected,L10n.t("更換光源")) else { return }
@@ -770,13 +984,212 @@ enum MacTools {
         }
     }
 
+    struct ActionGroup: Decodable {
+        let id, title: String
+        let items: [ActionRow]
+    }
+
+    struct ActionRow: Decodable {
+        let key, title, kind: String
+        let op: UInt32
+        let options: [String]?
+        let min, max, initial: Int?
+        let negative: Bool?
+    }
+
+    @MainActor private final class Finder: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
+        var all: [(String, () -> Void)] = []
+        var filtered: [Int] = []
+        let filter = NSSearchField(frame: NSRect(x: 0,y: 300,width: 450,height: 26))
+        let table = NSTableView(frame: NSRect(x: 0,y: 0,width: 440,height: 292))
+        func refresh() {
+            let tokens = filter.stringValue.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+            filtered = all.indices.filter { i in tokens.allSatisfy { all[i].0.localizedStandardContains($0) } }
+            table.reloadData()
+            if !filtered.isEmpty {
+                table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+                table.scrollRowToVisible(0)
+            }
+        }
+        func controlTextDidChange(_ obj: Notification) { refresh() }
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            if selector == #selector(NSResponder.insertNewline(_:)) {
+                choose()
+                return true
+            }
+            let step = selector == #selector(NSResponder.moveDown(_:)) ? 1 :
+                selector == #selector(NSResponder.moveUp(_:)) ? -1 : 0
+            guard step != 0, !filtered.isEmpty else { return false }
+            let i = min(filtered.count - 1, max(0, table.selectedRow + step))
+            table.selectRowIndexes(IndexSet(integer: i), byExtendingSelection: false)
+            table.scrollRowToVisible(i)
+            return true
+        }
+        @objc func choose() {
+            if filtered.indices.contains(table.selectedRow) { NSApp.stopModal(withCode: .alertFirstButtonReturn) }
+        }
+        func numberOfRows(in tableView: NSTableView) -> Int { filtered.count }
+        func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+            guard filtered.indices.contains(row) else { return nil }
+            let title = NSTextField(labelWithString: all[filtered[row]].0)
+            title.lineBreakMode = .byTruncatingMiddle
+            title.toolTip = title.stringValue
+            return title
+        }
+        func search(_ studio: Studio, _ groups: [ActionGroup]) {
+            let title = L10n.t("搜尋指令")
+            var installed = Set<String>()
+            for group in groups {
+                for row in group.items {
+                    installed.insert(row.title)
+                    all.append((group.title + "   ›   " + row.title, { MacTools.execute(studio, row) }))
+                }
+            }
+            // Preserve menu validation for host-specific actions such as File dialogs.
+            func collect(_ menu: NSMenu, _ parent: String) {
+                for item in menu.items where !item.isHidden && !item.isSeparatorItem {
+                    if let child = item.submenu {
+                        collect(child, item.title)
+                    } else if item.action != nil && (item.target === studio || item.target is Entry)
+                                && item.title != title && installed.insert(item.title).inserted {
+                        all.append((parent + "   ›   " + item.title, {
+                            menu.update()
+                            guard item.isEnabled, let index = menu.items.firstIndex(of: item) else { NSSound.beep();return }
+                            menu.performActionForItem(at: index)
+                        }))
+                    }
+                }
+            }
+            if let main = NSApp.mainMenu {
+                for entry in main.items.dropFirst() { if let child = entry.submenu { collect(child, entry.title) } }
+            }
+            let view = NSView(frame: NSRect(x: 0,y: 0,width: 450,height: 328))
+            filter.delegate = self
+            filter.placeholderString = title
+            filter.sendsSearchStringImmediately = true
+            view.addSubview(filter)
+            let scroll = NSScrollView(frame: NSRect(x: 0,y: 0,width: 450,height: 290))
+            scroll.hasVerticalScroller = true
+            table.headerView = nil
+            table.style = .fullWidth
+            table.rowHeight = 24
+            table.target = self
+            table.doubleAction = #selector(choose)
+            table.delegate = self
+            table.dataSource = self
+            let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("action"))
+            column.width = 418
+            table.addTableColumn(column)
+            scroll.documentView = table
+            view.addSubview(scroll)
+            refresh()
+            let alert = MacTools.dialog(title, view)
+            alert.window.initialFirstResponder = filter
+            guard alert.runModal() == .alertFirstButtonReturn,
+                  filtered.indices.contains(table.selectedRow), !studio.canvas.interacting else { return }
+            all[filtered[table.selectedRow]].1()
+        }
+    }
+
+    private static func execute(_ host: Studio, _ a: ActionRow) {
+        let doc = host.activeDrawing
+        let current = doc.info(a.op)
+        let title = a.title
+        var value = 0
+        switch a.kind {
+        case "profile":
+            let panel=NSOpenPanel()
+            panel.title=title;panel.allowedFileTypes=["icc","icm"]
+            panel.allowsMultipleSelection=false;panel.canChooseDirectories=false
+            if panel.runModal() == .OK, let file=panel.url,file.isFileURL {
+                if !command(host,a.op,0,file.path,title){host.canvas.report(L10n.t("請確認 ICC 色彩模式與檔案大小。"))}
+            }
+            return
+        case "tool":
+            host.chooseWorkspaceTool(a.op); return
+        case "range":
+            guard let lo = a.min, let hi = a.max, lo <= hi,
+                let n = integer(title, lo...hi, min(hi,max(lo,a.initial ?? current))) else { return }
+            value = a.negative == true ? -n : n
+        case "page":
+            page(host, a.op, title); return
+        case "target":
+            layerPicker(host, a.op, title); return
+        case "text", "color":
+            let initial = a.kind == "color" ? String(format:"#%06X",current & 0xffffff) :
+                a.op == 200 ? doc.layerName(doc.active) : ""
+            let box = NSTextField(string: initial)
+            box.frame = NSRect(x:0,y:0,width:300,height:24)
+            let alert = dialog(title, box)
+            alert.window.initialFirstResponder = box
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            let text = box.stringValue.trimmingCharacters(in:.whitespacesAndNewlines)
+            if a.kind == "text" {
+                if !text.isEmpty { command(host,a.op,0,text,title) }
+                return
+            }
+            let rgb = text.hasPrefix("#") ? String(text.dropFirst()) : text
+            guard rgb.count == 6, rgb.allSatisfy({$0.isHexDigit}), let c = Int(rgb,radix:16) else {
+                host.canvas.report("#RRGGBB"); return
+            }
+            value = c
+        case "confirm":
+            let alert = NSAlert()
+            alert.messageText = title
+            alert.addButton(withTitle:L10n.t("取消"))
+            alert.addButton(withTitle:title)
+            guard alert.runModal() == .alertSecondButtonReturn else { return }
+        case "ink":
+            value = Int(gw_wheel_value(doc.paletteSession,1))
+        case "choice":
+            guard let items = a.options, !items.isEmpty else { return }
+            let picker = NSPopUpButton(frame: NSRect(x: 0,y: 0,width: 310,height: 26),pullsDown:false)
+            picker.addItems(withTitles:items)
+            if items.indices.contains(current) { picker.selectItem(at:current) }
+            guard dialog(title,picker).runModal() == .alertFirstButtonReturn else { return }
+            value = picker.indexOfSelectedItem
+        case "action": break
+        default: return
+        }
+        if apply(host,a.op,value,title) {
+            if a.op == 260 { host.chooseWorkspaceTool(0) }
+            if a.op == 380 { host.chooseWorkspaceTool(5) }
+        }
+    }
+
+    static func layerGroups(_ host:Studio,_ menu:NSMenu,_ groups:[ActionGroup],profiles:Bool=false) {
+        let root=Menu(studio:host,menu:menu)
+        root.divide()
+        let allowed=profiles ? ["profile"] : ["multi","batch","style"]
+        for group in groups where allowed.contains(group.id) {
+            let list=root.group(group.title)
+            for a in group.items { list.item(a.title) { studio in MacTools.execute(studio,a) } }
+        }
+    }
+
+    static func find(_ host: Studio, _ groups: [ActionGroup]) {
+        guard !host.canvas.interacting else { return }
+        Finder().search(host,groups)
+    }
+
     static func install(on studio: Studio, menu: NSMenu) {
         let root = Menu(studio:studio,menu:menu)
         let compose = root.group(L10n.t("構圖與打光"))
-        compose.item(L10n.t("文字構圖…")) { host in plan(host) }
+        compose.item(L10n.t("＋ 3D 人偶")) { host in host.openRig(false) }
+        compose.item(L10n.t("明暗小稿")) { host in values(host) }
+        compose.item(L10n.t("重新生成")) { host in plan(host) }
         compose.item(L10n.t("比較候選…"),enabled:{ $0.info(430) != 0 }) { host in compare(host) }
-        compose.named(L10n.t("調整目前的 3D 參考層"),437)
-        compose.action(L10n.t("清空構圖候選"),434,enabled:{ $0.info(430) != 0 })
+        compose.item(L10n.t("調整目前人偶"),enabled:{$0.info(1661) != 0 || $0.info(1660) != 0}) { host in
+            let field=NSTextField(string:"")
+            field.frame=NSRect(x:0,y:0,width:362,height:24)
+            field.placeholderString=L10n.t("舉起雙手、只改成逆光…")
+            let ask=dialog(L10n.t("調整目前人偶"),field)
+            ask.window.initialFirstResponder=field
+            if ask.runModal() == .alertFirstButtonReturn { host.adjustFigure(field.stringValue) }
+        }
+        compose.item(L10n.t("清空構圖候選"),enabled:{ $0.info(430) != 0 }) { host in
+            if allowReplaceStudies(host.activeDrawing) { apply(host,434,0,L10n.t("清空構圖候選")) }
+        }
         root.divide()
         drawMenus(root)
         let text = root.group(L10n.t("文字"))

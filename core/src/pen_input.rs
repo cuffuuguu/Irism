@@ -17,6 +17,8 @@ pub enum PenSource {
     #[default]
     Mouse = 4,
     AndroidStylus = 5,
+    #[cfg(target_os = "linux")]
+    LinuxStylus = 6,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
