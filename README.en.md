@@ -1,6 +1,6 @@
 [繁體中文](./README.md) · [日本語](./README.ja.md) · [简体中文](./README.zh-CN.md) · [한국어](./README.ko.md) · **English**
 
-# It’s up to us to restore the glory of illustrators.
+**Now is the time to reclaim our place and restore the glory of illustrators — Irism, a drawing app born for humans in the age of AI.**
 
 Irism is a painting app for artists who draw by hand. Take a piece from the first sketch through line art and colour on the same canvas.
 
