@@ -4,7 +4,7 @@
 use super::{Vector, features, transposed};
 use std::{collections::BTreeMap, sync::LazyLock};
 
-const DATA: &str = include_str!("../../../../resources/span-embedding.tsv");
+const DATA: &str = include_str!("../../../../resources/phrase-patterns.tsv");
 type Text = &'static str;
 type Edits = Vec<(String, String)>;
 

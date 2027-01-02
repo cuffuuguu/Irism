@@ -66,12 +66,16 @@ Third-party libraries, models, data, fonts and assets retain their own licenses.
 
 This license applies only to versions expressly offered under it. It does not retroactively alter the terms of previously acquired copies. Breach terminates the permissions granted here. To the extent permitted by law the Software is provided as is, without warranty, and the rights holder accepts no liability for losses arising from its use. The Traditional Chinese text controls in case of discrepancies.
 
-## Windows 第三方元件 · Windows third-party components
+## 第三方元件 · Third-party components
+
+目前 Windows 套件的相依元件與色彩設定檔見套件內的 `notices/dependencies.txt` 和 `notices/PROFILES.md`，各元件授權收在同一目錄。早期版本的元件清單、原始授權及校驗紀錄另存於[歷史授權紀錄](tools/licenses/archive/through-0.2.0/README.md)。
+
+The current Windows ZIP lists dependencies and colour profiles in the notices directory alongside their licenses. See the [historical notices](tools/licenses/archive/through-0.2.0/README.md) for earlier distributions.
+
+### 舊版 Windows 附帶元件的條款 · Terms for components in earlier Windows distributions
 
 Windows 包內的 Intel 專有執行階段只可隨產品依原授權使用。除適用法律強制允許外，禁止對該等 Intel 元件進行逆向工程、反編譯或反組譯。Microsoft 可散布程式碼僅可依其原條款使用及散布。這些限制只適用於相應元件。請保留隨附的授權文件。
 
 Proprietary Intel runtime components are provided only as part of the product under their own terms. Reverse engineering, decompilation and disassembly of those Intel components are prohibited except where mandatory law permits otherwise. Microsoft Distributable Code is subject to its own terms of use and distribution. These restrictions apply solely to the relevant components. Keep the accompanying license notices.
-
-For Windows packages built with these notices, see the installed files `notices/native/README.md`, `notices/dependencies.txt`, `notices/PROFILES.md`, `pose/MODEL-NOTICES.md` and `pose/runtime/LICENSE.txt`. In the source tree see [native components](tools/licenses/native/README.md), [models](tools/pose_lab/MODEL-NOTICES.md) and [colour profiles](core/resources/PROFILES.md).
 
 This software is based in part on the work of the Independent JPEG Group.

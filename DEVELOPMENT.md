@@ -17,6 +17,14 @@ The published tree contains the editor and its runtime source. Internal test dat
 
 To opt into Explorer integration, put irism_thumbnail.dll beside Irism.exe in a permanent folder and run Irism.exe --register-irsp. Use Irism.exe --unregister-irsp before moving or removing that installation. Windows can cache thumbnails of the saved page.
 
+## Windows ZIP
+
+Run these commands from the repository root with Python 3.11 or newer after the release build. Start with an empty destination in dist. The staging step collects notices from the locked Cargo dependencies. The finish and verify steps run the document and recovery checks.
+
+    python -B tools/package_preview.py stage
+    python -B tools/package_preview.py finish
+    python -B tools/package_preview.py verify
+
 ## Experimental platforms
 
 The [macOS, Android and Linux preview](https://github.com/cuffuuguu/Irism/releases/tag/v0.2.1-experiment) uses the same drawing core with the experimental-workspace feature. See the [Mac build](macos/README.md), [Android build](android/README.md) and [Linux build](linux/BUILD.md). Use your own signing identity for local builds.

@@ -1,6 +1,6 @@
 # Irism 0.0.1　Apple Silicon 相容性驗收包
 
-這份測試包提供 macOS 的核心測試和 iPad 手繪原型。一般繪師請使用 Windows x64 預覽版。包內不含 macOS 桌面繪圖介面、已簽署的 IPA 或 Windows 的文字構圖推論服務。
+這份測試包提供 macOS 的核心測試和 iPad 手繪原型。一般繪師請使用 Windows x64 預覽版。包內不含 macOS 桌面繪圖介面或已簽署的 IPA。
 
 ## 使用方式
 

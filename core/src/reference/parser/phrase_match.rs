@@ -1,9 +1,9 @@
-//! Offline sparse embeddings. The only corpus is the bundled phrase sheet.
+//! Match against the built-in phrase sheet using sparse word and character counts.
 //! Rank by cosine first, then require evidence covering the *whole* clause.
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-#[path = "embedding/spans.rs"]
+#[path = "phrase_match/spans.rs"]
 mod spans;
 pub(super) use spans::expand_spans;
 

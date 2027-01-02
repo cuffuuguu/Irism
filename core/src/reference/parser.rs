@@ -14,7 +14,7 @@ mod appearance;
 mod blocking;
 mod direction;
 mod dress;
-mod embedding;
+mod phrase_match;
 mod interaction;
 mod languages;
 mod meaning;
@@ -49,9 +49,9 @@ pub fn compose_scenes(text: &str) -> Result<Vec<Scene>, CompositionIssue> {
 pub enum LanguagePass {
     /// Original clause-level matcher. Retained for comparative evaluations.
     Clause,
-    /// Change only the embedding window. Keep the same rule engine.
+    /// Match words within smaller spans of the same clause.
     Local,
-    /// Local embeddings plus cross-clause actor and intent resolution.
+    /// Match phrases and bind actors and intents across clauses.
     #[default]
     Context,
 }
@@ -122,8 +122,8 @@ pub fn interpret_with(text: &str, pass: LanguagePass) -> Result<Interpretation, 
     let expanded = crate::knowledge::expand_scene(prompt);
     let (expanded, meanings) = meaning::resolve(&expanded);
     let (normalized, mut inferred) = match pass {
-        LanguagePass::Clause => embedding::expand(&expanded),
-        _ => embedding::expand_spans(&expanded),
+        LanguagePass::Clause => phrase_match::expand(&expanded),
+        _ => phrase_match::expand_spans(&expanded),
     };
     let mut normalized = languages::normalize(&normalized);
     if pass == LanguagePass::Context {

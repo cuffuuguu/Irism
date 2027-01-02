@@ -25,12 +25,12 @@ These notes stay in the development tree. Nothing in the packaging tools creates
 - `dist` 首層中，版本不晚於此次正式版、可核對校驗碼與封裝內容的 Windows RC ZIP、對應的校驗檔，以及逐檔比對相同的解壓副本。已註冊為 Irism 開檔程式、加入過其他檔案或內容改過的候選版整組保留。
 - 本機 `target`、`target/lanes/*/target` 和 `target/irism-r4-ci` 的 Cargo 編譯快取。只處理有 Cargo 標記且可取得鎖的 `debug`、`release` 之下的 `build`、`deps`、`incremental`、`examples` 和 `.fingerprint`。遇到目錄接合點、符號連結、新產物或未知檔案時停止處理該項。
 
-保留所有正式版、打包基底、獨立模型與參考庫、程式原始碼、畫稿、Git 備份、驗收資料與頂層發行執行檔。清理只作用於本機，不會刪除 GitHub 發行或標籤。
+保留正式版、歷史授權紀錄、參考庫、程式原始碼、畫稿、Git 備份、驗收資料與頂層發行執行檔。清理只作用於本機，不會刪除 GitHub 發行或標籤。
 
 ## 內建動作與第三方授權
 
 1. 用空白使用者目錄測試 16 個動作、文字構圖、光影和撤銷。不安裝參考庫也要能執行。
-2. 四端只打包內建規則及繪圖程式，禁止夾帶舊版 pose、photo、Python、推論權重與測試資料。
+2. 四端依照各自的檔案清單打包。不得夾帶退役的執行環境、私人素材與內部測試資料。
 3. 比對實際相依項目與 notices 內的程式庫、色彩設定檔和授權。更新程式只替換執行檔，舊版殘留的檔案不會載入。
 
 ## Feed contract
@@ -42,11 +42,11 @@ The updater trusts GitHub over HTTPS and the selected account. The digest is obt
 ## Build and validate locally
 
 1. Set `windows/VERSION` to a strictly increasing three-part version. Do not use the Cargo workspace version or change just the release filename. Set `IRISM_RC=0` and unset `IRISM_RC_BUILD` before running the locked tests and the stable release build. Verify FileVersion and ProductVersion before staging.
-2. Validate changes to the runtime, weights and knowledge data. The data1 manifest locks filenames, lengths and ZIP CRCs for compatibility. It is a packaging check, not an authenticity signature. If any runtime files change, distribute a fresh full package under a new data ID. Do not issue a data1 executable for incompatible files.
-3. Run `python tools/package_preview.py stage`. Test the resulting release executable with those assets. Run `python tools/package_preview.py finish` and `python tools/github_release.py`. Never publish private test materials or the temporary staging file.
+2. Check the versioned executable, Explorer provider, current notices, five READMEs, their screenshots and guides. Start from an empty staging directory. Only the files explicitly listed by the packaging tools may be included.
+3. From the project root run `python -B tools/package_preview.py stage`, then the finish and verify commands. Run `python -B tools/github_release.py` to prepare the release assets locally. Keep historical notices and reference tables out of the program ZIP.
 4. Verify the single `Irism-MAJOR.MINOR.PATCH-win-x64-lite.zip` as a new user. It contains the built-in pose library and composition rules. The optional data1 library is shared under `%LOCALAPPDATA%/Irism/Reference/data1`. The application asks once and the artist can pause or resume from Help. Skipping does not opt into automatic program updates.
 5. Keep all five validated data1 volumes on the dedicated immutable prerelease [reference-data1](https://github.com/cuffuuguu/Irism/releases/tag/reference-data1). Never attach them to an app release or mark the data release as latest. Validate 26 pages and 516 chunks against windows/src/updates/atlas-data1.json, and test a range crossing volume boundaries before shipping a desktop build. Android accepts these files via local import.
-6. The stable ZIP finish, verification, and GitHub bundle steps require `tools/native_check.py`. Keep each version's original synthetic .irsp files unchanged and add new fixtures when the encoding evolves. A missing, skipped or failing test blocks packaging.
+6. Before packaging, run the document and engine regression suites using `python -B tools/native_check.py`. Keep the original M1 fixture unchanged. The maintainer also tests compatibility with frozen 0.0.2 documents before publication.
 7. The shared workspace is `%LOCALAPPDATA%/Irism/Workspace`. Irism 0.0.2 leaves Workspace-M3 in place. Verify open, recovery, separate profiles, and behavior when opening a file with a newer, valid IRSP header.
 
 ## After separate approval to publish

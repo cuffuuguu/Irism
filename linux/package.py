@@ -36,7 +36,7 @@ for item in ("start.sh","Irism-WSL.cmd","README.md"):
     files[item] = root/"linux"/item
 for item in ("COPYRIGHT-library.html","PROFILES.md"):
     files["notices/"+item] = notices/item
-files["notices/sqlite.txt"] = root/"tools/licenses/native/sqlite.txt"
+files["notices/sqlite.txt"] = root/"tools/licenses/sqlite.txt"
 # Keep only dependency license notices. Graphics drivers and native GUI
 # libraries are provided by the target Linux distribution.
 locked = {p["name"]+"-"+p["version"] for p in tomllib.loads((root/"Cargo.lock").read_text("utf8"))["package"] if "source" in p}
