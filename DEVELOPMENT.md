@@ -7,7 +7,11 @@ $env:IRISM_RC = '0'
 cargo build --locked --release -p irism-win --bin Irism --lib
 ```
 
-The editor is written to `target/release/Irism.exe`. The drawing engine is in [core/src](core/src), the Windows application is in [windows/src](windows/src).\n\nThe built-in pose library and rule-based composition tools work offline. The [optional lighting and pose reference tables](https://github.com/cuffuuguu/Irism/releases/tag/reference-data1) can be downloaded separately.\n\nA first build needs the locked dependencies. Once they are cached, add `--offline` to build without contacting the registry. For a separate workspace during development, launch `Irism.exe --separate-workspace`. This disables automatic program replacement in that instance.
+The editor is written to `target/release/Irism.exe`. The drawing engine is in [core/src](core/src) and the Windows application is in [windows/src](windows/src).
+
+The built-in pose library and rule-based composition tools work offline. The [optional lighting and pose reference tables](https://github.com/cuffuuguu/Irism/releases/tag/reference-data1) can be downloaded separately.
+
+A first build needs the locked dependencies. Once they are cached, add `--offline` to build without contacting the registry. For a separate workspace during development, launch `Irism.exe --separate-workspace`. This disables automatic program replacement in that instance.
 
 The published tree contains the editor and its runtime source. Internal test data and user projects are excluded. See [the license](LICENSE.md) for redistribution terms.
 
