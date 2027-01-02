@@ -261,6 +261,7 @@ impl App {
         {
             aids.items.push(item.clone());
         }
+        aids.add("desk.guide.pose_gallery", crate::reference_window::motion_library_title(l)).divider = true;
         let compose = aids.add(
             "scene.compose",
             l.text("文字構圖…", "文章で構図を作成…", "Compose from text…"),
@@ -320,7 +321,6 @@ impl App {
         }
         aids.add("menu.value_light", &glaze.title);
         aids.add("values.study",l.text("明暗小稿…","明暗ラフ…","Value studies…"));
-        aids.add("photo.pose",photo_pose::title(l)).enabled=self.work.prefs.assists;
         aids.add(
             "coach.brush",
             l.text(

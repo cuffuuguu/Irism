@@ -7,7 +7,6 @@ use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
 #[derive(Default)]
 pub(super) struct Home {
     pub(super) active: bool,
-    pub(super) first_visit: bool,
     progress: String,
     focus: usize,
     hot: Option<usize>,
@@ -18,7 +17,7 @@ pub(super) struct Home {
 const ACTIONS: [&str; 6] = [
     "file.new",
     "file.open",
-    migration::COMMAND,
+    "brush.import",
     "menu.recovery",
     "menu.preferences",
     "menu.help",
@@ -55,16 +54,7 @@ fn action_name(lang: Lang, i: usize) -> &'static str {
                 "파일 열기",
             ],
         ),
-        2 => tr(
-            lang,
-            [
-                "匯入 CSP 筆刷與設定",
-                "导入 CSP 笔刷与设置",
-                "CSP のブラシと設定を読み込む",
-                "Import CSP brushes and settings",
-                "CSP 브러시와 설정 가져오기",
-            ],
-        ),
+        2 => tr(lang, ["匯入筆刷…","导入画笔…","ブラシを読み込む…","Import brush…","브러시 가져오기…"]),
         3 => tr(
             lang,
             [
@@ -170,12 +160,7 @@ impl App {
             .get(index)
             .map(|s| s.to_string())
             .unwrap_or_else(|| format!("recent.open.{}", index - RECENT));
-        if key == migration::COMMAND && self.home.first_visit {
-            self.home.first_visit = false;
-            let dir = self.session.parent().unwrap_or(Path::new("")).to_owned();
-            migration::welcome(self, h, &dir, false);
-            self.reload_subtools();
-        } else if let Some(menu) = key.strip_prefix("menu.") {
+        if let Some(menu) = key.strip_prefix("menu.") {
             let b = self.home_layout().button(index, 0);
             self.show_menu(h, menu, Some((b.left, b.bottom)));
         } else {

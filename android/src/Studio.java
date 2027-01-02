@@ -29,6 +29,7 @@ public final class Studio extends Activity {
     private EditorActions editorActions;
     private SharedPreferences prefs;
     PenGuide guide;
+    Artist artist;
     private boolean firstRun;
     DraftDesk drafting;
     private LinearLayout brushDock;
@@ -87,6 +88,7 @@ public final class Studio extends Activity {
         splash.setBackgroundColor(BAR);splash.setTextColor(MINT);
         splash.setGravity(Gravity.CENTER);setContentView(splash);
         files=new StudioFiles(this);
+        artist=new Artist(this,files);
         library=new StudioPens(this);
         editorActions=new EditorActions(this);
         configureKeys();
@@ -137,11 +139,9 @@ public final class Studio extends Activity {
     }
     private PanelLayout panels;
     void resumeInk(){draw(ink);}
+    void eraserTool(){draw(2);}
+    void handTool(){mode(Board.PAN);}
     void openFigure(){if(ready())drafting.begin(Workspace.info(doc,1661)!=0);}
-    void photoInserted(){
-        refreshWorkspace();
-        if(ready() && Workspace.info(doc,1661)!=0)drafting.begin(true);
-    }
     private void applyWorkspace(int layout,boolean[] visible){
         if(!ready())return;
         layoutMode=layout;
@@ -1034,6 +1034,8 @@ public final class Studio extends Activity {
         buttonInHeader(header,L10n.t("人偶"),this::openFigure);
         buttonInHeader(header,L10n.t("變形"),this::transform);
         buttonInHeader(header,L10n.t("構圖"),()->studioPage(11));
+        buttonInHeader(header,L10n.t("快速存取"),this::quickAccess);
+        buttonInHeader(header,L10n.t("自動動作"),artist::macros);
         buttonInHeader(header,L10n.t("切換文件…"),files::documents);
         buttonInHeader(header,L10n.t("筆壓"),this::pressureSettings);
         buttonInHeader(header,L10n.t("快捷鍵"),this::shortcuts);
@@ -1156,6 +1158,7 @@ public final class Studio extends Activity {
     }
 
     void meter(float scale,float force){
+        drafting.painted();
         if(navigator!=null)navigator.postInvalidateOnAnimation();
         int z=Math.round(scale*100),p=Math.round(force*100);
         if(z==zoom && p==level)return;
@@ -1230,7 +1233,7 @@ public final class Studio extends Activity {
         else board.invalidate();
         files.schedule();
     }
-    private boolean command(int op,int arg){
+    boolean command(int op,int arg){
         if(!ready())return false;
         if(op>=40 && op<=42)inspected=-100;
         boolean ok=op<10?Bridge.action(doc,op,arg):Workspace.action(doc,op,arg);
@@ -1443,6 +1446,8 @@ public final class Studio extends Activity {
         LinearLayout box=panel();
         AlertDialog[] layoutDialog=new AlertDialog[1];
         LinearLayout access=bar(box);
+        button(access,L10n.t("快速存取"),()->{layoutDialog[0].dismiss();quickAccess();});
+        button(access,L10n.t("自動動作"),()->{layoutDialog[0].dismiss();artist.macros();});
         button(access,L10n.t("切換文件…"),()->{layoutDialog[0].dismiss();files.documents();});
         button(access,L10n.t("常用筆刷"),()->{layoutDialog[0].dismiss();favorites();});
         button(access,L10n.t("指令面板"),()->{layoutDialog[0].dismiss();workspacePanel();});
@@ -1479,6 +1484,7 @@ public final class Studio extends Activity {
         button(box,L10n.t("還原預設面板"),()->{
             for(int i=0;i<panes.length;i++)panes[i].setChecked(panels.defaults[i]);
         });
+        presets(box,layoutDialog,layout,rotate,panes);
         layoutDialog[0]=dialog(L10n.t("工作區"),box).setPositiveButton(L10n.t("套用"),(d,n)->{
             if(!ready())return;
             boolean[] visible=new boolean[panes.length];
@@ -1486,6 +1492,43 @@ public final class Studio extends Activity {
             twist=rotate[0];prefs.edit().putBoolean("twist",twist).apply();
             applyWorkspace(layout[0],visible);
         }).setNeutralButton(L10n.t("專注模式"),(d,n)->focus(true)).setNegativeButton(L10n.t("取消"),null).show();
+    }
+    private void presets(LinearLayout box,AlertDialog[] dialog,int[] layout,boolean[] rotate,CheckBox[] panes){
+        LinearLayout row=bar(box);
+        button(row,L10n.t("儲存工作區…"),()->Artist.named(this,L10n.t("工作區名稱"),"",name->{
+            String key="desktop."+name;
+            int mask=0;
+            for(int i=0;i<panes.length;i++)if(panes[i].isChecked())mask|=1<<i;
+            String value=layout[0]+":"+mask+":"+(rotate[0]?1:0)+":"+keys.quickIds();
+            Runnable save=()->prefs.edit().putString(key,value).apply();
+            if(!prefs.contains(key))save.run();
+            else new AlertDialog.Builder(this).setMessage(L10n.t("工作區已存在")+" · "+name)
+                .setPositiveButton(L10n.t("覆寫"),(d,k)->save.run()).setNegativeButton(L10n.t("取消"),null).show();
+            return true;
+        }));
+        button(row,L10n.t("管理工作區…"),()->{
+            java.util.TreeSet<String> names=new java.util.TreeSet<>();
+            for(String key:prefs.getAll().keySet())if(key.startsWith("desktop."))names.add(key.substring(8));
+            if(names.isEmpty()){notice(L10n.t("請先儲存工作區"));return;}
+            String[] all=names.toArray(new String[0]);
+            new AlertDialog.Builder(this).setTitle(L10n.t("工作區")).setItems(all,(d,i)->{
+                String key="desktop."+all[i];
+                new AlertDialog.Builder(this).setTitle(all[i]).setPositiveButton(L10n.t("套用"),(q,k)->{
+                    try{
+                        String[] fields=prefs.getString(key,"").split(":",4);
+                        if(fields.length!=4)return;
+                        int position=Integer.parseInt(fields[0]),mask=Integer.parseInt(fields[1]);
+                        if(position<0||position>=LAYOUTS.length||mask<0||!ready())return;
+                        boolean[] shown=new boolean[panes.length];
+                        for(int p=0;p<shown.length;p++)shown[p]=(mask&(1<<p))!=0;
+                        twist=fields[2].equals("1");
+                        prefs.edit().putBoolean("twist",twist).putString("quick.ids",fields[3]).apply();
+                        dialog[0].dismiss();applyWorkspace(position,shown);
+                    }catch(NumberFormatException invalid){notice(L10n.t("無法使用此設定"));}
+                }).setNeutralButton(L10n.t("刪除"),(q,k)->prefs.edit().remove(key).apply())
+                  .setNegativeButton(L10n.t("取消"),null).show();
+            }).show();
+        });
     }
     private void brushSettings(){
         LinearLayout box=panel();
@@ -1503,6 +1546,7 @@ public final class Studio extends Activity {
     private void pressureSettings(){
         LinearLayout box=panel();
         button(box,L10n.t("開始學習…"),guide::show);
+        button(box,L10n.t("特殊鍵與觸控圈"),guide.signals::show);
         options(box,new String[]{L10n.t("手寫筆＋手指"),L10n.t("僅手寫筆")},penOnly?1:0,n->{
             penOnly=n==1;prefs.edit().putBoolean("penOnly",penOnly).apply();
         });
@@ -1793,6 +1837,7 @@ public final class Studio extends Activity {
             }).show();
     }
     void shortcuts(){keys.show();}
+    void quickAccess(){keys.quick();}
     private void configureKeys(){
         keys=new StudioKeys(this,prefs);
         keys.add("documents",L10n.t("切換文件…"),0,files::documents);
@@ -1865,6 +1910,15 @@ public final class Studio extends Activity {
         keys.add("favorites",L10n.t("常用筆刷"),0,()->favorites());
         keys.add("find",L10n.t("搜尋指令"),StudioKeys.CTRL|KeyEvent.KEYCODE_SLASH,()->editorActions.open(""));
         keys.add("pages",L10n.t("頁面"),0,()->editorActions.open("pages"));
+        keys.add("budgets",L10n.t("參考庫與記憶體"),0,artist::resources);
+        keys.add("glazeLayer",L10n.t("藏色圖層"),0,artist::glaze);
+        keys.add("comps",L10n.t("圖層構圖"),0,artist::comps);
+        keys.add("actions",L10n.t("自動動作"),0,artist::macros);
+        keys.add("second",L10n.t("第二檢視"),0,drafting::secondView);
+        keys.add("ref",L10n.t("參考圖片"),0,()->files.extra(14));
+        keys.add("mid",L10n.t("中間色"),0,()->artist.grid(false,this::refresh));
+        keys.add("near",L10n.t("近似色"),0,()->artist.grid(true,this::refresh));
+        keys.add("mix",L10n.t("色彩混合"),0,()->artist.mix(this::refresh));
         editorActions.shortcuts(keys);
     }
     private void stepSize(int direction){
@@ -1926,7 +1980,7 @@ public final class Studio extends Activity {
         if(key==KeyEvent.KEYCODE_SPACE){space=true;held.put(key,true);return true;}
         if(key==KeyEvent.KEYCODE_ALT_LEFT || key==KeyEvent.KEYCODE_ALT_RIGHT)alt=true;
         if(key==KeyEvent.KEYCODE_SHIFT_LEFT || key==KeyEvent.KEYCODE_SHIFT_RIGHT)shift=true;
-        if(ready() && keys.dispatch(e)){held.put(key,true);return true;}
+        if(ready() && (guide.signals.key(e)||keys.dispatch(e))){held.put(key,true);return true;}
         if(held.get(key))return true;
         return super.dispatchKeyEvent(e);
     }

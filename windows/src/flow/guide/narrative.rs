@@ -1,7 +1,6 @@
 //! Illustration starts with a single, optional inline description. No work is
 //! dispatched by layout, typing, a focus change, or painting a stroke.
 use super::*;
-use crate::pose_bridge::v5;
 
 use irism_core::reference::{PreparedScene, Quality, SceneFrame};
 use windows_sys::Win32::UI::{
@@ -110,6 +109,10 @@ pub(super) fn editor_label(key: &str, l: Lang) -> Option<(&'static str, &'static
                 ],
             ),
         ),
+        "desk.guide.pose_gallery" => (
+            five(l, ["動作庫", "动作库", "ポーズ集", "Pose library", "포즈 모음"]),
+            five(l, ["選擇人偶動作", "选择人偶动作", "ポーズを選ぶ", "Choose a pose", "포즈 선택"]),
+        ),
         "desk.guide.rig" => (
             five(
                 l,
@@ -151,28 +154,6 @@ pub(super) fn editor_label(key: &str, l: Lang) -> Option<(&'static str, &'static
                     "現在の3D人形の関節を調整",
                     "Move the joints of the active figure",
                     "현재 인형의 관절 조정",
-                ],
-            ),
-        ),
-        "photo.pose" => (
-            five(
-                l,
-                [
-                    "照片姿勢",
-                    "照片姿势",
-                    "写真からポーズ",
-                    "Photo pose",
-                    "사진 포즈",
-                ],
-            ),
-            five(
-                l,
-                [
-                    "從照片讀取骨架",
-                    "从照片读取骨架",
-                    "写真からポーズを読み取ります",
-                    "Match the pose in a photo",
-                    "사진에서 포즈를 읽습니다",
                 ],
             ),
         ),
@@ -460,23 +441,21 @@ fn render(
     );
     if let Some(id) = target {
         let original = doc.scene(id).ok_or(failure)?;
-        let edits = v5::revise(original, text, l)?;
+        let edits = irism_core::reference::interpret_revision(original, text)
+            .map_err(|(phrase, issue)| format!("{} · {}", phrase.chars().take(50).collect::<String>(), issue.message(l)))?;
         return doc
             .prepare_scene_edits(id, &edits, Quality::Fine)
             .map(Output::Adjust)
             .ok_or_else(|| failure.into());
     }
-    // Build a separate, capped-size model document. The user's layers are
-    // neither inputs to the sampler nor destinations for the candidate tray.
     let gate = [doc.width(), doc.height()];
     drop(doc);
-    let mut plan = v5::parse(text).map_err(|issue| issue.message(l))?;
-    let (result, poses) = v5::propose_round(text, &mut plan, l, round);
-    let notes = if plan.default_pose && !result.is_empty() {
-        result
+    let plan = if round == 0 {
+        irism_core::reference::interpret_scene(text)
     } else {
-        format!("{result}  {}", plan.notes(l))
-    };
+        irism_core::reference::explore_scene(text, round)
+    }.map_err(|issue| issue.message(l))?;
+    let notes = plan.notes(l);
     let mut scene = plan.scenes.into_iter().next().ok_or(failure)?;
     scene.begin_character_study();
     scene.fit_new_study(gate);
@@ -484,7 +463,7 @@ fn render(
     let [w, h] = gate.map(|n| ((n * 480 + side / 2) / side).clamp(1, 480));
     let mut scratch = Engine::new(w, h, 1).ok_or(failure)?;
     let id = scratch.add_scene("3D", scene.clone(), 255).ok_or(failure)?;
-    let mut sheet = studies::narrative_preview(scratch.doc(), id, &poses).ok_or(failure)?;
+    let mut sheet = studies::narrative_preview(scratch.doc(), id, &[]).ok_or(failure)?;
     let size = sheet.size();
     let mut choices = Vec::with_capacity(4);
     for i in 0..sheet.count().min(4) {
@@ -513,7 +492,7 @@ fn render(
         size,
         choices,
         notes,
-        poses,
+        poses: Vec::new(),
     }))
 }
 
@@ -699,12 +678,12 @@ impl App {
         items.push((menu, Click::Menu("guide")));
         items.push((close, Click::Cmd(TOGGLE)));
         let has_scene = guide.resolve(self.work.doc()).scene.is_some();
-        let mut tools = vec!["desk.guide.rig"];
+        let mut tools = vec!["desk.guide.pose_gallery", "desk.guide.rig"];
         if has_scene {
             tools.push("desk.guide.rig_edit");
         }
         if self.work.prefs.assists {
-            tools.extend(["photo.pose", "values.study"]);
+            tools.push("values.study");
         }
         tools.push("desk.guide.images");
         if has_scene {
@@ -785,9 +764,9 @@ impl App {
         }
         if width < 42 {
             return match key {
+                "desk.guide.pose_gallery" => "▦",
                 "desk.guide.rig" => "+3D",
                 "desk.guide.rig_edit" => "3D",
-                "photo.pose" => "◎",
                 "values.study" => "◩",
                 "desk.guide.images" => "▧",
                 "desk.guide.import3d" => "↥",
@@ -797,9 +776,9 @@ impl App {
         match key {
             REGENERATE => five(l, ["重生", "重生", "再生成", "New", "새로"]),
             ADJUST => five(l, ["調整", "调整", "調整", "Edit", "조정"]),
+            "desk.guide.pose_gallery" => five(l, ["動作", "动作", "ポーズ", "Poses", "포즈"]),
             "desk.guide.rig" => "+ 3D",
             "desk.guide.rig_edit" => five(l, ["人偶", "人偶", "人形", "Edit", "편집"]),
-            "photo.pose" => five(l, ["照片", "照片", "写真", "Photo", "사진"]),
             "values.study" => five(l, ["明暗", "明暗", "明暗", "Value", "명암"]),
             "desk.guide.images" => five(l, ["圖片", "图片", "資料", "Refs", "자료"]),
             "desk.guide.import3d" => five(l, ["匯入", "导入", "読込", "Load", "추가"]),

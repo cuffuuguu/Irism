@@ -5,11 +5,12 @@ try {
     if (Test-Path -LiteralPath .cargo-data) { $env:CARGO_HOME = Join-Path $PWD '.cargo-data' }
     $bin = Get-Item -LiteralPath 'target/release/Irism.exe'
     $out = Join-Path $PWD "dist/Irism-$Version"
+    if (Test-Path -LiteralPath $out) { throw 'Choose a fresh output folder' }
     $notices = Join-Path $out 'notices'
     New-Item -ItemType Directory -Force -Path $notices | Out-Null
     Copy-Item -LiteralPath $bin.FullName -Destination $out
     Copy-Item -LiteralPath 'target/release/irism_thumbnail.dll','tools/Enable-IRSP.cmd','tools/Disable-IRSP.cmd' -Destination $out
-    Copy-Item -LiteralPath 'tools/Import-CSP.cmd','README.md','README.zh-CN.md','README.ja.md','README.ko.md','README.en.md','LICENSE.md' -Destination $out
+    Copy-Item -LiteralPath 'README.md','README.zh-CN.md','README.ja.md','README.ko.md','README.en.md','LICENSE.md' -Destination $out
     foreach ($suffix in '','.en','.ja','.zh-CN','.ko') {
         $guides = Join-Path $out 'guides'
         New-Item -ItemType Directory -Force -Path $guides | Out-Null
@@ -18,7 +19,7 @@ try {
     $screens = Join-Path $out 'readme-assets'
     New-Item -ItemType Directory -Force -Path $screens | Out-Null
     foreach ($locale in 'zh-TW','ja','zh-CN','ko','en') {
-        foreach ($mode in 'illustration','pose','comic','blank') {
+        foreach ($mode in 'motions','illustration','pose','comic','blank') {
             Copy-Item -LiteralPath "readme-assets/$locale-$mode.png" -Destination $screens
         }
     }
@@ -40,16 +41,6 @@ try {
     $metadata = cargo metadata --locked --offline --filter-platform x86_64-pc-windows-msvc --format-version 1 | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0) { throw "Cargo metadata failed" }
     Copy-Item -LiteralPath 'core/resources/PROFILES.md' -Destination $notices
-    Copy-Item -LiteralPath 'tools/licenses/libffi-3.8.3.txt' -Destination $notices
-    $native = Join-Path $notices 'native'
-    New-Item -ItemType Directory -Force -Path $native | Out-Null
-    foreach ($line in Get-Content -LiteralPath 'tools/licenses/native/SHA256SUMS.txt') {
-        if ($line -cnotmatch '^([0-9a-f]{64})  ([A-Za-z0-9_-]+\.(?:md|txt|tsv))$') { throw 'Invalid native notice entry' }
-        $src = Join-Path 'tools/licenses/native' $Matches[2]
-        if ((Get-FileHash -LiteralPath $src).Hash -ne $Matches[1]) { throw "Native notice changed: $src" }
-        Copy-Item -LiteralPath $src -Destination $native
-    }
-    Copy-Item -LiteralPath 'tools/licenses/native/SHA256SUMS.txt' -Destination $native
     $list = foreach ($dep in $metadata.packages | Where-Object source | Sort-Object name, version) {
         $folder = Split-Path -Parent $dep.manifest_path
         $name = "$($dep.name)-$($dep.version)"
@@ -71,7 +62,6 @@ try {
         Copy-Item -LiteralPath "$rustdocs/licenses" -Destination $notices -Recurse -Force
     }
     Get-FileHash -LiteralPath "$out/Irism.exe" | ForEach-Object { "$($_.Hash)  Irism.exe" } | Set-Content "$out/SHA256.txt" -Encoding ASCII
-    if ($Version -eq "M3") { & "$PSScriptRoot/pose_lab/bundle.ps1" -Destination (Join-Path $out "pose") }
     # Keep each section streamable. Validate the package separately before sharing.
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive=Join-Path $PWD "dist/Irism-$Version-win-x64.zip"

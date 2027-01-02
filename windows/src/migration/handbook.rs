@@ -124,13 +124,9 @@ impl Guide {
         let mut x = 286;
         for (cmd, key, width) in [
             ("file.open", "open", 148),
-            (super::COMMAND, "cspload", 195),
             ("brush.import", "load", 158),
             ("keys.custom", "keys", 177),
         ] {
-            if key == "cspload" && self.source != 0 {
-                continue;
-            }
             items.push((Hit::Action(cmd), rect(x, 639, width, 40), word(self.l, key)));
             x += width + 10;
         }

@@ -42,9 +42,6 @@ mod menu_skin;
 mod menu_hints;
 mod menu_tree;
 mod printing;
-mod pose_bridge;
-mod photo_review;
-mod photo_pose;
 mod migration;
 mod updates;
 mod protection;
@@ -178,7 +175,6 @@ struct App {
     vector_editor: cleanup::vector::VectorEditor,
     transform_ui: Option<Box<transform_ui::TransformUi>>,
     stage_brushes: stage_brushes::Shelf,
-    photo_job: Option<photo_pose::Job>,
     comics: lettering::Defaults,
     origin: Option<(PathBuf, Revision)>,
     hover: Option<(i32, i32)>,
@@ -298,7 +294,6 @@ impl App {
             transform_ui: None,
             updates: updates::Updater::new(&dir),
             stage_brushes: Default::default(),
-            photo_job: None,
             hover: None,
             focus: false,
             own_palette,
@@ -769,7 +764,7 @@ unsafe fn handle(a: &mut App, h: HWND, m: u32, w: WPARAM, l: LPARAM) -> Option<L
             // to turn the preceding path into a fitted shape.
             let shape = a.plot_interval_ms().is_none()
                 && a.shape_tick(a.clock.elapsed().as_millis() as u64, pressed(VK_SHIFT));
-            let narrative = a.poll_photo_pose(h) | a.poll_narrative() | a.direct_tick();
+            let narrative = a.poll_narrative() | a.direct_tick();
             let changed = a.poll_assistance(h) || narrative;
             let changed = a.poll_public_read(h) || changed;
             let changed = a.poll_subview() | a.poll_spectrum() | a.poll_subtools() | a.scroll_subtool_drag() | changed;
@@ -1475,7 +1470,6 @@ fn main() {
             msg(null_mut(), &err.to_string(), MB_ICONERROR);
             return;
         }
-        let csp_import = std::env::args_os().any(|a| a == "--csp-import");
         let initial=onboarding::initial_language(windows_sys::Win32::Globalization::GetUserDefaultUILanguage());
         if !smoke && !probe {
             let old = FindWindowW(name.as_ptr(), null_mut());
@@ -1486,9 +1480,6 @@ fn main() {
                     .find(|p|shell_files::native(p) && p.is_file())
                     && !shell_files::forward(old,&path){
                     msg(old,initial.text("無法將檔案交給已開啟的 Irism，請從檔案選單開啟。","起動中の Irism に渡せませんでした。ファイルメニューから開いてください。","Open the drawing using the File menu in the running Irism window."),MB_ICONINFORMATION);
-                }
-                if csp_import {
-                    msg(old,migration::tr(initial,["請先儲存作品並關閉 Irism，再匯入 CSP 設定。","请先保存作品并关闭 Irism，再导入 CSP 设置。","作品を保存して Irism を終了してから、CSP の設定を読み込んでください。","Save your work and close Irism before importing CSP settings.","작품을 저장하고 Irism을 종료한 후 CSP 설정을 가져오세요."]),MB_OK|MB_ICONINFORMATION);
                 }
                 return;
             }
@@ -1519,7 +1510,6 @@ fn main() {
             let db = irism_core::reference::atlas::Catalog::open(&root.join("knowledge")).ok();
             irism_core::reference::atlas::activate(db);
         }
-        let welcome = !smoke && !probe && csp_import;
         let wc = WNDCLASSW {
             style: CS_HREDRAW | CS_VREDRAW,
             // MAKEINTRESOURCEW(1): the resource identifier is never dereferenced.
@@ -1541,14 +1531,12 @@ fn main() {
             let app = if smoke || probe {
                 App::init(dir.clone())
             } else {
-                let first = migration::first(&dir);
                 let resources=resources::Resources::read(&dir);
                 let mut app = App::init_with_language(dir.clone(), Engine::new(1, 1, 1).unwrap(),initial);
                 app.resources=Some(resources);
                 app.prepare_launch();
                 app.update_resources();
                 app.updates.startup(separate, is_rc());
-                app.home.first_visit = first;
                 app.assistance.activate();
                 app
             };
@@ -1620,28 +1608,17 @@ fn main() {
                     crate::menu_skin::set_theme(a.painter(),a.work.lang());
                 }
             });
-            let guide = !welcome && onboarding::show(&dir, is_rc(), skip, force);
+            let guide = onboarding::show(&dir, is_rc(), skip, force);
             STATE.with(|s|{
                 if let Some(a)=s.borrow_mut().as_mut(){
                     // Start the optional worker before entering either modal page.
-                    a.updates.library_start(hw, a.work.lang(), !welcome && !skip && !separate, guide);
+                    a.updates.library_start(hw, a.work.lang(), !skip && !separate, guide);
                     if guide {
                         if let Err(error) = a.onboard(hw) { a.status = error; }
                         InvalidateRect(hw, null_mut(), 0);
                     }
                 }
             });
-            if welcome {
-                STATE.with(|s| {
-                    let mut state=s.borrow_mut();
-                    let app=state.as_mut().unwrap();
-                    migration::welcome(app,hw,&dir,csp_import);
-                    app.show_active();
-                });
-                InvalidateRect(hw,null_mut(),0);
-            }
-            // Wait until the migration decision and initial language are
-            // known. Generate the starter tips on the catalogue worker.
             STATE.with(|s| {
                 if let Some(app) = s.borrow_mut().as_mut() {
                     app.load_subtools(Some(app.work.lang()));

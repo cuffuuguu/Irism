@@ -7,6 +7,8 @@ use glam::{Vec3, vec3};
 
 mod space;
 pub use space::ColourSpace;
+mod palette;
+pub use palette::{Lighting,LIGHT_PRESETS,record_colour,glaze_strip};
 mod relationships;
 pub use relationships::{WheelLocks, ColourDifference, HueRelation, compare_colours};
 

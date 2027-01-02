@@ -2,7 +2,7 @@
 use super::{Session, pack, rgb};
 use crate::{
     Engine, Lang, Rgb, RgbCurves, Selection, ToneAdjustment, TonePreview, hsv_rgb, rgb_hsv,
-    spectrum::{from_lch, lock_lightness, max_chroma, to_lch},
+    spectrum::{from_lch, max_chroma, to_lch},
     spectrum_disc::{Disc, Hit},
 };
 use std::cell::{Cell, RefCell};
@@ -659,8 +659,8 @@ pub(super) fn drag(s: &mut Session, phase: u32, x: f32, y: f32) -> bool {
             }
             g.after = Pick::from_channels(if mode == 1 { 1 } else { 0 }, values);
         }
-        if s.wheel.value(3) == 1 {
-            g.after = Pick::new(lock_lightness(g.after.display, g.before.display));
+        if s.wheel.value(3) == 1 || s.wheel.ink.axes.active(){
+            g.after = Pick::new(s.wheel.constrained(g.after.display));
         }
     }
     if phase == 2 {

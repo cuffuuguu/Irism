@@ -299,7 +299,7 @@ static void update(gboolean layers) {
     }
     char *file = a.filename ? g_path_get_basename(a.filename)
                             : g_strdup(T("未命名", "無題", "Untitled", "未命名", "제목 없음"));
-    char *title = g_strdup_printf("%s%s    —    Irism 0.2.0   ·   Linux", a.dirty ? "●  " : "", file);
+    char *title = g_strdup_printf("%s%s    —    Irism 0.2.1   ·   Linux", a.dirty ? "●  " : "", file);
     char *proof =
         I(1650) ? g_strdup_printf("%s   ·   %s", title, I(1650) == 1 ? "CMYK" : "Δ CMYK") : NULL;
     gtk_window_set_title(GTK_WINDOW(a.win), proof ? proof : title);
@@ -437,7 +437,7 @@ static gboolean pointer(GtkWidget *w, GdkEvent *e, gpointer data) {
     guint button_id = 0;
     gdk_event_get_button(e, &button_id);
     if (e->type == GDK_BUTTON_PRESS) {
-        if (a.drag || a.choosing || button_id > 3)
+        if (a.drag || a.choosing)
             return TRUE;
         gtk_widget_grab_focus(w);
         a.button = button_id;
@@ -460,6 +460,18 @@ static gboolean pointer(GtkWidget *w, GdkEvent *e, gpointer data) {
                                     : button_id == 2 ? device.left
                                                      : 0,
                                     flags);
+        float amount = 0;
+        guint bound = button_id == 1 ? held_action
+                                     : learned_event(button_kind(source), button_id, modifiers,
+                                                     source == GDK_SOURCE_ERASER ? 8 : 0, 1, &amount);
+        if (bound > 3) {
+            perform_special(bound, amount, p);
+            return TRUE;
+        }
+        if (bound)
+            route = bound;
+        else if (button_id > 3)
+            return TRUE;
         if (route == 4)
             return TRUE;
         if (sketch_active() && route != 2) {
@@ -485,8 +497,11 @@ static gboolean pointer(GtkWidget *w, GdkEvent *e, gpointer data) {
                 packet(e, q, TRUE);
             else if (tool == SMART_CLEAN && !I(393))
                 note(inapplicable());
-            else if (iw_gesture(a.doc, tool, 0, q.x, q.y))
+            else if (iw_gesture(a.doc, tool, 0, q.x, q.y)) {
                 a.drag = tool;
+                if (tool >= 16 && tool <= 19)
+                    invalidate_frame();
+            }
         }
         if (!a.drag)
             end_modifier();
@@ -502,8 +517,11 @@ static gboolean pointer(GtkWidget *w, GdkEvent *e, gpointer data) {
         } else if (a.drag == STROKE)
             packet(e, q, FALSE);
         else {
-            iw_gesture(a.doc, a.drag, 1, q.x, q.y);
-            if ((a.drag == LASSO || a.drag == FILL || (a.drag >= 12 && a.drag <= 19) ||
+            // Motion packets can outnumber frames. Drop only the cached surface;
+            // GTK coalesces draw requests on its frame clock.
+            if (iw_gesture(a.doc, a.drag, 1, q.x, q.y) && a.drag >= 16 && a.drag <= 19)
+                invalidate_frame();
+            if ((a.drag == LASSO || a.drag == FILL || (a.drag >= 12 && a.drag <= 15) ||
                  (a.drag >= 25 && a.drag <= 28)) &&
                 a.path->len < 65536)
                 g_array_append_val(a.path, q);
@@ -548,14 +566,18 @@ static gboolean scroll_input(GtkWidget *w, GdkEventScroll *e, gpointer data) {
     if (a.drag)
         return TRUE;
     double x = 0, y = 0;
-    if (!gdk_event_get_scroll_deltas((GdkEvent *)e, &x, &y)) {
-        x = (e->direction == GDK_SCROLL_RIGHT) - (e->direction == GDK_SCROLL_LEFT);
-        y = (e->direction == GDK_SCROLL_DOWN) - (e->direction == GDK_SCROLL_UP);
-    }
+    if (!scroll_pair(e, &x, &y))
+        return TRUE;
     GdkDevice *source = gdk_event_get_source_device((GdkEvent *)e);
     gboolean trackpad = source && gdk_device_get_source(source) == GDK_SOURCE_TOUCHPAD;
-    if (!isfinite(x) || !isfinite(y))
+    gboolean vertical = fabs(y) >= fabs(x);
+    guint flags = (fabs(x) > .001 && fabs(y) > .001 ? 1 : 0) | (trackpad ? 2 : 0);
+    float amount = 0;
+    guint action = learned_event(vertical ? 4 : 5, 0, e->state, flags, vertical ? y : x, &amount);
+    if (action) {
+        perform_special(action, amount, (Pt){e->x, e->y});
         return TRUE;
+    }
     if (e->state & GDK_MOD1_MASK) {
         a.angle += CLAMP(fabs(y) > fabs(x) ? y : x, -5, 5) * .0872664626 *
                    (device.invertTurn ? -1 : 1) * device.rotation / 100.;

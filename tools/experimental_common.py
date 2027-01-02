@@ -28,10 +28,9 @@ def sqlite_source():
 
 
 def notices():
-    folder = ROOT / 'dist' / ('Irism-' + VERSION.lower() + '-win-x64-lite') / 'notices'
-    if not (folder / 'dependencies.txt').is_file():
-        raise FileNotFoundError('Prepare the matching dependency notices before packaging')
-    for p in sorted(folder.rglob('*')):
-        if p.is_file() and p.resolve() == p and p.suffix.lower() in ('.txt', '.md', '.html', '', '.0', '.tsv'):
-            yield 'notices/' + p.relative_to(folder).as_posix(), p.read_bytes()
+    if __package__:
+        from .pack_notices import collect
+    else:
+        from pack_notices import collect
+    yield from collect().items()
     yield 'LICENSE.md', (ROOT / 'LICENSE.md').read_bytes()

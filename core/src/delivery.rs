@@ -295,6 +295,28 @@ impl DeliveryPlan {
     pub fn options(&self) -> &DeliveryOptions {
         &self.options
     }
+    /// Stream each rendered variant into a new ZIP. Never expose incomplete
+    /// output or permit layer names to introduce directories.
+    pub fn publish_variant_zip(&self,path:&Path)->io::Result<()>{
+        if self.comp_names.is_empty() || path.exists() {return Err(conflict(path));}
+        let names=self.output_paths(Path::new("Irism.png"))?;
+        let (stage,mut file)=Staged::new(path)?;
+        let mut archive=zip::ZipWriter::new(&mut file);
+        let mut index=0;
+        self.render_images(&mut |_|Ok(()),|buf|{
+            let name=names.get(index).and_then(|p|p.file_name()).and_then(|s|s.to_str()).ok_or(io::ErrorKind::InvalidData)?;
+            archive.start_file(name,zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored)).map_err(io::Error::other)?;
+            archive.write_all(buf)?;
+            index+=1;
+            Ok(())
+        })?;
+        if index!=self.outputs{return Err(io::ErrorKind::UnexpectedEof.into());}
+        archive.finish().map_err(io::Error::other)?;
+        file.flush()?;
+        file.get_ref().sync_all()?;
+        drop(file);
+        stage.commit(path)
+    }
     pub fn file_count(&self) -> usize {
         self.outputs
     }

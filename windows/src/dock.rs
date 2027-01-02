@@ -405,8 +405,8 @@ impl Dock {
             }
         }
         let [fg, bg] = self.rail_colors();
-        v.push((fg, Click::Cmd("color.fg")));
-        v.push((bg, Click::Cmd("color.bg")));
+        v.push((fg, Click::Cmd("rail.foreground")));
+        v.push((bg, Click::Cmd("rail.background")));
         v.push((rect(3, h - 18, 34, 14), Click::Cmd("transparent")));
 
         for &zone in &self.regions.panels {

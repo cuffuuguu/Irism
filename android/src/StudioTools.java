@@ -275,6 +275,8 @@ final class StudioTools {
         scroll.post(()->scroll.scrollTo(0,0));
     }
     private void layers(){
+        group(key(L10n.t("藏色圖層"),()->{dialog.dismiss();app.artist.glaze();}),
+              key(L10n.t("圖層構圖"),()->{dialog.dismiss();app.artist.comps();}));
         String name=Workspace.layerName(doc,Bridge.info(doc,3));
         heading((L10n.t("目前圖層 ·") + " ")+name);
         group(rename(L10n.t("重新命名"),200,name),action(info(208)!=0?L10n.t("解除位置鎖定"):L10n.t("鎖定位置"),208),
@@ -643,7 +645,7 @@ final class StudioTools {
     private int candidate(){return info(442);}
     private void composition(){
         boolean values=info(456)!=0&&info(430)>0;
-        heading(values?L10n.t("明暗小稿"):info(430)==0||info(438)==1?L10n.t("構圖提案 · MiniLM + DDIM"):L10n.t("構圖提案 · 本機規則"));
+        heading(values?L10n.t("明暗小稿"):L10n.t("構圖提案 · 本機規則"));
         EditText text=input(body,prompt,L10n.t("例：女孩向鏡頭比耶，低角度，逆光"),320);
         group(key(L10n.t("三張構圖"),()->propose(text,430,3)),key(L10n.t("四張構圖"),()->propose(text,430,4)));
         int count=Math.max(0,Math.min(4,info(430)));
@@ -723,16 +725,9 @@ final class StudioTools {
         String text=field.getText().toString().trim();
         if(op!=436)prompt=text;
         if((op==430||op==436)&&text.isEmpty()){field.setError(L10n.t("請輸入描述"));return;}
-        if(op==430){
-            PoseRunner.run(app,dialog,text,n,loaded->{
-                if(loaded){
-                    select(11);openStudies();
-                }else app.notice(L10n.t("無法更新構圖，請檢查描述或候選"));
-            });
-            return;
-        }
-        if(Workspace.command(doc,op,n,op==436?text:"")){
+        if(Workspace.command(doc,op,n,op==430||op==436?text:"")){
             select(11);
+            if(op==430)openStudies();
         }else app.notice(L10n.t("無法更新構圖，請檢查描述或候選"));
     }
 }

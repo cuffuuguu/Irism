@@ -50,7 +50,7 @@ impl GlazeTuning {
             },
         ]
     }
-    pub(super) fn apply(self, color: Rgb) -> Rgb {
+    pub(crate) fn apply(self, color: Rgb) -> Rgb {
         let [h, s, v] = rgb_hsv(color);
         let sat = self.saturation as f32 * 0.01;
         let s = if sat <= 0. || s == 0. {

@@ -5,7 +5,6 @@ import os
 import re
 from pathlib import Path
 import shutil
-import sys
 import tarfile
 import tempfile
 import tomllib
@@ -17,11 +16,10 @@ dist = root / "dist"
 cli = argparse.ArgumentParser()
 cli.add_argument("binary", type=Path)
 cli.add_argument("--notices", type=Path, default=dist / f"Irism-{version}-win-x64-lite/notices")
-cli.add_argument("--no-models", action="store_true", help="Build a rule-only developer package")
 args = cli.parse_args()
 if not __debug__:
-    raise RuntimeError("Run without -O. Model and notice verifiers require assertions.")
-name = f"Irism-{version}-Linux-x86_64" + ("-rules" if args.no_models else "")
+    raise RuntimeError("Run without -O. Archive verifiers require assertions.")
+name = f"Irism-{version}-Linux-x86_64"
 with args.binary.open("rb") as src:
     header = src.read(20)
 if header[:6] != b"\x7fELF\x02\x01" or header[18:20] != b"\x3e\x00":
@@ -59,14 +57,6 @@ for line in (notices/"dependencies.txt").read_text("utf8").splitlines():
 if not seen:
     raise ValueError("Empty dependency notice list")
 files["notices/dependencies.txt"] = notices/"dependencies.txt"
-if not args.no_models:
-    sys.path.insert(0,str(root/"tools"))
-    from export_pose_mobile import verify
-    from package_android_experimental import photo_assets
-    for item in sorted(verify().iterdir()):
-        files["pose/"+item.name] = item
-    for item in photo_assets():
-        files["photo/"+item.name] = item
 for entry, path in files.items():
     if not path.is_file() or path.resolve() != path.absolute() or not path.stat().st_size:
         raise ValueError("Missing, linked, or empty package member: " + entry)
@@ -107,7 +97,7 @@ with tempfile.TemporaryDirectory(dir=dist) as tmp:
             z = zipfile.ZipInfo.from_file(out/entry,entry)
             z.create_system = 3
             z.external_attr = (0o100755 if executable(entry) else 0o100644)<<16
-            z.compress_type = zipfile.ZIP_STORED if entry.startswith(("pose/","photo/")) else zipfile.ZIP_DEFLATED
+            z.compress_type = zipfile.ZIP_DEFLATED
             with archive.open(z,"w") as dst, (out/entry).open("rb") as src:
                 shutil.copyfileobj(src,dst,length=1<<20)
     with zipfile.ZipFile(zipped) as archive:
@@ -141,15 +131,10 @@ with tempfile.TemporaryDirectory(dir=dist) as tmp:
         value = digest(bundle)
         (dist/(bundle.name+".sha256")).write_text(value+"  "+bundle.name+"\n",encoding="ascii",newline="\n")
         print(bundle.name,bundle.stat().st_size,value)
+    # The loose copy must contain only the verified payload. Never merge a
+    # new release into a running installation or an older directory with extras.
     dest = dist/name
-    if not dest.exists():
-        out.rename(dest)
-    else:
-        if dest.is_symlink() or dest.resolve() != dist.resolve()/name:
-            raise RuntimeError("Unsafe target")
-        for entry in checks:
-            path=dest/entry
-            if path.is_symlink() or not path.resolve().is_relative_to(dest):
-                raise RuntimeError("Unsafe member")
-            path.parent.mkdir(exist_ok=True,parents=True)
-            os.replace(out/entry,path)
+    if dest.exists() or dest.is_symlink():
+        dest = Path(tempfile.mkdtemp(prefix=name+"-local-",dir=dist)) / name
+    out.rename(dest)
+    print("Local directory:",dest)

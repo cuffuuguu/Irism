@@ -173,33 +173,7 @@ static gboolean open_path(const char *path) {
                "사본을 가져왔습니다. 변환 손실이 있을 수 있습니다. IRSP로 저장하세요."));
     return TRUE;
 }
-static void create_doc(void) {
-    GtkWidget *d = gtk_dialog_new_with_buttons(
-        T("新增畫布", "新規キャンバス", "New canvas", "新建画布", "새 캔버스"), GTK_WINDOW(a.win),
-        GTK_DIALOG_MODAL, T("取消", "キャンセル", "Cancel", "取消", "취소"), GTK_RESPONSE_CANCEL,
-        T("建立", "作成", "Create", "创建", "만들기"), GTK_RESPONSE_OK, NULL);
-    GtkWidget *line = put(gtk_dialog_get_content_area(GTK_DIALOG(d)), row(9), 0);
-    gtk_container_set_border_width(GTK_CONTAINER(line), 20);
-    GtkWidget *x = put(line, gtk_spin_button_new_with_range(1, 300000, 1), 1);
-    put(line, label("×"), 0);
-    GtkWidget *y = put(line, gtk_spin_button_new_with_range(1, 300000, 1), 1);
-    put(line, label("px"), 0);
-    gtk_spin_button_set_value(GTK_SPIN_BUTTON(x), 1800);
-    gtk_spin_button_set_value(GTK_SPIN_BUTTON(y), 1800);
-    put(line, label(L("圖層")), 0);
-    GtkWidget *count = put(line, gtk_spin_button_new_with_range(1, 2048, 1), 0);
-    gtk_spin_button_set_value(GTK_SPIN_BUTTON(count), 1);
-    gtk_widget_show_all(d);
-    int result = gtk_dialog_run(GTK_DIALOG(d));
-    int width = gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(x)),
-        height = gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(y)),
-        layers = gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(count));
-    gtk_widget_destroy(d);
-    if (result == GTK_RESPONSE_OK &&
-        (width > 96000000 / height || !install(gw_create(width, height, layers), NULL)))
-        note(T("畫布過大", "キャンバスが大きすぎます", "Canvas too large", "画布过大",
-               "캔버스가 너무 큽니다"));
-}
+#include "new-canvas.inc"
 #include "brushes.inc"
 static void custom_tip(void) {
     GtkWidget *d = gtk_dialog_new_with_buttons(

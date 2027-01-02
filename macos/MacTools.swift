@@ -794,7 +794,7 @@ enum MacTools {
             func button(_ b:NSButton,_ title:String,_ x:CGFloat,_ y:CGFloat,_ size:CGFloat,_ op:Int) {
                 b.title = title;b.bezelStyle = .rounded;add(b,x,y,size,op)
             }
-            tone.addItems(withTitles:PoseRunner.choices(435))
+            tone.addItems(withTitles:FigureCatalog.choices(435))
             add(tone,0,height-30,126,435)
             button(zoom,L10n.t("放大此案"),132,height-30,144,1)
             button(undo,L10n.t("復原"),w-188,height-30,90,446)
@@ -924,7 +924,7 @@ enum MacTools {
         count.frame = NSRect(x:0,y:0,width:150,height:26)
         box.addSubview(text)
         box.addSubview(count)
-        let panel = dialog(L10n.t("文字構圖 · MiniLM + DDIM"),box,L10n.t("比較構圖"))
+        let panel = dialog(L10n.t("構圖提案 · 本機規則"),box,L10n.t("比較構圖"))
         panel.window.initialFirstResponder = text
         guard panel.runModal() == .alertFirstButtonReturn else { return }
         let phrase = text.stringValue.trimmingCharacters(in:.whitespacesAndNewlines)
@@ -936,11 +936,36 @@ enum MacTools {
     static func regenerate(_ host: Studio, phrase:String, count:Int32) {
         let input=phrase.trimmingCharacters(in:.whitespacesAndNewlines)
         guard !input.isEmpty,!input.utf8.contains(0) else {host.canvas.report(L10n.t("請輸入描述"));return}
-        guard allowReplaceStudies(host.activeDrawing) else {return}
-        PoseRunner.run(host,phrase:input,count:count) { ok in
-            if ok { host.refreshWorkspace(); compare(host) }
-            else { host.canvas.report(L10n.t("無法更新構圖，請檢查描述或候選")) }
+        let document=host.activeDrawing
+        guard allowReplaceStudies(document),host.activeDrawing === document else {return}
+        guard makeCompositions(document,phrase:input,count:count) else {
+            host.canvas.report(L10n.t("無法更新構圖，請檢查描述或候選"))
+            return
         }
+        host.refreshWorkspace()
+        compare(host)
+    }
+
+    static func makeCompositions(_ document:Drawing,phrase:String,count:Int32)->Bool {
+        let text=phrase.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard count==3 || count==4,!text.isEmpty,!text.utf8.contains(0) else {return false}
+        return text.withCString {iw_command(document.paletteSession,430,count,$0)}
+    }
+
+    static func verifyCompositionRules(_ document:Drawing)->Bool {
+        let version=document.revision,layers=document.layers
+        guard !makeCompositions(document,phrase:" ",count:3),
+              !makeCompositions(document,phrase:"人物",count:2) else {return false}
+        let grid=Candidates(document,NSRect(x:0,y:0,width:680,height:360))
+        for (phrase,count) in [("人物靠近鏡頭比出 V 字手勢，低角度、側逆光",3),("手を振る人物、ローアングル、逆光",4)] {
+            guard makeCompositions(document,phrase:phrase,count:Int32(count)),
+                  document.info(430)==count,document.info(456)==0,
+                  grid.reload(),grid.images.count==count,
+                  grid.images.allSatisfy({$0.size.width>0 && $0.size.height>0}),
+                  document.revision==version,document.layers==layers,
+                  iw_action(document.paletteSession,434,0),document.info(430)==0 else {return false}
+        }
+        return document.revision==version && document.layers==layers
     }
 
     private static func compare(_ host: Studio) {
@@ -956,12 +981,9 @@ enum MacTools {
             phrase.stringValue=note
             guard grid.reload() else {host.canvas.report(L10n.t("無法繪製構圖預覽"));return}
             let valuesOnly=doc.info(456) != 0
-            let heading=doc.info(438)==1 ? L10n.t("構圖候選 · MiniLM + DDIM") : L10n.t("構圖候選 · 本機規則")
+            let heading=L10n.t("構圖候選 · 本機規則")
             let panel = dialog(valuesOnly ? L10n.t("明暗小稿") : heading,view)
             panel.window.initialFirstResponder = grid
-            if !valuesOnly && doc.width * doc.height > 8 * 1024 * 1024 {
-                panel.informativeText = L10n.t("此畫布可比較構圖。插入參考層或明暗稿限 8,388,608 像素以內。")
-            }
             guard panel.runModal() == .alertFirstButtonReturn else { return }
             selected = grid.selected
             if task.indexOfSelectedItem >= 2 && !allowReplaceStudies(doc) { continue }

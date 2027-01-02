@@ -27,6 +27,7 @@ final class Canvas: NSView {
     // Downsample the committed display frame, never request a second page
     // render from Rust while processing a pointer sample.
     var previewChanged: ((CGImage) -> Void)?
+    var secondaryChanged: ((CGImage) -> Void)?
     var viewportChanged: (() -> Void)?
     private var previewDirty = true
     #if IRISM_METAL
@@ -130,6 +131,10 @@ final class Canvas: NSView {
         }
     }
     var navigation = Navigation.read()
+    var learned=LearnedInput.load()
+    var learnedCommand:((Int)->Void)?
+    private var heldKey:UInt16?
+    private var heldTool:Int=0
     var navigationTool = 0 { didSet { window?.invalidateCursorRects(for:self) } }
     private var rotateDrag = false
     private var sideEraser = false
@@ -336,6 +341,7 @@ final class Canvas: NSView {
         }
         guard let image = image else { return }
         let rect = paper
+        if previewDirty {secondaryChanged?(image)}
         if previewDirty && !interacting {
             previewDirty = false
             previewChanged?(image)
@@ -360,6 +366,7 @@ final class Canvas: NSView {
             }
         }
         ctx.restoreGState()
+        if pendingTool?.liquid == true {return}
         if pendingTool != nil {
             ctx.saveGState()
             ctx.clip(to: rect)
@@ -423,6 +430,7 @@ final class Canvas: NSView {
             return
         }
         pendingTool = mode
+        if mode.liquid {invalidateImage()}
         start = paperPoint(p)
         endpoint = p
         outline = CGMutablePath()
@@ -433,7 +441,14 @@ final class Canvas: NSView {
         let screen = location(event)
         guard screen != endpoint else { return }
         endpoint = screen
-        _ = document.gesture(mode, .move, pixel(screen))
+        let ok=document.gesture(mode,.move,pixel(screen))
+        if mode.liquid {
+            if !ok {finish(cancel:true)}
+            // AppKit coalesces dirty regions at display cadence, without a timer
+            // or creating undo entries while tracking.
+            invalidateImage()
+            return
+        }
         let p=paperPoint(screen)
         let preview = mode.extended ? MacTools.preview(mode.rawValue) : mode
         if preview == .lasso {
@@ -455,6 +470,7 @@ final class Canvas: NSView {
     }
 
     private func resetGesture() {
+        if pendingTool?.liquid == true {invalidateImage()}
         pendingTool = nil
         outline = CGMutablePath()
         if let previous = restoreCombine { _ = document.edit(.combine, previous) }
@@ -517,10 +533,19 @@ final class Canvas: NSView {
         if pendingContact || document.drawing { finish() }
         if pendingTool != nil { finish(cancel: true) }
         if editingRig {
-            if spaceDown || navigationTool != 0 {
+            if spaceDown || heldTool==2 || navigationTool != 0 {
                 rotateDrag = !spaceDown && navigationTool == 2
                 anchor = location(event)
             } else { moveRig(0,point:location(event)) }
+            return
+        }
+        if heldTool != 0 && !(eraser && stylus) {
+            switch heldTool {
+            case 1:beginGesture(.dropper,event)
+            case 2:anchor=location(event)
+            case 3:if containsInk(location(event)) {sideEraser=true;pendingContact=true;feed(event)}
+            default:break
+            }
             return
         }
         if event.modifierFlags.contains([.command,.shift]),!interacting {
@@ -559,11 +584,14 @@ final class Canvas: NSView {
     private func beginButton(_ event:NSEvent, _ flag:UInt32) {
         guard !interacting, anchor == nil else {return}
         window?.makeFirstResponder(self)
+        let binding=learned.event(MacSignal.side(event),flags:eraser && event.subtype == .tabletPoint ? 8:0)
+        if binding.0>=4 {dispatchBound(binding,at:location(event));return}
+        let action=binding.0>0 ? UInt32(binding.0):button(event,flag)
         if editingRig {
-            if button(event,flag)==2 {anchor=location(event)}
+            if action==2 {anchor=location(event)}
             return
         }
-        switch button(event, flag) {
+        switch action {
         case 1: beginGesture(.dropper,event)
         case 2: anchor=location(event)
         case 3 where containsInk(location(event)):
@@ -617,7 +645,47 @@ final class Canvas: NSView {
         spaceDown = false
         window?.invalidateCursorRects(for: self)
     }
+    private func dispatchBound(_ value:(Int,CGFloat),at point:CGPoint) {
+        let (command,amount)=value
+        guard !interacting,anchor==nil,amount.isFinite else {return}
+        switch command {
+        case 4,5,7:learnedCommand?(command)
+        case 8:zoom(by:CGFloat(pow(1.1,Double(max(-12,min(12,amount))))),at:point)
+        case 9:turn(5*amount)
+        case 10,11:
+            let distance=amount*32
+            project(7,command==10 ? distance:0,command==11 ? distance:0)
+            needsDisplay=true;viewportChanged?()
+        default:break
+        }
+    }
+    func clearLearnedKey() {
+        heldKey=nil;heldTool=0
+    }
+    private func boundKey(_ event:NSEvent)->Bool {
+        guard !interacting,anchor==nil,let signal=MacSignal.key(event) else {return false}
+        let command=learned.event(signal,flags:event.isARepeat ? 4:0)
+        guard command.0 != 0 else {return false}
+        if command.0<4 {
+            heldKey=event.keyCode
+            heldTool=command.0
+        } else {
+            var p=window.map{convert($0.mouseLocationOutsideOfEventStream,from:nil)} ?? .zero
+            if !bounds.contains(p) {p=CGPoint(x:bounds.midX,y:bounds.midY)}
+            dispatchBound(command,at:p)
+        }
+        return true
+    }
+    override func performKeyEquivalent(with event:NSEvent)->Bool {
+        if window?.firstResponder === self,event.type == .keyDown,boundKey(event) {return true}
+        return super.performKeyEquivalent(with:event)
+    }
+    override func resignFirstResponder()->Bool {
+        clearLearnedKey()
+        return super.resignFirstResponder()
+    }
     override func keyDown(with event: NSEvent) {
+        if boundKey(event) {return}
         let modifiers = event.modifierFlags.intersection([.control, .option, .command, .shift])
         if (event.keyCode==105 || event.keyCode==107) && modifiers == [.option] {
             let sign:CGFloat = (event.keyCode==105) != navigation.reverseTurn ? 1 : -1
@@ -654,6 +722,7 @@ final class Canvas: NSView {
         else { super.keyDown(with: event) }
     }
     override func keyUp(with event: NSEvent) {
+        if heldKey==event.keyCode {clearLearnedKey();return}
         if event.keyCode == 49 { endPan() } else { super.keyUp(with: event) }
     }
     private func pan(_ event: NSEvent) {
@@ -677,6 +746,9 @@ final class Canvas: NSView {
         let op: UInt32 = command ? (precise ? 12 : 13) : (precise ? 11 : 10)
         let p = location(event)
         let x=event.scrollingDeltaX,y=event.scrollingDeltaY
+        let flags:UInt32=(x != 0 && y != 0 ? 1:0) | (precise ? 2:0)
+        let binding=learned.event(MacSignal.wheel(event),flags:flags,delta:Float(abs(x)>abs(y) ? x:y))
+        if binding.0>=4 {dispatchBound(binding,at:p);return}
         if event.modifierFlags.contains(.option) {
             let direction:CGFloat=navigation.reverseTurn ? 1 : -1
             turn((abs(x)>abs(y) ? x:y) * (precise ? 0.25:5) * CGFloat(navigation.turn)/100 * direction)

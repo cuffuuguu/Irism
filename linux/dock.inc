@@ -3,7 +3,7 @@ static void select_ink(gboolean secondary, gboolean transparent) {
         return;
     if (secondary_ink != secondary) {
         guint prior = gw_wheel_value(a.doc, 1);
-        if (prior != other_ink && !gw_wheel_set(a.doc, 0, other_ink))
+        if (prior != other_ink && !gw_wheel_set(a.doc, 5, other_ink))
             return;
         other_ink = prior;
         secondary_ink = secondary;
@@ -71,6 +71,10 @@ static gboolean keys(GtkWidget *window, GdkEventKey *e, gpointer userdata) {
     (void)window;
     (void)userdata;
     guint mods = e->state, k = norm_key(e->keyval, &mods);
+    if (e->type == GDK_KEY_RELEASE && held_key && k == held_key) {
+        held_action = held_key = 0;
+        return TRUE;
+    }
     GtkWidget *focus = gtk_window_get_focus(GTK_WINDOW(a.win));
     if (GTK_IS_ENTRY(focus) || GTK_IS_TEXT_VIEW(focus)) {
         a.space = FALSE;
@@ -97,6 +101,16 @@ static gboolean keys(GtkWidget *window, GdkEventKey *e, gpointer userdata) {
     }
     if (a.drag || a.choosing)
         return FALSE;
+    float amount = 0;
+    guint assigned = learned_event(3, k, mods, held_key == k ? 4 : 0, 1, &amount);
+    if (assigned) {
+        if (assigned <= 3) {
+            held_key = k;
+            held_action = assigned;
+        } else
+            perform_special(assigned, amount, center());
+        return TRUE;
+    }
     int found = find_binding(&device, k, mods, -1);
     if (found >= 0) {
         run_binding(device.keys[found].op);
@@ -117,6 +131,7 @@ static gboolean focus_lost(GtkWidget *win, GdkEventFocus *e, gpointer user) {
     (void)e;
     (void)user;
     a.space = FALSE;
+    held_action = held_key = 0;
     if (a.drag || a.choosing)
         cancel_input();
     return FALSE;
@@ -130,6 +145,12 @@ static gboolean closing(GtkWidget *win, GdkEvent *e, gpointer user) {
         sketch_command(CLOSE_TAB);
         return TRUE;
     }
+    if (exporting) {
+        note(T("輸出中…", "書き出し中…", "Exporting…", "导出中…", "내보내는 중…"));
+        return TRUE;
+    }
+    artist_persist();
+    remember_inks();
     return !allow_quit();
 }
 static void value_changed(GtkRange *r, gpointer data) {
@@ -202,13 +223,16 @@ static GtkWidget *menu(GtkWidget *bar, const char *title) {
 #include "inspector.inc"
 #include "actions.inc"
 #include "flow.inc"
+#include "tones.inc"
 #include "lettering.inc"
 #include "composition.inc"
 #include "figure.inc"
-#include "photo.inc"
 #include "sketch.inc"
 #include "learn.inc"
 #include "finder.inc"
+#include "updates.inc"
+#include "atlas-transfer.inc"
+#include "artist.inc"
 
 static void top(GtkWidget *root) {
     GtkWidget *bar = put(root, gtk_menu_bar_new(), 0),
@@ -218,6 +242,7 @@ static void top(GtkWidget *root) {
                *open = T("開啟", "開く", "Open", "打开", "열기"),
                *save = T("儲存", "保存", "Save", "保存", "저장");
     menu_item(m, L("開始學習…"), CONFIGURE_INPUT);
+    menu_item(m, runtime_title(), RUNTIME_PREFS);
     menu_item(m, create, NEW);
     menu_item(m, open, OPEN);
     menu_item(m, save, SAVE);
@@ -275,6 +300,8 @@ static void top(GtkWidget *root) {
               206);
     menu_item(m, T("建立蒙版", "マスクを作成", "Create mask", "创建蒙版", "마스크 만들기"), 210);
     menu_item(m, T("建立底色", "下塗りを作成", "Create flats", "创建底色", "밑색 만들기"), 380);
+    menu_item(m, glaze_title(), GLAZE_LAYER);
+    menu_item(m, comp_title(), LAYER_COMPS);
     group_menu(m, "multi");
     group_menu(m, "batch");
     group_menu(m, "style");
@@ -292,6 +319,8 @@ static void top(GtkWidget *root) {
     menu_item(m, inspector_name(PANEL_COLOR), PANEL_COLOR);
     menu_item(m, word(row_for(settings_catalog, 1420, 0), "title"), OPEN_CURVE);
     menu_item(m, word(row_for(settings_catalog, 1420, 1), "title"), EDIT_CURVE);
+    for (int i = 0; i < 3; i++)
+        menu_item(m, pad_title(i), TONE_INTERMEDIATE + i);
     group_menu(m, "light");
     group_menu(m, "profile");
     filter_menus(bar);
@@ -310,7 +339,6 @@ static void top(GtkWidget *root) {
     menu_item(m, T("參考圖片…", "参考画像…", "Reference image…", "参考图片…", "참고 이미지…"),
               REFERENCE_IMAGE);
     menu_item(m, L("文字構圖…"), COMPOSE);
-    menu_item(m, L("透過照片設定姿勢…"), PHOTO_TO_POSE);
     menu_item(
         m,
         T("新增 3D 人偶…", "3Dデッサン人形を追加…", "New 3D figure…", "新增 3D 人偶…", "3D 인형 추가…"),
@@ -328,6 +356,7 @@ static void top(GtkWidget *root) {
     menu_item(m, T("智慧清稿", "スマート清書", "Smart cleanup", "智能清稿", "스마트 선 정리"),
               3000 + SMART_CLEAN);
     group_menu(m, "flats");
+    menu_item(m, macro_title(), MACROS);
     m = menu(bar, T("檢視", "表示", "View", "视图", "보기"));
     menu_item(m, T("符合視窗", "全体表示", "Fit", "适应窗口", "화면 맞춤"), FIT);
     menu_item(m, T("左右翻轉", "左右反転", "Mirror view", "左右翻转", "좌우 반전"), 3100);
@@ -337,6 +366,10 @@ static void top(GtkWidget *root) {
               T("顯示／隱藏面板", "パレットを表示・非表示", "Toggle panels", "显示或隐藏面板",
                 "패널 표시 전환"),
               SHOW_DOCK);
+    menu_item(m, second_name(), SHOW_SECOND);
+    menu_item(m, layout_title(), DESK_LAYOUT);
+    menu_item(m, access_title(), QUICK_ACCESS);
+    update_menu(bar);
     GtkWidget *tools = put(root, row(2), 0);
     top_tools = tools;
     button(tools, "document-new-symbolic", create, NEW, 0);
@@ -353,6 +386,7 @@ static void top(GtkWidget *root) {
     button(tools, NULL, "0°", RESET_ANGLE, 0);
     button(tools, NULL, T("左右翻轉", "左右反転", "Mirror", "水平翻转", "반전"), 3100, 0);
     put(tools, label(""), 1);
+    quick_button = button(tools, NULL, access_title(), QUICK_ACCESS, 0);
     button(tools, "system-search-symbolic", L("搜尋指令"), FIND_COMMAND, 0);
     sketch_bar(root);
 }

@@ -102,7 +102,7 @@ enum MacFiles {
     private enum Command: Int {
         case importCopy, place, brushes
         case psd, psb, clip
-        case png, jpeg, webp, tiff, keepVersion, browseVersions, photoPose, cmykTiff, cmykJpeg
+        case png, jpeg, webp, tiff, keepVersion, browseVersions, cmykTiff, cmykJpeg
 
         var title: String {
             switch self {
@@ -120,7 +120,6 @@ enum MacFiles {
             case .cmykJpeg: return L10n.t("匯出 CMYK JPEG…")
             case .keepVersion: return L10n.t("保留目前版本")
             case .browseVersions: return L10n.t("瀏覽歷史版本…")
-            case .photoPose: return L10n.t("透過照片設定姿勢…")
             }
         }
     }
@@ -138,7 +137,6 @@ enum MacFiles {
         }
         row(.importCopy)
         row(.place)
-        row(.photoPose)
         row(.brushes)
         group.addItem(.separator())
         row(.psd)
@@ -174,7 +172,6 @@ enum MacFiles {
         case .cmykJpeg:save(studio,format:10,ext:"jpg")
         case .keepVersion: keepVersion(studio)
         case .browseVersions: browseVersions(studio)
-        case .photoPose: photoPose(studio)
         }
     }
 
@@ -257,17 +254,6 @@ enum MacFiles {
         }
         studio.refreshWorkspace()
         return true
-    }
-
-    static func photoPose(_ studio: Studio) {
-        let note = L10n.t("選擇單人照片，檔案上限 32 MiB。每邊 32 至 8,192 px，總面積不超過 1,600 萬像素。")
-        guard let url = select(Command.photoPose.title, types: ["png","jpg","jpeg","webp","tif","tiff"], message: note) else { return }
-        guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-              (1...(32 * 1024 * 1024)).contains(size) else {
-            problem(L10n.t("無法讀取此檔案"), note)
-            return
-        }
-        PhotoPose.show(studio, url)
     }
 
     @discardableResult

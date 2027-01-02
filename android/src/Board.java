@@ -30,6 +30,7 @@ final class Board extends View {
     private boolean hover;
     private int previousCombine=-1;
     private static boolean pathTool(int id){return id==LASSO || id>=12 && id<=19 || id>=25 && id<=28;}
+    private static boolean liquid(int id){return id>=16&&id<=19;}
     private static boolean rectangle(int id){return id==RECT || id==9 || id==20;}
     private static boolean ellipse(int id){return id==ELLIPSE || id==10 || id==22;}
     private static boolean line(int id){return id==8 || id==11 || id==21 || id==23 || id==24 || id==29;}
@@ -50,6 +51,7 @@ final class Board extends View {
     CanvasTransform workspaceView(){return view;}
     void changed(){dirty=true;postInvalidateOnAnimation();}
     void center(){view.center();invalidate();}
+    void translate(float dx,float dy){view.translate(dx,dy);postInvalidateOnAnimation();}
     void changeView(float factor,float angle,boolean flip){
         if(!busy()){view.change(factor,angle,flip);invalidate();}
     }
@@ -153,10 +155,11 @@ final class Board extends View {
                 else if(ellipse(operation))c.drawOval(rect,outline);
                 else if(line(operation))c.drawLine(startX,startY,x,y,outline);
                 else if(pathTool(operation)){
-                    if(operation!=CLEAN)c.drawPath(path,outline);
+                    if(operation!=CLEAN&&!liquid(operation))c.drawPath(path,outline);
                     if(operation==LASSO)c.drawLine(startX,startY,x,y,outline);
                     else {
-                        float radius=operation>=25?Workspace.info(app.doc,379)*0.5f:app.dp(8)/view.scale;
+                        float radius=liquid(operation)?Workspace.info(app.doc,335)*0.5f:
+                                operation>=25?Workspace.info(app.doc,379)*0.5f:app.dp(8)/view.scale;
                         c.drawCircle(x,y,Math.max(2f/view.scale,radius),outline);
                     }
                 }
@@ -167,8 +170,8 @@ final class Board extends View {
             }
         }
         c.restore();
-        if(hover && owner<0 && pairA<0 && (app.tool==DRAW || app.tool==CLEAN) && view.contains(hoverX,hoverY)){
-            int diameter=app.tool==DRAW?app.size:Workspace.info(app.doc,379);
+        if(hover && owner<0 && pairA<0 && (app.tool==DRAW || app.tool==CLEAN || liquid(app.tool)) && view.contains(hoverX,hoverY)){
+            int diameter=app.tool==DRAW?app.size:Workspace.info(app.doc,liquid(app.tool)?335:379);
             float radius=Math.max(2f,view.scale*diameter*0.5f);
             outline.setStrokeWidth(3);outline.setColor(0xa0000000);
             c.drawCircle(hoverX,hoverY,radius,outline);
@@ -320,7 +323,8 @@ final class Board extends View {
                         ((int)view.toY(sx,sy))*view.width+(int)view.toX(sx,sy)))app.refreshWorkspace();
                 return true;
             }
-            int mapped=CanvasTransform.button(side,(app.space?1:0)|
+            int mapped=app.guide.button(e,type);
+            if(mapped==0)mapped=CanvasTransform.button(side,(app.space?1:0)|
                 (e.isButtonPressed(MotionEvent.BUTTON_SECONDARY)?2:0)|
                 (e.isButtonPressed(MotionEvent.BUTTON_TERTIARY)?4:0)|
                 (selecting?8:0)|(shift?16:0)|(alt?32:0));
@@ -342,7 +346,7 @@ final class Board extends View {
             }
             if(sample(e,i,-1,0)){
                 owner=e.getPointerId(i);ownerSource=source(e,i);
-                if(operation==DRAW)changed(); else invalidate();
+                if(operation==DRAW || liquid(operation))changed(); else invalidate();
             }else restoreCombine();
             return true;
         }
@@ -358,7 +362,7 @@ final class Board extends View {
                 for(int k=0;k<e.getHistorySize();k++)sample(e,index,k,1);
             }
             sample(e,index,-1,1);
-            if(operation==DRAW)changed();else postInvalidateOnAnimation();
+            if(operation==DRAW || liquid(operation))changed();else postInvalidateOnAnimation();
         }else if((decision&8)!=0){
             if(operation==FIGURE){
                 if(!sample(e,index,-1,2))app.drafting.drag(3,0,0);
@@ -385,6 +389,7 @@ final class Board extends View {
         return super.onHoverEvent(event);
     }
     @Override public boolean onGenericMotionEvent(MotionEvent e){
+        if(!busy() && app.guide.scroll(e,view)){postInvalidateOnAnimation();return true;}
         if(!busy() && e.isFromSource(InputDevice.SOURCE_CLASS_POINTER) &&
                 e.getActionMasked()==MotionEvent.ACTION_SCROLL){
             float x=e.getAxisValue(MotionEvent.AXIS_HSCROLL),y=e.getAxisValue(MotionEvent.AXIS_VSCROLL);

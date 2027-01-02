@@ -2,7 +2,7 @@
 use super::*;
 use irism_core::reference::{Scene, SceneEdit};
 mod contact;
-mod model_pose;
+mod pose_gallery;
 pub(crate) mod narrative;
 
 mod studies;
@@ -253,7 +253,6 @@ impl App {
             );
         }
         m.add("desk.guide.studies", studies::title(l));
-        m.add("photo.pose", photo_pose::title(l)).enabled = self.work.prefs.assists;
         m.add(
             "desk.guide.cameras",
             five(
@@ -284,8 +283,8 @@ impl App {
             self.flow.guide.open ^= true;
             return Ok(());
         }
-        if matches!(id, "desk.guide.text_pose" | "desk.guide.pose_gallery") {
-            return self.guide_pose_source(h, id == "desk.guide.text_pose");
+        if id == "desk.guide.pose_gallery" {
+            return self.guide_pose_source(h);
         }
         if id.starts_with("desk.guide.pick.") {
             self.apply_narrative_pick(id);
@@ -407,55 +406,7 @@ impl App {
         }
         Ok(())
     }
-    fn guide_scene(
-        &mut self,
-        scene: Scene,
-        existing: bool,
-        p: &mut Progress,
-    ) -> Result<bool, String> {
-        if existing {
-            let Some(id) = p.scene else {
-                return Ok(false);
-            };
-            let Some(f) = scene.figures.first() else {
-                return Ok(false);
-            };
-            if self.work.doc().scene(id).is_some_and(|s| s.locks.pose) {
-                return Ok(false);
-            }
-            Ok(self.work.doc().scene(id) == Some(&scene)
-                || self.work.e.edit_scene(id, SceneEdit::Pose(0, f.pose)))
-        } else {
-            let d = self.work.doc();
-            let blank = (d.layer_count() == 1
-                && d.tile_count() == 0
-                && d.current().kind == Kind::Paint
-                && d.editable(d.active()))
-            .then_some(d.current().id);
-            let name = format!("3D · {}", scene.brief(self.work.lang()));
-            let Some(id) = self.work.e.add_scene(&name, scene, 128) else {
-                return Ok(false);
-            };
-            p.scene = Some(id);
-            if blank.is_some() {
-                p.draft = blank;
-            }
-            self.work.helpers = true;
-            Ok(true)
-        }
-    }
-    pub(crate) fn activate_photo_scene(&mut self, id: u32, blank: bool) {
-        let mut progress = self.flow.guide.resolve(self.work.doc());
-        progress.scene = Some(id);
-        if self.work.doc().current().kind == Kind::Paint && blank {
-            progress.draft = Some(self.work.doc().current().id);
-        }
-        self.flow.guide.store(progress);
-        if self.guide_visible() {
-            self.direct_select(id, "desk.guide.people");
-            self.start_study_tray(id);
-        }
-    }
+
     pub(crate) fn start_sketch(&mut self) {
         let d = self.work.doc();
         if d.tile_count() != 0 || d.current().kind != Kind::Paint || !d.editable(d.active()) {

@@ -21,7 +21,7 @@ case "$(uname -m)" in
 esac
 cd "$(dirname "$0")/.."
 root=$(pwd -P)
-for file in core/include/studio.h core/include/workspace.h apple/SpectrumPanel.swift macos/Info.plist macos/Drawing.swift macos/Canvas.swift macos/Studio.swift macos/MacTools.swift macos/MacFiles.swift macos/FigureEditor.swift macos/BrushEditor.swift macos/L10n.swift macos/PoseRunner.swift macos/WorkspacePanel.swift macos/PhotoPose.swift macos/main.swift; do
+for file in core/include/studio.h core/include/workspace.h apple/SpectrumPanel.swift macos/Info.plist macos/Drawing.swift macos/Canvas.swift macos/Studio.swift macos/MacTools.swift macos/MacFiles.swift macos/FigureEditor.swift macos/BrushEditor.swift macos/L10n.swift macos/WorkspacePanel.swift macos/CanvasSetup.swift macos/ArtistWorkspace.swift macos/IllustrationTools.swift macos/AtlasDownload.swift macos/InkInspector.swift macos/InputLearning.swift macos/Updater.swift macos/main.swift; do
     [ -s "$file" ] || fail "Missing $file"
 done
 # A verified kit must always link the exact archive covered by its SHA256SUMS.
@@ -56,7 +56,7 @@ case "${IRISM_PREBUILT:-0}" in
 esac
 # Let Swift typecheck the actual AppKit entry points even before a Rust build.
 set -- -swift-version 5 -parse-as-library -sdk "$sdk" -target "$arch-apple-macosx11.0" \
-    -import-objc-header core/include/workspace.h apple/SpectrumPanel.swift macos/Drawing.swift macos/Canvas.swift macos/Studio.swift macos/MacTools.swift macos/MacFiles.swift macos/FigureEditor.swift macos/BrushEditor.swift macos/L10n.swift macos/PoseRunner.swift macos/WorkspacePanel.swift macos/PhotoPose.swift macos/main.swift
+    -import-objc-header core/include/workspace.h apple/SpectrumPanel.swift macos/Drawing.swift macos/Canvas.swift macos/Studio.swift macos/MacTools.swift macos/MacFiles.swift macos/FigureEditor.swift macos/BrushEditor.swift macos/L10n.swift macos/WorkspacePanel.swift macos/CanvasSetup.swift macos/ArtistWorkspace.swift macos/IllustrationTools.swift macos/AtlasDownload.swift macos/InkInspector.swift macos/InputLearning.swift macos/Updater.swift macos/main.swift
 # Leave Metal out of the normal build so unsupported drivers or toolchains
 # cannot block the fallback drawing workspace.
 if [ "${IRISM_METAL:-0}" = 1 ]; then

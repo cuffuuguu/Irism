@@ -107,8 +107,12 @@ final class WorkspaceCheck {
         step="文字構圖與縮圖";
         java.nio.ByteBuffer pixels=java.nio.ByteBuffer.allocateDirect(128*128*4);
         require(Workspace.thumbnail(doc,1,pixels,64));
-        require(Workspace.command(doc,430,3,"揮手，仰視，逆光"));
-        require(Workspace.info(doc,430)>0 && Workspace.preview(doc,0,pixels,128,96));
+        int revision=Bridge.info(doc,4);
+        for(int n=3;n<=4;n++){
+            require(Workspace.command(doc,430,n,"揮手，仰視，逆光")&&Workspace.info(doc,430)==n);
+            for(int i=0;i<n;i++)require(Workspace.preview(doc,i,pixels,128,96));
+            require(Bridge.info(doc,4)==revision);
+        }
         require(Workspace.action(doc,433,0) && Bridge.info(doc,2)==3 && Bridge.action(doc,2,0));
         step="新增向量圖層";
         require(Workspace.command(doc,260,0,"線画") && Workspace.info(doc,260)==1);

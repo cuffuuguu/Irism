@@ -109,6 +109,11 @@ pub(super) fn mobile() -> Mobile {
 pub(in crate::ffi) fn configure(e: Engine) -> Option<Engine> {
     mobile().apply(e)
 }
+#[cfg(any(target_os = "android", test))]
+pub(in crate::ffi) fn accepts_canvas(w: usize, h: usize, layers: usize, pages: usize) -> bool {
+    let b = mobile();
+    b.fits(w, h, layers) && (1..=b.pages()).contains(&pages)
+}
 pub(in crate::ffi) fn recover(path: &Path) -> Option<Engine> {
     mobile().restore(path)
 }

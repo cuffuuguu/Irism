@@ -56,6 +56,10 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 下移圖層	レイヤーを下へ	Move layer down	下移图层	레이어 아래로 이동
 下裝	ボトムス	Bottoms	下装	하의
 下裝長度	ボトムスの丈	Bottom length	下装长度	하의 길이
+下載中…	ダウンロード中…	Downloading…	正在下载…	다운로드 중…
+下載參考庫…	参考資料をダウンロード…	Download reference library…	下载参考库…	참조 라이브러리 다운로드…
+下載失敗或檔案驗證未通過。	ダウンロードまたはファイルの検証に失敗しました。	Download or file verification failed.	下载失败或文件验证未通过。	다운로드 또는 파일 검증에 실패했습니다.
+下載更新	アップデートをダウンロード	Download update	下载更新	업데이트 다운로드
 下顎	顎幅	Jaw width	下颚	턱 너비
 不含明暗稿等輔助層及 3D 參照層。向量、文字、遮罩可能點陣化或合併，混合效果可能改變。請先另存 IRSP，再選擇新檔名，並用目標軟體核對。	明暗ラフなどの補助レイヤーと 3D 参照レイヤーは含まれません。ベクター、テキスト、マスクがラスタライズまたは統合され、合成結果が変わる場合があります。先に IRSP で保存し、別のファイル名で書き出して使用先のアプリで確認してください。	Lighting studies, other guides and 3D references are omitted. Vector layers, text and masks may be rasterised or merged. Blending may change. Save an IRSP master first, export under a new name and check the result in the other app.	不含明暗稿等辅助层及 3D 参照层。矢量、文字、蒙版可能栅格化或合并，混合效果可能改变。请先另存为 IRSP，再选择新文件名，并用目标软件核对。	명암 스케치 등 보조 레이어와 3D 참조 레이어는 제외됩니다. 벡터, 텍스트, 마스크가 래스터화되거나 병합될 수 있으며 합성 결과가 달라질 수 있습니다. 먼저 IRSP로 저장한 뒤 새 파일 이름을 선택하고 대상 앱에서 확인하세요.
 不透明度	不透明度	Opacity	不透明度	불투명도
@@ -67,10 +71,12 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 中心 X %	中心 X %	Centre X %	中心 X %	중심 X %
 中心 Y %	中心 Y %	Centre Y %	中心 Y %	중심 Y %
 中斷時的草稿	中断時の下書き	Drafts from interrupted sessions	中断时的草稿	중단 시점의 초안
+中間色	中間色	Intermediate colour	中间色	중간색
 乾筆不透明水彩	かすれ不透明水彩	Dry gouache	干笔不透明水彩	건식 불투명 수채
 互補色	補色	Complementary	互补色	보색
 五官	顔	Face	五官	얼굴
 五階	5階調	5 values	五阶	5단계
+交換寬高	幅と高さを入れ替え	Swap width and height	交换宽高	너비와 높이 바꾸기
 交換目前筆刷庫與上次備份。	現在のライブラリとバックアップを入れ替えます。	Swap the current library with the previous backup.	交换当前画笔库和上次备份。	현재 라이브러리와 직전 백업을 맞바꿉니다.
 交替鏡射	交互に反転	Alternating reflection	交替镜像	교차 반사
 交集	共通部分	Intersect	交集	교차 선택
@@ -86,7 +92,6 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 代針筆	ミリペン	Fineliner	针管笔	밀리펜
 以所選字體和目前前景色更新。	選択したフォントと現在の描画色で更新します。	Use the selected font and current foreground colour.	以所选字体和当前前景色更新。	선택한 글꼴과 현재 전경색을 적용합니다.
 以框線遮罩下層	コマ枠で下のレイヤーをマスク	Mask layers below with frame	用分格线为下层添加蒙版	컷 테두리로 아래 레이어 마스킹
-以照片設定姿勢	写真からポーズを設定	Set pose from photo	从照片设置姿势	사진으로 포즈 설정
 以現色設光源	選択色を光源色に	Set light to current colour	以现色设光源	현재 색을 광원색으로
 以現色設為末色	選択色を終点色に	Set end to current colour	以现色设为末色	현재 색을 끝 색으로
 以現色設環境	選択色を環境色に	Set environment to current colour	以现色设环境	현재 색을 환경색으로
@@ -94,11 +99,14 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 以目前顏色更新目標色	描画色を対象色に指定	Target current colour	将当前颜色设为目标色	현재 색을 대상 색으로 지정
 位置	位置	Position	位置	위치
 你希望如何使用快捷鍵？	ショートカットをどう割り当てますか？	Which shortcuts do you use?	你希望如何使用快捷键？	어떤 단축키를 사용하시겠어요?
+你希望如何使用特殊鍵？	ファンクションキーにどの操作を割り当てますか？	What should your express keys do?	你希望如何使用快捷键？	기능 키에 어떤 동작을 할당할까요?
 你希望如何操作畫布？	キャンバスをどう操作しますか？	How do you move around the canvas?	你希望如何操作画布？	캔버스를 어떻게 조작하시겠어요?
 你希望筆壓有什麼手感？	どんな描き心地にしますか？	How should the pen feel?	你希望笔压有什么手感？	어떤 필압을 원하시나요?
 使用	使用	Use	使用	사용
 使用個人曲線	個人の筆圧曲線を使用	Use personal curve	使用个人曲线	사용자 필압 곡선 사용
+使用量	使用量	In use	使用量	사용량
 使用預設	初期設定に戻す	Restore defaults	使用默认设置	기본값 복원
+來源圖層	参照元レイヤー	Source layer	源图层	원본 레이어
 例：女孩向鏡頭比耶，低角度，逆光	例：女の子がカメラに向かってピース、ローアングル、逆光	Example: A girl making a peace sign at the camera, low angle, backlit	例：女孩向镜头比耶，低角度，逆光	예) 카메라를 향해 브이 하는 소녀, 로우 앵글, 역광
 例：改成逆光	例：逆光に変更	Example: Use backlighting	例：改成逆光	예) 역광으로 변경
 例：舉起雙手	例：両手を挙げる	Example: Raise both hands	例：举起双手	예: 양손 들기
@@ -127,7 +135,10 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 個人筆壓校正	筆圧の調整	Pen pressure calibration	个人笔压校正	개인 필압 보정
 候車亭	バス停の屋根	Bus shelter	候车亭	버스 정류장
 偏航	水平回転	Yaw	偏航	수평 회전
+停止下載	ダウンロードを停止	Stop download	停止下载	다운로드 중지
+停止並儲存	停止して保存	Stop and save	停止并保存	중지 및 저장
 停用蒙版	マスクを無効化	Disable mask	停用蒙版	마스크 끄기
+偵測中	入力待ち	Listening	正在检测	입력 대기 중
 備份	バックアップ	Backup	备份	백업
 傾斜	傾き	Tilt	倾斜	기울기
 傾角	傾き	Tilt	倾角	기울기
@@ -139,12 +150,17 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 僅讀到縮圖，請勿用作交稿。	サムネイルのみ読み込みました。納品には使用しないでください。	Only the thumbnail was recovered. Do not use it for delivery.	仅读到缩略图，请勿用作交稿。	미리보기만 불러왔습니다. 납품용으로 사용하지 마세요.
 僅透明	透明のみ	Transparent only	仅透明	투명만
 僅限內建或自製筆刷，不包含尺寸與不透明度	標準ブラシまたは自作ブラシのみ。サイズと不透明度は含まれません。	Built-in or custom brushes only. Size and opacity are excluded.	仅限内置或自制画笔，不包含尺寸与不透明度	기본 또는 직접 만든 브러시만 가능합니다. 크기와 불투명도는 제외됩니다.
+僅限可重複的編輯指令。	繰り返し実行できる編集操作のみ記録します。	Only repeatable edits are recorded.	仅记录可重复的编辑操作。	반복 가능한 편집 명령만 기록합니다.
 僅顯示人偶	人形のみ	Figures only	仅显示人偶	인형만
 儲存	保存	Save	保存	저장
 儲存 ⌘S	保存 ⌘S	Save ⌘S	保存 ⌘S	저장 ⌘S
+儲存圖層構圖	レイヤーカンプを保存	Save layer comp	保存图层复合	레이어 컴프 저장
+儲存工作區…	ワークスペースを登録…	Save workspace…	保存工作区…	작업 공간 저장…
 儲存歷史版本	履歴に保存	Save a version	保存历史版本	버전 저장
+儲存目前狀態	現在の状態を保存	Save current state	保存当前状态	현재 상태 저장
 儲存目前筆刷參數？	現在のブラシ設定を保存しますか？	Save current brush settings?	保存当前画笔参数？	현재 브러시 설정을 저장할까요?
 儲存空間不足，請另存至其他位置	空き容量が不足しています。別の場所に保存してください	Not enough space. Save a copy elsewhere.	存储空间不足，请另存到其他位置	저장 공간이 부족합니다. 다른 위치에 저장하세요.
+儲存色組	カラーセットを保存	Save colour set	保存色组	컬러 세트 저장
 儲存草稿中	下書きを保存中	Saving draft	正在保存草稿	초안 저장 중
 儲存選區	選択範囲を保存	Save selection	保存选区	선택 영역 저장
 儲存選取範圍	選択範囲を保存	Save selection	保存选区	선택 범위 저장
@@ -154,6 +170,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 光源	光源	Light	光源	광원
 光源強度	光源の強さ	Light intensity	光源强度	광원 강도
 光源與環境	光源と環境光	Lighting and environment	光源与环境	광원 및 환경광
+光源與環境色	光源色と環境色	Light and ambient colours	光源色与环境色	광원색과 환경색
 光源色	光源色	Key light	光源色	광원색
 內建筆刷請先複製再編輯副本。	初期ブラシを複製してから編集してください。	Duplicate a built-in brush to edit a copy.	请先复制内置画笔，再编辑副本。	기본 브러시를 복제한 뒤 편집하세요.
 全解鎖	すべて解除	Unlock all	全解锁	모두 잠금 해제
@@ -175,6 +192,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 分格間距	コマの間隔	Gutter	分格间距	컷 간격
 分界筆	境界線ブラシ	Divider brush	分界笔	경계선 펜
 分界筆徑	境界線のブラシサイズ	Divider width	分界笔径	경계선 펜 크기
+分組	グループ	Group	分组	그룹
 分裂互補	分裂補色	Split complementary	分裂互补	분할 보색
 切換文件	ドキュメントを切り替え	Switch document	切换文档	문서 전환
 切換文件…	ドキュメントを切り替え…	Switch document…	切换文档…	문서 전환…
@@ -188,11 +206,13 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 刪除控制點	制御点を削除	Delete control point	删除控制点	제어점 삭제
 刪除此頁	このページを削除	Delete page	删除此页	현재 페이지 삭제
 刪除筆刷…	ブラシを削除…	Delete brush…	删除画笔…	브러시 삭제…
+刪除色組	カラーセットを削除	Delete colour set	删除色组	컬러 세트 삭제
 刪除設定	設定を削除	Delete settings	删除设置	설정 삭제
 刪除頁面	ページを削除	Delete page	删除页面	페이지 삭제
 前景色	メインカラー	Foreground colour	前景色	전경색
 前景色容許值	描画色の誤差	Foreground tolerance	前景色容许值	전경색 허용 오차
 前景色／背景色	メイン・サブカラー切替	Swap colors	交换前景色和背景色	전경색과 배경색 바꾸기
+剩餘	残り	Remaining	剩余	남음
 剪下	切り取り	Cut	剪切	잘라내기
 剪裁	クリッピング	Clip	剪裁	클리핑
 剪裁至下層	下のレイヤーでクリッピング	Clip to layer below	剪裁至下层	아래 레이어에 클리핑
@@ -210,9 +230,14 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 加粗	太くする	Thicken	加粗	굵게
 加選	追加選択	Add	加选	선택 추가
 加選／移除圖層	選択に追加・解除	Add or remove a layer	增选或移除图层	레이어 선택 전환
+動作	アクション	Action	动作	오토 액션
+動作名稱	アクション名	Action name	动作名称	액션 이름
+動作庫	ポーズ集	Pose library	动作库	포즈 모음
 勝利手勢	ピースサイン	V sign	胜利手势	브이 사인
 包含向量中心線	ベクターの中心線を含める	Include vector centrelines	包含矢量中心线	벡터 중심선 포함
+匯入	読み込み	Import	导入	가져오기
 匯入 3D 模型	3Dモデルを読み込む	Import 3D model	导入 3D 模型	3D 모델 가져오기
+匯入五個分卷…	5つの分割ファイルを読み込む…	Import five parts…	导入五个分卷…	분할 파일 5개 가져오기…
 匯入模型	モデルを読み込む	Import model	导入模型	모델 가져오기
 匯入筆刷…	ブラシを読み込む…	Import brushes…	导入画笔…	브러시 가져오기…
 匯入筆刷或筆刷組	ブラシまたはブラシセットを読み込む	Import brush or brush set	导入画笔或画笔组	브러시 또는 브러시 세트 가져오기
@@ -225,9 +250,11 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 匯出 PNG 白底圖片	白背景の PNG を書き出す	Export PNG on white	导出 PNG 白底图片	흰 배경 PNG로 내보내기
 匯出 PSB 副本…	PSB のコピーを書き出す…	Export PSB copy…	导出 PSB 副本…	PSB 사본 내보내기…
 匯出 PSD 副本…	PSD のコピーを書き出す…	Export PSD copy…	导出 PSD 副本…	PSD 사본 내보내기…
+匯出全部	すべて書き出し	Export all	全部导出	모두 내보내기
 匯出失敗，畫布仍保留	書き出しに失敗しました。キャンバスは保持されています	Export failed. Canvas kept.	导出失败，画布仍保留	내보내지 못했습니다. 캔버스는 그대로입니다
 匯出失敗，請檢查儲存空間或另存 IRSP	書き出しに失敗しました。空き容量を確認するか IRSP で別名保存してください	Export failed. Check available space or save an IRSP copy.	导出失败，请检查存储空间或另存为 IRSP	내보내지 못했습니다. 저장 공간을 확인하거나 IRSP로 저장하세요
 匯出常用筆刷…	お気に入りを書き出す…	Export favorites…	导出常用画笔…	즐겨찾기 내보내기…
+匯出所選	選択項目を書き出し	Export selected	导出所选	선택 항목 내보내기
 匯出收藏筆刷組…	お気に入りのブラシセットを書き出し…	Export favourite brush set…	导出收藏画笔组…	즐겨찾는 브러시 세트 내보내기…
 匯出白底 JPEG…	白背景でJPEGを書き出し…	Export JPEG on white…	导出白底 JPEG…	흰 배경 JPEG 내보내기…
 匯出白底 PNG	白背景の PNG を書き出す	Export PNG on white	导出白底 PNG	흰 배경 PNG 내보내기
@@ -238,6 +265,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 匯出透明 TIFF…	透過TIFFを書き出し…	Export transparent TIFF…	导出透明 TIFF…	투명 TIFF 내보내기…
 匯出透明 WebP…	透過WebPを書き出し…	Export transparent WebP…	导出透明 WebP…	투명 WebP 내보내기…
 區域擴縮	領域拡縮	Area scaling	区域缩放	영역 확대·축소
+卸載	読み込みを解除	Unload	卸载	불러오기 해제
 厚塗	厚塗り	Impasto	厚涂	두껍게 칠하기
 厚塗平筆	厚塗り平筆	Flat paintbrush	厚涂平头笔	채색 평붓
 厚度	厚み	Thickness	厚度	두께
@@ -255,6 +283,9 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 參照線稿 · 圖層	参照線画 · レイヤー	Reference line art · Layer	参照线稿 · 图层	참조 선화 · 레이어
 參照設定	参照設定	Reference settings	参照设置	참조 설정
 參考圖片	参考画像	Reference image	参考图片	참고 이미지
+參考庫	参考資料ライブラリ	Reference library	参考库	참조 라이브러리
+參考庫已就緒	参考資料を利用できます	Reference library ready	参考库已就绪	참조 라이브러리 준비 완료
+參考庫與記憶體	参考資料とメモリ	References and memory	参考库与内存	참조 라이브러리 및 메모리
 反射	反射色	Reflected	反射	반사색
 反射強度	反射光の強さ	Bounce strength	反射强度	반사광 강도
 反射色	反射光の色	Reflected colour	反射色	반사색
@@ -266,10 +297,12 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 取樣來源	参照先	Sample from	采样来源	샘플링 대상
 取樣色	色を抽出	Sample colors	采样色	색상 추출
 取消	キャンセル	Cancel	取消	취소
+取消下載	ダウンロードをキャンセル	Cancel download	取消下载	다운로드 취소
 取消收藏	お気に入りから削除	Remove from favourites	取消收藏	즐겨찾기에서 제거
 取消曲線	カーブをキャンセル	Cancel curves	取消曲线	곡선 취소
 取消草稿層	下描きレイヤーを解除	Remove draft status	取消草稿层	밑그림 레이어 해제
 取消選取	選択を解除	Deselect	取消选取	선택 해제
+取消錄製	記録を破棄	Discard recording	取消录制	기록 취소
 取色	スポイト	Eyedropper	吸管	스포이트
 受光	受光色	Lit	受光	수광색
 受光色	受光色	Lit colour	受光色	수광색
@@ -289,9 +322,12 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 只取得合成圖，無法保留原圖層。	統合画像のみ読み込めました。元のレイヤーは保持できません。	Only the flattened image was recovered. Original layers are unavailable.	只取得合成图，无法保留原图层。	합성 이미지만 불러올 수 있어 원래 레이어를 유지할 수 없습니다.
 只在本機記住曲線，試筆不會寫入畫稿	カーブはこの端末にのみ保存されます。試し描きは原稿に残りません	The curve stays on this device. Test strokes do not affect your work.	只在本机记住曲线，试笔不会写入画稿	곡선은 이 기기에만 저장하며 시험 삼아 그린 획은 원고에 남지 않습니다
 只接受數位筆筆壓	ペンの筆圧のみを測定	Stylus pressure only	仅采集数位笔笔压	펜 필압만 측정
+只會在同意後連線；再次開啟可續傳。	同意後に接続します。次回開いたときに再開できます。	Connects only with your consent. Reopen to resume.	仅在同意后联网，再次打开可继续下载。	동의 후에만 연결합니다. 다시 열면 이어서 받을 수 있습니다.
 只能匯出允許再散布的內建或自製筆刷。	再配布が許可された標準ブラシまたは自作ブラシのみ書き出せます。	Only built-in or custom brushes licensed for redistribution can be exported.	仅可导出允许再分发的内置或自制画笔。	재배포가 허용된 기본 브러시나 직접 만든 브러시만 내보낼 수 있습니다.
 只能取得縮圖，無法保留原始解析度及圖層。	サムネイルのみ読み込めました。元の解像度とレイヤーは保持できません。	Only the thumbnail was recovered. Original resolution and layers are unavailable.	只能取得缩略图，无法保留原始分辨率及图层。	미리보기만 불러올 수 있어 원래 해상도와 레이어를 유지할 수 없습니다.
 只選目前圖層	選択中のレイヤーだけにする	Keep only the active layer	仅选择当前图层	현재 레이어만 선택
+可用	空き容量	Available	可用	사용 가능
+可用空間不足	空き容量が足りません	Not enough space	可用空间不足	여유 공간 부족
 右	右	Right	右	오른쪽
 右上	右上	Top right	右上	오른쪽 위
 右下	右下	Bottom right	右下	오른쪽 아래
@@ -310,7 +346,10 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 合併可見層為新圖層	表示レイヤーのコピーを結合	Merge visible to new layer	合并可见层为新图层	보이는 레이어를 새 레이어로 결합
 合併可見至新層	表示レイヤーのコピーを結合	Merge visible to new layer	合并可见至新层	보이는 레이어를 새 레이어로 결합
 合併複製	結合してコピー	Copy merged	合并复制	병합하여 복사
+名稱	名前	Name	名称	이름
+向上下平移	上下に移動	Pan vertically	向上下平移	위아래로 이동
 向下合併	下のレイヤーと結合	Merge down	向下合并	아래 레이어와 결합
+向左右平移	左右に移動	Pan horizontally	向左右平移	좌우로 이동
 向量	ベクター	Vector	矢量	벡터
 向量…	ベクター…	Vector…	矢量…	벡터…
 向量層  ·	ベクターレイヤー  ·	Vector layer  ·	矢量层  ·	벡터 레이어  ·
@@ -320,8 +359,10 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 吸附方向	スナップ方向	Snap direction	吸附方向	스냅 방향
 吸附至透視尺	パース定規にスナップ	Snap to perspective ruler	吸附至透视尺	퍼스자에 스냅
 命令列	コマンドバー	Command bar	命令栏	커맨드 바
+啟動時檢查更新	起動時にアップデートを確認	Check for updates at startup	启动时检查更新	시작할 때 업데이트 확인
 啟用對稱繪製	対称描画を有効にする	Enable symmetry	启用对称绘制	대칭 그리기 사용
 啟用蒙版	マスクを有効化	Enable mask	启用蒙版	마스크 사용
+單位	単位	Unit	单位	단위
 單檔上限 8 MiB，解壓後上限 16 MiB，每組最多 128 支。	上限は1ファイル 8 MiB、展開後 16 MiB、1セット 128 本です。	Up to 8 MiB per file, 16 MiB unpacked and 128 brushes per set.	单个文件上限 8 MiB，解压后上限 16 MiB，每组最多 128 支。	파일당 최대 8MiB, 압축 해제 후 16MiB, 한 세트에 최대 128개입니다.
 單欄	1列	Single column	单栏	한 열
 嘴位	口の位置	Mouth level	嘴位	입 위치
@@ -353,6 +394,8 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 圖層屬性	レイヤープロパティ	Layer properties	图层属性	레이어 속성
 圖層效果	レイヤー効果	Layer effects	图层效果	레이어 효과
 圖層數	レイヤー数	Layer count	图层数	레이어 수
+圖層構圖	レイヤーカンプ	Layer comps	图层复合	레이어 컴프
+圖層構圖名稱	レイヤーカンプ名	Layer comp name	图层复合名称	레이어 컴프 이름
 圖層與資料夾	レイヤーとフォルダー	Layers and folders	图层与文件夹	레이어 및 폴더
 圖層蒙版	レイヤーマスク	Layer mask	图层蒙版	레이어 마스크
 圖層重新命名	レイヤー名を変更	Rename layer	图层重命名	레이어 이름 바꾸기
@@ -364,11 +407,15 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 圖形樣式	図形のスタイル	Shape style	图形样式	도형 스타일
 圖形與漸層	図形とグラデーション	Shapes and gradients	图形与渐变	도형 및 그라데이션
 在 Finder 中顯示	Finder に表示	Show in Finder	在 Finder 中显示	Finder에서 보기
+在 Finder 顯示	Finderに表示	Show in Finder	在 Finder 中显示	Finder에서 보기
 在前面插入空白頁	前に空白ページを挿入	Insert blank page before	在前面插入空白页	앞에 빈 페이지 삽입
 在畫布上尋找圖層	キャンバスからレイヤーを選択	Pick layer from canvas	在画布上查找图层	캔버스에서 레이어 찾기
 在畫布上拖曳關節	キャンバス上で関節をドラッグ	Drag a joint on the canvas	在画布上拖动关节	캔버스에서 관절 드래그
+垂直平移	上下に移動	Pan vertically	垂直平移	위아래로 이동
 垂直控制點	縦の制御点	Vertical control points	垂直控制点	세로 제어점
+垂直滾輪	縦スクロール	Vertical scroll	垂直滚动	세로 스크롤
 垂直翻轉	上下反転	Flip vertical	垂直翻转	상하 반전
+執行	実行	Run	执行	실행
 基準點	基準点	Anchor	基准点	기준점
 塗抹	指先	Smudge	涂抹	문지르기
 塗抹剩餘部分	塗り残し部分に塗る	Paint unfilled areas	涂抹未填充区域	남은 부분 칠하기
@@ -393,10 +440,12 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 外框顏色	フチの色	Border color	边框颜色	테두리 색상
 多選	複数選択	Select multiple	多选	다중 선택
 夜晚	夜	Night	夜晚	밤
+大	大	Large	大	크게
 套用	適用	Apply	应用	적용
 套用並回畫筆	確定してブラシに戻る	Apply and draw	应用并返回画笔	적용 후 브러시로
 套用曲線	カーブを適用	Apply curves	应用曲线	곡선 적용
 套用未完成	確定できませんでした	Could not apply	应用未完成	적용하지 못했습니다
+套用比較色	比較色を適用	Apply comparison colour	应用比较色	비교 색상 적용
 套用目前人偶並重新生成	今の人形を確定して新しく生成	Apply figure and generate new	应用当前人偶并重新生成	현재 인형 적용 후 새로 생성
 套用至目前圖層並移除蒙版。	現在のレイヤーに適用し、マスクを削除します。	Apply the mask to the current layer, then remove it.	应用至当前图层并移除蒙版。	현재 레이어에 적용하고 마스크를 제거합니다.
 套用蒙版	マスクを適用	Apply mask	应用蒙版	마스크 적용
@@ -410,12 +459,14 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 字圖過大，請減小字級或分成多層。	文字画像が大きすぎます。文字サイズを下げるか複数のレイヤーに分けてください。	Text image too large. Use a smaller font or split the text across layers.	文字图像过大，请减小字号或分为多个图层。	텍스트 이미지가 너무 큽니다. 글자 크기를 줄이거나 여러 레이어로 나누세요.
 字級 · px	文字サイズ · px	Font size · px	字号 · px	글자 크기 · px
 字級範圍 4–1024 px	文字サイズは 4～1024 px です	Font size must be 4–1,024 px	字号范围 4–1024 px	글자 크기 범위 4–1024px
+學習按鍵	キーを登録	Learn button	学习按键	버튼 학습
 完成	完了	Done	完成	완료
 完稿	仕上げ	Finish	完稿	마무리
 實際結果	実際の動作	Actual result	实际结果	실제 결과
 實際結果：	実際の動作：	Actual result:	实际结果：	실제 결과:
 寫入失敗，目的檔可能不完整。請保留原稿並另存新檔。	書き込めませんでした。保存先のファイルは不完全な可能性があります。原稿を残し、新しいファイルに保存してください。	Write failed. The destination may be incomplete. Keep the original and save to a new file.	写入失败，目标文件可能不完整。请保留原稿并另存为新文件。	기록에 실패해 대상 파일이 불완전할 수 있습니다. 원본을 보관하고 새 파일로 저장하세요.
 寬	幅	Width	宽	너비
+寬度	幅	Width	宽度	너비
 寬度 (px)	幅 (px)	Width (px)	宽度 (px)	너비 (px)
 寬度 px	幅 px	Width (px)	宽度 px	너비 px
 封閉區域目標色	閉領域の対象色	Enclosed area target	封闭区域目标色	닫힌 영역의 대상 색
@@ -424,6 +475,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 將 PNG 置入新圖層…	PNG を新規レイヤーに配置…	Place PNG as new layer…	将 PNG 置入新图层…	PNG를 새 레이어로 삽입…
 將一併移除本頁所有圖層。	このページのすべてのレイヤーも削除されます。	All layers on this page will also be removed.	将一并移除本页所有图层。	이 페이지의 레이어가 모두 삭제됩니다.
 將移除自製、匯入筆刷及所有筆刷收藏。	自作・読み込みブラシとすべてのお気に入りを消去します。	Removes custom and imported brushes and all brush favourites.	将移除自制、导入画笔及全部画笔收藏。	사용자 브러시, 가져온 브러시, 모든 즐겨찾기를 삭제합니다.
+將複製參考庫至本機。	参考資料をこの端末にコピーします。	The reference library will be copied to this device.	将复制参考库到本机。	참조 라이브러리를 이 기기에 복사합니다.
 專注模式	集中モード	Focus mode	专注模式	집중 모드
 對稱尺	対称定規	Symmetry ruler	对称尺	대칭자
 對稱方式	対称の種類	Symmetry type	对称方式	대칭 방식
@@ -434,6 +486,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 導航器	ナビゲーター	Navigator	导航器	내비게이터
 導航器，拖曳平移畫布	ナビゲーター。ドラッグでキャンバスを移動	Navigator. Drag to pan the canvas.	导航器，拖动平移画布	내비게이터. 드래그하여 캔버스를 이동하세요
 導航與色板	ナビゲーターとカラーセット	Navigator and colours	导航与色板	내비게이터 및 팔레트
+小	小	Small	小	작게
 尚不支援此筆刷格式或內容，保留目前筆刷	未対応のブラシ形式または内容です。現在のブラシは変更されていません	Unsupported brush format or settings. Existing brushes kept.	尚不支持此画笔格式或内容，保留当前画笔	이 브러시 형식 또는 내용을 아직 지원하지 않습니다. 현재 브러시를 유지합니다
 尚未儲存，暫停切換草稿	未保存の変更があるため下書きの切り替えを中止しました	Save your work before switching drafts	尚未保存，暂停切换草稿	저장되지 않아 초안 전환을 중단했습니다
 尚未產生復原檔案。	復元ファイルがまだ作成されていません。	No recovery file has been created.	尚未产生恢复文件。	아직 복구 파일이 생성되지 않았습니다.
@@ -453,6 +506,8 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 屬性	プロパティ	Properties	属性	속성
 工作區	ワークスペース	Workspace	工作区	작업 공간
 工作區 ·	ワークスペース ·	Workspace ·	工作区 ·	작업 공간 ·
+工作區名稱	ワークスペース名	Workspace name	工作区名称	작업 공간 이름
+工作區已存在	同名のワークスペースがあります	Workspace already exists	工作区已存在	같은 이름의 작업 공간이 있습니다
 工作區自我檢查	ワークスペースの動作確認	Check workspace	工作区自我检查	작업 공간 자체 점검
 工作區面板…	ワークスペースのパレット…	Workspace panels…	工作区面板…	작업 공간 팔레트…
 工作室	スタジオ	Studio	工作室	스튜디오
@@ -498,6 +553,8 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 已套用	適用済み	Applied	已应用	적용됨
 已存草稿	下書きを保存しました	Draft saved	已存草稿	초안 저장됨
 已指派給	割り当て済み	Assigned to	已指派给	이미 할당됨
+已是最新版本。	最新バージョンをお使いです。	You're up to date.	已是最新版本。	최신 버전을 사용 중입니다.
+已暫停	一時停止中	Paused	已暂停	일시 정지됨
 已被使用	割り当て済み	Already assigned	已被使用	이미 지정됨
 已讀取合成影像，無法分層編輯。	統合画像を読み込みました。レイヤーごとに編集できません。	Only the flattened image was recovered. Individual layers cannot be edited.	已读取合成图像，无法分层编辑。	합성된 이미지를 불러왔습니다. 레이어별 편집은 불가능합니다.
 已載入	読み込み	Loaded	已载入	불러온 브러시
@@ -520,6 +577,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 建立	作成	Create	创建	만들기
 建立下一輪清稿	次の清書を作成	Start another cleanup pass	创建下一轮清稿	다음 선 정리 레이어 만들기
 建立筆尖…	ブラシ先端を作成…	Create tip…	创建笔尖…	펜촉 만들기…
+建立藏色圖層	明度連動レイヤーを作成	Create value glaze layer	创建藏色图层	명도 유지 채색 레이어 만들기
 建立資料夾	フォルダーを作成	Create folder	创建文件夹	폴더 만들기
 建立資料夾並移入目前層	フォルダーを作成し、現在のレイヤーを移動	Group current layer in new folder	创建文件夹并移入当前层	폴더를 만들고 현재 레이어 넣기
 弱	弱	Weak	弱	약
@@ -545,6 +603,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 快捷鍵衝突	ショートカットキーの重複	Shortcut conflict	快捷键冲突	단축키 충돌
 快捷鍵設定	ショートカットキー設定	Shortcut settings	快捷键设置	단축키 설정
 快捷鍵設定…	ショートカットキー設定…	Shortcut settings…	快捷键设置…	단축키 설정…
+快速存取	クイックアクセス	Quick access	快速访问	퀵 액세스
 忽略	無効	Ignore	忽略	무시
 恢復預設	初期設定に戻す	Restore defaults	恢复默认	기본값 복원
 恢復預設 CMYK 描述檔	標準のCMYKプロファイルに戻す	Restore default CMYK profile	恢复默认 CMYK 配置文件	기본 CMYK 프로필 복원
@@ -553,8 +612,8 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 扁平比	扁平率	Aspect ratio	扁平比	편평률
 扁頭	平型	Flat	扁头	평붓
 手動	手動	Manual	手动	수동
-手動標記 · 拖曳關節對齊照片	手動配置 · 関節をドラッグして写真に合わせてください	Manual placement · Drag joints to match the photo	手动标记 · 拖动关节对齐照片	수동 배치 · 사진에 맞게 관절을 드래그하세요
 手勢	手のポーズ	Hand pose	手势	손 포즈
+手寫筆	ペン	Stylus	手写笔	스타일러스
 手寫筆第一側鍵	ペンのサイドボタン1	First pen button	手写笔第一侧键	펜 측면 버튼 1
 手寫筆第二側鍵	ペンのサイドボタン2	Second pen button	手写笔第二侧键	펜 측면 버튼 2
 手寫筆＋手指	ペン＋指	Pen and finger	手写笔＋手指	스타일러스 + 손가락
@@ -563,6 +622,8 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 手腳鎖定	手足の固定	Limb locks	手脚锁定	손발 잠금
 手臂	腕	Arms	手臂	팔
 手震修正	手ブレ補正	Stabilizer	防抖修正	손떨림 보정
+批次匯入筆刷…	ブラシを一括読み込み…	Import multiple brushes…	批量导入画笔…	브러시 일괄 가져오기…
+批次匯出	一括書き出し	Batch export	批量导出	일괄 내보내기
 批次編輯圖層	レイヤーの一括編集	Edit selected layers	批量编辑图层	선택 레이어 편집
 批次重新命名	一括リネーム	Rename and number	批量重命名	이름 일괄 변경
 找不到上一次的草稿	前回の下書きが見つかりません	Last draft not found	找不到上一次的草稿	이전 초안을 찾을 수 없습니다
@@ -570,6 +631,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 披風	マント	Cape	披风	망토
 拖曳分格	ドラッグでコマ割り	Drag to split panel	拖动分格	드래그로 컷 나누기
 拖曳定位 · 滾輪縮放 · 雙擊置中	ドラッグで移動 · ホイールで拡大縮小 · ダブルクリックで中央に表示	Drag to position · Scroll to zoom · Double-click to centre	拖动定位 · 滚轮缩放 · 双击置中	드래그로 이동 · 휠로 확대·축소 · 두 번 클릭해 가운데 정렬
+拖曳平移、滾輪縮放、右鍵取色。	ドラッグで移動、ホイールで拡大縮小、右クリックで色を取得します。	Drag to pan, scroll to zoom and right-click to sample a colour.	拖动平移，滚轮缩放，右键取色。	드래그로 이동하고 휠로 확대·축소하며 오른쪽 클릭으로 색을 추출합니다.
 拖曳控制點，點空白處新增，雙擊刪除。	点をドラッグして調整。空いている所をクリックして追加、ダブルクリックで削除。	Drag a point, click to add, double-click to delete.	拖动控制点，点击空白处新增，双击删除。	점을 드래그해 조정하고 빈 곳을 눌러 추가하거나 두 번 눌러 삭제하세요.
 拖曳效果線	ドラッグで効果線	Drag effect lines	拖动效果线	드래그로 효과선 그리기
 拖曳漸層	ドラッグでグラデーション	Drag gradient	拖动渐变	드래그로 그라데이션
@@ -622,6 +684,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 攝影棚	スタジオ	Studio	摄影棚	스튜디오
 支	本	brushes	支	개
 支。請先試畫。	本。試し描きで確認してください。	brushes. Try them before use.	支。请先试画。	개. 먼저 시험 삼아 그려 보세요.
+支援的快捷鍵中，只有無衝突項目會套用。	対応するショートカットのうち、競合しないものだけを適用します。	Only supported shortcuts without conflicts will be applied.	仅应用受支持且不冲突的快捷键。	지원되는 단축키 중 충돌하지 않는 항목만 적용됩니다.
 支設定有差異，略過	本で設定に違いあり、スキップ	with changes. Skipped	支设置有差异，跳过	개 설정이 다릅니다. 건너뜀
 支，	本、	brushes,	支，	개,
 支，略過	本、スキップ	brushes. Skipped	支，跳过	개, 건너뜀
@@ -630,6 +693,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 收合起稿工具	ラフツールを閉じる	Hide sketch tools	收起起稿工具	스케치 도구 숨기기
 收縮	収縮	Pinch	收缩	수축
 收藏目前筆刷	現在のブラシをお気に入りに追加	Add current brush to favourites	收藏当前画笔	현재 브러시를 즐겨찾기에 추가
+改為一般圖層後將無法繼續調整藏色。	通常のレイヤーに変換すると、色の変化を再調整できなくなります。	After rasterising, you can no longer adjust the value glaze.	转换为普通图层后无法继续调整藏色。	일반 레이어로 변환하면 명도 유지 채색을 조정할 수 없습니다.
 放大	拡大	Zoom in	放大	확대
 放大此案	選択案を拡大	Enlarge	放大此案	선택한 안 확대
 放大筆刷	ブラシを大きく	Larger brush	增大画笔	브러시 키우기
@@ -654,7 +718,6 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 文字…	テキスト…	Text…	文字…	텍스트…
 文字圖層	テキストレイヤー	Text layer	文字图层	텍스트 레이어
 文字微調	文章で微調整	Refine with text	文字微调	텍스트로 미세 조정
-文字構圖 · MiniLM + DDIM	文章から構図を提案 · MiniLM + DDIM	Composition · MiniLM + DDIM	文字构图 · MiniLM + DDIM	문장으로 구도 제안 · MiniLM + DDIM
 文字構圖…	文章で構図を作成…	Compose from text…	文字构图…	텍스트로 구도 잡기…
 文字範圍太大，請縮小字級或分段輸入	テキストが大きすぎます。文字サイズを下げるか、分けて入力してください	Text too large. Reduce the font size or enter it in sections.	文字范围太大，请缩小字号或分段输入	텍스트 범위가 너무 큽니다. 글자를 줄이거나 나눠서 입력하세요
 文字調整	文章で調整	Edit by text	文字调整	문장으로 조정
@@ -687,7 +750,9 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 新增筆尖…	ブラシ先端を追加…	Add tip…	新建笔尖…	펜촉 추가…
 新增純色圖層	べた塗りレイヤーを作成	New solid colour layer	新建纯色图层	새 단색 레이어
 新增純色層	べた塗りレイヤーを作成	New solid colour layer	新建纯色层	새 단색 레이어
+新增綁定	割り当てを追加	Add binding	添加绑定	할당 추가
 新增自訂筆刷…	カスタムブラシを作成…	New brush…	新建自定义画笔…	사용자 브러시 만들기…
+新增至快速存取	クイックアクセスに追加	Add to quick access	添加到快速访问	퀵 액세스에 추가
 新增頁面	ページを追加	New page	新增页面	페이지 추가
 新增黑色蒙版	黒いマスクを追加	New black mask	新建黑色蒙版	검은색 마스크 추가
 新增點陣圖層	新規ラスターレイヤー	New raster layer	新建栅格图层	새 래스터 레이어
@@ -698,9 +763,12 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 旋轉…	回転…	Rotate…	旋转…	회전…
 旋轉扭曲	回転ゆがみ	Twirl	旋转扭曲	회전 왜곡
 旋轉速度	回転速度	Rotation speed	旋转速度	회전 속도
+明信片	はがき	Postcard	明信片	엽서
 明度	明度	Value	明度	명도
 明暗小稿	明暗ラフ	Value studies	明暗小稿	명암 스케치
 明暗觀察	明暗の確認	Check values	明暗观察	명암 확인
+晚霞	夕焼け	Sunset	晚霞	저녁노을
+晨光	朝の光	Morning light	晨光	아침 햇살
 晴天	晴天	Sunny	晴天	맑음
 智慧清稿	スマート線画補正	Smart cleanup	智能清稿	스마트 선 정리
 智慧鋪色	スマート下塗り	Smart flats	智能铺色	스마트 밑색
@@ -710,11 +778,13 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 暗	暗	Dark	暗	암부
 暗調	暗調	Low key	暗调	로 키
 暗部上限	暗部の上限	Shadow limit	暗部上限	어두운 영역 상한
+暫停	一時停止	Pause	暂停	일시 정지
 曲線圖	トーンカーブ	Curve graph	曲线图	곡선 그래프
 更多輸出格式…	その他の書き出し形式…	More export formats…	更多输出格式…	다른 내보내기 형식…
 更換光源	光源を変更	Change light	更换光源	광원 변경
 更換打光	照明を変更	Change lighting	更换打光	조명 변경
 更新	更新	Update	更新	업데이트
+更新已下載	アップデートをダウンロードしました	Update downloaded	更新已下载	업데이트 다운로드 완료
 書本	本	Book	书本	책
 替換所選模型	選択したモデルを差し替え	Replace selected model	替换所选模型	선택한 모델 교체
 替換模型	モデルを差し替え	Replace model	替换模型	모델 교체
@@ -724,6 +794,8 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 最濃位置	最も濃い位置まで	To darkest pixel	最浓位置	가장 진한 위치까지
 最近鄰	ニアレストネイバー	Nearest neighbour	最近邻	최근접 이웃
 會先備份筆刷庫和收藏，僅保留上一份。	ライブラリとお気に入りを実行前に自動保存します。保存は直前の1件です。	The library and favourites are backed up first. Only the latest backup is kept.	会先备份画笔库和收藏，仅保留上一次。	실행 전 라이브러리와 즐겨찾기를 백업합니다. 최근 백업 한 개만 유지합니다.
+月光	月明かり	Moonlight	月光	달빛
+有可用的更新	アップデートがあります	Update available	有可用的更新	업데이트가 있습니다
 有尚未另存的修改	未保存の変更があります	Unsaved changes	有未保存的更改	저장하지 않은 변경 사항이 있습니다
 有復原草稿 · 檔案 → 開啟復原草稿	復元データあり · ファイル → 復元用の下書きを開く	Recovery draft available · File → Open recovery draft	有恢复草稿 · 文件 → 打开恢复草稿	복구할 초안 있음 · 파일 → 복구용 초안 열기
 有效筆壓樣本不足，請再畫長一些	筆圧のサンプルが不足しています。もう少し長く描いてください	Too few pressure samples. Try a longer stroke.	有效笔压样本不足，请再画长一些	유효한 필압 표본이 부족합니다. 더 길게 그려 주세요
@@ -756,9 +828,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 榛形	フィルバート	Filbert	榛形	필버트
 榛形筆	フィルバート	Filbert	榛形笔	필버트
 構圖	構図	Composition	构图	구도
-構圖候選 · MiniLM + DDIM	構図案 · MiniLM + DDIM	Studies · MiniLM + DDIM	构图候选 · MiniLM + DDIM	구도 후보 · MiniLM + DDIM
 構圖候選 · 本機規則	構図案 · ルール処理	Studies · Local rules	构图候选 · 本地规则	구도 후보 · 로컬 규칙
-構圖提案 · MiniLM + DDIM	構図の提案 · MiniLM + DDIM	Composition · MiniLM + DDIM	构图提案 · MiniLM + DDIM	구도 제안 · MiniLM + DDIM
 構圖提案 · 本機規則	構図案 · 端末内のルール	Composition ideas · Local rules	构图提案 · 本地规则	구도 제안 · 기기 내 규칙
 構圖與打光	構図とライティング	Composition and lighting	构图与打光	구도 및 조명
 構圖與明暗小稿	構図と明暗ラフ	Composition and value studies	构图与明暗小稿	구도와 명암 스케치
@@ -772,21 +842,29 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 橢圓選取	楕円選択	Ellipse select	椭圆选取	타원 선택
 檔案	ファイル	File	文件	파일
 檔案交換	他形式の入出力	File exchange	文件交换	파일 교환
+檢查可用空間…	空き容量を確認中…	Checking available space…	正在检查可用空间…	여유 공간 확인 중…
+檢查更新…	アップデートを確認…	Check for updates…	检查更新…	업데이트 확인…
 檢視畫布	キャンバス表示	Canvas view	查看画布	캔버스 보기
 正在儲存歷史版本	履歴に保存中	Saving version	正在保存历史版本	버전 저장 중
 正在另存副本	コピーを保存中	Saving a copy	正在另存为副本	사본 저장 중
 正在另存副本…	コピーを保存中…	Saving a copy…	正在另存为副本…	사본 저장 중…
 正在計算姿勢	ポーズを計算中	Calculating pose	正在计算姿势	포즈 계산 중
+正方形	正方形	Square	正方形	정사각형
 此版本已變更、遺失或毀損。目前畫布已保留。	このバージョンは変更、削除、または破損しています。現在のキャンバスはそのままです。	This version was changed, lost or damaged. Your current canvas is unchanged.	此版本已更改、丢失或损坏。当前画布已保留。	이 버전이 변경되었거나 유실 또는 손상되었습니다. 현재 캔버스는 그대로 유지됩니다.
 此畫布可比較構圖。插入參考層或明暗稿限 8,388,608 像素以內。	このキャンバスでは構図の比較ができます。参照レイヤーや明暗ラフの挿入は 8,388,608 画素以下に限ります。	Compare compositions here. Inserting a reference layer or value study requires a canvas of at most 8,388,608 pixels.	此画布可比较构图。插入参考层或明暗稿限 8,388,608 像素以内。	이 캔버스에서 구도를 비교할 수 있습니다. 참조 레이어와 명암 스케치는 8,388,608픽셀 이하에서만 삽입할 수 있습니다.
 步距	移動量	Step	步距	이동 간격
+步驟	手順	Steps	步骤	단계
 歷史版本	バージョン履歴	Version history	历史版本	버전 기록
 歷史版本…	バージョン履歴…	Version history…	历史版本…	버전 기록…
 每邊上限	各辺の上限	Max side length	每边上限	한 변의 최대 길이
 比較候選…	候補を比較…	Compare options…	比较候选…	후보 비교…
 比較構圖	構図を比較	Compare compositions	比较构图	구도 비교
+比較色	比較色	Comparison colour	比较色	비교 색상
+比較選色	色を比較	Compare colours	比较颜色	색상 비교
+水平平移	左右に移動	Pan horizontally	水平平移	좌우로 이동
 水平控制點	横の制御点	Horizontal control points	水平控制点	가로 제어점
 水平旋轉	水平回転	Yaw	水平旋转	수평 회전
+水平滾輪	横スクロール	Horizontal scroll	水平滚动	가로 스크롤
 水平翻轉	左右反転	Flip horizontal	水平翻转	좌우 반전
 水平角	水平角	Yaw	水平角	수평각
 水彩	水彩	Watercolour	水彩	수채
@@ -809,7 +887,9 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 消除鋸齒	アンチエイリアス	Anti-aliasing	抗锯齿	안티에일리어싱
 液化筆徑	ゆがみのブラシサイズ	Liquify brush size	液化笔径	픽셀 유동화 브러시 크기
 深色	暗部	Dark areas	深色	어두운 부분
+混合	混ぜる	Blend	混合	혼합
 混合模式	合成モード	Blending mode	混合模式	합성 모드
+混色	混ぜる	Blend	混色	색 혼합
 混色或色彩精度可能不同。	合成結果や色の精度が異なる場合があります。	Blending or colour precision may differ.	混色或色彩精度可能不同。	색 혼합이나 색상 정밀도가 다를 수 있습니다.
 淺色	薄い色	Light color	浅色	밝은 색
 清稿	清書	Cleanup	清稿	선 정리
@@ -817,15 +897,18 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 清稿副本	清書のコピー	Cleanup copy	清稿副本	선 정리 사본
 清稿強度	清書の強さ	Strength	清稿强度	선 정리 강도
 清稿筆徑	補正ブラシサイズ	Cleanup brush size	清稿笔径	선 정리 브러시 크기
+清空	すべて消去	Clear all	清空	모두 지우기
 清空內部剪貼簿	内部クリップボードを空にする	Clear internal clipboard	清空内部剪贴板	내부 클립보드 지우기
 清空分界	境界線をすべて消去	Clear dividers	清空分界	경계선 모두 지우기
 清空提示色	ヒント色をすべて消去	Clear colour hints	清空提示色	힌트 색상 지우기
 清空構圖候選	構図候補をクリア	Clear composition options	清空构图候选	구도 후보 지우기
+清空色彩歷史？	カラーヒストリーを消去しますか？	Clear colour history?	清空颜色历史？	색상 기록을 모두 지울까요?
 清除	消去	Clear	清除	지우기
 清除候選	候補をクリア	Clear options	清除候选	후보 지우기
 清除剪貼簿	クリップボードを空にする	Clear clipboard	清除剪贴板	클립보드 지우기
 清除加筆	加筆を消去	Clear marks	清除加笔	추가 획 지우기
 清除提示	ヒントを消去	Clear hints	清除提示	힌트 지우기
+清除紀錄	履歴を消去	Clear history	清除历史记录	기록 지우기
 清除試筆	試し描きを消去	Clear strokes	清除试笔	시험 선 지우기
 清除選區內	選択範囲内を消去	Clear selection contents	清除选区内	선택 영역 안 지우기
 清除選區外	選択範囲外を消去	Clear outside selection	清除选区外	선택 영역 밖 지우기
@@ -886,6 +969,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 無法放入文字，原稿已保留	テキストを配置できません。原稿は保持されています	Could not place text. Original kept.	无法放入文字，原稿已保留	텍스트를 삽입할 수 없습니다. 원본은 그대로입니다
 無法更改圖層名稱，請檢查鎖定與名稱長度。	レイヤー名を変更できません。ロック状態と名前の長さを確認してください。	Cannot rename layer. Check for locks and name length.	无法更改图层名称，请检查锁定与名称长度。	레이어 이름을 변경할 수 없습니다. 잠금 상태와 이름 길이를 확인하세요.
 無法更新構圖，請檢查描述或候選	構図を更新できません。説明文または候補を確認してください	Cannot update composition. Check the description or option.	无法更新构图，请检查描述或候选	구도를 갱신할 수 없습니다. 설명 또는 후보를 확인하세요
+無法檢查更新。	アップデートを確認できませんでした。	Could not check for updates.	无法检查更新。	업데이트를 확인할 수 없습니다.
 無法移動選取區或圖層	選択範囲またはレイヤーを移動できません	Cannot move the selection or layer	无法移动选区或图层	선택 영역 또는 레이어를 이동할 수 없습니다
 無法繪製構圖預覽	構図プレビューを描画できません	Cannot draw composition preview	无法绘制构图预览	구도 미리보기를 그릴 수 없습니다
 無法置入圖片	画像を配置できません	Could not place image	无法置入图片	이미지를 삽입할 수 없습니다
@@ -895,7 +979,6 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 無法調整，請檢查描述與鎖定狀態	調整できません。入力内容とロックを確認してください。	Check the description and locks, then try again.	无法调整，请检查描述与锁定状态	조정할 수 없습니다. 입력 내용과 잠금 상태를 확인하세요.
 無法調整，請檢查鎖定狀態	調整できません。ロックを確認してください。	Cannot adjust this setting. Check the locks.	无法调整，请检查锁定状态	조정할 수 없습니다. 잠금 상태를 확인하세요.
 無法讀取此檔案	このファイルを読み込めません	Cannot read this file	无法读取此文件	이 파일을 읽을 수 없습니다
-無法讀取照片	写真を読み込めません	Could not open photo	无法读取照片	사진을 열 수 없습니다
 無法讀取，請確認格式和檔案大小	読み込めません。形式とファイルサイズを確認してください。	Could not open. Check the file format and size.	无法读取，请确认格式和文件大小	열 수 없습니다. 파일 형식과 크기를 확인하세요.
 無法載入本機筆刷庫	端末のブラシライブラリを読み込めません	Could not load local brush library	无法加载本地画笔库	기기 브러시 라이브러리를 열 수 없습니다
 無法載入模型，請確認格式與面數	モデルを読み込めません。形式とポリゴン数を確認してください。	Could not load model. Check the format and polygon count.	无法载入模型，请确认格式与面数	모델을 열 수 없습니다. 파일 형식과 폴리곤 수를 확인하세요.
@@ -913,13 +996,14 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 無法預覽筆跡	ストロークをプレビューできません	Stroke preview unavailable	无法预览笔迹	필선을 미리 볼 수 없습니다.
 無法顯示人偶預覽	人形のプレビューを表示できません	Figure preview unavailable	无法显示人偶预览	인형 미리 보기를 표시할 수 없습니다.
 無法顯示預覽	プレビューを表示できません	Preview unavailable	无法显示预览	미리 보기를 표시할 수 없습니다.
-照片姿勢	写真からポーズ	Pose from photo	照片姿势	사진에서 포즈
 爆炸	爆発	Burst	爆炸	폭발
 牆	壁	Wall	墙	벽
 版型	型紙	Pattern	版型	패턴
 版本驗證失敗，未更動原稿	バージョンの検証に失敗しました。原稿は変更されていません。	Version check failed. The original is unchanged.	版本验证失败，未更动原稿	버전 확인에 실패했습니다. 원본은 변경되지 않았습니다.
 物件	オブジェクト	Object	对象	오브젝트
 物件顏色	オブジェクトの色	Object colour	对象颜色	오브젝트 색
+特殊按鍵與觸控圈	ファンクションキーとタッチホイール	Express keys and touch ring	快捷键与触控环	기능 키 및 터치 링
+特殊鍵與觸控圈	ファンクションキーとタッチホイール	Express keys and touch ring	快捷键与触控环	기능 키 및 터치 링
 狀態列	ステータスバー	Status bar	状态栏	상태 표시줄
 球體	球	Sphere	球体	구
 環境	環境光	Environment	环境	환경
@@ -930,6 +1014,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 環繞鏡頭	カメラを回転	Orbit camera	环绕镜头	카메라 회전
 用前景色設定漸層末色	描画色をグラデーションの終点色に	Set gradient end to foreground	用前景色设置渐变末色	전경색을 그라데이션 끝 색으로
 用力	硬め	Firm	用力	강하게
+用於人偶姿勢與光影參考。不下載也能繪圖。	人形のポーズや光と影の参考資料です。ダウンロードしなくても描けます。	References for poses and lighting. You can draw without downloading them.	用于人偶姿势与光影参考。不下载也能绘画。	인형 포즈와 명암 참고 자료입니다. 다운로드하지 않아도 그림을 그릴 수 있습니다.
 男體	男性	Male	男体	남성
 留空使用筆刷預設值	空欄でブラシの初期値を使用	Leave blank for brush defaults	留空使用画笔默认值	비워 두면 브러시 기본값 사용
 略過	スキップ	Skip	跳过	건너뛰기
@@ -938,6 +1023,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 畫布操作	キャンバス操作	Canvas navigation	画布操作	캔버스 조작
 畫布索引標籤	キャンバスタブ	Canvas tabs	画布标签页	캔버스 탭
 畫布與變形	キャンバスと変形	Canvas and transform	画布与变形	캔버스 및 변형
+畫布超出可用範圍。	キャンバスのサイズが上限を超えています。	Canvas exceeds the size limit.	画布尺寸超出限制。	캔버스 크기가 한도를 초과합니다.
 畫筆	ブラシ	Brush	画笔	브러시
 畫筆不透明度	ブラシの不透明度	Brush opacity	画笔不透明度	브러시 불투명도
 畫面色 ·	画面の色 ·	Display colour ·	画面色 ·	화면 색상 ·
@@ -962,10 +1048,12 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 目前畫布已保留。請選擇完整的 Irism 原生檔或 PNG。	現在のキャンバスは保持されています。破損のない Irism 形式または PNG のファイルを選択してください。	Current canvas kept. Choose an intact Irism document or PNG.	当前画布已保留。请选择完整的 Irism 原生文件或 PNG。	현재 캔버스는 그대로입니다. 온전한 Irism 원본 파일이나 PNG를 선택하세요.
 目前的圖層或選取範圍無法執行此操作	現在のレイヤーまたは選択範囲では実行できません	Check the current layer and selection	当前的图层或选区无法执行此操作	현재 레이어 또는 선택 범위에 이 작업을 수행할 수 없습니다
 目前筆刷	現在のブラシ	Current brush	当前画笔	현재 브러시
+目前裝置無法建立此尺寸	この端末ではこのサイズのキャンバスを作成できません	Canvas too large for this device	当前设备无法创建此尺寸的画布	이 기기에서는 이 크기의 캔버스를 만들 수 없습니다
 目前資料夾	現在のフォルダー	Current folder	当前文件夹	현재 폴더
 目前關節已鎖定	選択中の関節は固定されています	Selected joint is locked	当前关节已锁定	선택한 관절이 잠겨 있습니다
 目標已存在	保存先に同名のファイルがあります	File already exists	目标已存在	대상이 이미 존재합니다
 直線	直線	Line	直线	직선
+相同訊號會共用一項設定。	同じ入力には同じ設定が適用されます。	Identical signals share one setting.	相同信号共用一项设置。	같은 입력에는 같은 설정이 적용됩니다.
 相容性回報…	互換性の問題を報告…	Report compatibility…	兼容性反馈…	호환성 문제 보고…
 相對色度	相対的な色域を維持	Relative colorimetric	相对色度	상대 색도
 眉毛	眉	Brows	眉毛	눈썹
@@ -1014,6 +1102,8 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 移除最後一次分格	最後のコマ割りを解除	Undo last panel split	移除最后一次分格	마지막 컷 분할 제거
 移除最後分格	最後のコマ割りを解除	Undo last split	移除最后分格	마지막 컷 분할 제거
 移除最後提示	最後のヒントを削除	Remove last hint	移除最后提示	마지막 힌트 삭제
+移除本機副本	ローカルコピーを削除	Remove local copy	移除本地副本	로컬 사본 삭제
+移除本機參考庫副本？原始資料夾不會變更。	端末にコピーした参考資料を削除しますか？ 元のフォルダーには影響しません。	Remove the local reference library? The original folder will stay intact.	移除本地参考库副本？原始文件夹不会改变。	기기에 복사한 참조 라이브러리를 삭제할까요? 원본 폴더는 그대로 유지됩니다.
 移除模型	モデルを削除	Remove model	移除模型	모델 삭제
 移除此人偶？	この人形を削除しますか？	Remove this figure?	移除此人偶？	이 인형을 삭제할까요?
 移除此底色層的分界線。	この下塗りレイヤーの境界線を削除します。	Clear the dividers on this flats layer.	移除此底色层的分界线。	이 밑색 레이어의 경계선을 제거합니다.
@@ -1022,6 +1112,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 移除目前筆刷…	現在のブラシを削除…	Remove current brush…	移除当前画笔…	현재 브러시 삭제…
 移除蒙版	マスクを削除	Remove mask	移除蒙版	마스크 제거
 移除蒙版，保留圖層原有內容。	マスクを削除し、レイヤー本来の内容を残します。	Remove the mask and keep the layer’s original content.	移除蒙版，保留图层原有内容。	마스크를 제거하고 레이어의 원래 내용을 유지합니다.
+稍後	あとで	Later	稍后	나중에
 空白	空き	Empty	空白	비어 있음
 空白資料夾	空のフォルダー	Empty folder	空白文件夹	빈 폴더
 空白鍵拖曳平移　Alt 暫時滴管	Space＋ドラッグで移動　Alt で一時的にスポイト	Space + drag to pan　Alt for eyedropper	空格键拖动平移　Alt 暂时滴管	스페이스바 + 드래그로 이동　Alt 임시 스포이트
@@ -1032,6 +1123,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 符合視窗	全体表示	Fit canvas	适合窗口	화면에 맞춤
 第一筆　用平常較輕的力道畫一條長線	1本目　普段の弱めの筆圧で長い線を引いてください	First stroke　Draw a long line with your usual light pressure	第一笔　用平常较轻的力道画一条长线	첫 번째 획　평소 가볍게 그릴 때처럼 긴 선을 그으세요
 第一筆接近滿壓，請放輕再畫	1本目の筆圧が上限に近いため、力を抜いて描き直してください	The first stroke was near full pressure. Try again with less pressure.	第一笔接近满压，请放轻再画	첫 번째 획의 필압이 거의 최대입니다. 더 가볍게 그려 주세요
+第二檢視	別ウィンドウで表示	Second view	第二视图	두 번째 보기
 第二筆　用平常較重的力道畫一條長線	2本目　普段の強めの筆圧で長い線を引いてください	Second stroke　Draw a long line with your usual firm pressure	第二笔　用平常较重的力道画一条长线	두 번째 획　평소 강하게 그릴 때처럼 긴 선을 그으세요
 筆刷	ブラシ	Brush	画笔	브러시
 筆刷尺寸	ブラシサイズ	Brush size	画笔尺寸	브러시 크기
@@ -1061,6 +1153,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 筆跡預覽	ストロークプレビュー	Stroke preview	笔迹预览	필선 미리 보기
 等待落筆	ペン入力待ち	Waiting for a stroke	等待落笔	펜 입력 대기 중
 等比縮放	縦横比を維持して拡大・縮小	Scale proportionally	等比缩放	비율 유지 확대·축소
+管理工作區…	ワークスペースの管理…	Manage workspaces…	管理工作区…	작업 공간 관리…
 管理常用筆刷	お気に入りの管理	Manage favorites	管理常用画笔	즐겨찾기 관리
 管理筆刷	ブラシを管理	Manage brushes	管理画笔	브러시 관리
 範圍	範囲	Range	范围	범위
@@ -1073,8 +1166,10 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 紙紋	紙質	Paper texture	纸纹	종이 질감
 紙紋強度	紙質の強さ	Paper texture strength	纸纹强度	종이 질감 강도
 紙紋素材	紙質素材	Paper texture	纸纹素材	종이 질감 소재
+紙色	用紙色	Paper colour	纸张颜色	용지 색상
 紫	紫	Purple	紫	보라
 結束 Irism	Irism を終了	Exit Irism	结束 Irism	Irism 종료
+結束錄製	記録を停止	Stop recording	结束录制	기록 종료
 結構線	補助線	Guides	结构线	보조선
 絕對色度	絶対的な色域を維持	Absolute colorimetric	绝对色度	절대 색도
 綠	緑	Green	绿	초록
@@ -1088,6 +1183,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 編輯人偶	人形を編集	Edit figure	编辑人偶	인형 편집
 編輯圖層	レイヤーを編集	Edit layer	编辑图层	레이어 편집
 編輯圖層像素	レイヤーのピクセルを編集	Edit layer pixels	编辑图层像素	레이어 픽셀 편집
+編輯快速存取…	クイックアクセス設定…	Edit quick access…	编辑快速访问…	퀵 액세스 편집…
 編輯文字	テキストを編集	Edit text	编辑文字	텍스트 편집
 編輯目前 RGB 曲線	現在の RGB カーブを編集	Edit current RGB curve	编辑当前 RGB 曲线	현재 RGB 곡선 편집
 編輯目前場景	現在のシーンを編集	Edit current scene	编辑当前场景	현재 장면 편집
@@ -1106,6 +1202,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 繪製	描画	Draw	绘制	그리기
 繼續	続ける	Continue	继续	계속
 繼續編輯	編集を続ける	Keep editing	继续编辑	계속 편집
+續傳	再開	Resume	继续下载	이어서 받기
 置中	中央に表示	Centre	置中	가운데
 置中插入	中央に挿入	Insert at centre	置中插入	가운데 삽입
 置入 PNG 為新圖層	PNG を新規レイヤーに配置	Place PNG as new layer	置入 PNG 为新图层	PNG를 새 레이어로 삽입
@@ -1117,6 +1214,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 翻轉	ロール	Roll	翻转	롤 회전
 肩寬	肩幅	Shoulder width	肩宽	어깨너비
 肩部	肩	Shoulders	肩部	어깨
+背景下載	バックグラウンドでダウンロード	Download in background	后台下载	백그라운드 다운로드
 背景色	サブカラー	Background colour	背景色	배경색
 胸腔	胸郭	Chest	胸腔	흉곽
 胸部	バスト	Bust	胸部	가슴 크기
@@ -1130,6 +1228,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 臉長	顔の長さ	Face length	脸长	얼굴 길이
 臉頰	頬	Cheeks	脸颊	볼
 自動	自動	Auto	自动	자동
+自動動作	オートアクション	Auto actions	自动动作	오토 액션
 自動定位 · 請確認關節位置	自動配置 · 関節の位置を確認してください	Automatic placement · Check joint positions	自动定位 · 请确认关节位置	자동 배치 · 관절 위치를 확인하세요
 自動調整筆壓	筆圧を自動調整	Fit pressure curve	自动调整笔压	필압 자동 조절
 自動鉛筆	シャープペンシル	Mechanical pencil	自动铅笔	샤프펜슬
@@ -1137,6 +1236,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 自由	自由	Free	自由	자유
 自由繪圖	自由に描く	Free drawing	自由绘图	자유 그리기
 自由變形	自由変形	Free transform	自由变形	자유 변형
+自訂	カスタム	Custom	自定义	사용자 지정
 自訂快捷鍵	ショートカット設定	Customize shortcuts	自定义快捷键	단축키 설정
 自適應分界	境界を自動調整	Auto thresholds	自适应分界	경계 자동 조정
 至	～	to	至	~
@@ -1148,8 +1248,13 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 色差 16	色の誤差 16	Tolerance 16	色差 16	색상 차이 16
 色彩描述檔、精度或混合效果可能改變。	カラープロファイル、精度、合成結果が変わる場合があります。	Colour profiles, precision or blending may change.	颜色配置文件、精度或混合效果可能改变。	색상 프로파일, 정밀도 또는 합성 결과가 달라질 수 있습니다.
 色彩標籤	パレットカラー	Color label	颜色标签	색상 레이블
+色彩歷史	カラーヒストリー	Colour history	颜色历史	색상 히스토리
+色彩混合	色混ぜ	Colour mixing	混色	색 혼합
 色彩空間	色空間	Colour space	色彩空间	색 공간
 色彩管理	カラーマネジメント	Color management	色彩管理	색상 관리
+色彩紀錄	カラーヒストリー	Colour history	颜色历史	색상 히스토리
+色彩設定	カラー設定	Colour settings	颜色设置	색상 설정
+色彩鎖定	色の固定	Colour locks	颜色锁定	색상 고정
 色板	カラーセット	Colour set	色板	팔레트
 色板   ·   標準色板	カラーセット   ·   標準カラーセット	Colour set   ·   Standard	色板   ·   标准色板	팔레트   ·   기본 팔레트
 色環	カラーサークル	Colour wheel	色环	색상환
@@ -1158,6 +1263,8 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 色環與曲線	カラーサークルとトーンカーブ	Colour wheel and curves	色环与曲线	색상환 및 곡선
 色環，外圈調色相，內圈調彩度	カラーサークル。外側で色相、内側で彩度を調整	Colour wheel. Outer ring for hue, inner ring for chroma.	色环，外圈调色相，内圈调彩度	색상환. 바깥쪽에서 색조를, 안쪽에서 채도를 조정합니다
 色相	色相	Hue	色相	색상
+色相偏移	色相のずれ	Hue shift	色相偏移	색상 이동
+色組名稱	カラーセット名	Colour set name	色组名称	컬러 세트 이름
 草稿	ラフ	Sketch	草稿	스케치
 草稿儲存失敗，請先匯出原稿	下書きを保存できません。先に原稿を書き出してください	Could not save the draft. Export your work first.	草稿保存失败，请先导出原稿	초안을 저장하지 못했습니다. 원본을 먼저 내보내세요
 蒙版	マスク	Mask	蒙版	마스크
@@ -1165,7 +1272,9 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 藍	青	Blue	蓝	파랑
 藍稿	下描きを青に変更	Blue pencil	蓝稿	파란 밑그림
 藏色	色の変化	Value glaze	藏色	명도 유지 채색
+藏色圖層	明度連動レイヤー	Value glaze layer	藏色图层	명도 유지 채색 레이어
 藏色筆	明度固定ブラシ	Value glaze	藏色笔	명도 유지 붓
+藏色調整	色の変化を調整	Adjust value glaze	调整藏色	명도 유지 채색 조정
 行距 %	行間 (%)	Line spacing (%)	行距（%）	줄 간격(%)
 衣著	衣装	Clothing	衣着	의상
 衣長	着丈	Top length	衣长	상의 길이
@@ -1193,6 +1302,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 視角	画角	Field of view	视角	화각
 觀察鏡頭	カメラ視点	Camera view	观察镜头	카메라 시점
 角度	角度	Angle	角度	각도
+解壓縮	展開	Extract	解压	압축 풀기
 解散資料夾	フォルダーを解除	Ungroup folder	解散文件夹	폴더 해제
 解析度	解像度	Resolution	分辨率	해상도
 解析度 (dpi)	解像度 (dpi)	Resolution (dpi)	分辨率 (dpi)	해상도 (dpi)
@@ -1205,6 +1315,8 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 解除選區手繪保護	選択範囲の手描き保護を解除	Unprotect hand-painted details in selection	解除选区手绘保护	선택 영역의 손그림 보호 해제
 記憶體不足，請確認此筆是否保留	メモリが不足しています。直前の線が残っているか確認してください	Low memory. Check whether the stroke was saved.	内存不足，请确认此笔是否保留	메모리가 부족합니다. 방금 그은 획이 남아 있는지 확인하세요
 記憶體預算	メモリ使用量の上限	Memory budget	内存预算	메모리 사용 한도
+記錄選色	選択した色を記録	Record selected colours	记录选取的颜色	선택한 색상 기록
+記錄顏色	色を記録	Record colours	记录颜色	색상 기록
 設為參照圖層	参照レイヤーに設定	Set as reference layer	设为参照图层	참조 레이어로 설정
 設為草稿層	下描きレイヤーに設定	Set as draft layer	设为草稿层	밑그림 레이어로 설정
 試筆	試し描き	Test strokes	试笔	시험 선
@@ -1218,12 +1330,14 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 調整目前	今の人形を調整	Adjust current	调整当前	현재 인형 조정
 調整目前人偶	今の人形を調整	Adjust current figure	调整当前人偶	현재 인형 조정
 調整目前的 3D 參考層	現在の 3D 参照レイヤーを調整	Adjust current 3D reference layer	调整当前的 3D 参考层	현재 3D 참조 레이어 조정
+調整藏色圖層	明度連動レイヤーを調整	Adjust value glaze layer	调整藏色图层	명도 유지 채색 레이어 조정
 調色	色調補正	Colour	调色	색상 조정
 請以 ⌘S 另存 IRSP 保留圖層。也可以將目前畫面匯出為 PNG。	レイヤーを保持するには ⌘S で IRSP に別名保存してください。現在の表示を PNG で書き出すこともできます。	Press ⌘S to save a layered IRSP copy. You can also export the current image as PNG.	请以 ⌘S 另存为 IRSP 保留图层。也可以将当前画面导出为 PNG。	레이어를 유지하려면 ⌘S로 IRSP를 따로 저장하세요. 현재 화면을 PNG로 내보낼 수도 있습니다.
 請使用含筆尖素材的內建或自製筆刷	先端素材のある標準ブラシか自作ブラシを選んでください。	Choose a built-in or custom brush with a tip image.	请使用含笔尖素材的内置或自制画笔	펜촉 소재가 있는 기본 또는 직접 만든 브러시를 선택하세요.
 請使用新的檔名。預覽版不會覆寫原稿。	新しいファイル名を指定してください。プレビュー版では原稿を上書きしません。	Choose a new name. This preview does not overwrite the original.	请使用新的文件名。预览版不会覆盖原稿。	새 파일 이름을 사용하세요. 미리보기 버전은 원본을 덮어쓰지 않습니다.
 請使用新的檔名，無法覆寫既有檔案。	既存のファイルは上書きできません。新しいファイル名を指定してください。	Use a new name. Existing files cannot be overwritten.	请使用新的文件名，无法覆盖既有文件。	새 파일 이름을 사용하세요. 기존 파일을 덮어쓸 수 없습니다.
 請使用系統檔案選擇器	システムのファイル選択画面を使用してください	Use the system file picker	请使用系统文件选择器	시스템 파일 선택기를 사용하세요
+請先儲存工作區	ワークスペースを先に登録してください	Save a workspace first	请先保存工作区	작업 공간을 먼저 저장해 주세요
 請先加入人偶	先に人形を追加してください	Add a figure first	请先添加人偶	인형을 먼저 추가하세요
 請先完成目前操作。	現在の操作を完了してください。	Finish the current operation first.	请先完成当前操作。	현재 작업을 먼저 완료하세요.
 請先完成目前的筆觸。	描画中の線を確定してください。	Finish the current stroke first.	请先完成当前的笔触。	현재 획을 먼저 마치세요.
@@ -1232,6 +1346,9 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 請先確認選取範圍、圖層及本畫布剪貼內容。	選択範囲、レイヤー、このキャンバスのクリップボードの内容を確認してください。	Check the selection, layer and local clipboard.	请先确认选区、图层及本画布剪贴内容。	먼저 선택 범위, 레이어, 이 캔버스에서 복사한 내용을 확인하세요.
 請先選取有圖案的點陣圖層。	描画のあるラスターレイヤーを選択してください。	Select a raster layer with painted pixels.	请先选择有图案的栅格图层。	그림이 있는 래스터 레이어를 선택하세요.
 請先選取有線稿的可編輯圖層。	線が描かれた編集可能なレイヤーを選んでください。	Select an editable layer with linework first.	请先选中有线稿的可编辑图层。	선이 있는 편집 가능한 레이어를 먼저 선택하세요.
+請先選擇圖層構圖	レイヤーカンプを選択してください	Select a layer comp first	请先选择图层复合	레이어 컴프를 먼저 선택해 주세요
+請先選擇工作區。	ワークスペースを選択してください。	Select a workspace first.	请先选择工作区。	작업 공간을 먼저 선택해 주세요.
+請先選擇藏色圖層。	明度連動レイヤーを選択してください。	Select a value glaze layer first.	请先选择藏色图层。	명도 유지 채색 레이어를 먼저 선택해 주세요.
 請先關閉一份文件，再開啟新的稿件。	新しい原稿を開く前に、ドキュメントを1件閉じてください。	Close a document before opening another.	请先关闭一个文档，再打开新稿件。	새 원고를 열려면 먼저 문서를 하나 닫으세요.
 請先關閉一份文件，草稿會保留在本機	先にドキュメントを1件閉じてください。下書きは端末に残ります	Close a document first. Its draft stays on this device.	请先关闭一个文档，草稿会保留在本地	먼저 문서를 하나 닫으세요. 초안은 기기에 남습니다.
 請另取一個未使用的檔名，副檔名為 .	未使用のファイル名を指定してください。拡張子は .	Choose an unused file name ending in .	请另取一个未使用的文件名，扩展名为 .	사용하지 않은 파일 이름으로 바꾸세요. 확장자는 .
@@ -1247,11 +1364,13 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 請確認 ICC 色彩模式與檔案大小。	ICCプロファイルのカラーモードとサイズを確認してください。	Check ICC color mode and file size.	请检查 ICC 色彩模式和文件大小。	ICC 색상 모드와 파일 크기를 확인하세요.
 請確認 PNG 可讀取、圖層允許新增且尺寸未超出限制。	PNG が読み取り可能で、レイヤーが追加でき、サイズが上限を超えていないか確認してください。	Check that the PNG is readable, a layer can be added and the dimensions fit.	请确认 PNG 可读取、图层允许新建且尺寸未超出限制。	PNG를 읽을 수 있는지, 레이어를 추가할 수 있는지, 크기 제한을 넘지 않았는지 확인하세요.
 請確認圖片尺寸、圖層數和鎖定狀態。	画像サイズ、レイヤー数、ロック状態を確認してください。	Check image size, layer count and locks.	请检查图片尺寸、图层数和锁定状态。	이미지 크기와 레이어 수, 잠금 상태를 확인하세요.
+請確認尺寸及設定	サイズと設定を確認してください	Check the dimensions and settings	请检查尺寸和设置	크기와 설정을 확인해 주세요
 請確認暫存空間與資料夾權限。	一時保存用の空き容量とフォルダーのアクセス権を確認してください。	Check available temporary space and folder permissions.	请确认临时存储空间与文件夹权限。	임시 저장 공간과 폴더 권한을 확인하세요.
 請確認格式與選取物件。上限為 8 MiB、32,768 個頂點及 49,152 個三角形。	形式と選択中のオブジェクトを確認してください。上限は 8 MiB、頂点 32,768 個、三角形 49,152 枚です。	Check format and selected object. Limits are 8 MiB, 32,768 vertices and 49,152 triangles.	请确认格式与选取对象。上限为 8 MiB、32,768 个顶点及 49,152 个三角形。	형식과 선택한 오브젝트를 확인하세요. 최대 8 MiB, 정점 32,768개, 삼각형 49,152개까지 지원합니다.
 請確認檔名、目的資料夾權限與剩餘空間。	ファイル名、保存先フォルダーのアクセス権、空き容量を確認してください。	Check the file name, folder permissions and free space.	请确认文件名、目标文件夹权限与剩余空间。	파일 이름, 대상 폴더 권한, 여유 공간을 확인하세요.
 請確認檔案完整且可讀取。	ファイルに破損がなく、読み取り可能か確認してください。	Check that the file is intact and readable.	请确认文件完整且可读取。	파일이 손상되지 않았으며 읽을 수 있는지 확인하세요.
 請確認檔案格式及大小。目前畫布已保留。	ファイル形式とサイズを確認してください。現在のキャンバスはそのままです。	Check file type and size. Your canvas is unchanged.	请检查文件格式及大小。当前画布已保留。	파일 형식과 크기를 확인하세요. 현재 캔버스는 그대로 유지됩니다.
+請確認檔案與資料夾	ファイルとフォルダーを確認してください	Check the files and folder	请检查文件和文件夹	파일과 폴더를 확인해 주세요
 請等寫入完成後再試。	書き込み完了後にもう一度お試しください。	Wait for the save to finish, then try again.	请等写入完成后再试。	저장이 끝난 후 다시 시도하세요.
 請調整尺寸或圖層數	サイズまたはレイヤー数を調整してください	Adjust the size or layer count	请调整尺寸或图层数	크기 또는 레이어 수를 조정하세요
 請調整重疊的關節，或檢查圖層限制	重なった関節を調整するか、レイヤー数の上限を確認してください	Adjust overlapping joints or check the layer limit	请调整重叠的关节，或检查图层限制	겹치는 관절을 조정하거나 레이어 수 제한을 확인하세요
@@ -1260,6 +1379,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 請輸入名稱	名前を入力してください	Enter a name	请输入名称	이름을 입력하세요
 請輸入描述	説明を入力してください	Enter a description	请输入描述	설명을 입력하세요
 請輸入文字	テキストを入力してください	Enter some text	请输入文字	텍스트를 입력하세요
+請輸入有效的尺寸。	有効なサイズを入力してください。	Enter valid dimensions.	请输入有效的尺寸。	올바른 크기를 입력해 주세요.
 請輸入正整數。面積上限為 9,600 萬像素，最多 2048 個圖層。	正の整数で入力してください。最大 9,600 万ピクセル、2,048 レイヤーです。	Enter positive integers. Maximum 96 million pixels and 2,048 layers.	请输入正整数。最多 9,600 万像素、2,048 个图层。	양의 정수를 입력하세요. 최대 9,600만 픽셀, 2,048개 레이어입니다.
 請輸入正整數。面積上限為 9,600 萬像素，最多 512 個圖層。	正の整数を入力してください。上限は 9,600 万画素、512 レイヤーです。	Use positive whole numbers. Up to 96 million pixels and 512 layers.	请输入正整数。面积上限为 9,600 万像素，最多 512 个图层。	양의 정수를 입력하세요. 최대 9,600만 픽셀, 레이어 512개까지 지원합니다.
 請選取可編輯的文字圖層，並確認圖層未鎖定。	編集可能なテキストレイヤーを選択し、ロックが解除されているか確認してください。	Choose an editable, unlocked text layer.	请选取可编辑的文字图层，并确认图层未锁定。	편집 가능한 텍스트 레이어를 선택하고 잠금 상태를 확인하세요.
@@ -1314,6 +1434,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 輕手	筆圧が弱め	Light touch	轻压	가벼운 필압
 輕柔	柔らかめ	Soft	轻柔	부드럽게
 輕重差距太小，請重畫第二筆或重新開始	筆圧の差が小さすぎます。2本目を描き直すか、最初からやり直してください	The strokes were too similar. Redraw the second stroke or start again.	轻重差距太小，请重画第二笔或重新开始	강약 차이가 작습니다. 두 번째 획을 다시 그리거나 처음부터 시작하세요
+輕點取色，拖曳平移，雙指縮放	タップで色を取得、ドラッグで移動、ピンチで拡大縮小	Tap to sample, drag to pan and pinch to zoom	轻点取色，拖动平移，双指缩放	탭으로 색 추출, 드래그로 이동, 두 손가락으로 확대·축소
 輸入	入力	Input	输入	입력
 輸入文字	テキストを入力	Enter text	输入文字	텍스트 입력
 輸入裝置	入力デバイス	Input devices	输入设备	입력 장치
@@ -1324,8 +1445,10 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 轉換 RGB 工作色域	RGB作業用プロファイルに変換	Convert RGB profile	转换 RGB 工作色域	RGB 프로필 변환
 轉換可能有損。請保留原稿。	変換時に情報が失われる場合があります。原稿は残してください。	Conversion may lose data. Keep the original.	转换可能有损。请保留原稿。	변환 중 손실이 생길 수 있습니다. 원본을 보관하세요.
 轉換至指定 RGB 描述檔…	指定のRGBプロファイルに変換…	Convert to RGB profile…	转换到指定 RGB 配置文件…	지정 RGB 프로필로 변환…
+轉為點陣圖層	ラスタライズ	Rasterise layer	转为栅格图层	래스터 레이어로 변환
 轉身	体の向き	Body rotation	转身	몸 돌리기
 轉頭	顔の向き	Head turn	转头	머리 돌리기
+近似色	近似色	Approximate colour	近似色	유사색
 返回像素	ピクセル編集に戻る	Back to pixels	返回像素	픽셀로 돌아가기
 返回原稿	原稿に戻る	Back to original	返回原稿	원본으로 돌아가기
 返回畫筆	ブラシに戻る	Back to brush	返回画笔	브러시로 돌아가기
@@ -1343,7 +1466,6 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 透視尺	パース定規	Perspective ruler	透视尺	퍼스자
 透視方式	透視図法	Perspective type	透视方式	투시 방식
 透視變形	遠近変形	Perspective transform	透视变形	원근 변형
-透過照片設定姿勢…	写真からポーズを設定…	Set pose from photo…	从照片设置姿势…	사진으로 포즈 설정…
 這份畫布無法安全匯出此格式，請另存 IRSP	この形式では安全に書き出せません。IRSP で別名保存してください	Cannot safely export to this format. Save an IRSP copy.	这份画布无法安全导出此格式，请另存为 IRSP	이 형식으로 안전하게 내보낼 수 없습니다. IRSP로 저장하세요
 這份筆刷含有無法安全解碼的格式或設定。	安全に読み込めない形式または設定がこのブラシに含まれています。	This brush contains a format or setting that cannot be decoded safely.	这份画笔含有无法安全解码的格式或设置。	브러시에 안전하게 해석할 수 없는 형식 또는 설정이 있습니다.
 這個字體不提供目前的字重，請換一個字體或取消粗體。	このフォントには指定した太さがありません。別のフォントを選択するか太字を解除してください。	This font does not support the selected weight. Change fonts or turn off bold.	该字体不支持当前字重，请更换字体或取消加粗。	이 글꼴은 현재 굵기를 지원하지 않습니다. 다른 글꼴을 선택하거나 굵게를 해제하세요.
@@ -1351,6 +1473,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 這支筆刷無法使用	このブラシは使用できません	This brush is unavailable	这支画笔无法使用	이 브러시를 사용할 수 없습니다
 這支筆刷無法匯出。	このブラシは書き出せません。	This brush cannot be exported.	这支画笔无法导出。	이 브러시는 내보낼 수 없습니다.
 通道	チャンネル	Channel	通道	채널
+速度	速度	Speed	速度	속도
 速度線	流線	Speed lines	速度线	속도선
 速度線跨度	流線の幅	Speed line span	速度线跨度	속도선 폭
 連動位置	位置を連動	Link position	联动位置	위치 연동
@@ -1386,11 +1509,9 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 選取邊界	境界線を選択	Select border	选取边界	경계 선택
 選擇人偶	人形を選択	Select figure	选择人偶	인형 선택
 選擇位置	保存先を選択	Choose location	选择位置	위치 선택
-選擇單人照片，檔案上限 32 MiB。每邊 32 至 8,192 px，總面積不超過 1,600 萬像素。	1人が写った写真を選択してください。32 MiB 以下、各辺 32～8,192 px、総画素数 1,600 万以下。	Choose a photo of one person, up to 32 MiB. Each side must be 32–8,192 px, with at most 16 million pixels in total.	选择单人照片，文件上限 32 MiB。每边 32 至 8,192 px，总面积不超过 1,600 万像素。	한 명이 나온 사진을 선택하세요. 최대 32 MiB, 한 변당 32~8,192 px, 총 1,600만 픽셀 이하입니다.
 選擇復原版本，開啟為新草稿	復元するバージョンを選んで新しい下書きとして開く	Select a version to recover as a new draft	选择要恢复的版本，打开为新草稿	복구할 버전을 선택해 새 초안으로 열기
 選擇指令，輸入一個英數鍵或符號。留空可解除綁定。	コマンドを選び、英数字か記号を1文字入力してください。空欄で割り当てを解除します。	Choose a command and enter a letter, number or symbol. Leave it blank to unassign.	选择命令，输入一个字母、数字或符号。留空可解除绑定。	명령을 선택하고 영문자, 숫자 또는 기호 한 개를 입력하세요. 비워 두면 할당이 해제됩니다.
 選擇方案	候補を選択	Choose a proposal	选择方案	제안 선택
-選擇測試包的 pose 資料夾，取消則使用本機規則。	テスト版に同梱の pose フォルダーを選択してください。キャンセルするとルールによる提案に切り替わります。	Choose the included pose folder. Cancel to use local rules.	请选择测试包中的 pose 文件夹。取消后将使用本地规则。	테스트 패키지의 pose 폴더를 선택하세요. 취소하면 로컬 규칙을 사용합니다.
 選擇物件	オブジェクトを選択	Select object	选择对象	오브젝트 선택
 選擇範圍	選択範囲	Selection	选择范围	선택 범위
 選擇素材…	素材を選択…	Choose material…	选择素材…	소재 선택…
@@ -1419,6 +1540,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 部分筆刷無法完整轉換	一部のブラシは完全に変換できません	Some brushes could not be converted fully	部分画笔无法完整转换	일부 브러시를 완전히 변환할 수 없습니다
 部分頁面、圖層、通道或畫布外內容可能未保留。	一部のページ、レイヤー、チャンネル、キャンバス外の内容が保持されていない場合があります。	Some pages, layers, channels or off-canvas content may be missing.	部分页面、图层、通道或画布外内容可能未保留。	일부 페이지, 레이어, 채널 또는 캔버스 밖 내용이 누락될 수 있습니다.
 配色關閉	配色なし	Harmony off	配色关闭	배색 끔
+釋放快取	キャッシュを解放	Clear cache	释放缓存	캐시 비우기
 重做	やり直し	Redo	重做	다시 실행
 重做 ⇧⌘Z	やり直し ⇧⌘Z	Redo ⇧⌘Z	重做 ⇧⌘Z	다시 실행 ⇧⌘Z
 重壓	強い筆圧	Firm	重压	강한 필압
@@ -1442,6 +1564,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 重設筆尖、流量和手震修正	ブラシ先端、流量、手ブレ補正をリセット	Reset tip, flow and stabilizer	重置笔尖、流量和防抖修正	브러시 끝, 흐름, 손떨림 보정 초기화
 重設臉型	顔の形をリセット	Reset face shape	重置脸型	얼굴형 초기화
 重設與復原	初期化と復元	Reset and restore	重置与恢复	초기화 및 복원
+重設藏色	色の変化をリセット	Reset value glaze	重置藏色	명도 유지 채색 초기화
 重設衣著	衣装をリセット	Reset clothing	重置衣着	의상 초기화
 重設透視尺	パース定規をリセット	Reset perspective ruler	重置透视尺	퍼스자 초기화
 重設進階取樣設定	詳細な参照設定をリセット	Reset advanced sampling	重置高级采样设置	고급 샘플링 설정 초기화
@@ -1455,6 +1578,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 鋪色	下塗り	Flats	铺色	밑색
 鋪色…	下塗り…	Flats…	铺色…	밑색…
 鋪色筆	下塗りブラシ	Flats brush	铺色笔	밑색 펜
+鍵盤	キーボード	Keyboard	键盘	키보드
 鎖住其他	他を固定	Lock others	锁住其他	나머지 잠금
 鎖光源	光源を固定	Lock light	锁光源	광원 고정
 鎖姿勢	ポーズを固定	Lock pose	锁姿势	포즈 고정
@@ -1469,8 +1593,10 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 鎖定物件	物体を固定	Lock objects	锁定对象	물체 고정
 鎖定透明度	透明ピクセルをロック	Lock transparency	锁定透明像素	투명도 잠금
 鎖定鏡頭	カメラを固定	Lock camera	锁定镜头	카메라 고정
+鎖彩度	彩度固定	Lock chroma	锁彩度	채도 고정
 鎖明度	明度固定	Lock value	锁明度	명도 잠금
 鎖物件	物体を固定	Lock objects	锁对象	물체 고정
+鎖色相	色相固定	Lock hue	锁色相	색상 고정
 鎖透明	透明ピクセルをロック	Lock alpha	锁定透明像素	투명도 잠금
 鎖鏡頭	カメラを固定	Lock camera	锁镜头	카메라 고정
 鏡像	左右反転表示	Mirror	镜像	거울 반전
@@ -1488,12 +1614,14 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 開啟…	開く…	Open…	打开…	열기…
 開啟中的文件	開いているドキュメント	Open documents	已打开的文档	열린 문서
 開啟副本	コピーを開く	Open a copy	打开副本	사본 열기
+開啟參考圖…	参考画像を開く…	Open reference image…	打开参考图…	참조 이미지 열기…
 開啟可能有損的副本？	一部の情報が失われる可能性があります。コピーを開きますか？	Open a potentially lossy copy?	打开可能有损的副本？	손실이 있을 수 있는 사본을 여시겠습니까?
 開啟外部稿件副本	他形式の原稿のコピーを開く	Open a copy of an external document	打开外部稿件副本	외부 원고 사본 열기
 開啟外部稿件副本…	他形式の原稿のコピーを開く…	Open a copy of an external document…	打开外部稿件副本…	외부 원고 사본 열기…
 開啟復原草稿…	復元用の下書きを開く…	Open recovery draft…	打开恢复草稿…	복구용 초안 열기…
 開啟檔案副本…	ファイルのコピーを開く…	Open a copy…	打开文件副本…	파일 사본 열기…
 開始學習…	初期設定をやり直す…	Run setup…	重新引导…	시작 설정 다시 열기…
+開始錄製	記録を開始	Start recording	开始录制	기록 시작
 間距	間隔	Spacing	间距	간격
 關	オフ	Off	关	끔
 關節	関節	Joint	关节	관절
@@ -1528,12 +1656,14 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 雙欄	2列	Two columns	双栏	두 열
 雙線性	バイリニア	Bilinear	双线性	쌍선형
 雨傘	傘	Umbrella	雨伞	우산
+需要	必要な容量	Required	需要	필요
 青	青緑	Teal	青	청록
 面板	パレット	Panels	面板	패널
 面板配置	パレット配置	Panel layout	面板布局	패널 배치
 面板配置…	パレット配置…	Panel layout…	面板布局…	패널 배치…
 面積平均	面積平均	Area average	面积平均	면적 평균
 頁	ページ	Page	页	페이지
+頁數	ページ数	Pages	页数	페이지 수
 頁數已達目前裝置的上限	この端末のページ数の上限に達しました	Page limit reached on this device	已达到当前设备的页数上限	이 기기의 페이지 수 한도에 도달했습니다
 頁面	ページ	Pages	页面	페이지
 頁面名稱	ページ名	Page name	页面名称	페이지 이름
@@ -1545,6 +1675,7 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 預覽	プレビュー	Preview	预览	미리 보기
 預覽　再畫幾筆，試試新的輕重變化	プレビュー　もう数本描いて、新しい筆圧の感触を試してください	Preview　Try a few more strokes to test the pressure response	预览　再画几笔，试试新的轻重变化	미리보기　몇 획 더 그려 새 필압을 확인하세요
 預設	初期設定	Default	默认	기본값
+預設尺寸	プリセット	Size preset	预设尺寸	크기 프리셋
 領口	襟ぐり	Neckline	领口	목둘레
 頭身	頭身	Heads tall	头身	등신
 頭部	頭	Head	头部	머리
@@ -1574,11 +1705,14 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 風力	風の強さ	Wind strength	风力	바람 세기
 風格	スタイル	Style	风格	스타일
 飽和度	彩度	Saturation	饱和度	채도
+首頁圖層數	1ページ目のレイヤー数	Layers on first page	首页图层数	첫 페이지 레이어 수
 驅動套件及版本	ドライバー名とバージョン	Driver and version	驱动程序及版本	드라이버 및 버전
+驗證中…	検証中…	Verifying…	正在验证…	확인 중…
 骨盆	骨盤	Pelvis	骨盆	골반
 體型	体型	Build	体型	체형
 體格	体格	Build	体格	체격
 高	高さ	Height	高	높이
+高度	高さ	Height	高度	높이
 高度 (px)	高さ (px)	Height (px)	高度 (px)	높이 (px)
 高度 px	高さ px	Height (px)	高度 px	높이 px
 鬃毛筆	豚毛筆	Bristle	鬃毛笔	돼지털 붓
@@ -1591,9 +1725,11 @@ V 字手勢	ピースサイン	V sign	V 字手势	브이 사인
 魚眼透視	魚眼パース	Fisheye perspective	鱼眼透视	어안 투시
 黃	黄	Yellow	黄	노랑
 黃昏	夕暮れ	Dusk	黄昏	해질녘
+點此後按鍵或轉動觸控圈	ここをタップしてから、ボタンを押すかホイールを回してください	Tap here, then press a button or turn the touch ring	点此后按键或转动触控环	여기를 누른 다음 버튼을 누르거나 터치 링을 돌려 주세요
 點線換色	線をタップして色を変更	Tap to recolour	点线换色	선을 눌러 색 변경
 點選取色 · 最下排保留最近加入的 16 色	クリックで色を選択 · 最下段に最近追加した16色を表示	Click to sample · The bottom row keeps the last 16 colours added	点击取色 · 最下排保留最近加入的 16 色	클릭하여 색 선택 · 맨 아래에 최근 추가한 16색 표시
 點選文字	テキストをタップして選択	Select text	点击文字	텍스트 선택
+點選角落，套用目前顏色	四隅のボタンから現在の色を指定	Tap a corner to assign the current colour	点按角落以应用当前颜色	모서리를 눌러 현재 색상 지정
 點陣化	ラスタライズ	Rasterise	栅格化	래스터화
 點陣化向量圖層	ベクターレイヤーをラスタライズ	Rasterise vector layer	栅格化矢量图层	벡터 레이어 래스터화
 點陣化後無法編輯原文。	ラスタライズ後は元のテキストを編集できません。	Text can no longer be edited after rasterising.	栅格化后无法编辑原文。	래스터화하면 원래 텍스트를 편집할 수 없습니다.

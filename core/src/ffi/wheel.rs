@@ -1,7 +1,7 @@
 //! Per-session Apple palette. Changing tools or auditioning colours never writes a canvas tile.
 use crate::{
     Engine, Rgb, Snapshot,
-    spectrum::{ColourSpace, from_lch, glaze_candidates, lock_lightness, max_chroma, to_lch},
+    spectrum::{ColourSpace, from_lch, lock_lightness, max_chroma, to_lch},
     spectrum_disc::{Disc, Hit},
     spectrum_map::{ColourCluster, distribution_cancellable},
 };
@@ -51,7 +51,9 @@ impl Drop for Wheel {
 pub(super) struct Wheel {
     pub(super) space: ColourSpace,
     pick: Pick,
-    lock: Option<Rgb>,
+    pub(super) lock: Option<Rgb>,
+    #[cfg(feature="experimental-workspace")]
+    pub(super) ink:super::ink::Palette,
     harmony: u8,
     dots: bool,
     gesture: Option<Gesture>,
@@ -87,6 +89,7 @@ impl Wheel {
             return false;
         }
         self.pick.base = base;
+        self.remember();
         true
     }
 
@@ -103,6 +106,8 @@ impl Wheel {
                 hue: to_lch(display)[2],
             },
             lock: None,
+            #[cfg(feature="experimental-workspace")]
+            ink: Default::default(),
             harmony: 3,
             dots: true,
             gesture: None,
@@ -133,7 +138,11 @@ impl Wheel {
         }
     }
     fn chips(&self) -> [Rgb; 5] {
-        glaze_candidates(self.space.to_display(self.pick.base))
+        #[cfg(feature="experimental-workspace")]
+        let tuning = self.ink.tuning;
+        #[cfg(not(feature="experimental-workspace"))]
+        let tuning=crate::GlazeTuning::default();
+        crate::spectrum::glaze_strip(self.space.to_display(self.pick.base),tuning)
     }
     pub(super) fn value(&self, k: u32) -> u32 {
         match k {
@@ -153,10 +162,26 @@ impl Wheel {
             _ => 0,
         }
     }
-    fn select(&mut self, display: Rgb, angle: Option<f32>) -> bool {
-        let rgb = self
-            .lock
-            .map_or(display, |anchor| lock_lightness(display, anchor));
+    pub(super) fn constrained(&self, display:Rgb)->Rgb {
+        #[cfg(feature="experimental-workspace")]
+        if self.ink.axes.active(){return self.ink.axes.apply(display,self.lock,self.pick.hue);}
+        self.lock.map_or(display,|anchor|lock_lightness(display,anchor))
+    }
+    fn remember(&mut self){
+        #[cfg(feature="experimental-workspace")]
+        if self.ink.record{crate::spectrum::record_colour(&mut self.ink.history,self.pick.display);}
+    }
+    #[cfg(feature="experimental-workspace")]
+    pub(super) fn idle(&self)->bool{self.gesture.is_none()}
+    #[cfg(feature="experimental-workspace")]
+    pub(super) fn direction(&self)->f32{self.pick.hue}
+    fn select(&mut self, display:Rgb,angle:Option<f32>)->bool{
+        let rgb=self.constrained(display);
+        #[cfg(feature="experimental-workspace")]
+        let angle=self.ink.axes.hue.or(angle);
+        self.assign(rgb,angle)
+    }
+    fn assign(&mut self,rgb:Rgb,angle:Option<f32>)->bool{
         let Some(working) = self.space.try_to_working(rgb) else {
             return false;
         };
@@ -182,7 +207,12 @@ impl Wheel {
         }
         match k {
             0 if v <= 0xffffff => {
-                return self.select([(v >> 16) as u8, (v >> 8) as u8, v as u8], None);
+                if !self.select([(v >> 16) as u8, (v >> 8) as u8, v as u8], None){return false;}
+                self.remember();
+            }
+            5 if v <=0xffffff =>{
+                let [_,r,g,b]=v.to_be_bytes();
+                return self.assign([r,g,b],None);
             }
             1 if v <= 1 => {
                 self.lock = (v == 1).then_some(self.pick.display);
@@ -214,6 +244,7 @@ impl Wheel {
                     }
                     self.pick.base = base;
                 }
+                self.remember();
             }
             _ => return false,
         }
@@ -226,7 +257,7 @@ impl Wheel {
             };
             if phase == 3 {
                 self.pick = g.before;
-            }
+            }else{self.remember();}
             return true;
         }
         if !self.space.is_supported()

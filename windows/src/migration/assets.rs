@@ -1,24 +1,16 @@
-//! Only paths approved by the migration scanner are staged. Keep the verified
-//! bytes until confirmation, so a changed source cannot replace the preview.
+//! Read assets previously imported into this workspace.
 use super::*;
 use irism_core::reference::{MAX_ASSET_BYTES, MeshAsset};
 use std::{
     fs,
-    io::{self, Read, Write},
+    io::{self, Read},
     os::windows::fs::MetadataExt,
 };
 
 pub(super) const EXTENSIONS: [&str; 7] = ["png", "jpg", "jpeg", "tif", "tiff", "webp", "obj"];
 const LIBRARY: &str = "ImportedAssets";
-const MAX_FILES: usize = 256;
 const MAX_TOTAL: usize = 128 << 20;
 const MAX_IMAGE: usize = 16 << 20;
-
-#[derive(Default)]
-pub(super) struct Batch {
-    pub(super) report: Report,
-    files: Vec<(PathBuf, Vec<u8>)>,
-}
 
 fn ext(path: &Path) -> String {
     path.extension()
@@ -77,142 +69,6 @@ fn read(path: &Path, budget: &mut usize) -> Option<Vec<u8>> {
         .read_to_end(&mut data)
         .ok()?;
     (data.len() as u64 == meta.len()).then_some(data)
-}
-
-fn valid(path: &Path, bytes: &[u8]) -> bool {
-    let matches_format = match ext(path).as_str() {
-        "png" => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
-        "jpg" | "jpeg" => bytes.starts_with(&[255, 216, 255]),
-        "tiff" | "tif" => bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*"),
-        "webp" => bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP"),
-        "obj" => return !bytes.starts_with(b"glTF") && MeshAsset::parse(bytes).is_ok(),
-        _ => false,
-    };
-    matches_format && Engine::decode_raster(bytes).is_ok()
-}
-
-fn inventory(folder: &Path) -> io::Result<(Vec<Vec<u8>>, usize)> {
-    let paths = list(folder)?;
-    let mut left = MAX_TOTAL;
-    let mut files = Vec::new();
-    for path in paths.into_iter().take(MAX_FILES) {
-        files.push(read(&path, &mut left).ok_or(io::ErrorKind::InvalidData)?);
-    }
-    Ok((files, left))
-}
-
-impl Batch {
-    fn skip(&mut self, path: &Path, why: &str) {
-        self.report.skipped += 1;
-        if self.report.notes.len() < 8 {
-            self.report.notes.push(format!(
-                "{} · {why}",
-                path.file_name().unwrap_or_default().to_string_lossy()
-            ));
-        }
-    }
-
-    pub(super) fn commit(mut self, dir: &Path, lang: Lang) -> Report {
-        let folder = dir.join(LIBRARY);
-        self.report.added = 0;
-        if self.files.is_empty() {
-            return self.report;
-        }
-        let (mut existing, mut left) = inventory(&folder).unwrap_or_default();
-        for (path, bytes) in std::mem::take(&mut self.files) {
-            if left < bytes.len()
-                || existing.len() >= MAX_FILES
-                || existing.contains(&bytes)
-                || save(&folder, &path, &bytes).is_err()
-            {
-                self.skip(
-                    &path,
-                    lang.text(
-                        "重複、超出容量或無法儲存",
-                        "重複、容量超過または保存失敗",
-                        "Duplicate, storage limit or write failure",
-                    ),
-                );
-                continue;
-            }
-            self.report.added += 1;
-            left -= bytes.len();
-            existing.push(bytes);
-        }
-        self.report
-    }
-}
-
-fn save(folder: &Path, source: &Path, data: &[u8]) -> io::Result<()> {
-    fs::create_dir_all(folder)?;
-    if !ordinary(&folder.symlink_metadata()?) {
-        return Err(io::ErrorKind::InvalidInput.into());
-    }
-    let stem: String = source
-        .file_stem()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .chars()
-        .take(88)
-        .collect();
-    let kind = ext(source);
-    for i in 0..=MAX_FILES {
-        let suffix = if i == 0 {
-            String::new()
-        } else {
-            format!(" ({i})")
-        };
-        let dest = folder.join(format!("{stem}{suffix}.{kind}"));
-        let mut file = match fs::File::create_new(&dest) {
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
-            result => result?,
-        };
-        let result = file.write_all(data).and_then(|_| file.sync_all());
-        drop(file);
-        if result.is_err() {
-            let _ = fs::remove_file(&dest);
-        }
-        return result;
-    }
-    Err(io::ErrorKind::AlreadyExists.into())
-}
-
-pub(super) fn collect(paths: &[PathBuf], dir: &Path, lang: Lang) -> Batch {
-    let mut batch = Batch::default();
-    if paths.is_empty() {
-        return batch;
-    }
-    let (existing, mut left) = inventory(&dir.join(LIBRARY)).unwrap_or_default();
-    let mut budget = MAX_TOTAL;
-    batch.report.skipped = paths.len().saturating_sub(MAX_FILES);
-    for path in paths.iter().take(MAX_FILES) {
-        let Some(data) = read(path, &mut budget)
-            .filter(|d| d.len() <= left && existing.len() + batch.files.len() < MAX_FILES)
-        else {
-            batch.skip(
-                path,
-                lang.text(
-                    "無法讀取或超出限制",
-                    "読み込み不可または上限超過",
-                    "Unreadable or over limit",
-                ),
-            );
-            continue;
-        };
-        if existing.contains(&data) || batch.files.iter().any(|(_, d)| d == &data) {
-            batch.skip(path, lang.text("重複素材", "重複素材", "Duplicate asset"));
-        } else if !valid(path, &data) {
-            batch.skip(
-                path,
-                lang.text("無法解析素材", "素材を解析できません", "Invalid asset"),
-            );
-        } else {
-            left -= data.len();
-            batch.files.push((path.clone(), data));
-            batch.report.added += 1;
-        }
-    }
-    batch
 }
 
 impl App {

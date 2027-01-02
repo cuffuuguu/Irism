@@ -269,16 +269,16 @@ impl App {
         if self.drag != Drag::Idle || self.coach.is_some() {
             return;
         }
-        let id = match id {
-            "wheel.foreground" if self.transparent => "transparent",
-            "wheel.foreground" => "color.fg",
-            "wheel.background" => {
-                self.transparent = false;
-                "color.swap"
-            }
-            "wheel.transparent" => "transparent",
-            _ => id,
-        };
+        if matches!(id,"wheel.foreground"|"rail.foreground"|"wheel.background"|"rail.background") {
+            self.work.switch_ink(id.ends_with(".background"));
+            self.transparent=false;
+            self.sync_color();
+            self.save_due=true;
+            if !h.is_null(){InvalidateRect(h,null_mut(),0);}
+            return;
+        }
+        if id=="color.swap"{self.transparent=false;}
+        let id=if id=="wheel.transparent"{"transparent"}else{id};
         if self.inline_before_command(id) {
             if !h.is_null() { InvalidateRect(h, null_mut(), 0); }
             return;
@@ -339,10 +339,8 @@ impl App {
                 resources::COMMAND=>self.resource_settings(h)?,
                 "device.calibrate"=>self.calibrate(h,false)?,
                 "device.profiles"=>self.manage_pen_profiles(h)?,
-                migration::COMMAND => migration::manual(self, h)?,
                 "assets.place" => self.place_imported_asset(h)?,
                 "values.study" => self.open_studies(h,None)?,
-                "photo.pose" => self.start_photo_pose(h)?,
                 "coach.brush" | "coach.colour" => self.open_coach(id == "coach.colour"),
                 "assist" => {
                     self.work.action(id, "")?;
@@ -665,11 +663,11 @@ impl App {
                 }
                 "help" => {
                     let guide = match l {
-                        Lang::Zh => "開始創作\nCtrl+N 新建作品　Ctrl+O 打開檔案\n直接畫，或從「視窗 → 人偶與構圖」開啟構圖工具。\n從「檔案」匯入 CSP 筆刷與設定，再到「輔助工具」按筆種找筆刷。\n\nCSP 預設快捷鍵（自訂後以目前設定為準）\nP 沾水筆　N 鉛筆　E 橡皮擦　[ ] 筆刷尺寸\nAlt 取色　空白鍵平移　滾輪縮放　R 旋轉\nTab 隱藏面板　F 鏡像檢視　Ctrl+0 適合畫面\nCtrl+Z 復原　Ctrl+Shift+N 新增圖層\nM 選取　L 套索　K 移動　Ctrl+T 變形\nShift 加選　Alt 在選區工具中減選\nF6 切換壓感來源　Shift+F6 自動\n\n以 .irsp 保存原稿，交稿前檢查匯出副本。",
-                        Lang::ZhHans => "开始创作\nCtrl+N 新建作品　Ctrl+O 打开文件\n直接画，或从“窗口 → 人偶与构图”打开构图工具。\n从“文件”导入 CSP 笔刷与设置，再到“辅助工具”按笔种查找笔刷。\n\nCSP 默认快捷键（自定义后以当前设置为准）\nP 沾水笔　N 铅笔　E 橡皮擦　[ ] 笔刷大小\nAlt 取色　空格键平移　滚轮缩放　R 旋转\nTab 隐藏面板　F 镜像视图　Ctrl+0 适合画面\nCtrl+Z 撤销　Ctrl+Shift+N 新建图层\nM 选取　L 套索　K 移动　Ctrl+T 变形\nShift 加选　Alt 在选区工具中减选\nF6 切换压感来源　Shift+F6 自动\n\n以 .irsp 保存原稿，交稿前检查导出副本。",
-                        Lang::Ja => "制作を始める\nCtrl+N 新規作成　Ctrl+O ファイルを開く\n「ウィンドウ → 人形と構図」で構図ツールを開けます。\n「ファイル」から CSP のブラシと設定を読み込むと、「サブツール」に種類別で表示されます。\n\nCSP 配置の初期設定（変更後は現在の設定が優先されます）\nP ペン　N 鉛筆　E 消しゴム　[ ] サイズ\nAlt スポイト　Space 手のひら　ホイール 拡大縮小　R 回転\nTab パレット　F 左右反転表示　Ctrl+0 全体表示\nCtrl+Z 取り消し　Ctrl+Shift+N 新規レイヤー\nM 選択　L 投げなわ　K 移動　Ctrl+T 変形\nShift 選択範囲を追加　Alt 選択範囲を削除\nF6 筆圧入力の切り替え　Shift+F6 自動\n\n原稿は .irsp で保存し、納品前に書き出したファイルを確認してください。",
-                        Lang::Ko => "작업 시작\nCtrl+N 새로 만들기　Ctrl+O 파일 열기\n창 → 인형과 구도에서 구도 도구를 열 수 있습니다.\n파일 메뉴에서 CSP 브러시와 설정을 가져오면 보조 도구에 브러시가 종류별로 표시됩니다.\n\nCSP 기본 단축키 (변경한 경우 현재 설정이 우선합니다)\nP 펜　N 연필　E 지우개　[ ] 브러시 크기\nAlt 색상 추출　Space 화면 이동　휠 확대/축소　R 회전\nTab 패널 숨기기　F 좌우 반전 보기　Ctrl+0 화면에 맞추기\nCtrl+Z 실행 취소　Ctrl+Shift+N 새 레이어\nM 영역 선택　L 올가미　K 이동　Ctrl+T 변형\nShift 선택 영역 추가　Alt 선택 영역 빼기\nF6 필압 입력 전환　Shift+F6 자동\n\n원본은 .irsp로 저장하고 제출 전에 내보낸 사본을 확인하세요.",
-                        Lang::En => "Start drawing\nCtrl+N New document    Ctrl+O Open file\nStart drawing, or open Window → Figures and composition.\nImport CSP brushes and settings from File. Find brushes by type in Sub tool.\n\nCSP layout defaults (your custom shortcuts take priority)\nP Ink   N Pencil   E Eraser   [ ] Brush size\nAlt Sample   Space Pan   Wheel Zoom   R Rotate\nTab Panels   F Mirror view   Ctrl+0 Fit\nCtrl+Z Undo   Ctrl+Shift+N New layer\nM Marquee   L Lasso   K Move   Ctrl+T Transform\nShift adds to a selection. Alt subtracts.\nF6 Switch pen input   Shift+F6 Automatic\n\nSave a .irsp master. Check export copies before delivery.",
+                        Lang::Zh => "開始創作\nCtrl+N 新建作品　Ctrl+O 打開檔案\n直接畫，或從「視窗 → 人偶與構圖」開啟構圖工具。\n\nCSP 預設快捷鍵（自訂後以目前設定為準）\nP 沾水筆　N 鉛筆　E 橡皮擦　[ ] 筆刷尺寸\nAlt 取色　空白鍵平移　滾輪縮放　R 旋轉\nTab 隱藏面板　F 鏡像檢視　Ctrl+0 適合畫面\nCtrl+Z 復原　Ctrl+Shift+N 新增圖層\nM 選取　L 套索　K 移動　Ctrl+T 變形\nShift 加選　Alt 在選區工具中減選\nF6 切換壓感來源　Shift+F6 自動\n\n以 .irsp 保存原稿，交稿前檢查匯出副本。",
+                        Lang::ZhHans => "开始创作\nCtrl+N 新建作品　Ctrl+O 打开文件\n直接画，或从“窗口 → 人偶与构图”打开构图工具。\n\nCSP 默认快捷键（自定义后以当前设置为准）\nP 沾水笔　N 铅笔　E 橡皮擦　[ ] 笔刷大小\nAlt 取色　空格键平移　滚轮缩放　R 旋转\nTab 隐藏面板　F 镜像视图　Ctrl+0 适合画面\nCtrl+Z 撤销　Ctrl+Shift+N 新建图层\nM 选取　L 套索　K 移动　Ctrl+T 变形\nShift 加选　Alt 在选区工具中减选\nF6 切换压感来源　Shift+F6 自动\n\n以 .irsp 保存原稿，交稿前检查导出副本。",
+                        Lang::Ja => "制作を始める\nCtrl+N 新規作成　Ctrl+O ファイルを開く\n「ウィンドウ → 人形と構図」で構図ツールを開けます。\n\nCSP 配置の初期設定（変更後は現在の設定が優先されます）\nP ペン　N 鉛筆　E 消しゴム　[ ] サイズ\nAlt スポイト　Space 手のひら　ホイール 拡大縮小　R 回転\nTab パレット　F 左右反転表示　Ctrl+0 全体表示\nCtrl+Z 取り消し　Ctrl+Shift+N 新規レイヤー\nM 選択　L 投げなわ　K 移動　Ctrl+T 変形\nShift 選択範囲を追加　Alt 選択範囲を削除\nF6 筆圧入力の切り替え　Shift+F6 自動\n\n原稿は .irsp で保存し、納品前に書き出したファイルを確認してください。",
+                        Lang::Ko => "작업 시작\nCtrl+N 새로 만들기　Ctrl+O 파일 열기\n창 → 인형과 구도에서 구도 도구를 열 수 있습니다.\n\nCSP 기본 단축키 (변경한 경우 현재 설정이 우선합니다)\nP 펜　N 연필　E 지우개　[ ] 브러시 크기\nAlt 색상 추출　Space 화면 이동　휠 확대/축소　R 회전\nTab 패널 숨기기　F 좌우 반전 보기　Ctrl+0 화면에 맞추기\nCtrl+Z 실행 취소　Ctrl+Shift+N 새 레이어\nM 영역 선택　L 올가미　K 이동　Ctrl+T 변형\nShift 선택 영역 추가　Alt 선택 영역 빼기\nF6 필압 입력 전환　Shift+F6 자동\n\n원본은 .irsp로 저장하고 제출 전에 내보낸 사본을 확인하세요.",
+                        Lang::En => "Start drawing\nCtrl+N New document    Ctrl+O Open file\nStart drawing, or open Window → Figures and composition.\n\nCSP layout defaults (your custom shortcuts take priority)\nP Ink   N Pencil   E Eraser   [ ] Brush size\nAlt Sample   Space Pan   Wheel Zoom   R Rotate\nTab Panels   F Mirror view   Ctrl+0 Fit\nCtrl+Z Undo   Ctrl+Shift+N New layer\nM Marquee   L Lasso   K Move   Ctrl+T Transform\nShift adds to a selection. Alt subtracts.\nF6 Switch pen input   Shift+F6 Automatic\n\nSave a .irsp master. Check export copies before delivery.",
                     };
                     msg(h, guide, MB_OK);
                 }
@@ -795,7 +793,7 @@ impl App {
         if self.session == before_session {
             self.reconcile(size, version);
         }
-        if id.starts_with("lang.") || matches!(id,"brush.library"|"brush.import"|"brush.studio"|migration::COMMAND){
+        if id.starts_with("lang.") || matches!(id,"brush.library"|"brush.import"|"brush.studio"){
             self.reload_subtools();
         }else if id.starts_with("favorite.") || id.starts_with("desk.") || id.starts_with("tool."){
             self.reveal_subtool();

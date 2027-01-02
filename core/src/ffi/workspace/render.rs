@@ -112,7 +112,7 @@ unsafe extern "C" fn iw_render(
     stride: usize,
     full: bool,
 ) -> bool {
-    let Some(session) = (unsafe { ptr.as_ref() }) else {
+    let Some(session) = (unsafe { ptr.as_mut() }) else {
         return false;
     };
     let doc = session.engine.doc();
@@ -139,7 +139,7 @@ unsafe extern "C" fn iw_render(
     let mut bounds =
         if full || show || session.workspace.shown_overlay || session.workspace.rulers.changed {
             whole
-        } else if let Some(bounds) = session.engine.dirty_bounds() {
+        } else if let Some(bounds) = crate::ffi::liquid::bounds(session) {
             bounds
         } else {
             return true;

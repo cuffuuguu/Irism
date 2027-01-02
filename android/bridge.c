@@ -4,6 +4,9 @@
 #include <string.h>
 #include <math.h>
 #include "workspace.h"
+#include "studio.h"
+#include "artist.h"
+#include "atlas_download.h"
 
 #define API(name) JNICALL Java_studio_irism_experimental_Bridge_##name
 #define SESSION JNIEnv *env, jclass cls, jlong handle
@@ -86,7 +89,7 @@ static bool allowed(void *doc, jint op) {
             return count>0 && count<=iw_mobile_limit(2) && gw_info(doc,2)<=iw_mobile_limit(2)-count;
         }
         case 10: case 201: case 203: case 207: case 209: case 226: case 233: case 260:
-        case 370: case 371: case 375: case 380: case 431: case 433: case 1250:
+        case 2100: case 370: case 371: case 375: case 380: case 431: case 433: case 1250:
             return gw_info(doc,2)<iw_mobile_limit(2);
         default: return op<290 || op>307 || gw_info(doc,2)<iw_mobile_limit(2);
     }
@@ -188,6 +191,13 @@ JNIEXPORT jbyteArray WORK(nameBytes)(SESSION, jint index) {
     return bytes;
 }
 
+JNIEXPORT jboolean WORK(motionPreview)(JNIEnv *env,jclass cls,jint index,jobject out,jint w,jint h){
+    if(index<0||!out||w<=0||w>256||h<=0||h>256)return JNI_FALSE;
+    jlong bytes=(*env)->GetDirectBufferCapacity(env,out);
+    if(bytes<4LL*w*h)return JNI_FALSE;
+    uint8_t *dst=(*env)->GetDirectBufferAddress(env,out);
+    return dst&&iw_motion_preview((uint32_t)index,dst,(size_t)bytes,(uint32_t)w,(uint32_t)h);
+}
 JNIEXPORT jboolean WORK(figureCanvas)(SESSION,jobject dst,jint w,jint h) {
     if(!DOC || !dst || w<=0 || h<=0 || w>1536 || h>1536)return JNI_FALSE;
     jlong n=(*env)->GetDirectBufferCapacity(env,dst);
@@ -241,20 +251,6 @@ JNIEXPORT jboolean WORK(brushPreview)(SESSION,jint kind,jfloat size,jint opacity
     return n>0 && opacity>=0 && opacity<=255 && iw_brush_preview(DOC,kind,size,opacity,(*env)->GetDirectBufferAddress(env,dst),(size_t)n);
 }
 
-JNIEXPORT jlong WORK(infer)(JNIEnv *env,jclass cls,jstring directory,jbyteArray prompt,jlong seed) {
-    if(!directory)return 0;
-    char *text=get_text(env,prompt);
-    if(!text)return 0;
-    const char *dir=(*env)->GetStringUTFChars(env,directory,NULL);
-    void *r=dir?iw_infer(dir,text,(uint64_t)seed):NULL;
-    if(dir)(*env)->ReleaseStringUTFChars(env,directory,dir);
-    free(text);
-    return (jlong)(intptr_t)r;
-}
-JNIEXPORT jboolean WORK(takePose)(SESSION,jlong result) {
-    return iw_take_pose(DOC,(void *)(intptr_t)result);
-}
-
 #define BUDGET(name) JNICALL Java_studio_irism_experimental_MemoryBudget_##name
 JNIEXPORT jint BUDGET(budget)(JNIEnv *env,jclass cls,jint mib){return iw_mobile_budget(mib<0?0:mib);}
 JNIEXPORT jint BUDGET(limit)(JNIEnv *env,jclass cls,jint id){return iw_mobile_limit(id);}
@@ -285,35 +281,15 @@ JNIEXPORT jlong WORK(restore)(JNIEnv *env,jclass cls,jstring path){
     (*env)->ReleaseStringUTFChars(env,path,p);
     return (jlong)(intptr_t)doc;
 }
-JNIEXPORT jboolean WORK(photoSet)(SESSION,jfloatArray coords,jint w,jint h){
-    if(!coords || (*env)->GetArrayLength(env,coords)!=40 || !DOC || gw_info(DOC,2)>=iw_mobile_limit(2))return JNI_FALSE;
-    jfloat points[40];
-    (*env)->GetFloatArrayRegion(env,coords,0,40,points);
-    return !(*env)->ExceptionCheck(env) && iw_photo_set(DOC,points,40,w,h);
-}
-JNIEXPORT jint WORK(photoDecode)(JNIEnv *env,jclass cls,jstring path,jobject dst){
+JNIEXPORT jint WORK(referenceDecode)(JNIEnv *env,jclass cls,jstring path,jobject dst){
     jlong n=dst?(*env)->GetDirectBufferCapacity(env,dst):0;
     if(n<=0 || !path)return 0;
     const char *p=(*env)->GetStringUTFChars(env,path,NULL);
     if(!p)return 0;
-    uint32_t dims=iw_photo_decode(p,(*env)->GetDirectBufferAddress(env,dst),(size_t)n);
+    uint32_t dims=iw_reference_decode(p,(*env)->GetDirectBufferAddress(env,dst),(size_t)n);
     (*env)->ReleaseStringUTFChars(env,path,p);
     return (jint)dims;
 }
-JNIEXPORT jfloatArray WORK(photoDetect)(JNIEnv *env,jclass cls,jstring dir,jobject buffer,jint w,jint h){
-    jlong n=buffer?(*env)->GetDirectBufferCapacity(env,buffer):0;
-    if(n<=0 || !dir)return NULL;
-    const char *p=(*env)->GetStringUTFChars(env,dir,NULL);
-    if(!p)return NULL;
-    jfloat points[40];
-    bool ok=iw_photo_detect(p,(*env)->GetDirectBufferAddress(env,buffer),(size_t)n,w,h,points);
-    (*env)->ReleaseStringUTFChars(env,dir,p);
-    if(!ok)return NULL;
-    jfloatArray dst=(*env)->NewFloatArray(env,40);
-    if(dst)(*env)->SetFloatArrayRegion(env,dst,0,40,points);
-    return dst;
-}
-
 JNIEXPORT jbyteArray WORK(catalogBytes)(JNIEnv *env,jclass cls,jint lang,jint section) {
     typedef size_t (*GetCatalog)(uint32_t,uint8_t *,size_t);
     static const GetCatalog tables[]={iw_workflow,iw_brush_schema,iw_filter_schema,iw_pose_schema};
@@ -328,4 +304,212 @@ JNIEXPORT jbyteArray WORK(catalogBytes)(JNIEnv *env,jclass cls,jint lang,jint se
     if(result)(*env)->SetByteArrayRegion(env,result,0,(jsize)n,(const jbyte*)buf);
     free(buf);
     return result;
+}
+
+JNIEXPORT jint WORK(canvasPreset)(JNIEnv *env,jclass cls,jint i,jint field){
+    return (jint)gw_canvas_preset(i,field);
+}
+static const char *measure_text(JNIEnv *env,jstring text){
+    if(!text || (*env)->GetStringLength(env,text)>32)return NULL;
+    return (*env)->GetStringUTFChars(env,text,NULL);
+}
+JNIEXPORT jdouble WORK(canvasConvert)(JNIEnv *env,jclass cls,jstring text,jint from,jint to,jint dpi){
+    const char *value=measure_text(env,text);
+    if(!value)return 0;
+    double result=gw_canvas_convert(value,from,to,dpi);
+    (*env)->ReleaseStringUTFChars(env,text,value);
+    return result;
+}
+JNIEXPORT jint WORK(canvasCheck)(JNIEnv *env,jclass cls,jstring x,jstring y,jint unit,jint dpi,jint pages,jintArray out){
+    if(!out||(*env)->GetArrayLength(env,out)<2)return 5;
+    const char *w=measure_text(env,x);
+    if(!w)return 1;
+    const char *h=measure_text(env,y);
+    uint32_t px=0,py=0;
+    uint32_t rc=h?gw_canvas_check(w,h,unit,dpi,pages,&px,&py):2;
+    if(h)(*env)->ReleaseStringUTFChars(env,y,h);
+    (*env)->ReleaseStringUTFChars(env,x,w);
+    if(rc==0){
+        jint size[2]={(jint)px,(jint)py};
+        (*env)->SetIntArrayRegion(env,out,0,2,size);
+    }
+    return (jint)rc;
+}
+JNIEXPORT jlong WORK(canvasCreate)(JNIEnv *env,jclass cls,jstring x,jstring y,jint unit,jint dpi,jint pages,jint rgb,jint layers){
+    if(rgb<0||rgb>0xffffff||layers<1||pages<1||(uint32_t)pages>iw_mobile_limit(6))return 0;
+    const char *w=measure_text(env,x);
+    if(!w)return 0;
+    const char *h=measure_text(env,y);
+    uint32_t px=0,py=0;
+    void *doc=NULL;
+    if(h&&!gw_canvas_check(w,h,unit,dpi,pages,&px,&py)&&iw_mobile_fits(px,py,layers))
+        doc=gw_canvas_create_layers(w,h,unit,dpi,pages,rgb,layers);
+    if(h)(*env)->ReleaseStringUTFChars(env,y,h);
+    (*env)->ReleaseStringUTFChars(env,x,w);
+    return (jlong)(intptr_t)doc;
+}
+JNIEXPORT jboolean WORK(liquidActive)(SESSION){return DOC && iw_liquid_active(DOC);}
+JNIEXPORT jbyteArray WORK(inkData)(SESSION,jint index){
+    if(!DOC || (index!=-1 && (index<4||index>7)))return NULL;
+    size_t n=index<0?gw_ink_dump(DOC,NULL,0):gw_ink_name(DOC,index,NULL,0);
+    if(!n||n>65536)return NULL;
+    uint8_t *buffer=malloc(n+1);
+    if(!buffer)return NULL;
+    size_t size=index<0?gw_ink_dump(DOC,buffer,n+1):gw_ink_name(DOC,index,buffer,n+1);
+    jbyteArray result=size==n?(*env)->NewByteArray(env,(jsize)n):NULL;
+    if(result)(*env)->SetByteArrayRegion(env,result,0,(jsize)n,(const jbyte *)buffer);
+    free(buffer);return result;
+}
+JNIEXPORT jboolean WORK(inkLoad)(SESSION,jbyteArray data){
+    if(!DOC||!data)return JNI_FALSE;
+    char *text=get_text(env,data);
+    bool ok=text&&gw_ink_load(DOC,(const uint8_t *)text,strlen(text));
+    free(text);return ok;
+}
+
+static bool pen_state(JNIEnv *env,jintArray data,uint32_t *state){
+    if(!data||(*env)->GetArrayLength(env,data)!=128)return false;
+    (*env)->GetIntArrayRegion(env,data,0,128,(jint *)state);
+    return !(*env)->ExceptionCheck(env);
+}
+JNIEXPORT jint WORK(penBind)(JNIEnv *env,jclass cls,jintArray data,jint kind,jint code,jint mods,jint action){
+    uint32_t state[128];
+    if(!pen_state(env,data,state))return -1;
+    int result=iw_pen_bind(state,kind,code,mods,action);
+    if(result>=0&&action>=0)(*env)->SetIntArrayRegion(env,data,0,128,(const jint *)state);
+    return result;
+}
+JNIEXPORT jint WORK(penSpeed)(JNIEnv *env,jclass cls,jintArray data,jint action,jint percent){
+    uint32_t state[128];
+    if(!pen_state(env,data,state))return 0;
+    int result=iw_pen_speed(state,action,percent);
+    if(percent)(*env)->SetIntArrayRegion(env,data,0,128,(const jint *)state);
+    return result;
+}
+JNIEXPORT jint WORK(penEvent)(JNIEnv *env,jclass cls,jintArray data,jint kind,jint code,jint mods,jint flags,jfloat delta,jfloatArray amount){
+    uint32_t state[128];float value=0;
+    if(!amount||(*env)->GetArrayLength(env,amount)<1||!isfinite(delta)||!pen_state(env,data,state))return 0;
+    int result=iw_pen_event(state,kind,code,mods,flags,delta,&value);
+    (*env)->SetFloatArrayRegion(env,amount,0,1,&value);
+    return result;
+}
+JNIEXPORT jbyteArray WORK(penEncode)(JNIEnv *env,jclass cls,jintArray data){
+    uint32_t state[128];uint8_t buffer[8192];
+    if(!pen_state(env,data,state))return NULL;
+    size_t n=iw_pen_encode(state,buffer,sizeof buffer);
+    if(n==0||n>sizeof buffer)return NULL;
+    jbyteArray result=(*env)->NewByteArray(env,(jsize)n);
+    if(result)(*env)->SetByteArrayRegion(env,result,0,(jsize)n,(const jbyte *)buffer);
+    return result;
+}
+JNIEXPORT jboolean WORK(penDecode)(JNIEnv *env,jclass cls,jintArray data,jbyteArray bytes){
+    uint32_t state[128]={0};uint8_t buffer[8192];
+    if(!data||!bytes||(*env)->GetArrayLength(env,data)!=128)return JNI_FALSE;
+    jsize n=(*env)->GetArrayLength(env,bytes);
+    if(n<=0||(size_t)n>sizeof buffer)return JNI_FALSE;
+    (*env)->GetByteArrayRegion(env,bytes,0,n,(jbyte *)buffer);
+    if((*env)->ExceptionCheck(env)||!iw_pen_decode(state,buffer,(size_t)n))return JNI_FALSE;
+    (*env)->SetIntArrayRegion(env,data,0,128,(const jint *)state);
+    return JNI_TRUE;
+}
+
+JNIEXPORT jboolean WORK(mixRgba)(SESSION,jobject pixels){
+    if(!DOC||!pixels)return JNI_FALSE;
+    jlong cap=(*env)->GetDirectBufferCapacity(env,pixels);
+    return cap>=384*384*4&&iw_mix_rgba(DOC,(*env)->GetDirectBufferAddress(env,pixels),(size_t)cap);
+}
+JNIEXPORT jbyteArray WORK(artistData)(SESSION,jint kind){
+    if(!DOC||kind<0||kind==3||kind>4)return NULL;
+    size_t n=iw_artist_data(DOC,kind,NULL,0);
+    if(!n||n>4194304)return NULL;
+    uint8_t *buffer=malloc(n+1);
+    if(!buffer)return NULL;
+    size_t size=iw_artist_data(DOC,kind,buffer,n+1);
+    jbyteArray out=n==size?(*env)->NewByteArray(env,(jsize)n):NULL;
+    if(out)(*env)->SetByteArrayRegion(env,out,0,(jsize)n,(const jbyte *)buffer);
+    free(buffer);return out;
+}
+JNIEXPORT jboolean WORK(artistRestore)(SESSION,jbyteArray bytes){
+    if(!DOC||!bytes)return JNI_FALSE;
+    jsize n=(*env)->GetArrayLength(env,bytes);
+    if(n<=0||n>4194304)return JNI_FALSE;
+    jbyte *p=(*env)->GetByteArrayElements(env,bytes,NULL);
+    if(!p)return JNI_FALSE;
+    bool ok=iw_artist_restore(DOC,(const uint8_t*)p,(size_t)n);
+    (*env)->ReleaseByteArrayElements(env,bytes,p,JNI_ABORT);
+    return ok;
+}
+JNIEXPORT jboolean WORK(artistExport)(SESSION,jstring path,jstring indices){
+    if(!DOC)return JNI_FALSE;
+    const char *file=path?(*env)->GetStringUTFChars(env,path,NULL):NULL;
+    const char *rows=file&&indices?(*env)->GetStringUTFChars(env,indices,NULL):NULL;
+    bool ok=iw_artist_export(DOC,rows?file:"",rows?rows:"");
+    if(rows)(*env)->ReleaseStringUTFChars(env,indices,rows);
+    if(file)(*env)->ReleaseStringUTFChars(env,path,file);
+    return ok;
+}
+
+// The atlas reader is synchronous and confined to StudioFiles.IO. JNI local
+// references for a digest live for just one next/write call, never in Rust.
+typedef struct {
+    void *reader;
+    JNIEnv *env;
+    jclass owner;
+    jmethodID hash;
+} AtlasImport;
+static bool android_digest(void *opaque,const uint8_t *bytes,size_t n,uint8_t *out){
+    AtlasImport *job=opaque;
+    if(!job||!job->env||!job->owner||!bytes||!out||!n||n>INT32_MAX)return false;
+    JNIEnv *env=job->env;
+    jobject view=(*env)->NewDirectByteBuffer(env,(void *)bytes,(jlong)n);
+    if(!view)return false;
+    jbyteArray digest=(*env)->CallStaticObjectMethod(env,job->owner,job->hash,view);
+    bool ok=!(*env)->ExceptionCheck(env)&&digest&&(*env)->GetArrayLength(env,digest)==32;
+    if(ok)(*env)->GetByteArrayRegion(env,digest,0,32,(jbyte *)out);
+    if(digest)(*env)->DeleteLocalRef(env,digest);
+    (*env)->DeleteLocalRef(env,view);
+    return ok&&!(*env)->ExceptionCheck(env);
+}
+JNIEXPORT jlong WORK(atlasOpen)(JNIEnv *env,jclass cls,jstring directory){
+    if(!directory)return 0;
+    jmethodID sha=(*env)->GetStaticMethodID(env,cls,"atlasDigest","(Ljava/nio/ByteBuffer;)[B");
+    if(!sha)return 0;
+    const char *path=(*env)->GetStringUTFChars(env,directory,NULL);
+    if(!path)return 0;
+    AtlasImport *job=calloc(1,sizeof *job);
+    if(job)job->reader=iw_atlas_open(path);
+    (*env)->ReleaseStringUTFChars(env,directory,path);
+    if(!job||!job->reader){free(job);return 0;}
+    job->hash=sha;
+    if(!iw_atlas_set_sha256(job->reader,android_digest,job)){
+        iw_atlas_close(job->reader);free(job);return 0;
+    }
+    return (jlong)(intptr_t)job;
+}
+JNIEXPORT jint WORK(atlasNext)(SESSION,jlongArray values){
+    AtlasImport *job=DOC;
+    if(!job||!values||(*env)->GetArrayLength(env,values)!=4)return -1;
+    uint64_t out[4]={0};
+    job->env=env;job->owner=cls;
+    int result=iw_atlas_next(job->reader,out);
+    job->env=NULL;job->owner=NULL;
+    if(!(*env)->ExceptionCheck(env)){
+        jlong data[4]={(jlong)out[0],(jlong)out[1],(jlong)out[2],(jlong)out[3]};
+        (*env)->SetLongArrayRegion(env,values,0,4,data);
+    }
+    return result;
+}
+JNIEXPORT jboolean WORK(atlasWrite)(SESSION,jobject buffer,jint count){
+    AtlasImport *job=DOC;
+    if(!job||!buffer||count<=0||count>16777216||(*env)->GetDirectBufferCapacity(env,buffer)<count)return false;
+    const uint8_t *p=(*env)->GetDirectBufferAddress(env,buffer);
+    if(!p)return false;
+    job->env=env;job->owner=cls;
+    bool ok=iw_atlas_write(job->reader,p,(size_t)count);
+    job->env=NULL;job->owner=NULL;
+    return ok;
+}
+JNIEXPORT void WORK(atlasClose)(SESSION){
+    AtlasImport *job=DOC;
+    if(job){iw_atlas_close(job->reader);free(job);}
 }

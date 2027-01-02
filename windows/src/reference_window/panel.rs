@@ -878,6 +878,12 @@ impl Panel {
             h - 64,
             &[
                 (
+                    "library",
+                    super::limb_ui::tr(l, ["動作庫", "动作库", "ポーズ集", "Poses", "포즈 모음"]),
+                    false,
+                    can_pose && fig.is_some_and(|f| !f.limb_locks.contains(&true)),
+                ),
+                (
                     "opacity",
                     &format!(
                         "{} {:.0}%",

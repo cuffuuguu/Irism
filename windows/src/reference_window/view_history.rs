@@ -217,7 +217,7 @@ impl History {
                 if self.origin == Origin::Initial {
                     return false;
                 }
-                let Ok(study) = crate::pose_bridge::v5::parse(&b.text) else {
+                let Ok(study) = irism_core::reference::interpret_scene(&b.text) else {
                     return false;
                 };
                 let (standard, next) = Self::start(b.text.clone(), study, l, false);
@@ -303,7 +303,7 @@ impl History {
                     fit: None,
                     text: b.text.clone(),
                     slides,
-                    update: None,inferred:vec![],
+                    update: None,
                     index: 0,
                     description: b.description.clone(),
                     freedom,
@@ -362,8 +362,6 @@ impl Session {
         freedom: String,
         l: Lang,
     ) -> Self {
-        let mut study=study;
-        let source=crate::pose_bridge::v5::apply(&text,&mut study,l);
         let mut description = study.scenes[0].brief(l);
         if !study.exclusions.is_empty() {
             description.push_str("   ·   ");
@@ -382,13 +380,13 @@ impl Session {
                 study.unsupported.join(" · ")
             )
         };
-        let notes = format!("{source}  {}",study.notes(l));
+        let notes = study.notes(l);
         Self {
             fit: None,
             text,
             slides: study.scenes,
             index: 0,
-            update: None,inferred:vec![],
+            update: None,
             description,
             freedom,
             warnings,

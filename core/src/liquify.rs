@@ -439,6 +439,13 @@ impl LiquifySession {
         self.flush();
         self.preview.render(pixels, bgra)
     }
+    /// Native workspaces retain their own working-space canvas, display
+    /// conversion and overlays. Resolve only the pending displacement tiles.
+    #[cfg(feature = "experimental-workspace")]
+    pub(crate) fn working_preview(&mut self) -> &mut Engine {
+        self.flush();
+        &mut self.preview.e
+    }
     pub fn preview(&mut self) -> &Snapshot {
         self.flush();
         self.preview.doc()

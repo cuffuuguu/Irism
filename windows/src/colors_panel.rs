@@ -23,6 +23,7 @@ pub struct ColorSettings {
     pub hsv: bool,
     pub channel_model: Option<Channels>,
     pub lighting: Lighting,
+    pub glaze_tuning: GlazeTuning,
     pub light_sets: [Option<Lighting>; 4],
     pub record_history: bool,
     pub pan_blur: bool,
@@ -42,6 +43,7 @@ impl Default for ColorSettings {
             hsv: false,
             channel_model: None,
             lighting: Lighting::default(),
+            glaze_tuning: Default::default(),
             light_sets: [None; 4],
             record_history: true,
             pan_blur: true,
@@ -94,19 +96,13 @@ impl ColorSettings {
         self.diameter = self.diameter.clamp(4, 128);
     }
     pub fn neighbors(&self) -> (usize, usize) {
-        [(0, 2), (0, 1), (1, 2)][self.axes]
+        mixing::neighbors(self.axes)
     }
     pub fn neighbor_span(&self) -> [f32; 3] {
-        let factor = [0.5, 1., 2.][self.span];
-        [30. * factor, 0.25 * factor, 0.25 * factor]
+        mixing::span(self.span)
     }
-    fn intermediate(&self, x: f32, y: f32) -> Rgb {
-        let [tl, tr, bl, br] = self.anchors;
-        std::array::from_fn(|i| {
-            let upper = tl[i] as f32 * (1. - x) + tr[i] as f32 * x;
-            let lower = bl[i] as f32 * (1. - x) + br[i] as f32 * x;
-            (upper * (1. - y) + lower * y).round() as u8
-        })
+    fn intermediate(&self, x:f32,y:f32)->Rgb{
+        mixing::intermediate(self.anchors,x,y)
     }
 }
 
@@ -312,9 +308,7 @@ impl App {
         if history.first() == Some(&rgb) {
             return;
         }
-        history.retain(|&v| v != rgb);
-        history.insert(0, rgb);
-        history.truncate(HISTORY_LIMIT);
+        irism_core::spectrum::record_colour(history,rgb);
         self.save_due = true;
     }
     fn pick_panel(&mut self, c: Rgb) {
@@ -427,12 +421,7 @@ impl App {
         if !nearby {
             return s.intermediate(x, y);
         }
-        let mut hsv = self.slider_hsv();
-        let (u, v) = s.neighbors();
-        let span = s.neighbor_span();
-        hsv[u] += (2. * x - 1.) * span[u];
-        hsv[v] += (1. - 2. * y) * span[v];
-        hsv_rgb(hsv[0], hsv[1], hsv[2])
+        mixing::approximate(self.slider_hsv(),s.axes,s.span,x,y)
     }
     pub fn history_layout(&self, r: RECT) -> (i32, i32, usize, usize) {
         let width = (r.right - r.left).max(1);

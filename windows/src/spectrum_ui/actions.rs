@@ -253,6 +253,7 @@ impl App {
                 self.work.tool == Tool::Glaze && self.work.imported_id().is_none(),
             )
             .enabled = supported;
+            m.add("glaze.strip",settings::tuning_title(l)).enabled = supported;
             m.add("compare", compare::title(l)).enabled = supported;
             m.add("lights", light_sets::title(l)).enabled = supported;
             m.mark(
@@ -346,6 +347,9 @@ impl App {
             }
             "dots" => self.spaces.colors.spectrum.dots ^= true,
             "glaze" => self.spaces.colors.spectrum.glaze ^= true,
+            "glaze.strip" => {
+                if let Err(e)=self.tune_chips(h){self.status=e;}
+            }
             "glaze.pen" => self.spectrum_down(h, RECT::default(), GlazePen, 0, 0),
             id @ ("color.save" | "glaze.add" | "spectrum.settings" | "proof.inspect"
             | "view.gamut" | "view.proof") => self.invoke(h, id),

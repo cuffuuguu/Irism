@@ -582,6 +582,19 @@ impl Brushes {
         }
         self.advanced.apply(d);
     }
+    pub(super) fn append_pack(&mut self, pack:BrushPack)->usize{
+        let mut used=self.imports.iter().map(|b|b.memory()).sum::<usize>();
+        let before=self.imports.len();
+        for brush in pack.brushes{
+            if self.imports.len()>=IMPORT_COUNT {break;}
+            let bytes=brush.memory();
+            if used.saturating_add(bytes)>64*1024*1024 {continue;}
+            used+=bytes;
+            self.imports.push(Arc::new(brush));
+        }
+        if before!=self.imports.len(){self.material_revision=self.material_revision.wrapping_add(1);}
+        self.imports.len()-before
+    }
     pub(super) fn append(&mut self, path: &Path) -> bool {
         let mut incoming = Self::default();
         let ok = incoming.load(path);

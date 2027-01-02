@@ -24,7 +24,6 @@ const IMPORT: i32 = 104;
 const RENAME: i32 = 105;
 const REMOVE: i32 = 106;
 const STAR: i32 = 107;
-const IMPORT_CSP:i32=38268;
 const RESET_MENU: i32 = 38267;
 const PAIR: i32 = 38260;
 const DETAILS: i32 = 38261;
@@ -472,7 +471,7 @@ impl Picker<'_> {
                 "Local brush library",
             ),
             394,
-            316,
+            291,
         );
         d.item(
             0x82,
@@ -506,7 +505,6 @@ impl Picker<'_> {
             "",
         );
         d.item(0x82, INFO, 0, [10, 185, 374, 21], "");
-        d.button(IMPORT_CSP,10,287,120,migration::menu_title(l));
         d.button(RESET_MENU,282,7,102,reset::title(l));
         d.button(CREATE,10,212,120,creator::create_title(l));
         d.button(VARIANT,134,212,120,creator::variant_title(l));
@@ -646,7 +644,7 @@ unsafe extern "system" fn picker_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> 
             if matches!(
                 id,
                 IMPORT | IDOK | STAR | REMOVE | RENAME | IDCANCEL | PAIR | DETAILS | TUNE
-                | CREATE | VARIANT | EXPORT_BRUSH | RESET_MENU | IMPORT_CSP
+                | CREATE | VARIANT | EXPORT_BRUSH | RESET_MENU
             ) {
                 EndDialog(h, id as isize);
             }
@@ -771,13 +769,6 @@ impl App {
             stars = picker.stars.get();
             query = picker.query.into_inner();
             selected = picker.selected.get();
-            if action == IMPORT_CSP {
-                drop(library);
-                migration::manual(self,h)?;
-                self.reload_subtools();
-                primary=None;query.clear();stars=false;
-                continue;
-            }
             if action == RESET_MENU {
                 drop(library);
                 if self.brush_reset_menu(h)? {

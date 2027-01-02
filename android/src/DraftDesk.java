@@ -23,13 +23,13 @@ final class DraftDesk {
     private final RectF page=new RectF();
     private FrameLayout viewport;
     private LinearLayout strip,dock,actions;
-    private View tray,floatBar,inspector,referencePanel;
-    private Bitmap reference;
-    private boolean tucked;
-    private float refX=8,refY=8;
+    private View tray,floatBar,inspector;
+    private final Lens reference=new Lens(false),second=new Lens(true);
     private Runnable unhook;
     private EditText prompt;
-    private Button fold,clean,phone,existing,adjust,body,undo,redo,advanced;
+    private Button fold,recording,clean,phone,existing,adjust,body,undo,redo,advanced,motions;
+    private MotionLibrary library;
+    private boolean expanded;
     private Button[] modes;
     private FigureEditor controls;
     private String description="";
@@ -47,7 +47,7 @@ final class DraftDesk {
             if(app.board!=null)app.board.cancel();
             Workspace.action(session,703,0);
         }
-        session=0;description="";dropInspector();release();reference(null);
+        session=0;description="";dropInspector();release();reference.close();second.close();
     }
     private void release(){
         if(unhook!=null){unhook.run();unhook=null;}
@@ -56,7 +56,7 @@ final class DraftDesk {
     void beforeLayout(){
         if(prompt!=null)description=prompt.getText().toString();
         dropInspector();
-        pens.clear();dock=null;floatBar=null;viewport=null;referencePanel=null;
+        pens.clear();dock=null;floatBar=null;viewport=null;reference.detach();second.detach();
         visible=false;dirty=true;
     }
     private void dropInspector(){
@@ -77,7 +77,7 @@ final class DraftDesk {
         float x=e.getRawX()-p[0],y=e.getRawY()-p[1];
         return x>=0 && y>=0 && x<v.getWidth() && y<v.getHeight();
     }
-    boolean owns(MotionEvent e){return hit(viewport,e)||hit(strip,e)||hit(inspector,e);}
+    boolean owns(MotionEvent e){return hit(viewport,e)||hit(strip,e)||hit(library,e)||hit(inspector,e);}
     private LinearLayout row(){
         LinearLayout v=new LinearLayout(app);v.setGravity(Gravity.CENTER_VERTICAL);
         v.setBackgroundColor(DeskStyle.CAP);return v;
@@ -116,14 +116,24 @@ final class DraftDesk {
         fold=item(strip,"▾",()->{
             folded=!folded;prefs.edit().putBoolean("draft.collapsed",folded).apply();sync();
         });
+        recording=item(strip,"●",app.artist::macros);
+        recording.setTextColor(0xffff8b86);recording.setContentDescription(L10n.t("停止並儲存"));
         clean=item(strip,L10n.t("智慧清稿"),()->app.chooseWorkspaceTool(Board.CLEAN,""));
+        motions=item(strip,L10n.t("動作庫"),()->{
+            if(active()){expanded=!expanded;sync();return;}
+            begin(info(1661)!=0);
+        });
+        library=new MotionLibrary(app,this::chooseMotion);
+        boolean shortWindow=app.getResources().getConfiguration().screenHeightDp<500;
+        root.addView(library,-1,dp(shortWindow?70:small?94:108));
         LinearLayout content=row();tray=scroll(strip,content);
         existing=item(content,L10n.t("編輯人偶"),()->begin(true));
         item(content,L10n.t("＋人偶"),()->begin(false));
         phone=width<830?item(content,L10n.t("文字構圖…"),this::phonePrompt):null;
         item(content,L10n.t("明暗小稿"),this::values);
-        item(content,L10n.t("照片姿勢"),()->app.openExtraFile(11));
         item(content,L10n.t("參考圖片"),()->app.openExtraFile(14));
+        item(content,L10n.t("第二檢視"),this::secondView);
+        item(content,L10n.t("快速存取"),app::quickAccess);
         actions=row();
         prompt=new EditText(app);
         prompt.setHint(L10n.t("描述想畫的畫面…"));prompt.setSingleLine();prompt.setTextSize(13);
@@ -137,7 +147,7 @@ final class DraftDesk {
         adjust=item(actions,L10n.t("調整目前"),this::adjust);
         adjust.setContentDescription(L10n.t("調整目前人偶"));
         Button generate=item(actions,L10n.t("重新生成")+" ▾",this::regenerate);
-        tone(generate,true);
+        tone(generate,false);
         if(width>=830)content.addView(actions,new LinearLayout.LayoutParams(-2,-1,1));
     }
     private void phonePrompt(){
@@ -181,55 +191,152 @@ final class DraftDesk {
         undo=item(tools,"↶",()->edit(704,0));undo.setContentDescription(L10n.t("復原"));
         redo=item(tools,"↷",()->edit(705,0));redo.setContentDescription(L10n.t("重做"));
         advanced=item(tools,L10n.t("進階"),this::inspector);
-        placeReference();sync();return viewport;
+        reference.mount();second.mount();sync();return viewport;
     }
-    // UI-only image: never in the layer stack, undo history, saves or exports.
-    void reference(Bitmap image){
-        reference=image;tucked=false;refX=refY=8;placeReference();
-    }
-    private void placeReference(){
-        if(viewport==null)return;
-        if(referencePanel!=null)viewport.removeView(referencePanel);
-        referencePanel=null;
-        if(reference==null)return;
-        LinearLayout panel=new LinearLayout(app);referencePanel=panel;
-        panel.setOrientation(LinearLayout.VERTICAL);panel.setElevation(dp(5));
-        panel.setBackgroundColor(DeskStyle.FIELD);
-        LinearLayout title=row();panel.addView(title,-1,dp(36));
-        Button tab=item(title,(tucked?"▸ ":"▾ ")+L10n.t("參考圖片"),()->{tucked=!tucked;placeReference();});
-        tab.setLayoutParams(new LinearLayout.LayoutParams(0,-1,1));
-        item(title,"×",()->reference(null)).setContentDescription(L10n.t("關閉"));
-        int width=dp(tucked?152:small?188:260),height=dp(small?162:222);
-        ImageView photo=new ImageView(app);photo.setImageBitmap(reference);
-        photo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        photo.setVisibility(tucked?View.GONE:View.VISIBLE);
-        panel.addView(photo,-1,height);
-        View.OnTouchListener move=new View.OnTouchListener(){
-            float x,y;boolean moved;
-            public boolean onTouch(View v,MotionEvent e){
-                switch(e.getActionMasked()){
-                    case MotionEvent.ACTION_DOWN:
-                        x=e.getRawX();y=e.getRawY();moved=false;break;
-                    case MotionEvent.ACTION_MOVE:
-                        float dx=e.getRawX()-x,dy=e.getRawY()-y;
-                        if(!moved && Math.abs(dx)+Math.abs(dy)<dp(4))break;
-                        moved=true;x=e.getRawX();y=e.getRawY();
-                        refX=panel.getX()+dx;refY=panel.getY()+dy;
-                        positionReference();break;
-                    case MotionEvent.ACTION_UP:if(!moved && v==tab)tab.performClick();break;
+    // Both overlays use screen pixels only. The second view borrows the
+    // composited board bitmap and never exports, duplicates or owns the document.
+    void reference(Bitmap image){reference.open(image);}
+    void secondView(){if(second.open)second.close();else second.open(null);}
+    void painted(){if(second.surface!=null&&!second.tucked)second.surface.postInvalidateOnAnimation();}
+    private final class Lens{
+        final boolean live;
+        Bitmap image;
+        LinearLayout panel;
+        Surface surface;
+        boolean open,tucked;
+        float x,y,offsetX,offsetY,scale;
+        Lens(boolean live){this.live=live;}
+        void detach(){
+            if(panel!=null && panel.getParent() instanceof ViewGroup)((ViewGroup)panel.getParent()).removeView(panel);
+            panel=null;surface=null;
+        }
+        void close(){detach();open=false;image=null;}
+        void open(Bitmap source){
+            image=source;open=live||source!=null;
+            x=y=-1;tucked=false;scale=1;offsetX=offsetY=0;mount();
+        }
+        void mount(){
+            detach();
+            if(!open||viewport==null)return;
+            panel=new LinearLayout(app);panel.setOrientation(LinearLayout.VERTICAL);
+            panel.setElevation(dp(6));panel.setBackgroundColor(DeskStyle.FIELD);
+            LinearLayout header=row();panel.addView(header,-1,dp(35));
+            String label=L10n.t(live?"第二檢視":"參考圖片");
+            Button name=item(header,(tucked?"▸ ":"▾ ")+label,()->{tucked=!tucked;mount();});
+            name.setLayoutParams(new LinearLayout.LayoutParams(0,-1,1));
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            name.setOnTouchListener(new View.OnTouchListener(){
+                float sx,sy;boolean moved;
+                public boolean onTouch(View v,MotionEvent e){
+                    switch(e.getActionMasked()){
+                        case MotionEvent.ACTION_DOWN:
+                            panel.bringToFront();sx=e.getRawX();sy=e.getRawY();moved=false;break;
+                        case MotionEvent.ACTION_MOVE:
+                            float dx=e.getRawX()-sx,dy=e.getRawY()-sy;
+                            if(!moved&&Math.abs(dx)+Math.abs(dy)<dp(4))break;
+                            moved=true;sx=e.getRawX();sy=e.getRawY();x+=dx;y+=dy;clamp();break;
+                        case MotionEvent.ACTION_UP:if(!moved)v.performClick();break;
+                    }
+                    return true;
+                }
+            });
+            if(!tucked){
+                surface=new Surface(label);panel.addView(surface,-1,dp(small?150:218));
+                item(header,"−",()->surface.zoom(.8f)).setContentDescription(L10n.t("縮小"));
+                item(header,"＋",()->surface.zoom(1.25f)).setContentDescription(L10n.t("放大"));
+                surface.setOnLongClickListener(v->{scale=1;offsetX=offsetY=0;v.invalidate();return true;});
+            }
+            item(header,"×",this::close).setContentDescription(L10n.t("關閉"));
+            panel.addOnLayoutChangeListener((v,l,t,r,b,pl,pt,pr,pb)->{
+                if(v!=panel||viewport==null)return;
+                if(x<0)x=live?viewport.getWidth()-v.getWidth()-dp(5):dp(5);
+                if(y<0)y=live?viewport.getHeight()-v.getHeight()-dp(5):dp(5);
+                clamp();
+            });
+            viewport.addView(panel,new FrameLayout.LayoutParams(dp(tucked?148:small?214:276),-2));
+        }
+        void clamp(){
+            if(viewport==null||panel==null)return;
+            x=Math.max(0,Math.min(x,viewport.getWidth()-panel.getWidth()));
+            y=Math.max(0,Math.min(y,viewport.getHeight()-panel.getHeight()));
+            panel.setX(x);panel.setY(y);
+        }
+        final class Surface extends View{
+            final Paint brush=new Paint(Paint.FILTER_BITMAP_FLAG);
+            final ScaleGestureDetector pinch;
+            float originX,originY;
+            boolean moved;
+            Surface(String label){
+                super(app);setContentDescription(label+" · "+L10n.t("輕點取色，拖曳平移，雙指縮放"));
+                setTooltipText(getContentDescription());
+                pinch=new ScaleGestureDetector(app,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
+                    public boolean onScale(ScaleGestureDetector g){
+                        zoomAt(g.getScaleFactor(),g.getFocusX(),g.getFocusY());return true;
+                    }
+                });
+            }
+            Bitmap bitmap(){return live?app.board.workspaceBitmap():image;}
+            float ratio(Bitmap b){return scale*Math.min((float)getWidth()/b.getWidth(),(float)getHeight()/b.getHeight());}
+            void zoom(float factor){zoomAt(factor,getWidth()*.5f,getHeight()*.5f);}
+            void zoomAt(float factor,float fx,float fy){
+                float old=scale;scale=Math.max(.5f,Math.min(16f,old*factor));
+                offsetX+=(1-scale/old)*(fx-getWidth()*.5f-offsetX);
+                offsetY+=(1-scale/old)*(fy-getHeight()*.5f-offsetY);
+                constrain();invalidate();
+            }
+            void constrain(){
+                Bitmap b=bitmap();if(b==null||b.isRecycled())return;
+                float rx=b.getWidth()*ratio(b)/2,ry=b.getHeight()*ratio(b)/2;
+                offsetX=Math.min(rx,Math.max(-rx,offsetX));offsetY=Math.min(ry,Math.max(-ry,offsetY));
+            }
+            @Override protected void onDraw(Canvas c){
+                Bitmap b=bitmap();if(b==null||b.isRecycled())return;
+                float r=ratio(b);
+                c.save();c.translate(getWidth()*.5f+offsetX,getHeight()*.5f+offsetY);
+                c.scale(r,r);c.drawBitmap(b,null,new RectF(-b.getWidth()*.5f,-b.getHeight()*.5f,
+                        b.getWidth()*.5f,b.getHeight()*.5f),brush);c.restore();
+            }
+            @Override public boolean onGenericMotionEvent(MotionEvent e){
+                if(e.getActionMasked()!=MotionEvent.ACTION_SCROLL)return super.onGenericMotionEvent(e);
+                float value=e.getAxisValue(MotionEvent.AXIS_VSCROLL);
+                if(!Float.isFinite(value))return false;
+                zoomAt((float)Math.exp(value*.15f),e.getX(),e.getY());return true;
+            }
+            @Override public boolean onTouchEvent(MotionEvent e){
+                int action=e.getActionMasked();float px=e.getX(),py=e.getY();
+                pinch.onTouchEvent(e);
+                if(action==MotionEvent.ACTION_DOWN){
+                    panel.bringToFront();moved=false;originX=px;originY=py;
+                    postDelayed(resetView,600);
+                }else if(e.getPointerCount()>1){
+                    removeCallbacks(resetView);moved=true;
+                    int hold=action==MotionEvent.ACTION_POINTER_UP&&e.getActionIndex()==0?1:0;
+                    originX=e.getX(hold);originY=e.getY(hold);
+                }else if(action==MotionEvent.ACTION_MOVE){
+                    float dx=px-originX,dy=py-originY;
+                    if(!moved&&Math.abs(dx)+Math.abs(dy)<dp(4))return true;
+                    removeCallbacks(resetView);moved=true;originX=px;originY=py;
+                    offsetX+=dx;offsetY+=dy;constrain();invalidate();
+                }else{
+                    removeCallbacks(resetView);
+                    if(action==MotionEvent.ACTION_UP&&!moved&&app.ready()){
+                        Bitmap b=bitmap();if(b==null||b.isRecycled())return true;
+                        float r=ratio(b);
+                        int sx=(int)Math.floor((px-getWidth()*.5f-offsetX)/r+b.getWidth()*.5f);
+                        int sy=(int)Math.floor((py-getHeight()*.5f-offsetY)/r+b.getHeight()*.5f);
+                        if(sx>=0&&sx<b.getWidth()&&sy>=0&&sy<b.getHeight()){
+                            int pixel=b.getPixel(sx,sy);
+                            if(Color.alpha(pixel)>0&&Bridge.pick(app.doc,0,pixel&0xffffff)){
+                                app.inks().transparent=false;app.refresh();
+                            }
+                        }
+                    }
                 }
                 return true;
             }
-        };
-        tab.setOnTouchListener(move);photo.setOnTouchListener(move);
-        panel.addOnLayoutChangeListener((v,l,t,r,b,pl,pt,pr,pb)->positionReference());
-        viewport.addView(panel,new FrameLayout.LayoutParams(width,-2));
-    }
-    private void positionReference(){
-        if(referencePanel==null||viewport==null)return;
-        refX=Math.max(0,Math.min(refX,viewport.getWidth()-referencePanel.getWidth()));
-        refY=Math.max(0,Math.min(refY,viewport.getHeight()-referencePanel.getHeight()));
-        referencePanel.setX(refX);referencePanel.setY(refY);
+            final Runnable resetView=()->{moved=true;performLongClick();};
+            @Override protected void onDetachedFromWindow(){removeCallbacks(resetView);super.onDetachedFromWindow();}
+        }
     }
     void bindDock(LinearLayout pane){
         dock=pane;
@@ -262,8 +369,12 @@ final class DraftDesk {
         if(strip==null)return;
         if(active()&&info(1660)==0){session=0;dropInspector();release();}
         boolean edit=active();
+        tone(motions,!edit||expanded);
+        library.setVisibility(edit&&expanded?View.VISIBLE:View.GONE);
+        if(edit&&expanded)library.reveal();
         app.syncCleanup();
         strip.setVisibility((toolsVisible && app.tool!=Board.CLEAN)||edit?View.VISIBLE:View.GONE);
+        recording.setVisibility(!edit&&info(2140)!=0?View.VISIBLE:View.GONE);
         clean.setVisibility(edit?View.GONE:View.VISIBLE);
         fold.setText(folded&&!edit?L10n.t("構圖")+" ▸":"▾");
         fold.setContentDescription(L10n.t(folded&&!edit?"顯示構圖工具":"隱藏構圖工具"));
@@ -279,7 +390,8 @@ final class DraftDesk {
                 v.setVisibility(edit?View.GONE:View.VISIBLE);
             }
         }
-        if(referencePanel!=null)referencePanel.setVisibility(edit?View.GONE:View.VISIBLE);
+        if(reference.panel!=null)reference.panel.setVisibility(edit?View.GONE:View.VISIBLE);
+        if(second.panel!=null)second.panel.setVisibility(edit?View.GONE:View.VISIBLE);
         if(floatBar!=null)floatBar.setVisibility(edit?View.VISIBLE:View.GONE);
         if(edit&&floatBar!=null){
             for(int i=0;i<4;i++)tone(modes[i],info(709)==i);
@@ -294,10 +406,18 @@ final class DraftDesk {
         if(!Workspace.action(app.doc,existing?1661:1660,0)){
             app.notice(existing?L10n.t("無法調整目前人偶"):L10n.t("無法開啟人偶編輯器"));return false;
         }
-        session=app.doc;Workspace.action(session,726,1);
+        session=app.doc;expanded=true;Workspace.action(session,726,1);
         if(android.os.Build.VERSION.SDK_INT>=33)unhook=Back.install(app,this::cancel);
         Workspace.action(session,709,0);
         attachInspector();sync();redraw(false);return true;
+    }
+    private void chooseMotion(int index){
+        if(!usable())return;
+        if(!Workspace.command(session,728,index,"")){
+            app.notice(L10n.t("無法調整，請檢查鎖定狀態"));return;
+        }
+        if(controls!=null)controls.rebuild();
+        sync();redraw(false);
     }
     boolean accept(){
         if(!usable())return false;
@@ -370,9 +490,10 @@ final class DraftDesk {
         String value=phrase();if(value.isEmpty())return;
         new AlertDialog.Builder(app).setTitle(L10n.t("重新生成"))
             .setItems(new String[]{L10n.t("三張構圖"),L10n.t("四張構圖")},(d,i)->{
-                replace(()->PoseRunner.run(app,null,value,3+i,ok->{
-                    if(ok)compare();else app.notice(L10n.t("無法更新構圖，請檢查描述或候選"));
-                }));
+                replace(()->{
+                    if(app.ready()&&Workspace.command(app.doc,430,3+i,value))compare();
+                    else app.notice(L10n.t("無法更新構圖，請檢查描述或候選"));
+                });
             }).setNegativeButton(L10n.t("取消"),null).show();
     }
     private void values(){

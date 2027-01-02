@@ -330,6 +330,14 @@ private final class SwatchGrid: NSView {
 final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate, NSMenuItemValidation {
     let canvas: Canvas
     private let draftPanel = DraftPanel()
+    private lazy var referenceWindow=ReferenceWindow(live:false) { [weak self] in self?.sampleReference($0) }
+    private var secondWindow:ReferenceWindow?
+    private lazy var artist=IllustrationTools(self)
+    private let quickList=NSMenu()
+    private let workspaceList=NSMenu()
+    private static let workspaceKey="Irism.namedWorkspaces.v1"
+    private var named=[String:DeskPrefs]()
+    private static let quickDefault=["undoStroke","redoStroke","glazeBrush","toggleCleanup","pick","mirrorDisplay","showReference","showSecondary"]
     private var doc: Drawing { canvas.document }
     var activeDrawing: Drawing { doc }
     var openDrawings: [Drawing] { documents.map(\.drawing) }
@@ -420,7 +428,10 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
     private let foregroundChip = InkChip(frame:NSRect(x:0,y:27,width:26,height:26))
     private let backgroundChip = InkChip(frame:NSRect(x:17,y:16,width:26,height:26))
     private let transparentChip = InkChip(frame:NSRect(x:0,y:0,width:43,height:14))
-    private lazy var dockTitle = bar([colourPair,wheelTitle,NSView(),compactTab])
+    private lazy var inkSettings=InkInspector(self)
+    private var syncingInk=false
+    private lazy var colourOptions=icon("slider.horizontal.3",L10n.t("色彩設定"),#selector(showInk),width:25)
+    private lazy var dockTitle = bar([colourPair,wheelTitle,NSView(),colourOptions,compactTab])
     private var dockConstraints = [NSLayoutConstraint]()
     private var compactOverview = false
     private var overviewRows: [NSView] = []
@@ -514,13 +525,14 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         var compactOverview = false
         var layout = 0
         var shelfWidth = 0
+        var quick:[String]?
     }
     private var prefs = DeskPrefs()
     private var preferencesReady = false
     private static let deskKey = "IrismLab.Desk.v3"
     private var settingsDirectory: URL?
     private var compositionShown = false
-    private lazy var portrait = button(L10n.t("＋ 3D 人偶"), #selector(addFigure))
+    private lazy var portrait = button(L10n.t("動作庫"), #selector(openMotions))
     private lazy var composition = button(L10n.t("構圖"), #selector(toggleComposition))
     private lazy var cleanupButton = button(L10n.t("智慧清稿"), #selector(toggleCleanup))
     private lazy var visibility = button(L10n.t("隱藏此層"), #selector(toggle))
@@ -689,6 +701,13 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
     private var shortcutEditor: (menu:NSPopUpButton, key:NSTextField, buttons:[NSButton])?
     private let modChoices: [NSEvent.ModifierFlags] = [.command,.option,.shift,.control]
 
+    func trimCaches(){
+        for page in openDrawings {page.releasePresentation()}
+        strokeMarks.removeAll()
+        navigator.reset()
+        canvas.invalidateImage(selection:true)
+        canvas.requestPreview()
+    }
     private func installShortcuts() {
         defer { updateShortcutHints() }
         guard let data = UserDefaults.standard.data(forKey: Self.shortcutsKey),
@@ -924,9 +943,11 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         let settingsItem = NSMenuItem(title: L10n.t("語言設定…"), action: #selector(languageSettings), keyEquivalent: ",")
         settingsItem.target = self
         app.submenu?.addItem(settingsItem)
+        if let menu=app.submenu {MacUpdater.addMenu(to:menu)}
         let bindings = NSMenuItem(title: L10n.t("快捷鍵設定…"), action: #selector(editShortcuts), keyEquivalent: "")
         bindings.target = self
         app.submenu?.addItem(bindings)
+        app.submenu?.addItem(withTitle:L10n.t("特殊按鍵與觸控圈"),action:#selector(inputSettings),keyEquivalent:"").target=self
         app.submenu?.addItem(.separator())
         app.submenu?.addItem(withTitle: L10n.t("結束 Irism"), action: #selector(NSApplication.terminate(_:)),
                              keyEquivalent: "q")
@@ -949,6 +970,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             (L10n.t("平移"),"h",#selector(panTool)),(L10n.t("旋轉"),"r",#selector(turnTool)),
             (L10n.t("左右翻轉"),"f",#selector(mirrorDisplay)),
             (L10n.t("藏色筆"),"",#selector(glazeBrush)),
+            (L10n.t("色彩設定"),"",#selector(showInk)),
             (L10n.t("前景色／背景色"),"x",#selector(swapInk)),
             (L10n.t("透明色"),"c",#selector(toggleClearInk)),
             (L10n.t("墨筆"),"p",#selector(ink)), (L10n.t("鉛筆"),"n",#selector(pencil)), (L10n.t("橡皮擦"),"e",#selector(erase)),
@@ -962,6 +984,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             (L10n.t("3D 人偶編輯器…"),"",#selector(editFigure)),
             (L10n.t("筆刷編輯器…"),"",#selector(editBrush)),
             (L10n.t("重設與復原"),"",#selector(manageBrushes)),
+            (L10n.t("動作庫"),"",#selector(openMotions)),
             (L10n.t("＋ 3D 人偶"),"",#selector(addFigure)),
             (L10n.t("構圖與明暗小稿"),"",#selector(toggleComposition)),
             (L10n.t("智慧清稿"),"",#selector(toggleCleanup))
@@ -987,6 +1010,8 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         ]))
         main.addItem(menu(L10n.t("顯示"), [
             (L10n.t("工作區面板…"),"k",#selector(showPanel)),
+            (L10n.t("開啟參考圖…"),"",#selector(showReference)),
+            (L10n.t("第二檢視"),"",#selector(showSecondary)),
             (L10n.t("置中"),"0",#selector(fit)), (L10n.t("放大"),"=",#selector(zoomIn)), (L10n.t("縮小"),"-",#selector(zoomOut)),
             (L10n.t("逆時針旋轉"),"",#selector(turnLeft)),(L10n.t("順時針旋轉"),"",#selector(turnRight)),
             (L10n.t("重置旋轉"),"",#selector(resetDisplayAngle)),
@@ -1024,7 +1049,169 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             close.target = self
             close.keyEquivalentModifierMask = [.command]
         }
+        artist.install(main)
+        for (key,submenu) in [("工作區",workspaceList),("快速存取",quickList)] {
+            let item=main.addItem(withTitle:L10n.t(key),action:nil,keyEquivalent:"")
+            submenu.title=item.title
+            item.submenu=submenu
+        }
+        rebuildWorkspaceMenus()
         NSApp.mainMenu = main
+    }
+    func openReference(){referenceWindow.show(self)}
+    @objc private func showReference() {openReference()}
+    @objc private func showSecondary() {
+        if secondWindow==nil {secondWindow=ReferenceWindow(live:true){ [weak self] in self?.sampleReference($0) }}
+        secondWindow?.show(self)
+    }
+    func sampleReference(_ rgb:UInt32) {
+        guard !canvas.interacting,!canvas.editingRig else {return}
+        pickInk(rgb)
+    }
+    private var quickCommands:[ShortcutAction] {
+        (prefs.quick ?? Self.quickDefault).compactMap { key in menuActions.first(where:{$0.id==key}) }
+    }
+    private func rebuildWorkspaceMenus(){
+        quickList.removeAllItems()
+        for command in quickCommands {
+            let item=quickList.addItem(withTitle:command.item.title,action:#selector(runQuick(_:)),keyEquivalent:"")
+            item.target=self
+            item.representedObject=command.id
+        }
+        if !quickList.items.isEmpty {quickList.addItem(.separator())}
+        quickList.addItem(withTitle:L10n.t("編輯快速存取…"),action:#selector(editQuick),keyEquivalent:"").target=self
+        workspaceList.removeAllItems()
+        for name in named.keys.sorted() {
+            let item=workspaceList.addItem(withTitle:name,action:#selector(switchWorkspace(_:)),keyEquivalent:"")
+            item.representedObject=name;item.target=self
+        }
+        if !named.isEmpty {workspaceList.addItem(.separator())}
+        workspaceList.addItem(withTitle:L10n.t("儲存工作區…"),action:#selector(saveWorkspace),keyEquivalent:"").target=self
+        if !named.isEmpty {
+            workspaceList.addItem(withTitle:L10n.t("管理工作區…"),action:#selector(manageWorkspace),keyEquivalent:"").target=self
+        }
+        workspaceList.addItem(withTitle:L10n.t("面板配置…"),action:#selector(editLayout),keyEquivalent:"").target=self
+    }
+    @objc private func runQuick(_ sender:NSMenuItem) {
+        guard let id=sender.representedObject as? String,
+              let item=menuActions.first(where:{$0.id==id})?.item,let selector=item.action,
+              validateMenuItem(item), !canvas.interacting else {return}
+        NSApp.sendAction(selector,to:self,from:item)
+    }
+    @objc private func editQuick() {
+        var index=0,source=0
+        while !menuActions.isEmpty {
+            let items=quickCommands
+            let alert=NSAlert()
+            alert.messageText=L10n.t("快速存取")
+            let form=NSView(frame:NSRect(x:0,y:0,width:410,height:66))
+            let candidates=NSPopUpButton(frame:NSRect(x:0,y:35,width:410,height:26),pullsDown:false)
+            let current=NSPopUpButton(frame:NSRect(x:0,y:0,width:410,height:26),pullsDown:false)
+            candidates.addItems(withTitles:menuActions.map{$0.title})
+            current.addItems(withTitles:items.enumerated().map{"\($0.offset+1)   \($0.element.title)"})
+            candidates.selectItem(at:source)
+            if !items.isEmpty {current.selectItem(at:max(0,min(index,items.count-1)))}
+            form.addSubview(candidates);form.addSubview(current)
+            alert.accessoryView=form
+            for title in ["新增","上移","下移","刪除","使用預設","完成"] {alert.addButton(withTitle:L10n.t(title))}
+            for i in 1...3 {alert.buttons[i].isEnabled = !items.isEmpty}
+            let decision=alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+            var keys=items.map{$0.id}
+            source=candidates.indexOfSelectedItem
+            index=current.indexOfSelectedItem
+            switch decision {
+            case 0 where menuActions.indices.contains(source):
+                let key=menuActions[source].id
+                if !keys.contains(key) {keys.append(key)}
+                index=keys.firstIndex(of:key) ?? 0
+            case 1:if index>0 {keys.swapAt(index,index-1);index-=1}
+            case 2:if index>=0 && index+1<keys.count {keys.swapAt(index,index+1);index+=1}
+            case 3:if keys.indices.contains(index) {keys.remove(at:index)}
+            case 4:keys=Self.quickDefault
+            default:return
+            }
+            prefs.quick=keys;saveDeskPreferences();rebuildWorkspaceMenus()
+        }
+    }
+    private func saveNamed() {
+        if preferencesReady,let data=try? JSONEncoder().encode(named) {
+            UserDefaults.standard.set(data,forKey:Self.workspaceKey)
+        }
+        rebuildWorkspaceMenus()
+    }
+    private func storeWorkspace(_ name:String) {
+        prefs.compactOverview=compactOverview
+        named[name]=prefs
+        saveNamed()
+    }
+    @objc private func saveWorkspace() {
+        let prompt=NSAlert()
+        prompt.messageText=L10n.t("儲存工作區…")
+        let name=NSTextField(frame:NSRect(x:0,y:0,width:310,height:24))
+        name.placeholderString=L10n.t("工作區名稱")
+        prompt.accessoryView=name
+        prompt.addButton(withTitle:L10n.t("儲存"))
+        prompt.addButton(withTitle:L10n.t("取消"))
+        guard prompt.runModal() == .alertFirstButtonReturn else {return}
+        let text=name.stringValue.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard !text.isEmpty,text.utf8.count<=160 else {NSSound.beep();return}
+        if named[text] != nil {
+            let confirm=NSAlert()
+            confirm.messageText=L10n.t("工作區已存在")
+            confirm.informativeText=text
+            confirm.addButton(withTitle:L10n.t("取消"))
+            confirm.addButton(withTitle:L10n.t("覆寫"))
+            guard confirm.runModal() == .alertSecondButtonReturn else {return}
+        }
+        storeWorkspace(text)
+    }
+    @objc private func manageWorkspace() {
+        let dialog=NSAlert()
+        dialog.messageText=L10n.t("管理工作區…")
+        let pick=NSPopUpButton(frame:NSRect(x:0,y:0,width:320,height:28),pullsDown:false)
+        pick.addItems(withTitles:named.keys.sorted())
+        dialog.accessoryView=pick
+        dialog.addButton(withTitle:L10n.t("取消"))
+        dialog.addButton(withTitle:L10n.t("重新命名"))
+        dialog.addButton(withTitle:L10n.t("刪除"))
+        let code=dialog.runModal()
+        guard let old=pick.titleOfSelectedItem,let value=named[old] else {return}
+        if code == .alertThirdButtonReturn {named.removeValue(forKey:old)}
+        else if code == .alertSecondButtonReturn {
+            let name=NSTextField(string:old)
+            name.frame=NSRect(x:0,y:0,width:320,height:24)
+            let change=NSAlert()
+            change.messageText=L10n.t("重新命名")
+            change.accessoryView=name
+            change.addButton(withTitle:L10n.t("儲存"))
+            change.addButton(withTitle:L10n.t("取消"))
+            guard change.runModal() == .alertFirstButtonReturn else {return}
+            let key=name.stringValue.trimmingCharacters(in:.whitespacesAndNewlines)
+            guard !key.isEmpty,key.utf8.count<=160,named[key]==nil else {NSSound.beep();return}
+            named.removeValue(forKey:old);named[key]=value
+        } else {return}
+        saveNamed()
+    }
+    @objc private func switchWorkspace(_ item:NSMenuItem) {
+        guard let name=item.representedObject as? String,let saved=named[name],!canvas.interacting else {return}
+        prefs=saved
+        compactOverview=prefs.compactOverview
+        commitLayout();rebuildWorkspaceMenus()
+    }
+    func savedDeskSmoke()->Bool {
+        guard !preferencesReady,!window.isVisible else {return false}
+        let revision=doc.revision,original=prefs,wasCompact=compactOverview
+        defer {prefs=original;compactOverview=wasCompact;named.removeAll();commitLayout();rebuildWorkspaceMenus()}
+        prefs.quick=["pick"];prefs.shelfWidth=200;storeWorkspace("A")
+        prefs.quick=["toggleCleanup"];prefs.shelfWidth=240;storeWorkspace("B")
+        guard let row=workspaceList.items.first(where:{$0.title=="A"}) else {return false}
+        switchWorkspace(row)
+        guard quickCommands.first?.id=="pick",prefs.shelfWidth==200,named.count==2 else {return false}
+        let ink=doc.colours.display
+        sampleReference(0x6b52c9)
+        let changed=doc.colours.display==0x6b52c9
+        sampleReference(ink)
+        return changed && doc.revision==revision
     }
     @objc private func popWorkspace(_ sender: NSButton) {
         canvas.finish()
@@ -1034,6 +1221,11 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         guard canvas.editingRig else {return}
         undoButton.isEnabled=doc.info(704) != 0
         redoButton.isEnabled=doc.info(705) != 0
+    }
+    @objc private func openMotions() {
+        guard !canvas.interacting else {return}
+        if !canvas.editingRig {openRig(doc.info(1662) != 0)}
+        window.makeFirstResponder(canvas)
     }
     @objc private func addFigure() {
         guard !canvas.interacting else {return}
@@ -1063,7 +1255,8 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
     func syncDraft(){
         let cleanup = !collapsed && canvas.tool == .smartCleanup
         let studio = !collapsed && compositionShown && !cleanup
-        composition.state = studio || canvas.editingRig ? .on:.off
+        portrait.state = canvas.editingRig ? .on:.off
+        composition.state = studio && !canvas.editingRig ? .on:.off
         cleanupButton.state = cleanup && !canvas.editingRig ? .on:.off
         draftPanel.update(studio,shelfVisible:!shelf.isHidden,cleanup:cleanup)
     }
@@ -1358,7 +1551,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
     func addFigureSmoke() -> Bool {
         guard !preferencesReady,!window.isVisible,!canvas.editingRig else {return false}
         portrait.performClick(nil)
-        return canvas.editingRig && draftPanel.cancelFits
+        return canvas.editingRig && draftPanel.cancelFits && draftPanel.motionSmoke(doc)
     }
 
     // Runs only on a hidden, isolated AppKit window before preferences are enabled.
@@ -1420,7 +1613,13 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
            data.count <= 256 * 1024,
            let saved = try? JSONDecoder().decode(DeskPrefs.self, from: data) {prefs=saved}
         compactOverview=prefs.compactOverview
+        if let data=defaults.data(forKey:Self.workspaceKey),data.count<2_097_152,
+           let entries=try? JSONDecoder().decode([String:DeskPrefs].self,from:data) {
+            named=entries.filter{(0...2).contains($0.value.layout) && (0...285).contains($0.value.shelfWidth)}
+        }
+        rebuildWorkspaceMenus()
         preferencesReady=true
+        artist.load()
         updateLayout()
     }
     private func saveDeskPreferences() {
@@ -1812,6 +2011,10 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             self.window.makeFirstResponder(self.canvas)
         }
         canvas.previewChanged = { [weak self] image in self?.navigator.accept(image) }
+        canvas.secondaryChanged = { [weak self] image in
+            guard let self else {return}
+            self.secondWindow?.update(image,from:self.canvas)
+        }
         canvas.viewportChanged = { [weak self] in self?.navigator.needsDisplay = true }
         overviewRows = [navHeader,navigator,moveBar,swatchHeader,swatches]
         for v in overviewRows { overview.addSubview(v) }
@@ -2217,10 +2420,12 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             UserDefaults.standard.data(forKey:"IrismLab.Desk.v2") == nil
         prepareWindow()
         restoreDesk()
+        inkSettings.loadPreferences()
         window.center()
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(canvas)
         NSApp.activate(ignoringOtherApps: true)
+        MacUpdater.startup()
         let previous = Drawing.Recovery.folder.flatMap {
             try? FileManager.default.contentsOfDirectory(atPath: $0.path)
         }?.contains(where: { $0.hasSuffix(".irsp") || $0.hasSuffix(".irsp.bak") || $0.hasSuffix(".irsp.pending") }) == true
@@ -2269,7 +2474,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         status.lineBreakMode = .byTruncatingTail
         status.font = .systemFont(ofSize: 12)
         status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        portrait.toolTip = L10n.t("＋ 3D 人偶")
+        portrait.toolTip = L10n.t("動作庫")
         composition.toolTip = L10n.t("構圖與明暗小稿")
         cleanupButton.toolTip = L10n.t("智慧清稿")
         let top = bar([icon("doc.badge.plus",L10n.t("新增 ⌘N"),#selector(newDocument)),
@@ -2362,6 +2567,10 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         attachPalette(initial: doc.rgb)
         canvas.report = { [weak self] note in self?.refresh(note, rebuildLayers: false) }
         canvas.togglePanels = { [weak self] in self?.togglePalette() }
+        canvas.learnedCommand = { [weak self] op in
+            if op==7 {self?.findCommand()}
+            else {self?.perform(op==4 ? .undo:.redo)}
+        }
         canvas.workspaceChanged = { [weak self] in self?.refreshWorkspace() }
         canvas.spectrum.glazeBrush = { [weak self] in self?.glazeBrush() }
         canvas.imageDrop = { [weak self] url in
@@ -2395,6 +2604,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             ?? (Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String)
             ?? ""
         window.title = d.name + "    ·    Irism  " + version + "  Mac"
+        artist.refresh()
         canvas.spectrum.artworkChanged()
         window.isDocumentEdited = d.dirty
         undoButton.isEnabled = canvas.editingRig ? d.info(704) != 0 : d.canUndo
@@ -2423,7 +2633,8 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         let target = d.info(212) != 0 ? "\(L10n.t("編輯蒙版  ·"))  " : (d.info(260) != 0 ? "\(L10n.t("向量層  ·"))  " : "")
         status.textColor = d.info(212) != 0 ? .systemOrange : .secondaryLabelColor
         let size = target + page + "\(d.width) × \(d.height)  ·  \(canvas.zoom)%" + (d.hasSelection ? "  \(L10n.t("·  有選取區"))" : "")
-        let note = writing ? L10n.t("正在另存副本…") : (recoveryError ? L10n.t("復原稿寫入失敗，請另存") : message)
+        let recording=d.info(2140)==0 ? message:"●  "+L10n.t("自動動作")+"  "+String(d.info(2141))
+        let note = writing ? L10n.t("正在另存副本…") : (recoveryError ? L10n.t("復原稿寫入失敗，請另存") : recording)
         status.stringValue = size + (note.isEmpty ? "" : "    " + note)
         status.toolTip = note
         refreshDocuments()
@@ -2612,6 +2823,8 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         guard readyToSwitch() else { return .terminateCancel }
         let response = closeChoice(for: documents)
         guard response != .cancel else { return .terminateCancel }
+        inkSettings.save()
+        artist.save()
         saveDeskPreferences()
         saveBrushPreferences()
         queued?.cancel()
@@ -2641,7 +2854,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         return false
     }
 
-    func windowDidResignKey(_ notification: Notification) { canvas.finish(); canvas.endPan() }
+    func windowDidResignKey(_ notification: Notification) { canvas.finish(); canvas.endPan();canvas.clearLearnedKey() }
     func windowDidResize(_ notification: Notification) {
         guard paletteWidth?.isActive == true else { return }
         updateLayout()
@@ -2691,6 +2904,8 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
     private func parkDocument() {
         guard let record = currentRecord else { return }
         saveDeskPreferences()
+        inkSettings.save()
+        artist.save()
         record.display = doc.colours.display
         record.viewport = canvas.documentViewport
         record.tool = canvas.tool
@@ -2709,7 +2924,8 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         if canvas.document !== next { _ = iw_transfer_clipboard(canvas.document.paletteSession,next.paletteSession) }
         canvas.document = next
         canvas.tool = record.tool
-        if fresh { loadBrushPreferences() }
+        if fresh {loadBrushPreferences()}
+        if preferencesReady {artist.load()}
         rebuildBrushes()
         previousPen = record.previousPen
         tipSizes = record.tipSizes
@@ -2743,6 +2959,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         next.size = doc.size
         next.opacity = doc.opacity
         next.colours=doc.colours
+        InkInspector.restore(InkInspector.snapshot(doc),to:next)
         let record = OpenDrawing(next, recover: recoveryEnabled)
         record.display = doc.colours.display
         record.previousPen = previousPen < 20 || previousPen >= 148 ? previousPen : 0
@@ -2792,24 +3009,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
     }
 
     @objc private func newDocument() {
-        let panel = NSAlert()
-        panel.messageText = L10n.t("新增畫布")
-        panel.informativeText = L10n.t("尺寸單位為像素。")
-        let width = NSTextField(string: "1800"), height = NSTextField(string: "1800")
-        let count = NSTextField(string: "1")
-        let row = bar([NSTextField(labelWithString: L10n.t("寬")),width,NSTextField(labelWithString: L10n.t("高")),height,
-                       NSTextField(labelWithString: L10n.t("圖層")),count])
-        row.frame = NSRect(x: 0, y: 0, width: 350, height: 32)
-        row.translatesAutoresizingMaskIntoConstraints=true
-        panel.accessoryView=row
-        panel.addButton(withTitle: L10n.t("新增"))
-        panel.addButton(withTitle: L10n.t("取消"))
-        guard panel.runModal() == .alertFirstButtonReturn, canOpenDocument() else { return }
-        guard let w = Int(width.stringValue), let h = Int(height.stringValue),
-              let n = Int(count.stringValue), let next = Drawing.blank(w,h,n) else {
-            alert(L10n.t("無法建立畫布"), L10n.t("請輸入正整數。面積上限為 9,600 萬像素，最多 2048 個圖層。"))
-            return
-        }
+        guard canOpenDocument(),let next=CanvasSetup().run() else {return}
         install(next)
     }
     private var nativeType: UTType { UTType(filenameExtension: "irsp") ?? .data }
@@ -3134,6 +3334,15 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         window.makeFirstResponder(canvas)
         refresh("", rebuildLayers: false)
     }
+    @objc private func showInk() {
+        guard !canvas.interacting else {return}
+        inkSettings.show()
+    }
+    func refreshInk(picked:Bool) {
+        syncingInk = !picked
+        canvas.spectrum.workspacePicked()
+        syncingInk=false
+    }
     private func syncInk() {
         let pair=doc.colours
         foregroundChip.colour=pair.foreground
@@ -3145,6 +3354,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
     private func applyInk(_ working:UInt32, _ display:UInt32, pick:Bool) {
         doc.rgb=working
         doc.colours.display=display
+        artist.refresh()
         if pick {doc.colours.transparent=false}
         swatches.current=display
         color.color=InkDesk.rgb(Int(display))
@@ -3167,11 +3377,9 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             let target=slot==1 ? doc.colours.background:doc.colours.foreground
             doc.colours.secondary=slot==1
             doc.colours.transparent=false
-            let wheel=canvas.spectrum
-            let locked=wheel.supported && wheel.locked
-            if locked {wheel.toggleLock()}
-            pickInk(target)
-            if locked {wheel.toggleLock()}
+            if canvas.spectrum.supported && gw_wheel_set(doc.paletteSession,5,target) {
+                refreshInk(picked:true)
+            } else {pickInk(target)}
         }
         window.makeFirstResponder(canvas)
     }
@@ -3184,9 +3392,10 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             self?.doc.paletteSession
         }) { [weak self] working, display, pick in
             guard let self else { return }
-            self.applyInk(working,display,pick:pick)
+            self.applyInk(working,display,pick:pick && !self.syncingInk)
         }
         if !canvas.spectrum.supported {applyInk(doc.rgb,initial,pick:false)}
+        else if gw_wheel_set(doc.paletteSession,5,initial) {refreshInk(picked:false)}
     }
     @objc private func colorChanged() {
         guard let rgb = color.color.usingColorSpace(.sRGB) else { return }
@@ -3357,6 +3566,11 @@ private final class PenSetup: NSView {
 
 extension Studio {
     static func verifyPenGuide() -> Bool { PenSetup.selfCheck() }
+    @objc private func inputSettings() {
+        canvas.finish(cancel:true)
+        InputLearning().run(canvas)
+        window.makeFirstResponder(canvas)
+    }
     @objc private func startGuide() {
         canvas.finish()
         let response=canvas.spectrum.pressure
@@ -3386,7 +3600,9 @@ extension Studio {
         }
         let finish = NSView(frame:NSRect(x:0,y:0,width:420,height:42))
         let edit=NSButton(title:L10n.t("自訂快捷鍵"),target:self,action:#selector(editShortcuts))
-        edit.bezelStyle = .rounded;edit.frame=NSRect(x:0,y:6,width:240,height:30);finish.addSubview(edit)
+        edit.bezelStyle = .rounded;edit.frame=NSRect(x:0,y:6,width:174,height:30);finish.addSubview(edit)
+        let special=NSButton(title:L10n.t("特殊按鍵與觸控圈"),target:self,action:#selector(inputSettings))
+        special.bezelStyle = .rounded;special.frame=NSRect(x:175,y:6,width:245,height:30);finish.addSubview(special)
         let messages=["你希望筆壓有什麼手感？","你希望如何操作畫布？","你希望如何使用快捷鍵？"]
         let views:[NSView]=[test,form,finish]
         var page=0

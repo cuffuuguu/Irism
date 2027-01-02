@@ -138,82 +138,15 @@ unsafe extern "C" fn iw_restore(file: *const c_char, mobile: bool) -> *mut Sessi
         .map_or(std::ptr::null_mut(), wrap)
 }
 #[unsafe(no_mangle)]
-unsafe extern "C" fn iw_photo_set(
-    p: *mut Session,
-    pts: *const f32,
-    len: u32,
-    width: u32,
-    height: u32,
-) -> bool {
-    let Some(s) = (unsafe { p.as_mut() }) else {
-        return false;
-    };
-    if editing_figure(s)
-        || s.workspace.busy()
-        || s.contact.active().is_some()
-        || pts.is_null()
-        || len != 40
-    {
-        return false;
-    }
-    photo::set(
-        s,
-        unsafe { std::slice::from_raw_parts(pts, 40) },
-        width,
-        height,
-    )
-}
-#[unsafe(no_mangle)]
-unsafe extern "C" fn iw_photo_decode(file: *const c_char, out: *mut u8, len: usize) -> u32 {
+unsafe extern "C" fn iw_reference_decode(file: *const c_char, out: *mut u8, len: usize) -> u32 {
     if out.is_null() || len < 1440 * 1440 * 4 {
         return 0;
     }
     let n = 1440 * 1440 * 4;
     unsafe { path(file) }.map_or(0, |p| {
-        photo::decode(&p, unsafe {
+        reference_image::decode(&p, unsafe {
             out.write_bytes(0, n);
             std::slice::from_raw_parts_mut(out, n)
         })
     })
-}
-#[unsafe(no_mangle)]
-unsafe extern "C" fn iw_photo_detect(
-    dir: *const c_char,
-    rgba: *const u8,
-    len: usize,
-    w: u32,
-    h: u32,
-    out: *mut f32,
-) -> bool {
-    #[cfg(any(target_os = "android", target_os = "linux"))]
-    {
-        if out.is_null()
-            || rgba.is_null()
-            || w == 0
-            || w > 1440
-            || h == 0
-            || h > 1440
-            || len < (w * h * 4) as usize
-        {
-            return false;
-        }
-        let Some(folder) = (unsafe { path(dir) }) else {
-            return false;
-        };
-        let Some(landmarks) = photo::detect(
-            &folder,
-            unsafe { std::slice::from_raw_parts(rgba, (w * h * 4) as usize) },
-            w as usize,
-            h as usize,
-        ) else {
-            return false;
-        };
-        unsafe { std::ptr::copy_nonoverlapping(landmarks.as_ptr().cast::<f32>(), out, 40) }
-        true
-    }
-    #[cfg(not(any(target_os = "android", target_os = "linux")))]
-    {
-        let _ = (dir, rgba, len, w, h, out);
-        false
-    }
 }

@@ -380,7 +380,6 @@ fn decode(
     // original materials have been read. A missing preview simply disables
     // the in-place upgrade for the affected material.
     finish_legacy(deferred, &mut load);
-
     Ok(pack)
 }
 
@@ -396,6 +395,12 @@ pub fn import_local_todb_with_legacy(path: &Path, remaining: &mut u64) -> Result
     import_installed(path, remaining, true)
 }
 
+// Portable copies never resolve external material paths from the database.
+#[cfg(feature="experimental-workspace")]
+pub fn decode_staged_todb(data:&[u8])->Result<BrushPack>{
+    if data.len()>64*1024*1024{return Err(BrushIssue::TooLarge);}
+    decode(data,false,|_|Ok(None))
+}
 fn import_installed(path: &Path, remaining: &mut u64, legacy: bool) -> Result<BrushPack> {
     let installed = local_root().ok();
     let documents =

@@ -775,7 +775,7 @@ impl App {
                 self.status.clear();
                 return;
             }
-            if self.drag==Drag::Idle && (self.cancel_photo() || self.cancel_narrative()){return;}
+            if self.drag==Drag::Idle && self.cancel_narrative(){return;}
             if self.drag == Drag::Idle && self.clear_vector_selection() { return; }
             if self.drag == Drag::Idle {
                 if self.work.line_repair().is_some() || self.work.cleanup_brush_strength().is_some() {

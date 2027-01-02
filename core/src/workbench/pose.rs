@@ -1,30 +1,9 @@
 //! Portable decisions shared by the Win32 observer and native workspaces.
 //! No sockets, model loading, native window handles or event loops live here.
 use crate::reference::{
-    self, Camera, Environment, Figure, Gesture3, Hypotheses, Joint, Pose, Scene, SceneEdit,
+    self, Camera, Environment, Figure, Gesture3, Joint, Pose, Scene, SceneEdit,
 };
 use crate::{Kind, Lang, Snapshot};
-use std::sync::atomic::{AtomicI32, Ordering};
-
-pub const WEIGHTS: [(&str, &str); 4] = [
-    (
-        "language.safetensors",
-        "ffd8353cf69d8917223060d6abac348d2f9c45c0a60ac88262c3552f53e232d3",
-    ),
-    (
-        "model.safetensors",
-        "eaa086f0ffee582aeb45b36e34cdd1fe2d6de2bef61f8a559a1bbc9bd955917b",
-    ),
-    (
-        "motion.safetensors",
-        "fc8aed88bd134758a8c6a3561cbb6d51e003662792e57ae5e3a77248781b96f7",
-    ),
-    (
-        "tokenizer.json",
-        "2c3387be76557bd40970cec13153b3bbf80407865484b209e655e5e4729076b8",
-    ),
-];
-
 pub fn pose_choices() -> Vec<Pose> {
     Pose::ALL
         .into_iter()
@@ -95,43 +74,6 @@ pub fn existing(d: &Snapshot) -> Option<u32> {
     .then_some(layer.id)
 }
 
-// A result can only finish the same request on the same page, revision and
-// layer. A stale callback must not consume or cancel the newer request.
-static NEXT: AtomicI32 = AtomicI32::new(1);
-pub struct Job {
-    pub ticket: i32,
-    pub count: i32,
-    pub prompt: String,
-    target: Anchor,
-}
-impl Job {
-    pub fn begin(doc: &Snapshot, count: i32, text: &str) -> Option<Self> {
-        if !matches!(count, 3 | 4) {
-            return None;
-        }
-        let prompt = prompt(text)?.to_owned();
-        // Reserve zero for "no request" and stay representable by signed JNI
-        // and Swift parameters even if the global counter wraps.
-        let ticket = loop {
-            let n = NEXT.fetch_add(1, Ordering::Relaxed) & i32::MAX;
-            if n != 0 {
-                break n;
-            }
-        };
-        Some(Self {
-            ticket,
-            count,
-            prompt,
-            target: Anchor::new(doc),
-        })
-    }
-    pub fn matches(&self, doc: &Snapshot) -> bool {
-        Anchor::new(doc) == self.target
-    }
-    pub fn take(slot: &mut Option<Self>, ticket: i32) -> Option<Self> {
-        slot.take_if(|job| job.ticket == ticket)
-    }
-}
 #[derive(Clone, Default)]
 pub struct Draft {
     pub scene: Scene,
@@ -275,6 +217,8 @@ impl Draft {
                 locks.light = on;
                 SceneEdit::Locks(locks)
             }
+            (728, index) => return super::pose_library::MOTIONS.get(index as usize)
+                .is_some_and(|m| m.apply(scene, self.actor)),
             (727, _) if !text.trim().is_empty() => {
                 let Ok(change) = reference::interpret_edit(scene, text.trim()) else {
                     return false;
@@ -311,37 +255,6 @@ pub fn linked(s: &Scene) -> bool {
             .any(|g| touches(f, g) || touches(g, f))
     })
 }
-pub fn apply_predictions(s: &mut Scene, batch: &[Hypotheses], explicit: bool) -> Vec<bool> {
-    let contact = linked(s);
-    let mut used = vec![false; s.figures.len()];
-    if batch.len() != used.len() || s.locks.pose {
-        return used;
-    }
-    for (i, candidates) in batch.iter().enumerate() {
-        let specified = explicit || s.figures[i].pose != Pose::Stand;
-        if let Some(edit) = s.estimate_edit(i, candidates, specified, false, contact) {
-            used[i] = s.apply(edit);
-        }
-    }
-    used
-}
-pub fn apply_sample(scene: &mut Scene, batch: &Hypotheses, index: usize, explicit: bool) -> bool {
-    let sample = [batch[index % 4]; 4];
-    let estimate = |choices: &reference::Hypotheses| {
-        scene.estimate_edit(0, choices, explicit, false, !scene.props.is_empty())
-    };
-    if let Some(edit) = estimate(&sample).or_else(|| estimate(batch)) {
-        let mut next = scene.clone();
-        if next.apply(edit) && next.valid() {
-            *scene = next;
-            return true;
-        }
-    }
-
-    false
-}
-// The same four key-light choices as the desktop value sheet. Keep the
-// first study intact, including the scene's own fill and key intensities.
 pub fn light(base: &Scene, variant: usize) -> Scene {
     let mut scene = base.clone();
     if (1..=3).contains(&variant) {
@@ -416,9 +329,9 @@ pub fn catalog(lang: Lang) -> String {
             .collect::<Vec<_>>()
     };
     json!({
-        "weights":WEIGHTS,
         "ranges":ranges,
         "options":{
+            "728":super::pose_library::MOTIONS.each_ref().map(|m| m.name(lang)),
             "730":Joint::ALL.map(|v|v.name(lang)),
             "734":Pose::ALL.map(|v|v.name(lang)),
             "735":Gesture3::ALL.map(|v|v.name(lang)),

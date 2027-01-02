@@ -10,7 +10,7 @@ pub(crate) use guide::narrative;
 
 
 
-mod scene_picker;
+pub(crate) mod scene_picker;
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Desk {

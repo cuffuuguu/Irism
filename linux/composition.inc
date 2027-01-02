@@ -1,140 +1,7 @@
-// Read the distributed files beside this executable. Neither path selection
-// nor the worker uses the active drawing or any network services.
-static char *model_directory(const char *name) {
-    char *exe = g_file_read_link("/proc/self/exe", NULL);
-    if (!exe)
-        return NULL;
-    char *parent = g_path_get_dirname(exe), *dir = g_build_filename(parent, name, NULL);
-    g_free(exe);
-    g_free(parent);
-    return dir;
-}
-static gboolean verified_weights(const char *dir) {
-    Json *weights = field(pose_catalog, "weights");
-    if (!array_size(weights))
-        return FALSE;
-    for (size_t i = 0; i < array_size(weights); i++) {
-        Json *pair = element(weights, i);
-        if (array_size(pair) != 2)
-            return FALSE;
-        const char *name = json_object_get_string(element(pair, 0)),
-                   *expected = json_object_get_string(element(pair, 1));
-        if (!name || strchr(name, '/') || !expected)
-            return FALSE;
-        char *file = g_build_filename(dir, name, NULL);
-        FILE *src = g_fopen(file, "rb");
-        g_free(file);
-        if (!src)
-            return FALSE;
-        GChecksum *sha = g_checksum_new(G_CHECKSUM_SHA256);
-        guint8 *buf = g_malloc(1 << 20);
-        size_t got;
-        while ((got = fread(buf, 1, 1 << 20, src)))
-            g_checksum_update(sha, buf, got);
-        gboolean ok = !ferror(src) && !strcmp(g_checksum_get_string(sha), expected);
-        g_free(buf);
-        fclose(src);
-        g_checksum_free(sha);
-        if (!ok)
-            return FALSE;
-    }
-    return TRUE;
-}
-typedef struct {
-    GtkWidget *dialog;
-    char *prompt, *path;
-    void *inference;
-    guint8 *pixels;
-    guint w, h;
-    float joints[40];
-    gboolean detection, completed;
-} PoseJob;
-static void free_pose(PoseJob *job) {
-    if (job->inference)
-        iw_take_pose(NULL, job->inference);
-    g_free(job->prompt);
-    g_free(job->path);
-    g_free(job->pixels);
-    g_free(job);
-}
-static void predict(GTask *task, gpointer ignored, gpointer data, GCancellable *cancel) {
-    (void)ignored;
-    (void)cancel;
-    PoseJob *job = data;
-    char *dir = model_directory(job->path ? "photo" : "pose");
-    if (job->path) {
-        job->pixels = g_try_malloc_n(1440 * 1440, 4);
-        guint32 wh = job->pixels ? iw_photo_decode(job->path, job->pixels, 1440 * 1440 * 4) : 0;
-        job->w = wh >> 16;
-        job->h = wh & 65535;
-        if (wh && dir)
-            job->detection =
-                iw_photo_detect(dir, job->pixels, job->w * job->h * 4, job->w, job->h, job->joints);
-    } else if (dir && verified_weights(dir)) {
-        job->inference = iw_infer(dir, job->prompt, g_random_int());
-    }
-    g_free(dir);
-    g_task_return_boolean(task, TRUE);
-}
-static void predicted(GObject *source, GAsyncResult *res, gpointer data) {
-    (void)source;
-    (void)res;
-    PoseJob *job = data;
-    if (!job->dialog) {
-        free_pose(job);
-        return;
-    }
-    job->completed = TRUE;
-    gtk_dialog_response(GTK_DIALOG(job->dialog), GTK_RESPONSE_OK);
-}
-static gboolean run_prediction(PoseJob *job) {
-    GtkWidget *dialog = job->dialog = gtk_dialog_new_with_buttons(
-        L("正在計算姿勢"), GTK_WINDOW(a.win), GTK_DIALOG_MODAL,
-        T("取消", "キャンセル", "Cancel", "取消", "취소"), GTK_RESPONSE_CANCEL, NULL);
-    GtkWidget *box = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
-    gtk_container_set_border_width(GTK_CONTAINER(box), 16);
-    GtkWidget *spinner = put(box, gtk_spinner_new(), 0);
-    gtk_widget_set_size_request(spinner, 270, 31);
-    gtk_spinner_start(GTK_SPINNER(spinner));
-    put(box, label(L("正在計算姿勢")), 0);
-    gtk_widget_show_all(dialog);
-    GTask *task = g_task_new(NULL, NULL, predicted, job);
-    g_task_set_task_data(task, job, NULL);
-    g_task_run_in_thread(task, predict);
-    g_object_unref(task);
-    int code = gtk_dialog_run(GTK_DIALOG(dialog));
-    job->dialog = NULL;
-    gtk_widget_destroy(dialog);
-    if (code == GTK_RESPONSE_OK && job->completed)
-        return TRUE;
-    if (job->completed)
-        free_pose(job);
-    return FALSE;
-}
-static gboolean suggest(const char *prompt, int count, gboolean model) {
-    if (!a.doc || !prompt || !*prompt || !iw_command(a.doc, 439, count, prompt))
-        return FALSE;
-    void *session = a.doc;
-    int ticket = I(439);
-    if (model) {
-        PoseJob *job = g_new0(PoseJob, 1);
-        job->prompt = g_strdup(prompt);
-        if (!run_prediction(job)) {
-            if (a.doc == session)
-                iw_action(a.doc, 440, ticket);
-            return FALSE;
-        }
-        if (a.doc != session || I(439) != ticket) {
-            free_pose(job);
-            return FALSE;
-        }
-        if (job->inference) {
-            iw_take_pose(a.doc, job->inference);
-            job->inference = NULL;
-        }
-        free_pose(job);
-    }
-    return iw_action(a.doc, 441, ticket);
+// Candidate generation and in-place pose adjustments are separate local commands.
+static gboolean suggest(const char *prompt, int count) {
+    return a.doc && prompt && *prompt && (count == 3 || count == 4) &&
+           iw_command(a.doc, 430, count, prompt);
 }
 static Json *options_for(int op) {
     char key[16];
@@ -491,8 +358,7 @@ static void compare_cards(void) {
     p.name =
         put(head,
             label(standalone ? T("明暗小稿", "明暗ラフ", "Value studies", "明暗小稿", "명암 스케치")
-                  : I(438) ? "MiniLM  ·  DDIM"
-                           : T("本機規則", "ルール方式", "Local rules", "本地规则", "로컬 규칙")),
+                             : T("構圖候選", "構図候補", "Compositions", "构图候选", "구도 후보")),
             0);
     put(head, label(""), 1);
     p.tone = drop_options(head, 435, I(435));
@@ -566,23 +432,21 @@ static void compose_dialog(void) {
                                      "Low angle, peace sign toward camera", "低角度，朝镜头比 V",
                                      "로우 앵글, 카메라를 향해 브이"));
     GtkWidget *bar = put(box, row(8), 0);
-    GtkWidget *model = put(bar, gtk_check_button_new_with_label("MiniLM  ·  DDIM"), 1);
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(model), TRUE);
+    put(bar, label(T("候選數量", "候補数", "Compositions", "候选数量", "후보 수")), 1);
     GtkWidget *n = put(bar, gtk_combo_box_text_new(), 0);
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(n), "A  B  C");
-    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(n), "A  B  C  D");
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(n), L("三張"));
+    gtk_combo_box_text_append_text(GTK_COMBO_BOX_TEXT(n), L("四張"));
     gtk_combo_box_set_active(GTK_COMBO_BOX(n), 0);
     gtk_widget_show_all(d);
     gtk_widget_grab_focus(prompt);
     int code = gtk_dialog_run(GTK_DIALOG(d));
     char *text = g_strdup(gtk_entry_get_text(GTK_ENTRY(prompt)));
     int count = 3 + gtk_combo_box_get_active(GTK_COMBO_BOX(n));
-    gboolean use = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(model));
     gtk_widget_destroy(d);
-    if (code == GTK_RESPONSE_OK && *g_strstrip(text)) {
-        if (allow_study_reset() && suggest(text, count, use))
+    if (code == GTK_RESPONSE_OK && *g_strstrip(text) && allow_study_reset()) {
+        if (suggest(text, count))
             compare_cards();
-        else if (I(439))
+        else
             note(inapplicable());
     }
     g_free(text);

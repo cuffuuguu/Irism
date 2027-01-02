@@ -69,7 +69,6 @@ enum {
     COMPOSE,
     COMPARE,
     ACTOR,
-    PHOTO_TO_POSE,
     CMYK_JPEG,
     CMYK_TIFF,
     NEW_MESH,
@@ -78,6 +77,15 @@ enum {
     VALUE_STUDIES,
     REFERENCE_IMAGE,
     RESET_FIRST = 2060,
+    DESK_LAYOUT = 2065,
+    QUICK_ACCESS,
+    GLAZE_LAYER,
+    TONE_INTERMEDIATE,
+    TONE_SIMILAR,
+    MIX_PAD,
+    LAYER_COMPS,
+    MACROS,
+    RUNTIME_PREFS,
     GEOMETRY_BASE = 2080
 };
 typedef struct {
@@ -90,7 +98,7 @@ typedef struct {
     GtkWidget *context, *tools[33], *props, *selection, *combine, *sample, *undo, *redo, *flow, *steady,
         *blend, *flags[4];
     GtkWidget *pressure_mode;
-    GtkWidget *tolerance, *hex, *mode, *lock, *channel_label[3], *channels[3];
+    GtkWidget *tolerance, *hex, *mode, *channel_label[3], *channels[3];
     void *samples;
     GtkWidget *hbar, *vbar, *overlay;
     gboolean scrolling;
@@ -111,6 +119,16 @@ typedef struct {
     char *notice;
 } Desk;
 static Desk a;
+static GtkWidget *secondary_canvas;
+static gboolean exporting;
+static void artist_command(int);
+static void artist_recall(void);
+static void artist_persist(void);
+static void layout_refresh(void);
+static void layout_open(void);
+static gboolean layout_has(int);
+static void layout_init(void);
+
 static char *profile;
 static int lang;
 static const char *L(const char *key) {
@@ -155,6 +173,8 @@ static void sync_scrollbars(void);
 static void redraw(void) {
     sync_scrollbars();
     gtk_widget_queue_draw(a.paper);
+    if (secondary_canvas)
+        gtk_widget_queue_draw(secondary_canvas);
     if (a.nav)
         gtk_widget_queue_draw(a.nav);
 }
@@ -417,7 +437,9 @@ static gboolean paint(GtkWidget *w, cairo_t *cr, gpointer unused) {
         (a.drag == FILL && I(1200) > 0)) {
         Pt p = to_doc(a.start), q = to_doc(a.last);
         double dx = q.x - p.x, dy = q.y - p.y;
-        if (a.drag == RECT || a.drag == 9 || a.drag == 20 || a.drag == 22)
+        if (a.drag >= 16 && a.drag <= 19)
+            cairo_arc(cr, q.x, q.y, MAX(1, I(335)) / 2., 0, 2 * PI);
+        else if (a.drag == RECT || a.drag == 9 || a.drag == 20 || a.drag == 22)
             cairo_rectangle(cr, p.x, p.y, dx, dy);
         else if ((a.drag == ELLIPSE || a.drag == 10) && dx && dy) {
             cairo_save(cr);

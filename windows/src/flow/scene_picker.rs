@@ -6,6 +6,7 @@ use irism_core::reference::*;
 use std::sync::mpsc::{self, Receiver};
 use windows_sys::Win32::UI::Controls::{DRAWITEMSTRUCT, ODS_FOCUS, ODS_SELECTED};
 
+
 const FIRST: i32 = 38340;
 const PREV: i32 = 38349;
 const NEXT: i32 = 38350;
@@ -115,19 +116,10 @@ fn poses(l: Lang, existing: Option<&Scene>) -> Vec<Choice> {
     if existing.is_none() {
         base.grid = false;
     }
-    crate::reference_window::pose_choices()
-        .into_iter()
-        .filter_map(|pose| {
-            let mut scene = base.clone();
-            if !scene.apply(SceneEdit::Pose(0, pose)) && scene.figures[0].pose != pose {
-                return None;
-            }
-            Some(Choice {
-                name: pose.name(l),
-                scene,
-            })
-        })
-        .collect()
+    irism_core::workbench::pose_library::MOTIONS.iter().filter_map(|motion| {
+        let mut scene = base.clone();
+        motion.apply(&mut scene, 0).then(|| Choice {name:motion.name(l),scene})
+    }).collect()
 }
 
 fn preview(scene: &Scene, pose: bool) -> Scene {
@@ -321,7 +313,7 @@ impl Panel for Gallery {
     }
 }
 
-pub(super) unsafe fn choose(
+pub(crate) unsafe fn choose(
     owner: HWND,
     l: Lang,
     pose: bool,

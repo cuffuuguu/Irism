@@ -584,6 +584,9 @@ pub struct Studio {
     pub(crate) imported: Option<Arc<ImportedBrush>>,
     pub(crate) last_ink: Option<RecentInk>,
     pub bg: Rgb,
+    /// brush.rgb always holds the active ink. Swapping slots does not reorder
+    /// the two physical wells on the tool rail or the colour wheel.
+    pub secondary_ink: bool,
     /// Stable anchor for picker drags, independent of 8-bit rounding.
     pub value_lock: Option<Rgb>,
     /// Fixed, display-sRGB reference for perceptual picking. The existing
@@ -623,6 +626,7 @@ impl Studio {
             imported: None,
             last_ink: None,
             bg: [255; 3],
+            secondary_ink: false,
             value_lock: None,
             lightness_lock: None,
             wheel_locks: Default::default(),
@@ -676,6 +680,7 @@ impl Studio {
         self.tolerance = prefs.sample_tolerance;
         self.brush.rgb = prefs.fg;
         self.bg = prefs.bg;
+        self.secondary_ink=false;
         let t = prefs.tool;
         self.prefs = prefs;
         self.imported = None;
@@ -693,8 +698,7 @@ impl Studio {
         self.remember();
         self.prefs.sampling.source = self.sample_source();
         self.prefs.sample_tolerance = self.tolerance;
-        self.prefs.fg = self.brush.rgb;
-        self.prefs.bg = self.bg;
+        [self.prefs.fg,self.prefs.bg] = self.ink_slots();
         self.prefs.tool = self.tool;
         self.prefs.active_imported = self
             .imported
@@ -805,6 +809,15 @@ impl Studio {
             }
         }
         rgb
+    }
+    pub fn ink_slots(&self)->[Rgb;2] {
+        if self.secondary_ink {[self.bg, self.brush.rgb]}else{[self.brush.rgb,self.bg]}
+    }
+    pub fn switch_ink(&mut self, secondary:bool) {
+        if self.secondary_ink!=secondary{
+            std::mem::swap(&mut self.brush.rgb,&mut self.bg);
+            self.secondary_ink=secondary;
+        }
     }
     pub fn color(&mut self, rgb: Rgb) {
         self.brush.rgb = self.resolve_foreground(rgb);

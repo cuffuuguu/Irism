@@ -1,12 +1,12 @@
 //! Shared editor commands for the experimental native clients.
 use super::*;
 mod advanced;
+mod artist;
 mod assist;
 mod brushes;
 mod catalogs;
 mod colour;
 mod composition;
-mod diffusion;
 mod edit;
 mod exchange;
 mod figure;
@@ -23,12 +23,11 @@ mod native_file;
 mod navigation;
 mod output;
 mod panels;
-mod photo;
+mod reference_image;
 pub(super) mod proof;
 mod recovery;
 mod render;
 mod rulers;
-mod semantic;
 mod shapes;
 mod stack;
 pub(super) mod vector;
@@ -38,6 +37,7 @@ struct Gesture {
     path: Vec<[f32; 2]>,
 }
 pub(super) struct Workspace {
+    artist: artist::State,
     geometry: geometry::State,
     fill: fill::State,
     library: library::State,
@@ -50,11 +50,12 @@ pub(super) struct Workspace {
     tolerance: u8,
     source: u32,
     controls: [i32; 2],
-    lights: [u32; 2],
-    levels: [u8; 3],
+    pub(super) lights: [u32; 2],
+    pub(super) levels: [u8; 3],
     pub(super) vector: vector::State,
     clipboard: Option<crate::Clipboard>,
     clip_profile: std::sync::Arc<Vec<u8>>,
+    pub(super) liquid: Option<(u32, Box<LiquifySession>)>,
     liquify: filters::LiquifySettings,
     shapes: shapes::Settings,
     assist: assist::Settings,
@@ -67,6 +68,7 @@ pub(super) struct Workspace {
 impl Default for Workspace {
     fn default() -> Self {
         Self {
+            artist:Default::default(),
             geometry: Default::default(),
             fill: Default::default(),
             library: Default::default(),
@@ -84,6 +86,7 @@ impl Default for Workspace {
             vector: Default::default(),
             clipboard: Default::default(),
             clip_profile: Default::default(),
+            liquid: None,
             liquify: Default::default(),
             shapes: Default::default(),
             assist: Default::default(),
@@ -97,10 +100,12 @@ impl Default for Workspace {
 }
 impl Workspace {
     pub(super) fn busy(&self) -> bool {
-        self.gesture.is_some()
+        self.gesture.is_some() || self.liquid.is_some() || self.artist.mixing
     }
     pub(super) fn cancel(&mut self) {
         self.gesture = None;
+        self.liquid = None;
+        self.artist.cancel_mix();
     }
     pub(super) fn begin(
         &mut self,
@@ -154,7 +159,12 @@ impl Session {
     fn command(&mut self, op: u32, arg: i32) -> bool {
         self.command_text(op, arg, "")
     }
-    fn command_text(&mut self, op: u32, arg: i32, text: &str) -> bool {
+    fn command_text(&mut self, op:u32,arg:i32,text:&str)->bool{
+        let success=self.execute_command(op,arg,text);
+        if success{self.workspace.artist.record(op,arg,text);}
+        success
+    }
+    fn execute_command(&mut self, op: u32, arg: i32, text: &str) -> bool {
         if self.workspace.busy() || self.engine.is_drawing() || self.contact.active().is_some() {
             return false;
         }
@@ -169,7 +179,7 @@ impl Session {
         }
         if figure::info(self, 700) != 0 {
             // Fresh proposals leave the current draft alone until insertion succeeds.
-            if figure::info(self, 1660) != 0 && matches!(op,430..=436|438..=469) {
+            if figure::info(self, 1660) != 0 && matches!(op,430..=436|442..=469) {
                 let applied = composition::action(self, op, arg, text);
                 if applied && matches!(op, 431 | 433) {
                     figure::action(self, 703, 0, "");
@@ -182,6 +192,8 @@ impl Session {
             1100..=1199 => return geometry::action(self, op, arg, text),
             1200..=1299 => return fill::action(self, op, arg, text),
             1300..=1399 => return library::action(self, op, arg, text),
+            2100..=2160 => return artist::action(self,op,arg,text),
+            1800..=2027 => return super::ink::action(self,op,arg,text),
             1400..=1499 => return colour::action(self, op, arg, text),
             1500..=1599 => return rulers::action(self, op, arg, text),
             1600..=1649 => return stack::action(self, op, arg, text),
@@ -245,12 +257,18 @@ impl Session {
         if editing_figure(self) {
             return false;
         }
-        if !(1..=30).contains(&tool)
+        if !(1..=31).contains(&tool)
             || phase > 2
             || p.iter().any(|v| !v.is_finite() || v.abs() > 1e6)
         {
             self.workspace.cancel();
             return false;
+        }
+        if tool==31 || self.workspace.artist.mixing{
+            return artist::mix(self,tool,phase,p);
+        }
+        if matches!(tool,16..=19) || self.workspace.liquid.is_some(){
+            return filters::live(self,tool,phase,p);
         }
         if phase == 0 {
             if self.workspace.busy() {
@@ -290,7 +308,6 @@ impl Session {
             4 | 5 => return fill::gesture(self, tool, &g.path, color),
             8..=11 | 20..=24 => return shapes::gesture(self, tool, &g.path, color),
             12..=15 => return vector::gesture(self, tool, &g.path, color),
-            16..=19 => return filters::gesture(self, tool, &g.path, color),
             25..=28 => return assist::gesture(self, tool, &g.path, color),
             29..=30 => return lettering::gesture(self, tool, &g.path, color),
             _ => {}
@@ -329,6 +346,8 @@ unsafe extern "C" fn iw_info(ptr: *const Session, field: u32) -> u32 {
         1100..=1199 => geometry::info(s, field),
         1200..=1299 => fill::info(s, field),
         1300..=1399 => library::info(s, field),
+        2100..=2380 => artist::info(s,field),
+        1800..=2027 => super::ink::info(s,field),
         1400..=1499 => colour::info(s, field),
         1500..=1599 => rulers::info(s, field),
         1600..=1649 => stack::info(s, field),

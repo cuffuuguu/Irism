@@ -365,12 +365,8 @@ T 恤	Tシャツ	T-shirt	티셔츠
 人偶預覽	人形のプレビュー	Figure preview	인형 미리 보기
 無法顯示預覽	プレビューを表示できません	Preview unavailable	미리 보기를 표시할 수 없습니다.
 
-文字構圖 · MiniLM + DDIM	文章から構図を提案 · MiniLM + DDIM	Composition · MiniLM + DDIM	문장으로 구도 제안 · MiniLM + DDIM
-構圖候選 · MiniLM + DDIM	構図案 · MiniLM + DDIM	Studies · MiniLM + DDIM	구도 후보 · MiniLM + DDIM
 構圖候選 · 本機規則	構図案 · ルール処理	Studies · Local rules	구도 후보 · 로컬 규칙
-構圖提案 · MiniLM + DDIM	構図の提案 · MiniLM + DDIM	Composition · MiniLM + DDIM	구도 제안 · MiniLM + DDIM
 正在計算姿勢	ポーズを計算中	Calculating pose	포즈 계산 중
-選擇測試包的 pose 資料夾，取消則使用本機規則。	テスト版に同梱の pose フォルダーを選択してください。キャンセルするとルールによる提案に切り替わります。	Choose the included pose folder. Cancel to use local rules.	테스트 패키지의 pose 폴더를 선택하세요. 취소하면 로컬 규칙을 사용합니다.
 OBJ 或內嵌資料的未壓縮 GLB。僅匯入靜態網格，不含材質、貼圖或骨架。	OBJ またはデータを埋め込んだ非圧縮 GLB。静的メッシュのみ読み込みます。マテリアル、テクスチャ、ボーンは読み込まれません。	Choose OBJ or uncompressed GLB with embedded data. Only static meshes are imported. Materials, textures and rigs are omitted.	OBJ 또는 데이터가 포함된 비압축 GLB를 선택하세요. 정적 메시만 가져오며 재질, 텍스처, 뼈대는 제외됩니다.
 一點透視	1点透視	One-point perspective	1점 투시
 三點透視	3点透視	Three-point perspective	3점 투시
@@ -528,9 +524,7 @@ OBJ 或內嵌資料的未壓縮 GLB。僅匯入靜態網格，不含材質、貼
 透視尺	パース定規	Perspective ruler	퍼스자
 透視方式	透視図法	Perspective type	투시 방식
 透視變形	遠近変形	Perspective transform	원근 변형
-透過照片設定姿勢…	写真からポーズを設定…	Set pose from photo…	사진으로 포즈 설정…
 通道	チャンネル	Channel	채널
-選擇單人照片，檔案上限 32 MiB。每邊 32 至 8,192 px，總面積不超過 1,600 萬像素。	1人が写った写真を選択してください。32 MiB 以下、各辺 32～8,192 px、総画素数 1,600 万以下。	Choose a photo of one person, up to 32 MiB. Each side must be 32–8,192 px, with at most 16 million pixels in total.	한 명이 나온 사진을 선택하세요. 최대 32 MiB, 한 변당 32~8,192 px, 총 1,600만 픽셀 이하입니다.
 選擇物件	オブジェクトを選択	Select object	오브젝트 선택
 還原到新草稿，保留目前草稿與歷史版本。	新しい下描きに復元します。現在の下描きと履歴は残ります。	Restore as a new draft. Keep the current draft and saved versions.	새 초안으로 복원합니다. 현재 초안과 기존 버전은 유지됩니다.
 重設所有曲線	すべてのカーブをリセット	Reset all curves	모든 곡선 초기화
@@ -592,14 +586,11 @@ JPEG 採有損壓縮，透明區域將轉為白色。	JPEG は非可逆圧縮で
 筆刷設定尚未儲存	ブラシ設定は未保存です	Brush settings are unsaved	브러시 설정이 저장되지 않았습니다
 這個階段還沒有收藏	この工程のお気に入りはまだありません	No favourites for this stage yet	이 단계에는 아직 즐겨찾기가 없습니다
 這支筆刷無法使用	このブラシは使用できません	This brush is unavailable	이 브러시를 사용할 수 없습니다
-以照片設定姿勢	写真からポーズを設定	Set pose from photo	사진으로 포즈 설정
 全部還原預設	すべて初期設定に戻す	Restore all defaults	모두 기본값으로 복원
 快捷鍵衝突	ショートカットキーの重複	Shortcut conflict	단축키 충돌
 快捷鍵設定	ショートカットキー設定	Shortcut settings	단축키 설정
 快捷鍵設定…	ショートカットキー設定…	Shortcut settings…	단축키 설정…
-手動標記 · 拖曳關節對齊照片	手動配置 · 関節をドラッグして写真に合わせてください	Manual placement · Drag joints to match the photo	수동 배치 · 사진에 맞게 관절을 드래그하세요
 無法使用此快捷鍵	このショートカットキーは使用できません	This shortcut is unavailable	이 단축키는 사용할 수 없습니다
-無法讀取照片	写真を読み込めません	Could not open photo	사진을 열 수 없습니다
 自動定位 · 請確認關節位置	自動配置 · 関節の位置を確認してください	Automatic placement · Check joint positions	자동 배치 · 관절 위치를 확인하세요
 請調整重疊的關節，或檢查圖層限制	重なった関節を調整するか、レイヤー数の上限を確認してください	Adjust overlapping joints or check the layer limit	겹치는 관절을 조정하거나 레이어 수 제한을 확인하세요
 請選擇其他鍵位，並保留系統快捷鍵。	システムのショートカットキーを避け、別のキーを選んでください。	Choose another key and keep system shortcuts free.	시스템 단축키와 겹치지 않는 다른 키를 선택하세요.
@@ -645,3 +636,4 @@ JPEG 採有損壓縮，透明區域將轉為白色。	JPEG は非可逆圧縮で
 面板配置	パレット配置	Panel layout	패널 배치
 面板配置…	パレット配置…	Panel layout…	패널 배치…
 其他命令	その他のコマンド	Other commands	기타 명령
+動作庫	ポーズ集	Pose library	포즈 모음

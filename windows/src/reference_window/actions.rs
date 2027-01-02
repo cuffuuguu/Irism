@@ -256,7 +256,7 @@ impl App {
                         )
                         .into());
                     }
-                    let mut edits=vec![update.edit];edits.extend_from_slice(&b.inferred);
+                    let edits = [update.edit];
                     let frame=self.work.doc().prepare_scene_edits(id.unwrap(),&edits,Quality::Fine);
                     if !frame.is_some_and(|frame|self.work.e.commit_scene(frame)) {
                         return Err(error.into());
@@ -301,6 +301,20 @@ impl App {
                 }
             }
             "view" => self.observer.tab = Tab::Camera,
+            "library" => {
+                let id = pick!(id);
+                let actor = self.observer.active_actor(self.work.doc(),id);
+                let choice = pick!(crate::flow::scene_picker::choose(h,l,true,None));
+                let chosen = pick!(choice.figures.first());
+                let doc = self.work.doc();
+                if doc.version()!=v || self.observer.linked(doc)!=Some(id) {return Err(error.into())}
+                let steps = super::inline::motion_steps(pick!(doc.scene(id)), actor, chosen.pose, chosen.gesture)
+                    .ok_or(error)?;
+                if !steps.is_empty() {
+                    let frame = doc.prepare_scene_edits(id,&steps,Quality::Fine).ok_or(error)?;
+                    if !self.work.e.commit_scene(frame) {return Err(error.into())}
+                }
+            }
             "pose" => self.observer.tab = Tab::Pose,
             "clothes" => self.observer.tab = Tab::Clothes,
             "objects" => self.observer.tab = Tab::Props,

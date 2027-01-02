@@ -28,7 +28,7 @@ cargo build --locked --release -p irism-core --features experimental-workspace
 # GTK_CC may point to a compiler wrapper with an isolated GTK sysroot.
 compile() {
     if [ -n "${GTK_CC:-}" ];then
-        "$GTK_CC" "$@" -l:libjson-c.so.5
+        "$GTK_CC" "$@" -l:libjson-c.so.5 -l:libgio-2.0.so.0
     else
         pkg-config --exists gtk+-3.0 json-c
         "${CC:-cc}" $(pkg-config --cflags gtk+-3.0 json-c) "$@" $(pkg-config --libs gtk+-3.0 json-c) -lm -ldl -pthread

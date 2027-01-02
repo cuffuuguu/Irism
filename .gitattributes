@@ -18,8 +18,3 @@ core/resources/locales.tsv whitespace=-blank-at-eol
 *.irsp binary
 *.psd binary
 *.ico binary
-# The offline data1 package checks these runtime files byte for byte.
-tools/pose_lab/encoder.py -text
-tools/pose_lab/kinematic.py -text
-tools/pose_lab/photo.py -text
-tools/pose_lab/predict.py -text

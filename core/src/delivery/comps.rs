@@ -177,6 +177,19 @@ impl Engine {
         .ok_or(LayerCompError::Busy)
     }
 
+    /// Rename the stored visibility snapshot without recapturing today's eyes.
+    pub fn rename_layer_comp(&mut self,page:usize,old:&str,new:&str)->Result<(),LayerCompError>{
+        self.doc().check_comps(&[page],&[old],false)?;
+        if !valid_name(new)||self.doc().sheet(page).unwrap().comps.0.contains_key(new){
+            return Err(LayerCompError::Names);
+        }
+        self.edit(|doc|{
+            let map=Arc::make_mut(&mut doc.comp_sheet_mut(page).comps.0);
+            let Some(v)=map.remove(old) else{return false};
+            map.insert(new.to_owned(),v);
+            true
+        }).then_some(()).ok_or(LayerCompError::Busy)
+    }
     pub fn remove_layer_comp(&mut self, pages: &[usize], name: &str) -> Result<(), LayerCompError> {
         self.doc().check_comps(pages, &[name], false)?;
         self.edit(|s| {

@@ -292,6 +292,16 @@ impl App {
         }
         edit.target
     }
+    pub(crate) fn inline_motion(&mut self, pose: Pose, arms: Gesture3) -> bool {
+        if !self.inline_active() {return false}
+        let Some(editor) = self.observer.direct.inline.as_mut() else {return false};
+        let (actor, _) = selected_control(editor);
+        let Some(edits) = motion_steps(&editor.scene, actor, pose, arms) else {return false};
+        if edits.is_empty() {return true}
+        if !editor.apply_batch(&edits) {return false}
+        self.inline_tick();
+        true
+    }
     pub(crate) fn inline_change(&mut self, text: &str) -> Result<(), String> {
         let l = self.work.lang();
         let Some(s) = self.inline_scene() else {
@@ -466,6 +476,7 @@ impl App {
                 true
             }
             "desk.guide.compose"
+            | "desk.guide.pose_gallery"
             | "desk.guide.regenerate"
             | "desk.guide.adjust"
             | "desk.guide.fold"
@@ -487,6 +498,7 @@ impl App {
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Button {
+    Library,
     Pose,
     Orbit,
     Pan,
@@ -609,6 +621,7 @@ impl App {
                 }
                 if unit < 60 {
                     name = match b {
+                        Button::Library => "▦",
                         Button::Pose => tr(l, ["人偶", "人偶", "人形", "Pose", "인형"]),
                         Button::Orbit => tr(l, ["旋轉", "旋转", "回転", "Orbit", "회전"]),
                         Button::Light => tr(l, ["打光", "灯光", "光", "Light", "빛"]),
@@ -628,6 +641,11 @@ impl App {
         strip(
             true,
             vec![
+                (
+                    Button::Library,
+                    tr(l, ["動作庫", "动作库", "ポーズ集", "Poses", "포즈 모음"]).to_owned(),
+                    false,
+                ),
                 (
                     Button::Pose,
                     tr(l, ["人偶", "人偶", "ポーズ", "Pose", "인형"]).to_owned(),
@@ -757,6 +775,9 @@ impl App {
             Button::Apply => {
                 self.inline_before_brush();
             }
+            Button::Library => {
+                if let Err(message) = self.guide_pose_source(h) { self.status=message; }
+            }
             Button::More => {
                 let part = self
                     .observer
@@ -855,6 +876,16 @@ impl LocalRow {
         }
     }
 }
+pub(super) fn motion_steps(scene: &Scene, actor: usize, pose: Pose, arms: Gesture3) -> Option<Vec<SceneEdit>> {
+    let rig = scene.figures.get(actor)?;
+    if scene.locks.pose || rig.limb_locks.contains(&true) {return None}
+    // Skip redundant steps so changing only the arms also works.
+    let mut probe = scene.clone();
+    let edits: Vec<_> = [SceneEdit::Pose(actor, pose), SceneEdit::Arms(actor, arms)]
+        .into_iter().filter(|edit| probe.apply(*edit)).collect();
+    (probe.figures[actor].pose == pose && probe.figures[actor].gesture == arms).then_some(edits)
+}
+
 fn selected_control(f: &Editor) -> (usize, Joint) {
     match f.selection {
         Some(Handle::Joint(i, j)) => (i, j),

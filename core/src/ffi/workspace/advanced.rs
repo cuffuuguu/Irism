@@ -261,43 +261,28 @@ unsafe extern "C" fn iw_brush_mark(
     true
 }
 
-struct Inference(String, crate::reference::Hypotheses);
 #[unsafe(no_mangle)]
-unsafe extern "C" fn iw_infer(
-    dir: *const c_char,
-    text: *const c_char,
-    seed: u64,
-) -> *mut Inference {
-    let (Some(dir), Some(prompt)) = (unsafe { path(dir) }, unsafe { utf8(text) }) else {
-        return ptr::null_mut();
-    };
-    let Some(prompt) = crate::workbench::pose::prompt(prompt) else {
-        return ptr::null_mut();
-    };
-    let Some(batch) = semantic::regress(&dir, &[prompt.to_owned()]) else {
-        return ptr::null_mut();
-    };
-    let Some(goal) = batch.first() else {
-        return ptr::null_mut();
-    };
-    let Some(model) = diffusion::Model::load(&dir.join("motion.safetensors")) else {
-        return ptr::null_mut();
-    };
-    let Some(poses) = model.predict(*goal, seed) else {
-        return ptr::null_mut();
-    };
-    Box::into_raw(Box::new(Inference(prompt.to_owned(), poses)))
-}
-#[unsafe(no_mangle)]
-unsafe extern "C" fn iw_take_pose(p: *mut Session, result: *mut Inference) -> bool {
-    let batch = if result.is_null() {
-        None
-    } else {
-        Some(unsafe { Box::from_raw(result) })
-    };
-    let Some(s) = (unsafe { p.as_mut() }) else {
+unsafe extern "C" fn iw_motion_preview(
+    index: u32,
+    out: *mut u8,
+    len: usize,
+    w: u32,
+    h: u32,
+) -> bool {
+    let Some(motion) = crate::workbench::pose_library::MOTIONS.get(index as usize) else {
         return false;
     };
-    s.workspace.composition.pending = batch.map(|b| (b.0, b.1));
-    s.workspace.composition.pending.is_some()
+    if out.is_null() || !(24..=256).contains(&w) || !(24..=256).contains(&h) {
+        return false;
+    }
+    let n = (w * h * 4) as usize;
+    if len < n {
+        return false;
+    }
+    let pixels = motion.thumbnail(w as usize, h as usize);
+    if pixels.len() != n {
+        return false;
+    }
+    unsafe { ptr::copy_nonoverlapping(pixels.as_ptr(), out, n) };
+    true
 }

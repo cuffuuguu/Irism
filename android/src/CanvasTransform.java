@@ -45,5 +45,6 @@ final class CanvasTransform {
     void move(float x,float y,float span){move(x,y,span,0);}
     void move(float x,float y,float span,float rotation){update(3,x,y,span,rotation);}
     void change(float factor,float rotation,boolean flip){update(4,factor,rotation,flip?1:0,0);}
+    void translate(float dx,float dy){update(7,dx,dy,0,0);}
     void scroll(float x,float y,float dx,float dy){update(10,x,y,dx,dy);}
 }

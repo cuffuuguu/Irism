@@ -376,6 +376,11 @@ final class FigureEditor {
         Button remove=key(L10n.t("移除"),()->new AlertDialog.Builder(app).setMessage(L10n.t("移除此人偶？"))
                 .setNegativeButton(L10n.t("取消"),null).setPositiveButton(L10n.t("移除"),(d,i)->perform(708,0)).show());
         enable(remove,count>1 || get(852)>0);
+        if(!embedded){
+            heading(L10n.t("動作庫"));
+            MotionLibrary motions=new MotionLibrary(app,i->perform(728,i));
+            motions.reveal();controls.addView(motions,-1,dp(106));
+        }
         actions(who,action(L10n.t("新增人偶"),707,0),remove);
         actions(key(L10n.t("文字調整…"),this::editPrompt),toggle(L10n.t("顯示關節"),726),toggle(L10n.t("鎖姿勢"),754));
         heading(L10n.t("姿勢"));

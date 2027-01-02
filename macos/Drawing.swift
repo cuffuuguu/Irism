@@ -54,6 +54,7 @@ final class Drawing {
         static let wand = Tool(4), bucket = Tool(5), translate = Tool(6), dropper = Tool(7)
         static let allCases: [Tool] = [.brush, .rectangle, .ellipse, .lasso, .wand, .bucket, .translate, .dropper]
         var extended: Bool { rawValue >= 8 }
+        var liquid: Bool {(16...19).contains(rawValue)}
         @MainActor var title: String {
             if extended { return MacTools.name(rawValue) }
             return [L10n.t("畫筆"), L10n.t("矩形選取"), L10n.t("橢圓選取"), L10n.t("套索"), L10n.t("魔術棒"), L10n.t("填色"), L10n.t("移動"), L10n.t("滴管")][Int(rawValue)]

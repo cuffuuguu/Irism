@@ -82,6 +82,7 @@ static const Assignment presets[] = {
     {"pose", "文字構圖…", 0, 0, COMPOSE}};
 typedef struct {
     Assignment keys[G_N_ELEMENTS(presets)];
+    guint32 special[128];
     int number, left, right;
     int zoom, rotation, pan;
     gboolean invertZoom, invertTurn, invertPan, custom;
@@ -131,4 +132,55 @@ static void end_modifier(void) {
         restore_combine = -1;
     }
     side_erase = FALSE;
+}
+
+static guint held_action, held_key;
+static guint special_mods(guint mods) {
+    return ((mods & GDK_CONTROL_MASK) ? 1 : 0) | ((mods & GDK_SHIFT_MASK) ? 2 : 0) |
+           ((mods & GDK_MOD1_MASK) ? 4 : 0);
+}
+static guint button_kind(GdkInputSource src) {
+    return src == GDK_SOURCE_PEN || src == GDK_SOURCE_ERASER ? 1 : 2;
+}
+static gboolean scroll_pair(GdkEventScroll *e, double *x, double *y) {
+    if (!gdk_event_get_scroll_deltas((GdkEvent *)e, x, y)) {
+        *x = (e->direction == GDK_SCROLL_RIGHT) - (e->direction == GDK_SCROLL_LEFT);
+        *y = (e->direction == GDK_SCROLL_DOWN) - (e->direction == GDK_SCROLL_UP);
+    }
+    return isfinite(*x) && isfinite(*y) && (fabs(*x) > .0001 || fabs(*y) > .0001);
+}
+static void perform_special(int action, float amount, Pt point) {
+    switch (action) {
+    case 4:
+        command(2);
+        break;
+    case 5:
+        command(3);
+        break;
+    case 7:
+        command(FIND_COMMAND);
+        break;
+    case 8:
+        zoom_at(point, exp(CLAMP(amount, -8, 8) * .15));
+        break;
+    case 9:
+        a.angle += CLAMP(amount, -16, 16) * .0872664626;
+        view_status();
+        break;
+    case 10:
+        a.dx -= amount * 38.;
+        redraw();
+        break;
+    case 11:
+        a.dy -= amount * 38.;
+        redraw();
+        break;
+    }
+}
+static guint learned_event(guint kind, guint code, guint mods, guint flags, float delta,
+                           float *amount) {
+    if (mods & GDK_SUPER_MASK)
+        return 0;
+    int action = iw_pen_event(device.special, kind, code, special_mods(mods), flags, delta, amount);
+    return action >= 1 && action <= 11 ? action : 0;
 }

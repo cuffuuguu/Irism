@@ -58,7 +58,6 @@ struct Session {
     text: String,
     slides: Vec<Scene>,
     update: Option<SceneAdjustment>,
-    inferred:Vec<SceneEdit>,
     index: usize,
     description: String,
     freedom: String,
@@ -418,14 +417,13 @@ impl App {
                     let outcome = if edit {
                         let old = doc.scene(target.unwrap()).ok_or(missing)?;
                         interpret_edit(old, &value)
-                            .map(|mut change| {
-                                let inferred=crate::pose_bridge::bundled().map(|dir|crate::pose_bridge::v5::refine(&dir,&mut change.preview,&value,&[change.edit])).unwrap_or_default();
+                            .map(|change| {
                                 let summary = change.summary(l);
                                 Session {
                                     fit: None,
                                     text: value.clone(),
                                     slides: vec![change.preview.clone()],
-                                    update: Some(change),inferred,
+                                    update: Some(change),
                                     index: 0,
                                     description: summary.lines().next().unwrap_or("").into(),
                                     freedom: summary.lines().nth(1).unwrap_or("").into(),
@@ -440,7 +438,7 @@ impl App {
                             })
                             .map_err(|e| e.message(l))
                     } else {
-                        crate::pose_bridge::v5::parse(&value)
+                        irism_core::reference::interpret_scene(&value)
                             .map(|study| {
                                 let (history, first) = view_history::History::start(
                                     value.clone(),
@@ -1044,4 +1042,8 @@ unsafe extern "system" fn observer_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -
         Some(0)
     });
     handled.unwrap_or_else(|| DefWindowProcW(h, m, w, l))
+}
+
+pub(crate) fn motion_library_title(lang: Lang) -> &'static str {
+    limb_ui::tr(lang, ["動作庫…", "动作库…", "ポーズ集…", "Pose library…", "포즈 모음…"])
 }

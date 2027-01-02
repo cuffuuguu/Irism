@@ -11,9 +11,8 @@ use windows_sys::Win32::Networking::WinHttp::*;
 
 const OWNER: u64 = 119902881;
 const REPO: &str = "cuffuuguu/Irism";
-// Keep data1 pinned to its original standalone reference assets across
-// later program releases. Only a data migration changes this tag.
-const DATA_TAG: &str = "v0.0.2";
+// Data-only prerelease so it never replaces the stable app update feed.
+const DATA_TAG: &str = "reference-data1";
 const MAX_EXE: usize = 160 * 1024 * 1024;
 #[derive(Deserialize)]
 struct User {
@@ -322,7 +321,7 @@ fn check_data(data: &[u8], volumes: &[super::atlas::Volume]) -> Result<()> {
     if release.tag_name != DATA_TAG
         || !release.immutable
         || release.draft
-        || release.prerelease
+        || !release.prerelease
         || release.html_url != format!("https://github.com/{REPO}/releases/tag/{DATA_TAG}")
         || release.author.id != OWNER
         || !release.author.login.eq_ignore_ascii_case("cuffuuguu")

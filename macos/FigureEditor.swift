@@ -1,5 +1,136 @@
 import AppKit
 
+enum FigureCatalog {
+
+    private struct Catalog: Decodable {
+        let options: [String:[String]]
+        let ranges: [String:[Int]]
+        let limbJoints: [Int]
+        let pleats: [Int]
+    }
+    private static let catalog: Catalog? = {
+        let lang = UInt32(L10n.current)
+        let n = Int(iw_pose_schema(lang,nil,0))
+        guard (1...1_048_576).contains(n) else { return nil }
+        var bytes = Data(count:n+1)
+        let copied = bytes.withUnsafeMutableBytes { (p:UnsafeMutableRawBufferPointer) in
+            iw_pose_schema(lang,p.bindMemory(to:UInt8.self).baseAddress,.init(p.count))
+        }
+        guard Int(copied) == n else { return nil }
+        bytes.count = n
+        return try? JSONDecoder().decode(Catalog.self,from:bytes)
+    }()
+    static func choices(_ op:UInt32) -> [String] { catalog?.options[String(op)] ?? [] }
+    static func range(_ op:UInt32) -> ClosedRange<Int>? {
+        guard let r = catalog?.ranges[String(op)], r.count == 2, r[0] < r[1] else { return nil }
+        return r[0]...r[1]
+    }
+    static var limbJoints: [Int] { catalog?.limbJoints ?? [] }
+    static var pleats: [Int] { catalog?.pleats ?? [] }
+}
+
+/// One paged shelf for both the canvas and the full-size editor. Render only
+/// visible cards; both instances share the same thumbnail cache.
+@MainActor
+private final class MotionShelf:NSView {
+    private static let images=NSCache<NSNumber,NSImage>()
+    private let titles=FigureCatalog.choices(728)
+    private var first=0
+    private let previous=NSButton(),next=NSButton()
+    private var cards=[NSButton]()
+    var choose:((Int)->Void)?
+    private var capacity:Int {max(1,min(16,Int(max(0,bounds.width-52)/72)))}
+    private static func picture(_ i:Int)->NSImage? {
+        let key=NSNumber(value:i)
+        if let cached=images.object(forKey:key) {return cached}
+        let w=96,h=112
+        var pixels=Data(count:w*h*4)
+        let ok=pixels.withUnsafeMutableBytes { (p:UnsafeMutableRawBufferPointer) in
+            iw_motion_preview(UInt32(i),p.bindMemory(to:UInt8.self).baseAddress,.init(p.count),UInt32(w),UInt32(h))
+        }
+        guard ok,let space=CGColorSpace(name:CGColorSpace.sRGB),let source=CGDataProvider(data:pixels as CFData),
+              let image=CGImage(width:w,height:h,bitsPerComponent:8,bitsPerPixel:32,bytesPerRow:w*4,
+                  space:space,bitmapInfo:CGBitmapInfo(rawValue:CGImageAlphaInfo.last.rawValue),
+                  provider:source,decode:nil,shouldInterpolate:true,intent:.defaultIntent) else {return nil}
+        let result=NSImage(cgImage:image,size:NSSize(width:60,height:70))
+        images.setObject(result,forKey:key,cost:w*h*4)
+        return result
+    }
+    override init(frame:NSRect) {
+        super.init(frame:frame)
+        Self.images.countLimit=32
+        for (button,title) in [(previous,"‹"),(next,"›")] {
+            button.title=title;button.isBordered=false
+            button.font = .systemFont(ofSize:22,weight:.medium)
+            button.target=self;button.action = #selector(tap(_:))
+            addSubview(button)
+        }
+    }
+    required init?(coder:NSCoder){return nil}
+    func arrange() {
+        guard bounds.width>54,bounds.height>0 else {return}
+        let n=min(capacity,titles.count)
+        guard n>0 else {return}
+        first=min(first,((titles.count-1)/n)*n)
+        let shown=min(n,titles.count-first)
+        let span=min(114,floor((bounds.width-52)/CGFloat(n)))
+        let origin=floor((bounds.width-span*CGFloat(n))/2)
+        previous.frame=NSRect(x:origin-25,y:0,width:24,height:bounds.height)
+        next.frame=NSRect(x:origin+span*CGFloat(n)+1,y:0,width:24,height:bounds.height)
+        previous.isEnabled=first>0;next.isEnabled=first+shown<titles.count
+        previous.toolTip=L10n.t("動作庫")+"  ‹"
+        next.toolTip=L10n.t("動作庫")+"  ›"
+        while cards.count<shown {
+            let b=NSButton()
+            b.isBordered=false
+            b.font = .systemFont(ofSize:10,weight:.medium)
+            b.imagePosition = .imageAbove
+            b.imageScaling = .scaleProportionallyDown
+            b.setButtonType(.momentaryPushIn)
+            b.target=self;b.action = #selector(tap(_:))
+            b.wantsLayer=true
+            b.layer?.backgroundColor=NSColor(white:0.19,alpha:1).cgColor
+            b.layer?.cornerRadius=4
+            b.cell?.lineBreakMode = .byTruncatingTail
+            addSubview(b);cards.append(b)
+        }
+        for (i,b) in cards.enumerated() {
+            b.isHidden=i>=shown
+            guard i<shown else {continue}
+            let index=first+i
+            b.frame=NSRect(x:origin+CGFloat(i)*span+2,y:1,width:span-4,height:bounds.height-2)
+            if b.image==nil || b.tag != index {
+                b.tag=index
+                b.title=titles[index];b.toolTip=b.title
+                b.setAccessibilityLabel(b.title)
+                b.image=Self.picture(index)
+            }
+        }
+    }
+    @objc private func tap(_ sender:NSButton) {
+        if sender===previous {first=max(0,first-capacity);arrange()}
+        else if sender===next {if first+capacity<titles.count {first+=capacity};arrange()}
+        else if titles.indices.contains(sender.tag) {choose?(sender.tag)}
+    }
+    func smoke(_ document:Drawing)->Bool {
+        guard titles.count>=2,!cards.isEmpty,document.info(704)==0 else {return false}
+        let before=document.revision,selected=document.info(706)
+        if next.isEnabled {
+            next.performClick(nil)
+            guard first>0,cards.first?.image != nil else {return false}
+            previous.performClick(nil)
+        }
+        guard first==0,cards.allSatisfy({$0.isHidden || ($0.image != nil && !$0.title.isEmpty)}) else {return false}
+        for b in cards.reversed() where !b.isHidden {
+            b.performClick(nil)
+            if document.info(704) != 0 {break}
+        }
+        guard document.info(704) != 0,document.info(706)==selected,
+              iw_action(document.paletteSession,704,0),document.info(705) != 0 else {return false}
+        return document.revision==before && document.info(706)==selected
+    }
+}
+
 // A modal editing session keeps drafts apart from the canvas and its save operations.
 // Only an accepted draft is committed to the layer stack.
 @MainActor
@@ -10,6 +141,7 @@ final class FigureEditor: NSObject, NSWindowDelegate {
     private let preview = Viewport(frame: .zero)
     private let inspector = Surface(frame: .zero)
     private let scroll = NSScrollView(frame: .zero)
+    private let motions=MotionShelf(frame:.zero)
     private let tabs = NSSegmentedControl(labels: [L10n.t("姿勢"),L10n.t("體型"),L10n.t("手腳"),L10n.t("捏臉"),L10n.t("鏡頭"),L10n.t("光源"),L10n.t("顯示"),L10n.t("衣著"),L10n.t("物件")],
                                           trackingMode: .selectOne, target: nil, action: nil)
     private let modes = NSSegmentedControl(labels: [L10n.t("關節"),L10n.t("環繞鏡頭"),L10n.t("平移鏡頭"),L10n.t("光源")],
@@ -135,6 +267,8 @@ final class FigureEditor: NSObject, NSWindowDelegate {
         ui.window.setContentSize(NSSize(width:1140,height:840))
         ui.desk.layoutSubtreeIfNeeded()
         ui.arrange()
+        guard ui.motions.smoke(doc) else {return false}
+        ui.update()
         for tab in 0..<ui.tabs.segmentCount {
             ui.tabs.selectedSegment = tab
             ui.handle(ui.tabs)
@@ -296,7 +430,7 @@ final class FigureEditor: NSObject, NSWindowDelegate {
         }
         if !moving, tabs.selectedSegment == 2 {
             let joint = read(730)
-            if let i = PoseRunner.limbJoints.firstIndex(where: { joint == $0 || joint == $0+1 }),
+            if let i = FigureCatalog.limbJoints.firstIndex(where: { joint == $0 || joint == $0+1 }),
                i != part {
                 part = i
                 rebuild()
@@ -396,7 +530,7 @@ final class FigureEditor: NSObject, NSWindowDelegate {
 
     private func slider(_ title: String, _ op: UInt32, unit: String = "", scale: Int = 1,
                         available: @escaping (FigureEditor) -> Bool = { _ in true }) {
-        guard let range = PoseRunner.range(op) else { return }
+        guard let range = FigureCatalog.range(op) else { return }
         slider(title,op,range,unit:unit,scale:scale,available:available)
     }
 
@@ -548,15 +682,26 @@ final class FigureEditor: NSObject, NSWindowDelegate {
     }
 
     private func poseControls() {
+        group(L10n.t("動作庫"))
+        motions.frame=NSRect(x:4,y:y,width:width-8,height:94)
+        motions.choose={ [weak self] index in
+            guard let self,!self.finished,!self.preview.tracking else {return}
+            let ok=iw_command(self.session,728,Int32(index),nil)
+            self.update()
+            if !ok {self.note.stringValue=L10n.t("未套用，請檢查鎖定或動作範圍")}
+        }
+        inspector.addSubview(motions)
+        motions.arrange()
+        y+=98
         group(L10n.t("姿勢預設"))
-        picker(L10n.t("全身"),734,PoseRunner.choices(734))
-        picker(L10n.t("手臂"),735,PoseRunner.choices(735))
-        picker(L10n.t("V 字手勢"),748,PoseRunner.choices(748))
+        picker(L10n.t("全身"),734,FigureCatalog.choices(734))
+        picker(L10n.t("手臂"),735,FigureCatalog.choices(735))
+        picker(L10n.t("V 字手勢"),748,FigureCatalog.choices(748))
         slider(L10n.t("轉身"),747,unit:"°")
         slider(L10n.t("轉頭"),739,unit:"°")
         group(L10n.t("關節微調"))
         toggle(L10n.t("顯示關節點"),726)
-        picker(L10n.t("關節"),730,PoseRunner.choices(730))
+        picker(L10n.t("關節"),730,FigureCatalog.choices(730))
         stepSize()
         nudge("X",731,"mm")
         nudge("Y",732,"mm")
@@ -568,8 +713,8 @@ final class FigureEditor: NSObject, NSWindowDelegate {
 
     private func bodyControls() {
         group(L10n.t("人偶"))
-        picker(L10n.t("身體"),736,PoseRunner.choices(736))
-        picker(L10n.t("風格"),737,PoseRunner.choices(737))
+        picker(L10n.t("身體"),736,FigureCatalog.choices(736))
+        picker(L10n.t("風格"),737,FigureCatalog.choices(737))
         slider(L10n.t("整體大小"),746,unit:"%")
         slider(L10n.t("轉身"),747,unit:"°")
         group(L10n.t("身材比例"))
@@ -589,7 +734,7 @@ final class FigureEditor: NSObject, NSWindowDelegate {
         bind(choice,NSRect(x:8,y:y,width:width-16,height:26)) { [unowned self] item in
             guard let i = (item as? NSSegmentedControl)?.selectedSegment, limbs.indices.contains(i) else { return }
             self.part = i
-            if PoseRunner.limbJoints.indices.contains(i) { self.apply(730,PoseRunner.limbJoints[i]) }
+            if FigureCatalog.limbJoints.indices.contains(i) { self.apply(730,FigureCatalog.limbJoints[i]) }
             self.rebuild()
         }
         y += 30
@@ -605,8 +750,8 @@ final class FigureEditor: NSObject, NSWindowDelegate {
         nudge(L10n.t("偏航"),base+4,"°")
         nudge(L10n.t("翻轉"),base+5,"°")
         group(L10n.t("手勢"))
-        picker(L10n.t("V 字手勢"),748,PoseRunner.choices(748))
-        picker(L10n.t("握持"),749,PoseRunner.choices(749))
+        picker(L10n.t("V 字手勢"),748,FigureCatalog.choices(748))
+        picker(L10n.t("握持"),749,FigureCatalog.choices(749))
         group(L10n.t("鎖定手腳"))
         for (i,name) in limbs.enumerated() {
             let button = NSButton(checkboxWithTitle:name,target:nil,action:nil)
@@ -636,14 +781,14 @@ final class FigureEditor: NSObject, NSWindowDelegate {
 
     private func clothesControls() {
         group(L10n.t("衣著"))
-        picker(L10n.t("上裝"),820,PoseRunner.choices(820))
-        picker(L10n.t("下裝"),821,PoseRunner.choices(821))
+        picker(L10n.t("上裝"),820,FigureCatalog.choices(820))
+        picker(L10n.t("下裝"),821,FigureCatalog.choices(821))
         slider(L10n.t("鬆量"),822,unit:"%")
         slider(L10n.t("長度"),823,unit:"%")
         slider(L10n.t("硬挺"),824,unit:"%")
         slider(L10n.t("厚度"),825,unit:"%")
         slider(L10n.t("風力"),826,unit:"%")
-        let values = PoseRunner.pleats
+        let values = FigureCatalog.pleats
         guard !values.isEmpty else { return }
         let pleats = NSPopUpButton(frame:.zero,pullsDown:false)
         pleats.addItems(withTitles:values.map { String($0) })
@@ -680,7 +825,7 @@ final class FigureEditor: NSObject, NSWindowDelegate {
     private func lightingControls() {
         group(L10n.t("光源"))
         toggle(L10n.t("鎖定光源"),725)
-        picker(L10n.t("環境"),719,PoseRunner.choices(719))
+        picker(L10n.t("環境"),719,FigureCatalog.choices(719))
         let free: (FigureEditor) -> Bool = { $0.read(725) == 0 }
         slider(L10n.t("光源強度"),716,unit:"%",available:free)
         slider(L10n.t("環境光"),717,unit:"%",available:free)
@@ -859,6 +1004,7 @@ final class DraftPanel: NSObject {
     let header = NSView(), floating = NSView(), controls = NSView()
     let prompt = NSTextField(string:"")
     let quantity = NSPopUpButton(frame:.zero,pullsDown:false)
+    private let motions=MotionShelf(frame:.zero)
     private let cleanupStrip = NSView()
     private let smart = NSButton()
     private let cleanupSize = NSSlider(value:8,minValue:1,maxValue:256,target:nil,action:nil)
@@ -930,14 +1076,24 @@ final class DraftPanel: NSObject {
         header.addSubview(prompt)
         button(adjust,L10n.t("調整目前人偶"),1,on:header)
         button(regenerate,L10n.t("重新生成"),2,on:header)
-        regenerate.contentTintColor=accent
+        regenerate.toolTip=L10n.t("重新生成")
         quantity.addItems(withTitles:[L10n.t("三張"),L10n.t("四張")])
         quantity.font = .systemFont(ofSize:11)
         header.addSubview(quantity)
-        for (i,k) in ["＋ 3D 人偶","照片姿勢","明暗小稿","參考圖片"].enumerated() {
+        for (i,k) in [(3,"＋ 3D 人偶"),(5,"明暗小稿"),(6,"參考圖片")] {
             let b=NSButton()
-            button(b,L10n.t(k),i+3,on:header)
+            button(b,L10n.t(k),i,on:header)
             sources.append(b)
+        }
+        header.addSubview(motions)
+        motions.choose={ [weak host] index in
+            guard let host,!host.canvas.interacting else {return}
+            if !host.canvas.editingRig && !host.openRig(host.activeDrawing.info(1662) != 0) {return}
+            guard iw_command(host.activeDrawing.paletteSession,728,Int32(index),nil) else {
+                host.canvas.report(L10n.t("未套用，請檢查鎖定或動作範圍"));return
+            }
+            host.canvas.redrawRig()
+            host.editorWindow.makeFirstResponder(host.canvas)
         }
         header.addSubview(cleanupStrip)
         cleanupStrip.isHidden=true
@@ -963,7 +1119,7 @@ final class DraftPanel: NSObject {
             menu.target=self;menu.action = #selector(hit(_:));menu.font = .systemFont(ofSize:12)
             controls.addSubview(menu)
         }
-        joint.addItems(withTitles:PoseRunner.choices(730))
+        joint.addItems(withTitles:FigureCatalog.choices(730))
         caption.font = .systemFont(ofSize:12,weight:.semibold)
         caption.textColor=accent;controls.addSubview(caption)
         for i in 0..<4 {
@@ -1001,6 +1157,10 @@ final class DraftPanel: NSObject {
             }
             return
         }
+        if !header.isHidden {
+            box(motions,3,57,width-6,94)
+            motions.arrange()
+        }
         let compact=width<560
         let y:CGFloat=30
         box(fold,1,y,28)
@@ -1011,7 +1171,7 @@ final class DraftPanel: NSObject {
         box(adjust,width-b-a-5,y,a)
         box(quantity,width-b-a-n-7,y,n)
         box(prompt,31,y+1,width-b-a-n-42,22)
-        let cell=(width-8)/4
+        let cell=(width-8)/CGFloat(max(1,sources.count))
         for (i,v) in sources.enumerated(){box(v,4+CGFloat(i)*cell,2,cell)}
         let fw=floating.bounds.width
         // Reserve a complete row for camera modes so the localized action
@@ -1038,8 +1198,13 @@ final class DraftPanel: NSObject {
         box(lock,6,30,cw-12)
         box(grip,6,4,cw-12)
     }
+    func motionSmoke(_ doc:Drawing)->Bool {
+        guard !header.isHidden,!motions.isHidden,motions.frame.height>0,motions.smoke(doc) else {return false}
+        host?.canvas.redrawRig()
+        return true
+    }
     var hasCompositionControls:Bool {
-        sources.count==4 && sources.allSatisfy{!$0.isHidden} && !prompt.isHidden &&
+        sources.count==3 && sources.allSatisfy{!$0.isHidden} && !prompt.isHidden &&
             !adjust.isHidden && !regenerate.isHidden && !quantity.isHidden
     }
     var cancelFits:Bool {
@@ -1069,7 +1234,8 @@ final class DraftPanel: NSObject {
         cleanupStrip.isHidden = !cleaning
         fold.isHidden=cleaning
         visible=show || rig || cleaning
-        let h: CGFloat=visible ? 56:0
+        let h: CGFloat=visible ? (cleaning ? 56:154):0
+        motions.isHidden=cleaning || !visible
         let needsLayout=constraint?.constant != h
         constraint?.constant=h
         header.isHidden = !visible
@@ -1144,7 +1310,7 @@ final class DraftPanel: NSObject {
     }
     private var axisOps=[Int]()
     private func limb(_ index:Int) -> Int? {
-        PoseRunner.limbJoints.firstIndex(where: { index == $0 || index == $0+1 })
+        FigureCatalog.limbJoints.firstIndex(where: { index == $0 || index == $0+1 })
     }
     @objc private func hit(_ b:NSControl) {
         guard let host,!host.canvas.interacting else {return}
@@ -1159,9 +1325,8 @@ final class DraftPanel: NSObject {
         case 3:
             if host.canvas.editingRig {op=707}
             else {host.openRig(false);return}
-        case 4:MacFiles.photoPose(host);return
         case 5:MacTools.values(host);return
-        case 6:MacFiles.place(host);return
+        case 6:host.openReference();return
         case 7:op=709;arg=modes.selectedSegment
         case 8:host.leaveRig(true);return
         case 9:host.leaveRig(false);return
@@ -1183,7 +1348,7 @@ final class DraftPanel: NSObject {
             if !(731...733).contains(op) && !(760...783).contains(op) {
                 arg+=Int(Int32(bitPattern:iw_info(d.paletteSession,UInt32(op))))
                 if op==710 {arg=(arg+360)%360}
-                if let range=PoseRunner.range(UInt32(op)) {arg=min(range.upperBound,max(range.lowerBound,arg))}
+                if let range=FigureCatalog.range(UInt32(op)) {arg=min(range.upperBound,max(range.lowerBound,arg))}
             }
         default:return
         }

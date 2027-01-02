@@ -3,11 +3,10 @@
 use super::Session;
 use crate::reference::{self, CameraFreedom, Scene, ValueBlocks, ValueMode};
 use crate::workbench::pose::light;
-use crate::workbench::pose::{self as controller, Job};
+use crate::workbench::pose as controller;
 use crate::*;
 
 const EDGE: usize = 512;
-const INSERT_PIXELS: usize = 8 * 1024 * 1024;
 
 type PageKey = (u128, usize, usize, usize);
 
@@ -15,9 +14,6 @@ type PageKey = (u128, usize, usize, usize);
 pub(super) struct State {
     cards: Vec<Card>,
     sheet: Option<ValueSheet>,
-    pub(super) pending: Option<(String, reference::Hypotheses)>,
-    used_model: bool,
-    job: Option<Job>,
     selected: usize,
     page: Option<PageKey>,
     mode: u32,
@@ -280,10 +276,7 @@ fn generate(
     count: usize,
     seed: u32,
     page: PageKey,
-    learned: Option<&reference::Hypotheses>,
-    applied: &mut bool,
 ) -> Option<Vec<Card>> {
-    // The offline rules also work in packages without model weights.
     let plan = reference::explore_scene(text, seed).ok()?;
     let free = CameraFreedom::from(&plan);
     let mut scenes = plan.scenes;
@@ -300,12 +293,6 @@ fn generate(
     }
     let mut cards: Vec<Card> = Vec::with_capacity(count);
     for mut scene in scenes {
-        if let Some(batch) = learned {
-            if !scene.figures.is_empty() {
-                *applied |=
-                    controller::apply_sample(&mut scene, batch, cards.len(), !plan.default_pose);
-            }
-        }
         scene.fit_new_study([page.2, page.3]);
         if cards.iter().any(|c| c.scene == scene) {
             continue;
@@ -323,8 +310,9 @@ fn generate(
 
 fn room(e: &Engine) -> bool {
     let d = e.doc();
-    d.width().saturating_mul(d.height()) <= INSERT_PIXELS
-        && d.total_tiles().saturating_add(d.span()) <= e.allocation_limit()
+    // The renderer bounds its scratch image and resamples into tiles. Reserve
+    // for the worst case (an opaque full sheet), subject to the device budget.
+    d.total_tiles().saturating_add(d.span()) <= e.allocation_limit()
 }
 
 fn raster_size(w: usize, h: usize) -> [usize; 2] {
@@ -607,50 +595,16 @@ pub(super) fn action(s: &mut Session, op: u32, arg: i32, text: &str) -> bool {
             return true;
         }
         (443..=449, _) if state.page == Some(page) => return state.values(op, arg),
-        (439, 3 | 4) => {
-            let Some(job) = Job::begin(s.engine.doc(), arg, text) else {
-                return false;
-            };
-            state.job = Some(job);
-            state.pending = None;
-            return true;
-        }
-        (440 | 441, _) => {
-            let Some(job) = Job::take(&mut state.job, arg) else {
-                return false;
-            };
-            if op == 440 || !job.matches(s.engine.doc()) {
-                state.pending = None;
-                return op == 440;
-            }
-            // The same path evaluates the rule fallback when no weights were
-            // present, inference failed, or a prediction was unusable.
-            return action(s, 430, job.count, &job.prompt);
-        }
         (442, 0..=3) if state.page == Some(page) && (arg as usize) < state.count() => {
             state.selected = arg as usize;
             return true;
         }
         (430, 3 | 4) => {
-            state.job = None;
             let seed = state.seed.wrapping_add(1);
-            let learned = state
-                .pending
-                .take()
-                .filter(|(prompt, _)| prompt == text.trim());
-            let mut used = false;
-            let Some(cards) = generate(
-                text.trim(),
-                arg as usize,
-                seed,
-                page,
-                learned.as_ref().map(|(_, v)| v),
-                &mut used,
-            ) else {
+            let Some(cards) = generate(text.trim(), arg as usize, seed, page) else {
                 return false;
             };
             state.offer(cards, s.engine.doc());
-            state.used_model = used;
             state.mode = 0;
             state.seed = seed;
             state.page = Some(page);
@@ -747,9 +701,7 @@ pub(super) fn info(s: &Session, field: u32) -> u32 {
         430 if state.page == Some(key(&s.engine)) => state.count() as u32,
         456 if state.page == Some(key(&s.engine)) => state.standalone(),
         435 => state.mode,
-        439 => state.job.as_ref().map_or(0, |job| job.ticket as u32),
         442 if state.page == Some(key(&s.engine)) => state.selected as u32,
-        438 => u32::from(state.used_model && state.page == Some(key(&s.engine))),
         _ => 0,
     }
 }

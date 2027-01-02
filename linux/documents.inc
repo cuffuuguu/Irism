@@ -355,6 +355,10 @@ static gboolean use_document(Tab *t) {
         return FALSE;
     }
     a.doc = old;
+    if (a.doc) {
+        artist_persist();
+        remember_inks();
+    }
     park();
     if (old)
         iw_transfer_clipboard(old, t->doc);
@@ -385,6 +389,9 @@ static gboolean use_document(Tab *t) {
     other_ink = t->other_ink;
     secondary_ink = t->secondary_ink;
     clear_ink = t->clear_ink;
+    if (t->diameter <= 0)
+        recall_inks();
+    artist_recall();
     a.frozen = TRUE;
     gtk_range_set_value(GTK_RANGE(a.tolerance), I(41));
     gtk_range_set_value(GTK_RANGE(a.steady), I(43) == 101 ? -1 : I(43));
@@ -437,7 +444,7 @@ static void close_tab(void) {
     guint old = tab_index(current);
     if (tabs->len == 1) {
         current->pristine = FALSE;
-        if (!install(gw_create(1800, 1800, 1), NULL))
+        if (!install(gw_canvas_create("2048", "2048", 0, 300, 1, 0xffffff), NULL))
             return;
         current->pristine = TRUE;
     } else {

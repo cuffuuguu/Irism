@@ -158,7 +158,7 @@ impl App {
             .unwrap_or(self.work.brush.rgb)
     }
     fn spectrum_chips(&self) -> [Rgb; 5] {
-        glaze_candidates(ColourSpace::new(self.work.doc()).to_display(self.chip_base()))
+        glaze_strip(ColourSpace::new(self.work.doc()).to_display(self.chip_base()), self.spaces.colors.glaze_tuning)
     }
     pub(super) fn spectrum_elements(&self, r: RECT, v: &mut Vec<Element>) -> bool {
         let o = self.spaces.colors.spectrum;

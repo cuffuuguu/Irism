@@ -23,11 +23,12 @@ try {
                 $total += $file.Length
             }
             if ($kind -eq 'win-x64' -and $Version -eq 'M3') {
-                foreach($file in 'Irism.exe','Import-CSP.cmd','pose/runtime/python.exe','pose/runtime/THIRD-PARTY.txt','pose/model.safetensors','pose/tokenizer.json','pose/motion.safetensors','pose/language.safetensors','pose/predict.py','pose/MODEL-NOTICES.md','LICENSE.md','README.md','README.zh-CN.md','README.ja.md','README.ko.md','README.en.md'){
+                foreach($file in 'Irism.exe','LICENSE.md','README.md','README.zh-CN.md','README.ja.md','README.ko.md','README.en.md'){
                     if(!$map.ContainsKey($file)){throw "Missing item $file"}
                 }
                 if(@($map.Keys | Where-Object { $_ -match '^knowledge/(?:pose-\d\d\.irsa|light-\d\d\.irsl)$'}).Count -ne 26){throw 'Atlas pages missing'}
             }
+            if (@($map.Keys | Where-Object { $_ -match '^(pose|photo)/|\.(onnx|safetensors|tflite)$' }).Count) { throw 'Unexpected model assets' }
             $count = 0
             foreach ($entry in $archive.Entries) {
                 if ([string]::IsNullOrEmpty($entry.Name)) { continue }

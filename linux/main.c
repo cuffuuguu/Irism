@@ -90,9 +90,13 @@ int main(int argc, char **argv) {
     read_settings();
     read_device();
     ui();
-    if (!install(gw_create(test ? 1440 : 1800, test ? 1080 : 1800, 1), NULL))
+    if (!install(gw_canvas_create(test ? "1440" : "2048", test ? "1080" : "2048", 0, 300, 1, 0xffffff),
+                 NULL))
         return 1;
     current->pristine = TRUE;
+    layout_init();
+    if (!test && !probe)
+        atlas_restore();
     if (file)
         open_path(file);
     check_recovery();
@@ -100,6 +104,8 @@ int main(int argc, char **argv) {
     g_idle_add(fitted, NULL);
     if (profile && !test && !probe && !file && !skip_setup && !preference("device", "done", 0, 0, 1))
         g_idle_add(begin_setup, NULL);
+    if (profile && !test && !probe)
+        g_timeout_add_seconds(6, auto_update, NULL);
     if (probe)
         g_timeout_add(980, startup_probe, NULL);
 #ifdef IRISM_CHECK
@@ -107,6 +113,10 @@ int main(int argc, char **argv) {
         g_timeout_add(360, interrupted ? recovery_check : check, NULL);
 #endif
     gtk_main();
+    atlas_exiting = TRUE;
+    atlas_stop();
+    updates_stopping = TRUE;
+    cancel_update(NULL, NULL);
     sketch_release();
     if (a.mask)
         cairo_surface_destroy(a.mask);

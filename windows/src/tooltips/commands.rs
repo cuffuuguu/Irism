@@ -572,13 +572,13 @@ pub(super) fn command(a: &App, id: &str) -> Option<Tip> {
                 "Exchange the foreground and background colours.",
             ),
         ),
-        "wheel.foreground" => Tip::new(
+        "wheel.foreground" | "rail.foreground" => Tip::new(
             migration::tr(l, ["前景色", "前景色", "メインカラー", "Foreground colour", "전경색"]),
-            migration::tr(l, ["使用前景色或編輯色碼。", "使用前景色或编辑色码。", "メインカラーを使うか、色コードを編集します。", "Use the foreground colour or edit its hex code.", "전경색을 사용하거나 색상 코드를 편집합니다."]),
+            migration::tr(l, ["選用前景色。", "选用前景色。", "メインカラーを使います。", "Select the foreground colour.", "전경색을 선택합니다."]),
         ),
-        "wheel.background" => Tip::new(
+        "wheel.background" | "rail.background" => Tip::new(
             migration::tr(l, ["背景色", "背景色", "サブカラー", "Background colour", "배경색"]),
-            migration::tr(l, ["交換前景色與背景色。", "交换前景色和背景色。", "メインカラーとサブカラーを入れ替えます。", "Swap foreground and background colours.", "전경색과 배경색을 바꿉니다."]),
+            migration::tr(l, ["選用背景色。", "选用背景色。", "サブカラーを使います。", "Select the background colour.", "배경색을 선택합니다."]),
         ),
         "color.fg" => Tip::new(
             l.text("前景色", "描画色", "Foreground colour"),

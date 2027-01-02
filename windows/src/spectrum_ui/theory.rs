@@ -1,29 +1,7 @@
 use super::*;
 use crate::paint::{fill, hex, label};
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub(crate) struct Lighting {
-    pub key: Rgb,
-    pub ambient: Rgb,
-    pub levels: [u8; 3],
-    pub show: bool,
-}
-impl Default for Lighting {
-    fn default() -> Self {
-        Self {
-            key: [255, 214, 158],
-            ambient: [113, 158, 222],
-            levels: [42, 40, 28],
-            show: true,
-        }
-    }
-}
-impl Lighting {
-    pub fn palette(self, base: Rgb) -> [Rgb; 4] {
-        light_palette(base, self.key, self.ambient, self.levels)
-    }
-}
+pub(crate) use irism_core::spectrum::Lighting;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub(crate) enum Model {

@@ -6,6 +6,17 @@ use std::ffi::{CStr, c_char};
 
 mod wheel;
 #[cfg(feature = "experimental-workspace")]
+mod canvas;
+#[cfg(feature = "experimental-workspace")]
+mod pen_bindings;
+#[cfg(feature = "experimental-workspace")]
+mod ink;
+#[cfg(feature = "experimental-workspace")]
+mod release;
+#[cfg(feature = "experimental-workspace")]
+mod liquid;
+
+#[cfg(feature = "experimental-workspace")]
 mod workspace;
 struct Session {
     #[cfg(feature = "experimental-workspace")]
@@ -327,7 +338,10 @@ unsafe extern "C" fn gw_action(ptr: *mut Session, what: u32, arg: usize) -> bool
 unsafe extern "C" fn gw_pixels(ptr: *mut Session) -> *const u8 {
     let s = unsafe { &mut *ptr };
     #[cfg(feature = "experimental-workspace")]
-    let region = s.engine.dirty_bounds();
+    let region = liquid::bounds(s);
+    #[cfg(feature = "experimental-workspace")]
+    let dirty = liquid::render(s);
+    #[cfg(not(feature = "experimental-workspace"))]
     let dirty = s.engine.render(&mut s.view, false);
     #[cfg(feature = "experimental-workspace")]
     if workspace::proof::active(s) {
@@ -411,4 +425,14 @@ unsafe extern "C" fn gw_write_and_release(ptr: *mut Snapshot, p: *const c_char, 
         return false;
     };
     (if png { s.export(&p, true) } else { s.save(&p) }).is_ok()
+}
+
+
+#[cfg(feature="experimental-workspace")]
+unsafe fn export_bytes(data:&[u8],out:*mut u8,cap:usize)->usize{
+    if !out.is_null() && cap>=data.len(){
+        unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(),out,data.len());
+            if cap>data.len(){*out.add(data.len())=0;} }
+    }
+    data.len()
 }

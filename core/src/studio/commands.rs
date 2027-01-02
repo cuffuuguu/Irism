@@ -21,9 +21,7 @@ pub fn new_canvas(arg: &str) -> Option<Engine> {
     if !(1.0..=9600.).contains(&dpi) || [w, h, dpi].iter().any(|v| v.fract() != 0.) {
         return None;
     }
-    let mut e = Engine::new(w as usize, h as usize, 1)?;
-    e.state.settings.dpi = dpi as u16;
-    Some(e)
+    crate::workbench::canvas::create([w as usize,h as usize,dpi as usize,1],[255;3],1)
 }
 pub fn output_kind(cmd: &str) -> Option<(Raster, bool)> {
     Some(match cmd {
@@ -498,12 +496,9 @@ impl Studio {
                 self.wheel_locks = Default::default();
                 self.value_lock = self.value_lock.is_none().then_some(self.brush.rgb);
             }
-            "color.swap" => {
-                let fg = self.bg;
-                self.bg = self.brush.rgb;
-                self.brush.rgb = self.resolve_foreground(fg);
-            }
+            "color.swap" => self.switch_ink(!self.secondary_ink),
             "color.reset" => {
+                self.secondary_ink=false;
                 self.lightness_lock = None;
                 self.wheel_locks = Default::default();
                 self.value_lock = None;

@@ -7,13 +7,47 @@ import java.nio.charset.StandardCharsets;
 final class Workspace {
     static { System.loadLibrary("irism"); }
     private Workspace() {}
+    static native long atlasOpen(String privatePath);
+    static native int atlasNext(long job,long[] segment);
+    static native boolean atlasWrite(long job,ByteBuffer bytes,int count);
+    static native void atlasClose(long job);
+    private static byte[] atlasDigest(ByteBuffer data){
+        try{
+            java.security.MessageDigest sha=java.security.MessageDigest.getInstance("SHA-256");
+            sha.update(data.asReadOnlyBuffer());return sha.digest();
+        }catch(java.security.NoSuchAlgorithmException unavailable){return null;}
+    }
+    static native boolean mixRgba(long doc,ByteBuffer pixels);
+    static native byte[] artistData(long doc,int kind);
+    static native boolean artistRestore(long doc,byte[] data);
+    static native boolean artistExport(long snapshot,String zip,String indices);
+    static String artist(long doc,int kind){
+        byte[] bytes=artistData(doc,kind);
+        return bytes==null?"":new String(bytes,StandardCharsets.UTF_8);
+    }
+    static native int canvasPreset(int index,int field);
+    static native double canvasConvert(String value,int from,int to,int dpi);
+    static native int canvasCheck(String w,String h,int unit,int dpi,int pages,int[] pixels);
+    static native long canvasCreate(String w,String h,int unit,int dpi,int pages,int rgb,int layers);
+    static native boolean liquidActive(long doc);
+    private static native byte[] inkData(long doc,int index);
+    static String inkName(long doc,int index){
+        byte[] data=index>=4&&index<=7?inkData(doc,index):null;
+        return data==null?"":new String(data,StandardCharsets.UTF_8);
+    }
+    static byte[] inkDump(long doc){return inkData(doc,-1);}
+    static native boolean inkLoad(long doc,byte[] data);
+    static native int penBind(int[] state,int kind,int code,int mods,int action);
+    static native int penSpeed(int[] state,int action,int percent);
+    static native int penEvent(int[] state,int kind,int code,int mods,int flags,float delta,float[] amount);
+    static native byte[] penEncode(int[] state);
+    static native boolean penDecode(int[] state,byte[] bytes);
+    static native boolean motionPreview(int index,ByteBuffer rgba,int width,int height);
     static native boolean figureCanvas(long doc,ByteBuffer rgba,int w,int h);
     static native boolean figurePreview(long doc,ByteBuffer rgba,int w,int h);
     static native boolean figureDrag(long doc,int phase,float x,float y);
     static native boolean brushMark(long doc,int kind,float size,ByteBuffer alpha);
     static native boolean brushPreview(long doc,int kind,float size,int opacity,ByteBuffer pixels);
-    static native long infer(String directory,byte[] prompt,long seed);
-    static native boolean takePose(long doc,long result);
     static native boolean canWrite(long doc,int format);
     static native boolean write(long snapshot,String path,int format);
     static native boolean place(long doc,String path);
@@ -41,9 +75,7 @@ final class Workspace {
     }
     static native boolean panelPreview(long doc,int id,ByteBuffer out,int w,int h);
     static native boolean panelDrag(long doc,int id,int phase,float x,float y);
-    static native int photoDecode(String path,ByteBuffer out);
-    static native boolean photoSet(long doc,float[] points,int w,int h);
-    static native float[] photoDetect(String dir,ByteBuffer rgba,int w,int h);
+    static native int referenceDecode(String path,ByteBuffer out);
     static native long restore(String path);
     private static native byte[] schemaBytes(int lang);
     private static native byte[] catalogBytes(int lang,int section);

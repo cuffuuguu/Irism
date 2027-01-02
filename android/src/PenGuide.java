@@ -14,11 +14,14 @@ final class PenGuide {
     private final SharedPreferences prefs;
     private float[] curve=new float[32];
     private int count;
+    final PenSignals signals;
+    int button(MotionEvent e,int type){return signals.button(e,type);}
+    boolean scroll(MotionEvent e,CanvasTransform view){return signals.scroll(e,view);}
     private boolean custom;
     int zoom,rotation,pan;
     boolean invertZoom,invertTurn,invertPan;
     PenGuide(Studio a,SharedPreferences p){
-        app=a;prefs=p;reset(curve);count=3;
+        app=a;prefs=p;signals=new PenSignals(a,p);reset(curve);count=3;
         int n=p.getInt("pen.count",0);
         if(n>=1 && n<=16){
             float[] test=new float[32];
@@ -51,6 +54,7 @@ final class PenGuide {
         private final CheckBox toggle=new CheckBox(app);
         private final ViewFlipper pages=new ViewFlipper(app);
         private final Button next,back;
+        private final PenSignals.Learn learn=signals.new Learn();
         Setup(){
             Studio.keepSystemBarsClear(root);dialog.setContentView(root);
             root.addView(pages,new LinearLayout.LayoutParams(-1,0,1));
@@ -107,6 +111,9 @@ final class PenGuide {
             LinearLayout keys=page("你希望如何使用快捷鍵？");
             app.button(keys,L10n.t("自訂快捷鍵"),app::shortcuts);
             app.button(keys,L10n.t("搜尋指令"),()->{dialog.dismiss();app.findCommand();});
+            LinearLayout special=page("你希望如何使用特殊鍵？");
+            learn.attach(special);
+            dialog.setOnKeyListener((d,key,e)->step==3 && learn.key(e));
             LinearLayout footer=new LinearLayout(app);
             root.addView(footer,-1,dp(52));
             button(footer,L10n.t("略過"),dialog::dismiss);
@@ -117,8 +124,8 @@ final class PenGuide {
             jump(0);
         }
         void jump(int i){
-            step=Math.max(0,Math.min(2,i));pages.setDisplayedChild(step);
-            back.setEnabled(step>0);next.setVisibility(step==2?View.GONE:View.VISIBLE);
+            step=Math.max(0,Math.min(3,i));pages.setDisplayedChild(step);
+            back.setEnabled(step>0);next.setVisibility(step==3?View.GONE:View.VISIBLE);
         }
         int dp(int v){return app.dp(v);}
         Button button(LinearLayout line,String text,Runnable action){
@@ -145,6 +152,7 @@ final class PenGuide {
         }
         void accept(){
             if(!Workspace.validPressure(points,used)){app.notice(L10n.t("無法儲存設定"));return;}
+            if(!learn.save()){app.notice(L10n.t("無法儲存設定"));return;}
             count=used;curve=points.clone();custom=enabled;
             app.penOnly=only;app.twist=twist;app.barrel=first;app.barrel2=second;
             zoom=speeds[0];rotation=speeds[1];pan=speeds[2];

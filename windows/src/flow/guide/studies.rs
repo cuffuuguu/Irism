@@ -6,7 +6,6 @@ use irism_core::reference::{ValueBlocks, interpret_scene};
 use paint::{boxy, dib, fill, label, line};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
 
-
 const W: i32 = 1200;
 const H: i32 = 738;
 const DESK: u32 = 0x202225;

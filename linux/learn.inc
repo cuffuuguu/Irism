@@ -6,6 +6,8 @@ typedef struct {
 typedef struct {
     GtkWidget *sheet, *pages, *pad, *curve, *note, *custom, *select, *capture, *key_note, *left, *right,
         *speeds[3], *reverse[3];
+    GtkWidget *sensor, *signal, *action, *rate, *invert, *save_binding;
+    guint kind, code, mods;
     DeviceSettings draft;
     GArray *samples, *dots;
     gboolean down;
@@ -32,12 +34,28 @@ static void save_device(void) {
         g_key_file_set_string(preferences, "shortcuts", x.key, chord);
         g_free(chord);
     }
+    guint8 data[8192] = {0};
+    size_t size = iw_pen_encode(device.special, data, sizeof data);
+    if (size && size <= sizeof data) {
+        char *encoded = g_base64_encode(data, size);
+        g_key_file_set_string(preferences, "device", "special", encoded);
+        g_free(encoded);
+    }
     store_settings();
 }
 static void read_device(void) {
     defaults_for_device(&device);
     if (!preferences)
         return;
+    char *encoded = g_key_file_get_string(preferences, "device", "special", NULL);
+    if (encoded && strlen(encoded) < 12288) {
+        gsize size = 0;
+        guchar *bytes = g_base64_decode(encoded, &size);
+        if (!iw_pen_decode(device.special, bytes, size))
+            memset(device.special, 0, sizeof device.special);
+        g_free(bytes);
+    }
+    g_free(encoded);
     device.zoom = preference("device", "zoom", 100, 10, 400);
     device.rotation = preference("device", "rotation", 100, 10, 400);
     device.pan = preference("device", "pan", 100, 10, 400);
@@ -324,6 +342,7 @@ static GtkWidget *learn_area(Learn *l, GtkWidget *row, GCallback draw, GCallback
     g_signal_connect(canvas, "event", input, l);
     return canvas;
 }
+#include "special.inc"
 static void build_learn(Learn *l) {
     l->drag = -1;
     l->draft = device;
@@ -392,6 +411,7 @@ static void build_learn(Learn *l) {
     display_shortcut(l);
     GtkWidget *reset = put(panel, gtk_button_new_with_label(L("使用預設")), 0);
     g_signal_connect(reset, "clicked", G_CALLBACK(reset_assignments), l);
+    special_page(l);
 }
 static void close_learn(Learn *l, gboolean accept) {
     if (accept) {
@@ -422,7 +442,9 @@ static void setup_step(GtkNotebook *book, GtkWidget *page, guint at, gpointer da
     (void)page;
     Learn *l = data;
     gtk_dialog_set_response_sensitive(GTK_DIALOG(l->sheet), 1, at > 0);
-    gtk_dialog_set_response_sensitive(GTK_DIALOG(l->sheet), 2, at < 2);
+    gtk_dialog_set_response_sensitive(GTK_DIALOG(l->sheet), 2, at < 3);
+    if (at == 3)
+        gtk_widget_grab_focus(l->sensor);
 }
 static void setup_device(int page) {
     Learn l = {0};

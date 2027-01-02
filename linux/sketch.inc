@@ -2,7 +2,7 @@
 // Inline and advanced views share one scene controller and inspector.
 static struct {
     GtkWidget *prompt, *writing, *reference, *actions, *entry, *edit, *adjust, *generate, *amount, *add,
-        *photo, *resume, *light;
+        *resume, *light;
     GtkWidget *actor_side, *strip, *modes[4], *done, *cancel;
     FigurePanel editor;
     gboolean active, expanded;
@@ -52,17 +52,15 @@ static void sketch_refresh(void) {
         return;
     clean_refresh();
     gboolean active = sketch_active();
-    gtk_widget_set_visible(sketch.actions, active || !workspace_hidden);
-    gtk_widget_set_visible(sketch.prompt, active || (sketch.expanded && !workspace_hidden));
-    gtk_widget_set_sensitive(sketch.writing, !active);
-    sketch_state(sketch.writing, active || sketch.expanded);
+    gtk_widget_set_visible(sketch.actions, active || layout_has(4));
+    gtk_widget_set_visible(sketch.prompt, sketch.expanded && (active || layout_has(4)));
+    sketch_state(sketch.writing, sketch.expanded);
     gtk_widget_set_visible(sketch.edit, !active && I(1661));
     gtk_widget_set_sensitive(sketch.adjust, active || I(1661));
-    gtk_widget_set_sensitive(sketch.photo, !active);
     gtk_widget_set_visible(sketch.resume, I(430) > 0);
     gtk_widget_set_visible(sketch.strip, active);
     gtk_widget_set_visible(sketch.actor_side, active);
-    gtk_widget_set_visible(left_side, !workspace_hidden && !active);
+    gtk_widget_set_visible(left_side, layout_has(1) && !active);
     gtk_widget_set_sensitive(book, !active);
     gtk_widget_set_sensitive(a.layer_box, !active);
     gtk_widget_set_sensitive(a.color, !active);
@@ -136,6 +134,9 @@ static gboolean begin_rig(gboolean edit) {
     sketch.active = TRUE;
     f->sync = TRUE;
     f->limb = 0;
+    f->motion_page = 0;
+    if (!edit)
+        sketch.expanded = FALSE;
     f->drag = FALSE;
     gtk_combo_box_set_active(GTK_COMBO_BOX(f->category), 0);
     iw_action(a.doc, 709, 0);
@@ -295,8 +296,8 @@ static void sketch_canvas_controls(void) {
     fpush(f, line, "＋", 707, 0);
     fpush(f, line, "−", 708, 0);
     f->category = study_choices(side,
-                                (const char *[]){L("姿勢"), L("體型"), L("手腳"), L("捏臉"), L("鏡頭"),
-                                                 L("光源"), L("顯示"), L("衣著"), L("物件")},
+                                (const char *[]){motion_label(), L("體型"), L("手腳"), L("捏臉"),
+                                                 L("鏡頭"), L("光源"), L("顯示"), L("衣著"), L("物件")},
                                 9);
     f->body = col(4);
     f->controls = scroll(side, f->body, 140);
@@ -337,7 +338,12 @@ static void submit_phrase(GtkWidget *w, gpointer data) {
                "장면이나 변경 내용을 입력하세요."));
     } else if (fresh) {
         int count = 3 + gtk_combo_box_get_active(GTK_COMBO_BOX(sketch.amount));
-        if (allow_study_reset() && suggest(text, count, TRUE)) {
+        if (allow_study_reset()) {
+            if (!suggest(text, count)) {
+                note(inapplicable());
+                g_free(text);
+                return;
+            }
             sketch_refresh();
             compare_cards();
             sketch_refresh();
@@ -351,7 +357,7 @@ static void submit_phrase(GtkWidget *w, gpointer data) {
 static void toggle_prompt(GtkWidget *w, gpointer unused) {
     (void)w;
     (void)unused;
-    if (sketch_active())
+    if (a.drag || a.choosing)
         return;
     sketch.expanded = !sketch.expanded;
     sketch_refresh();
@@ -377,15 +383,13 @@ static void clean_bar(GtkWidget *root) {
 static void sketch_bar(GtkWidget *root) {
     GtkWidget *bar = sketch.actions = put(root, row(3), 0);
     gtk_widget_set_name(bar, "canvas-actions");
-    sketch.add =
-        button(bar, NULL, T("＋ 3D 人偶", "＋ 3D人形", "＋ 3D figure", "＋ 3D 人偶", "＋ 3D 인형"),
-               INLINE_RIG, 0);
+    sketch.add = button(bar, NULL,
+                        T("＋ 人偶 · 動作庫", "＋ 3D人形 · ポーズ集", "＋ Figure · Poses",
+                          "＋ 人偶 · 动作库", "＋ 인형 · 포즈"),
+                        INLINE_RIG, 0);
     sketch.edit =
         canvas_button(bar, T("編輯人偶", "人形を編集", "Edit figure", "编辑人偶", "인형 편집"),
                       G_CALLBACK(edit_current), 0);
-    sketch.photo =
-        button(bar, NULL, T("照片姿勢", "写真からポーズ", "Photo pose", "照片姿势", "사진 포즈"),
-               PHOTO_TO_POSE, 0);
     sketch.light =
         button(bar, NULL, T("明暗小稿", "明暗ラフ", "Value study", "明暗小稿", "명암 스케치"),
                VALUE_STUDIES, 0);
@@ -450,41 +454,4 @@ static void value_studies(void) {
     compare_cards();
     sketch_refresh();
 }
-static gboolean ref_draw(GtkWidget *w, cairo_t *cr, gpointer data) {
-    render_inside(cr, GDK_PIXBUF(data), 0, 0, gtk_widget_get_allocated_width(w),
-                  gtk_widget_get_allocated_height(w));
-    return TRUE;
-}
-static void free_reference(guchar *data, gpointer u) {
-    (void)u;
-    g_free(data);
-}
-static void reference_image(void) {
-    char *file = choose(FALSE, NULL, "*.png *.jpg *.jpeg *.webp *.tif *.tiff");
-    if (!file)
-        return;
-    guint8 *pixels = g_try_malloc0_n(1440 * 1440, 4);
-    guint size = pixels ? iw_photo_decode(file, pixels, 1440 * 1440 * 4) : 0;
-    if (!size) {
-        g_free(pixels);
-        g_free(file);
-        note(L("無法讀取照片"));
-        return;
-    }
-    int w = size >> 16, h = size & 65535;
-    GdkPixbuf *image = gdk_pixbuf_new_from_data(pixels, GDK_COLORSPACE_RGB, TRUE, 8, w, h, w * 4,
-                                                free_reference, NULL);
-    char *name = g_path_get_basename(file);
-    g_free(file);
-    GtkWidget *win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
-    gtk_window_set_destroy_with_parent(GTK_WINDOW(win), TRUE);
-    gtk_window_set_transient_for(GTK_WINDOW(win), GTK_WINDOW(a.win));
-    gtk_window_set_title(GTK_WINDOW(win), name);
-    g_free(name);
-    gtk_window_set_default_size(GTK_WINDOW(win), CLAMP(w, 220, 540), CLAMP(h, 180, 540));
-    GtkWidget *view = gtk_drawing_area_new();
-    gtk_container_add(GTK_CONTAINER(win), view);
-    g_object_set_data_full(G_OBJECT(view), "reference", image, g_object_unref);
-    g_signal_connect(view, "draw", G_CALLBACK(ref_draw), image);
-    gtk_widget_show_all(win);
-}
+#include "views.inc"

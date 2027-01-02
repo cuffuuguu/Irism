@@ -8,6 +8,9 @@ typedef struct {
 } FigureControl;
 struct FigurePanel {
     GtkWidget *sheet, *heading, *category, *body, *view, *message, *controls, *person, *prompt;
+    GtkWidget *motion_grid, *motion_prev, *motion_next, *motion_number;
+    GtkWidget *motion_items[4], *motion_images[4], *motion_captions[4];
+    int motion_page;
     GdkPixbuf *render;
     FigureControl map[176];
     int count, base_count, limb;
@@ -88,7 +91,113 @@ static void figure_labels(FigurePanel *f) {
             enable = I(707) > (I(852) ? 0 : 1);
         gtk_widget_set_sensitive(GTK_IS_SPIN_BUTTON(w) ? gtk_widget_get_parent(w) : w, enable);
     }
+    if (f->motion_grid)
+        gtk_widget_set_sensitive(f->motion_grid, I(707) > 0 && !I(754));
     f->sync = FALSE;
+}
+// Render only the four visible thumbnails. Both figure hosts use the same
+// catalogue, editor session and per-window pixel cache.
+static const char *motion_label(void) {
+    return T("動作庫", "ポーズ集", "Pose library", "动作库", "포즈 모음");
+}
+static GdkPixbuf *motion_image(guint index, int scale) {
+    char key[48];
+    scale = CLAMP(scale, 1, 2);
+    g_snprintf(key, sizeof key, "motion-%u-%d", index, scale);
+    GdkPixbuf *pix = g_object_get_data(G_OBJECT(a.win), key);
+    if (pix)
+        return pix;
+    int w = 96 * scale, h = 112 * scale;
+    pix = gdk_pixbuf_new(GDK_COLORSPACE_RGB, TRUE, 8, w, h);
+    if (!pix)
+        return NULL;
+    if (!iw_motion_preview(index, gdk_pixbuf_get_pixels(pix), (size_t)w * h * 4, w, h)) {
+        g_object_unref(pix);
+        return NULL;
+    }
+    g_object_set_data_full(G_OBJECT(a.win), key, pix, g_object_unref);
+    return pix;
+}
+static gboolean motion_draw(GtkWidget *w, cairo_t *cr, gpointer unused) {
+    (void)unused;
+    guint i = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(w), "motion-index"));
+    GdkPixbuf *pix = motion_image(i, gtk_widget_get_scale_factor(w));
+    if (pix)
+        render_inside(cr, pix, 0, 0, gtk_widget_get_allocated_width(w),
+                      gtk_widget_get_allocated_height(w));
+    return TRUE;
+}
+static void motion_apply(GtkWidget *w, gpointer data) {
+    FigurePanel *f = data;
+    int index = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "motion-index"));
+    if (f->sync || f->drag || a.drag || I(754) || !I(707))
+        return;
+    gboolean ok = iw_command(a.doc, 728, index, NULL);
+    gtk_label_set_text(GTK_LABEL(f->message), ok ? "" : inapplicable());
+    figure_labels(f);
+    figure_update(f, FALSE);
+    gtk_widget_grab_focus(f->view);
+}
+static void motion_page(FigurePanel *f, int page) {
+    Json *actions = options_for(728);
+    int n = array_size(actions);
+    int pages = MAX(1, (n + 3) / 4);
+    f->motion_page = CLAMP(page, 0, pages - 1);
+    char text[40];
+    g_snprintf(text, sizeof text, "%d / %d", f->motion_page + 1, pages);
+    gtk_label_set_text(GTK_LABEL(f->motion_number), text);
+    gtk_widget_set_sensitive(f->motion_prev, f->motion_page > 0);
+    gtk_widget_set_sensitive(f->motion_next, f->motion_page + 1 < pages);
+    for (int slot = 0; slot < 4; slot++) {
+        int i = f->motion_page * 4 + slot;
+        GtkWidget *button = f->motion_items[slot];
+        gtk_widget_set_no_show_all(button, i >= n);
+        gtk_widget_set_visible(button, i < n);
+        if (i >= n)
+            continue;
+        const char *name = json_object_get_string(element(actions, i));
+        gtk_label_set_text(GTK_LABEL(f->motion_captions[slot]), name);
+        atk_object_set_name(gtk_widget_get_accessible(button), name);
+        gtk_widget_set_tooltip_text(button, name);
+        g_object_set_data(G_OBJECT(button), "motion-index", GINT_TO_POINTER(i));
+        g_object_set_data(G_OBJECT(f->motion_images[slot]), "motion-index", GINT_TO_POINTER(i));
+        gtk_widget_queue_draw(f->motion_images[slot]);
+    }
+}
+static void motion_turn(GtkWidget *w, gpointer data) {
+    FigurePanel *f = data;
+    motion_page(f, f->motion_page + (w == f->motion_next ? 1 : -1));
+}
+static void motion_grid(FigurePanel *f) {
+    if (!array_size(options_for(728)))
+        return;
+    GtkWidget *line = put(f->body, row(4), 0);
+    put(line, label(motion_label()), 1);
+    f->motion_prev = put(line, gtk_button_new_with_label("‹"), 0);
+    f->motion_number = put(line, label(""), 0);
+    f->motion_next = put(line, gtk_button_new_with_label("›"), 0);
+    g_signal_connect(f->motion_prev, "clicked", G_CALLBACK(motion_turn), f);
+    g_signal_connect(f->motion_next, "clicked", G_CALLBACK(motion_turn), f);
+    GtkWidget *grid = f->motion_grid = put(f->body, gtk_grid_new(), 0);
+    gtk_grid_set_column_homogeneous(GTK_GRID(grid), TRUE);
+    gtk_grid_set_column_spacing(GTK_GRID(grid), 4);
+    gtk_grid_set_row_spacing(GTK_GRID(grid), 4);
+    for (int slot = 0; slot < 4; slot++) {
+        GtkWidget *button = f->motion_items[slot] = gtk_button_new();
+        gtk_widget_set_hexpand(button, TRUE);
+        gtk_grid_attach(GTK_GRID(grid), button, slot % 2, slot / 2, 1, 1);
+        GtkWidget *box = col(1);
+        gtk_container_add(GTK_CONTAINER(button), box);
+        GtkWidget *preview = f->motion_images[slot] = put(box, gtk_drawing_area_new(), 0);
+        gtk_widget_set_size_request(preview, 96, 112);
+        GtkWidget *name = f->motion_captions[slot] = put(box, label(""), 0);
+        gtk_label_set_xalign(GTK_LABEL(name), .5);
+        gtk_label_set_max_width_chars(GTK_LABEL(name), 11);
+        gtk_label_set_ellipsize(GTK_LABEL(name), PANGO_ELLIPSIZE_END);
+        g_signal_connect(preview, "draw", G_CALLBACK(motion_draw), NULL);
+        g_signal_connect(button, "clicked", G_CALLBACK(motion_apply), f);
+    }
+    motion_page(f, f->motion_page);
 }
 static void figure_input(GtkWidget *w, gpointer data) {
     FigureControl *c = data;
@@ -212,10 +321,12 @@ static void figure_fill(FigurePanel *f) {
     f->sync = TRUE;
     int category = gtk_combo_box_get_active(GTK_COMBO_BOX(f->category));
     f->count = f->base_count;
+    f->motion_grid = NULL;
     clear(f->body);
     const char *axes[] = {"X", "Y", "Z"};
     const char *hands[] = {L("右手"), L("左手"), L("右腳"), L("左腳")};
     if (category == 0) {
+        motion_grid(f);
         fpick(f, L("全身"), 734);
         fpick(f, L("手臂"), 735);
         fpick(f, L("V 字手勢"), 748);
@@ -444,8 +555,8 @@ static void setup_figure(FigurePanel *f) {
     GtkWidget *side = put(workspace, col(3), 0);
     gtk_widget_set_size_request(side, 308, -1);
     f->category = study_choices(side,
-                                (const char *[]){L("姿勢"), L("體型"), L("手腳"), L("捏臉"), L("鏡頭"),
-                                                 L("光源"), L("顯示"), L("衣著"), L("物件")},
+                                (const char *[]){motion_label(), L("體型"), L("手腳"), L("捏臉"),
+                                                 L("鏡頭"), L("光源"), L("顯示"), L("衣著"), L("物件")},
                                 9);
     f->body = col(5);
     f->controls = put(side, gtk_scrolled_window_new(NULL, NULL), 1);
@@ -456,7 +567,8 @@ static void setup_figure(FigurePanel *f) {
     f->prompt = put(bottom, gtk_entry_new(), 1);
     gtk_entry_set_max_length(GTK_ENTRY(f->prompt), 256);
     gtk_entry_set_placeholder_text(GTK_ENTRY(f->prompt), L("調整候選，例如「只改成逆光」"));
-    fpush(f, bottom, L("依文字調整候選"), 727, 0);
+    fpush(f, bottom, T("文字微調", "文章で微調整", "Adjust by text", "文字微调", "텍스트로 조정"), 727,
+          0);
     figure_bind(f, f->prompt, 727, 0, "activate");
     f->message = put(content, label(""), 0);
     f->base_count = f->count;

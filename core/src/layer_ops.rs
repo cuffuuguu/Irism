@@ -9,7 +9,7 @@ use std::{
     sync::Arc,
 };
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(crate) struct LayerSet {
     ids: BTreeSet<u32>,
     anchor: Option<u32>,

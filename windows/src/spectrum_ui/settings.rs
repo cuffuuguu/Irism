@@ -360,3 +360,137 @@ impl App {
         }
     }
 }
+
+pub(super) fn tuning_title(l: Lang) -> &'static str {
+    tr(
+        l,
+        [
+            "調整五格藏色…",
+            "调整五格藏色…",
+            "隠し色の調整…",
+            "Adjust glaze swatches…",
+            "숨은색 조정…",
+        ],
+    )
+}
+struct GlazeOptions {
+    lang: Lang,
+    tuning: GlazeTuning,
+    base: Rgb,
+}
+impl GlazeOptions {
+    fn form(&self) -> Form {
+        let mut f = Form::new(tuning_title(self.lang), 288, 111);
+        let t = self.tuning;
+        for (i, (label, n)) in [
+            (
+                [
+                    "色相偏移 °",
+                    "色相偏移 °",
+                    "色相差 °",
+                    "Hue shift °",
+                    "색상 이동 °",
+                ],
+                t.hue,
+            ),
+            (
+                ["彩度 %", "饱和度 %", "彩度 %", "Saturation %", "채도 %"],
+                t.saturation,
+            ),
+            (["冷暖", "冷暖", "暖かさ", "Warmth", "온도"], t.warmth),
+        ]
+        .iter()
+        .enumerate()
+        {
+            let x = 10 + i as u16 * 90;
+            f.label(210 + i as i32, [x, 9, 86, 13], tr(self.lang, *label));
+            f.edit(220 + i as i32, [x, 23, 83, 18], &n.to_string());
+        }
+        f.control(0x82, 230, SS_OWNERDRAW, [10, 50, 263, 22], "");
+        f.button(
+            231,
+            [10, 82, 74, 19],
+            tr(self.lang, ["重設", "重设", "リセット", "Reset", "초기화"]),
+        );
+        f.button(
+            IDCANCEL,
+            [125, 82, 71, 19],
+            tr(self.lang, ["取消", "取消", "キャンセル", "Cancel", "취소"]),
+        );
+        f.button(
+            IDOK,
+            [201, 82, 72, 19],
+            tr(self.lang, ["套用", "应用", "適用", "Apply", "적용"]),
+        );
+        f
+    }
+    unsafe fn read(h: HWND) -> Option<GlazeTuning> {
+        let n = |i| value(h, i).trim().parse::<i32>().ok();
+        GlazeTuning::from_values(&[n(220)?, n(221)?, n(222)?])
+    }
+}
+impl Panel for GlazeOptions {
+    unsafe fn event(&mut self, h: HWND, m: u32, w: WPARAM, p: LPARAM) -> isize {
+        match m {
+            WM_DRAWITEM if w == 230 && p != 0 => {
+                let d = &*(p as *const DRAWITEMSTRUCT);
+                let r = d.rcItem;
+                let width = r.right - r.left;
+                for (i, c) in glaze_strip(self.base, self.tuning).iter().enumerate() {
+                    let mut part = r;
+                    part.left = r.left + width * i as i32 / 5;
+                    part.right = r.left + width * (i + 1) as i32 / 5;
+                    paint::fill(d.hDC, part, paint::hex(*c));
+                }
+            }
+            WM_CLOSE => {
+                EndDialog(h, 0);
+            }
+            WM_COMMAND => {
+                match w as u16 as i32 {
+                    231 => {
+                        for i in 220..=222 {
+                            caption(h, i, "0");
+                        }
+                    }
+                    IDCANCEL => {
+                        EndDialog(h, 0);
+                        return 1;
+                    }
+                    IDOK => {
+                        if let Some(t) = Self::read(h) {
+                            self.tuning = t;
+                            EndDialog(h, 1);
+                        }
+                        return 1;
+                    }
+                    220..=222 if (w >> 16) as u32 == EN_CHANGE => {}
+                    _ => return 0,
+                }
+                let v = Self::read(h);
+                crate::publishing::enable(h, IDOK, v.is_some());
+                if let Some(t) = v {
+                    self.tuning = t;
+                    InvalidateRect(GetDlgItem(h, 230), null_mut(), 0);
+                }
+            }
+            _ => return 0,
+        }
+        1
+    }
+}
+impl App {
+    pub(super) unsafe fn tune_chips(&mut self, h: HWND) -> Result<(), String> {
+        let mut t = GlazeOptions {
+            lang: self.work.lang(),
+            tuning: self.spaces.colors.glaze_tuning,
+            base: ColourSpace::new(self.work.doc()).to_display(self.chip_base()),
+        };
+        if t.form().show(h, true, &mut t)? == 1 {
+            self.spaces.colors.glaze_tuning = t.tuning;
+            self.save_due = true;
+            InvalidateRect(h, null_mut(), 0);
+        }
+        Ok(())
+    }
+}

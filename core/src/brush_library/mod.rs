@@ -24,6 +24,8 @@ mod procreate;
 mod sut;
 pub use library::*;
 use mask::{Mask, Polarity};
+#[cfg(feature="experimental-workspace")]
+pub use sut::decode_staged_todb;
 pub use sut::{import_local_todb, import_local_todb_with_legacy};
 
 const MIB: usize = 1024 * 1024;

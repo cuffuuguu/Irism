@@ -4,6 +4,8 @@
 use super::*;
 use rusqlite::{Connection, Row};
 mod todb;
+#[cfg(feature="experimental-workspace")]
+pub use todb::decode_staged_todb;
 pub use todb::{import_local_todb, import_local_todb_with_legacy};
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";

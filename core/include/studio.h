@@ -41,3 +41,9 @@ void gw_pen_axes(void *session,float tilt_x,float tilt_y,float roll,uint32_t ms)
 // Optional context for the next begin or move only. 0 mouse, 1 AppKit tablet,
 // 2 Apple Pencil, 3 Android stylus, 4 Linux stylus. Absent pressure remains absent.
 void gw_pen_context(void *session,uint32_t source,bool eraser,uint32_t buttons,bool reported);
+
+#include "canvas.h"
+#include "pen_bindings.h"
+#include "ink.h"
+#include "release.h"
+#include "liquid.h"

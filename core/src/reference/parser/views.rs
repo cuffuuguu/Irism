@@ -191,6 +191,12 @@ impl Scene {
             self.camera = c;
         }
     }
+    /// A library card has no prompt, saved framing or camera constraints.
+    pub(crate) fn frame_motion(&mut self, aspect: f32) {
+        let mut camera = self.camera;
+        fit_aspect(self, &mut camera, 1.13, aspect);
+        self.camera = camera;
+    }
 }
 fn floor(c: &mut Camera, eye: f32) {
     let height = c.eye().y;

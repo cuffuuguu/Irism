@@ -460,8 +460,6 @@ impl App {
                 );
             }
             if m.key == "settings" {
-                m.add(migration::COMMAND, migration::menu_title(l));
-                m.items.rotate_right(1);
                 m.add("menu.cursor", &cursor.title).divider = true;
                 m.key = "preferences".into();
                 m.add(
@@ -509,14 +507,11 @@ impl App {
                     }
                 }
                 m.items.retain(|i| i.key != "out.clip");
-                // Keep the migration action visible without opening a fly-out.
                 let at = m.items.iter().position(|i| i.key == "menu.read").unwrap_or(0);
-                m.add(migration::COMMAND, migration::menu_title(l)).divider = true;
-                m.items[at..].rotate_right(1);
                 m.add(migration::handbook::COMMAND, migration::handbook::title(l));
-                m.items[at+1..].rotate_right(1);
+                m.items[at..].rotate_right(1);
                 m.add("device.setup",migration::tr(l,["開始學習…","开始学习…","初期設定をやり直す…","Start learning…","초기 설정 다시 실행…"]));
-                m.items[at+2..].rotate_right(1);
+                m.items[at+1..].rotate_right(1);
                 m.add("menu.print", &print.title).divider = true;
                 m.add("file.print", printing::print_title(l)).shortcut = "Ctrl+P".into();
                 m.add("file.print_order", printing::order_title(l)).enabled =

@@ -198,48 +198,52 @@ pub(super) fn action(s: &mut Session, op: u32, arg: i32, text: &str) -> bool {
     true
 }
 
-pub(super) fn gesture(s: &mut Session, tool: u32, points: &[[f32; 2]], _rgb: Rgb) -> bool {
-    let mechanics = s.workspace.liquify;
-    let mode = match tool {
-        16 => LiquifyMode::Push,
-        17 => LiquifyMode::Expand,
-        18 => LiquifyMode::Pinch,
-        19 if mechanics.reverse => LiquifyMode::CounterClockwise,
-        19 => LiquifyMode::Clockwise,
-        _ => return false,
-    };
-    if points.is_empty()
-        || points.len() > 65536
-        || s.engine.is_drawing()
-        || s.engine.quick_mask()
-        || points
-            .iter()
-            .flatten()
-            .any(|v| !v.is_finite() || v.abs() > 1e6)
-    {
-        return false;
-    }
-    let brush = LiquifyBrush {
-        mode,
-        diameter: mechanics.diameter as f32,
-        strength: mechanics.strength as f32 * 0.01,
-        pressure: false,
-    };
-    let sample = |[x, y]: [f32; 2]| Sample::new(x, y, 1.);
-    with_studio(&mut s.engine, |studio| {
-        let Some(mut stroke) = studio.liquify() else {
-            return false;
-        };
-        if !stroke.begin(brush, sample(points[0])) {
+pub(super) fn live(s: &mut Session, tool: u32, phase: u32, p: [f32; 2]) -> bool {
+    let point = Sample::new(p[0], p[1], 1.);
+    if phase == 0 {
+        if s.workspace.busy() || s.engine.quick_mask() {
             return false;
         }
-        for &point in &points[1..] {
-            stroke.update(sample(point));
-            if stroke.limit_hit() {
+        let settings = s.workspace.liquify;
+        let mode = match tool {
+            16 => LiquifyMode::Push,
+            17 => LiquifyMode::Expand,
+            18 => LiquifyMode::Pinch,
+            19 if settings.reverse => LiquifyMode::CounterClockwise,
+            19 => LiquifyMode::Clockwise,
+            _ => return false,
+        };
+        let brush = LiquifyBrush {
+            mode,
+            diameter: settings.diameter as f32,
+            strength: settings.strength as f32 * 0.01,
+            pressure: false,
+        };
+        return with_studio(&mut s.engine, |studio| {
+            let Some(mut stroke) = studio.liquify() else {
+                return false;
+            };
+            if !stroke.begin(brush, point) {
                 return false;
             }
-        }
-        stroke.end(false);
-        stroke.changed() && stroke.apply(studio)
-    })
+            s.workspace.liquid = Some((tool, Box::new(stroke)));
+            true
+        });
+    }
+    let Some((active, mut stroke)) = s.workspace.liquid.take() else {
+        return false;
+    };
+    if active != tool {
+        return false;
+    }
+    stroke.update(point);
+    if stroke.limit_hit() {
+        return false;
+    }
+    if phase == 1 {
+        s.workspace.liquid = Some((active, stroke));
+        return true;
+    }
+    stroke.end(false);
+    stroke.changed() && with_studio(&mut s.engine, |studio| stroke.apply(studio))
 }

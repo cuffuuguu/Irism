@@ -43,20 +43,6 @@ def link():
         print('Linked', abi, flush=True)
 
 
-def photo_assets():
-    directory=ROOT/'target/photo-mobile/photo'
-    checks=directory/'SHA256SUMS'
-    expected={name:sha for sha,name in (row.split('  ',1) for row in checks.read_text('utf8').splitlines())}
-    assert expected['detector.bin']=='17f2507f241ddde51f2d360abdca440fd3e9ed44eb089e5469b62a9071d7a574'
-    assert expected['landmarks.bin']=='27dc083df45052162433c898a9d8a3d23bb3a1206e9e522c64f55f5b6de4e874'
-    assert set(expected)=={'detector.bin','landmarks.bin','LICENSE-detector','LICENSE-landmarks','MODEL-NOTICES.md'}
-    for name,sha in expected.items():
-        f=directory/name
-        assert f.resolve()==f and hashlib.sha256(f.read_bytes()).hexdigest()==sha
-        yield f
-    yield checks
-
-
 def apk(output=None):
     build.mkdir(exist_ok=True, parents=True)
     classes = build/'classes'
@@ -85,12 +71,6 @@ def apk(output=None):
     with zipfile.ZipFile(unsigned,'a',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as z:
         z.write(build/'classes.dex','classes.dex')
         z.write(ROOT/'core/resources/lab-ui.tsv','assets/lab-ui.tsv')
-        if output is None:
-            for f in photo_assets():
-                z.write(f,'assets/photo/'+f.name,compress_type=zipfile.ZIP_STORED)
-            from export_pose_mobile import verify
-            for f in sorted(verify().iterdir()):
-                z.write(f,'assets/pose/'+f.name,compress_type=zipfile.ZIP_STORED)
         for abi in abis:
             name='lib/'+abi+'/libirism.so'
             z.write(build/name,name)

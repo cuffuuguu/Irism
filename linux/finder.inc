@@ -122,14 +122,17 @@ static void find_command(void) {
 }
 static void show_workspace(gboolean show) {
     workspace_hidden = !show;
-    GtkWidget *panels[] = {left_rail, left_side, a.layer_box, gtk_widget_get_parent(a.nav), top_tools};
-    for (guint k = 0; k < G_N_ELEMENTS(panels); k++)
-        if (panels[k])
-            gtk_widget_set_visible(panels[k], show);
-    sketch_refresh();
+    layout_refresh();
 }
 static void host_command(int op) {
+    if (op >= DESK_LAYOUT && op <= RUNTIME_PREFS) {
+        artist_command(op);
+        return;
+    }
     switch (op) {
+    case SHOW_SECOND:
+        open_view(NULL, second_name());
+        break;
     case INLINE_RIG:
     case EDIT_RIG:
         begin_rig(op == EDIT_RIG);
@@ -143,9 +146,6 @@ static void host_command(int op) {
     case NEW_TEXT:
     case EDIT_TEXT:
         text_editor(op == EDIT_TEXT);
-        break;
-    case PHOTO_TO_POSE:
-        photo_pose();
         break;
     case ACTOR:
     case NEW_MESH:

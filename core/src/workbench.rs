@@ -1,6 +1,8 @@
 //! Toolkit-independent layer controls. The native dialogs hold a draft until
 //! OK; a palette command edits immediately through the same layer-mode IDs.
 pub mod commands;
+pub mod canvas;
+pub mod mixing;
 pub mod workflow;
 pub mod input;
 pub mod viewport;
@@ -8,6 +10,7 @@ pub mod typography;
 pub mod adjustments;
 pub mod brush;
 pub mod pose;
+pub mod pose_library;
 pub mod documents;
 
 use crate::{Blend, Engine, Kind, Lang, LayerProperties, Role, ThroughIssue, through_title};

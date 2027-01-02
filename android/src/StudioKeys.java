@@ -109,6 +109,36 @@ final class StudioKeys {
         d.getButton(-3).setOnClickListener(v->{next[0]=0;preview.setText(text(0));d.getButton(-1).setEnabled(true);});
     }
 
+    String quickIds(){
+        return prefs.getString("quick.ids","undo,redo,layer,comps,glazeLayer,actions,second,ref,mid,near,mix,mirror,fit");
+    }
+    void quick(){
+        if(!app.ready())return;
+        java.util.ArrayList<Binding> chosen=new java.util.ArrayList<>();
+        for(String id:quickIds().split(",")){
+            Binding b=entries.get(id);if(b!=null&&!chosen.contains(b))chosen.add(b);
+        }
+        String[] titles=new String[chosen.size()];
+        for(int i=0;i<titles.length;i++)titles[i]=chosen.get(i).title;
+        new AlertDialog.Builder(app).setTitle(L10n.t("快速存取")).setItems(titles,(d,k)->{
+            if(app.ready())chosen.get(k).run.run();
+        }).setNeutralButton(L10n.t("編輯快速存取…"),(d,n)->editQuick(chosen))
+            .setNegativeButton(L10n.t("取消"),null).show();
+    }
+    private void editQuick(java.util.ArrayList<Binding> chosen){
+        Binding[] list=entries.values().toArray(new Binding[0]);
+        String[] titles=new String[list.length];boolean[] checks=new boolean[list.length];
+        for(int i=0;i<list.length;i++){
+            titles[i]=list[i].title;checks[i]=chosen.contains(list[i]);
+        }
+        new AlertDialog.Builder(app).setTitle(L10n.t("快速存取")).setMultiChoiceItems(titles,checks,(d,k,on)->{
+            if(on)chosen.add(list[k]);else chosen.remove(list[k]);
+        }).setPositiveButton(L10n.t("儲存"),(d,n)->{
+            java.util.ArrayList<String> ids=new java.util.ArrayList<>();
+            for(Binding b:chosen)ids.add(b.id);
+            prefs.edit().putString("quick.ids",android.text.TextUtils.join(",",ids)).apply();quick();
+        }).setNegativeButton(L10n.t("取消"),null).show();
+    }
     void show(){
         LinearLayout box=app.panel();
         app.label(box,L10n.t("空白鍵拖曳平移　Alt 暫時滴管"));

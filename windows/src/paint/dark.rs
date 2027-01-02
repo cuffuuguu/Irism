@@ -1153,14 +1153,15 @@ unsafe fn items(a: &App, dc: HDC, d: &Dock, elements: Vec<Element>, floating: bo
                         label(dc, r, tr(l, ["＋  加入色板", "＋  添加颜色", "＋  色を登録",
                             "＋  Add colour", "＋  색상 등록"]), if over { INK } else { DIM }, 12, false, true)
                     }
-                    "wheel.foreground" => {
-                        let back = spectrum_ui::paired_background(r);
+                    "wheel.foreground" | "rail.foreground" => {
+                        let back=if id=="wheel.foreground"{spectrum_ui::paired_background(r)}else{d.rail_colors()[1]};
                         let hot = !over && a.hover.is_some_and(|(x, y)| hit(back, x, y));
-                        device::chip(dc, back, hex(a.work.bg), &[STROKE, if hot { WHITE } else { DIM }]);
-                        let edge = if over { WHITE } else if a.transparent { DIM } else { ACTIVE };
-                        device::chip(dc, r, hex(a.work.brush.rgb), &[STROKE, edge]);
+                        let [primary,secondary]=a.work.ink_slots();
+                        let edge=|slot:bool,hover:bool| if hover{WHITE}else if !a.transparent&&a.work.secondary_ink==slot{ACTIVE}else{DIM};
+                        device::chip(dc,back,hex(secondary),&[STROKE,edge(true,hot)]);
+                        device::chip(dc,r,hex(primary),&[STROKE,edge(false,over)]);
                     }
-                    "wheel.background" => (),
+                    "wheel.background" | "rail.background" => (),
                     "color.fg" if !(0..DK_RAIL).contains(&x) => {
                         let [_, sat, v] = rgb_hsv(a.work.brush.rgb);
                         label(
@@ -1173,16 +1174,6 @@ unsafe fn items(a: &App, dc: HDC, d: &Dock, elements: Vec<Element>, floating: bo
                             true,
                         )
                     }
-                    "color.fg" => {
-                        // The foreground target wins overlapping clicks. Draw
-                        // it last, so the visible colour matches that target.
-                        let [front, back] = d.rail_colors();
-                        let back_hot = !over && a.hover.is_some_and(|(x, y)| hit(back, x, y));
-                        device::chip(dc, back, hex(a.work.bg), &[if back_hot { INK } else { DIM }]);
-                        let edge = if over { WHITE } else if a.transparent { DIM } else { ACTIVE };
-                        device::chip(dc, front, hex(a.work.brush.rgb), &[STROKE, edge]);
-                    }
-                    "color.bg" => (),
                     "transparent" | "wheel.transparent" => {
                         for x0 in 0..8 {
                             for y0 in 0..3 {

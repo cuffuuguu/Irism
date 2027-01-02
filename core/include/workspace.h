@@ -1,5 +1,7 @@
 #pragma once
 #include "studio.h"
+#include "artist.h"
+#include "atlas_download.h"
 #include "navigation.h"
 #include "recovery.h"
 #include "panels.h"
@@ -80,23 +82,19 @@ bool iw_place(void *s,const char *path);
 
 // Full paper and handles, RGBA8. Use document-normalized coordinates for drag.
 // 1660 new, 1661 edit existing, 1662 apply and return to drawing, 703 cancel.
-// 727 edits the current pose only. 439 starts fresh, 431/433 commit the chosen proposal.
+// 727 edits the current pose only. 430 starts fresh, 431/433 commit the chosen proposal.
 bool iw_figure_canvas(const void *s,uint8_t *rgba,size_t len,uint32_t w,uint32_t h);
+// Motion labels in iw_pose_schema options[728]. RGBA, 24..256 px per side. Apply via 728.
+bool iw_motion_preview(uint32_t index,uint8_t *out,size_t len,uint32_t w,uint32_t h);
 bool iw_figure_preview(const void *s, uint8_t *rgba, size_t len, uint32_t w,uint32_t h);
 bool iw_figure_drag(void *s,uint32_t phase,float x,float y);
 // Coverage mask for the preset list. 224 x 48, one unsigned byte per pixel.
 bool iw_brush_mark(const void *s,uint32_t kind,float size,uint8_t *out,size_t len);
 bool iw_brush_preview(const void *s,uint32_t kind,float size,uint8_t opacity,uint8_t *rgba,size_t len);
-// Thread-independent. Transfer the result exactly once, even on cancellation (s = NULL).
-void *iw_infer(const char *directory,const char *prompt,uint64_t seed);
-bool iw_take_pose(void *s,void *result);
-
 size_t iw_schema(uint32_t language,uint8_t *out,size_t capacity);
 bool iw_panel_preview(const void *session,uint32_t panel,uint8_t *out,size_t len,uint32_t w,uint32_t h);
 bool iw_panel_drag(void *session,uint32_t panel,uint32_t phase,float x,float y);
-bool iw_photo_set(void *session,const float *points,uint32_t count,uint32_t w,uint32_t h);
-uint32_t iw_photo_decode(const char *file,uint8_t *out,size_t len);
-bool iw_photo_detect(const char *dir,const uint8_t *rgba,size_t len,uint32_t w,uint32_t h,float *points);
+uint32_t iw_reference_decode(const char *file,uint8_t *out,size_t len);
 void *iw_restore(const char *file,bool mobile);
 uint32_t iw_mobile_budget(uint32_t mib);
 uint32_t iw_mobile_limit(uint32_t field);

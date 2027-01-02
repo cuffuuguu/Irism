@@ -1,3 +1,17 @@
+static void refresh_colors(void);
+// Per-session colours remain independent of document pixels and undo.
+static GtkWidget *tone_locks[3];
+static void tone_tools(GtkWidget *, gpointer);
+static void remember_inks(void);
+static void recall_inks(void);
+static void lock_channel(GtkToggleButton *button, gpointer data) {
+    if (a.frozen || a.drag || a.choosing || !a.doc)
+        return;
+    guint bit = 1u << GPOINTER_TO_UINT(data);
+    guint next = gtk_toggle_button_get_active(button) ? I(1800) | bit : I(1800) & ~bit;
+    iw_action(a.doc, 1800, next);
+    refresh_colors();
+}
 // The shared wheel edits the active slot. Keep the other colour and the
 // transparent toggle separately; entering transparent mode loses neither ink.
 static GtkWidget *ink_pair;
@@ -9,7 +23,8 @@ static void sync_channels(void) {
     const char *names[] = {"HSV", "HSL", "RGB", "LCH"};
     int mode = CLAMP(I(1400), 0, 3);
     gtk_combo_box_set_active(GTK_COMBO_BOX(a.mode), mode);
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(a.lock), I(1404));
+    for (int j = 0; j < 3; j++)
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(tone_locks[j]), (I(1800) & (1 << j)) != 0);
     char hex[8];
     g_snprintf(hex, sizeof hex, "#%06X", gw_wheel_value(a.doc, 1));
     if (!gtk_widget_has_focus(a.hex))
@@ -27,15 +42,12 @@ static void sync_channels(void) {
     }
     a.frozen = old;
 }
-static void refresh_colors(void);
 static void channel_change(GtkWidget *widget, gpointer user) {
     if (a.frozen || a.choosing || a.drag)
         return;
     int op = GPOINTER_TO_INT(user);
     if (op == 1400)
         iw_action(a.doc, 1400, gtk_combo_box_get_active(GTK_COMBO_BOX(widget)));
-    else if (op == 1404)
-        iw_action(a.doc, 1404, gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(widget)));
     else {
         const char *s = gtk_entry_get_text(GTK_ENTRY(widget));
         char *end;
@@ -67,12 +79,23 @@ static void channel_controls(GtkWidget *side) {
     gtk_entry_set_width_chars(GTK_ENTRY(a.hex), 7);
     gtk_entry_set_max_length(GTK_ENTRY(a.hex), 7);
     g_signal_connect(a.hex, "activate", G_CALLBACK(channel_change), NULL);
-    a.lock = put(line, gtk_toggle_button_new(), 0);
-    gtk_button_set_image(GTK_BUTTON(a.lock),
-                         gtk_image_new_from_icon_name("changes-prevent-symbolic", GTK_ICON_SIZE_MENU));
-    gtk_widget_set_tooltip_text(a.lock,
-                                T("鎖定明度", "明度を固定", "Lock lightness", "锁定明度", "명도 고정"));
-    g_signal_connect(a.lock, "toggled", G_CALLBACK(channel_change), GINT_TO_POINTER(1404));
+    line = put(side, row(2), 0);
+    const char *tips[] = {T("鎖定明度", "明度を固定", "Lock lightness", "锁定明度", "명도 고정"),
+                          T("鎖定彩度", "彩度を固定", "Lock chroma", "锁定彩度", "채도 고정"),
+                          T("鎖定色相", "色相を固定", "Lock hue", "锁定色相", "색상 고정")};
+    const char *titles[] = {"L", "C", "H"};
+    for (int i = 0; i < 3; i++) {
+        tone_locks[i] = put(line, gtk_toggle_button_new_with_label(titles[i]), 0);
+        gtk_widget_set_can_focus(tone_locks[i], FALSE);
+        gtk_widget_set_tooltip_text(tone_locks[i], tips[i]);
+        g_signal_connect(tone_locks[i], "toggled", G_CALLBACK(lock_channel), GINT_TO_POINTER(i));
+    }
+    GtkWidget *more =
+        put(line, gtk_button_new_with_label(T("色彩…", "カラー…", "Colour…", "色彩…", "색상…")), 1);
+    gtk_widget_set_tooltip_text(more, T("歷史、比較、光源與藏色", "履歴・比較・光源・隠し色",
+                                        "History, comparison, lighting and glaze",
+                                        "历史、比较、光源与藏色", "기록, 비교, 조명과 글레이즈"));
+    g_signal_connect(more, "clicked", G_CALLBACK(tone_tools), NULL);
     line = put(side, row(2), 0);
     for (int i = 0; i < 3; i++) {
         a.channel_label[i] = put(line, label(""), 0);

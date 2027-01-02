@@ -22,32 +22,7 @@ const REMOVE: i32 = 152;
 const INFO: i32 = 153;
 const CURRENT: i32 = 154;
 const FIRST: i32 = 200;
-const PRESETS: [Lighting; 4] = [
-    Lighting {
-        key: [255, 225, 179],
-        ambient: [147, 177, 217],
-        levels: [44, 32, 32],
-        show: true,
-    },
-    Lighting {
-        key: [251, 146, 82],
-        ambient: [111, 101, 164],
-        levels: [68, 52, 42],
-        show: true,
-    },
-    Lighting {
-        key: [207, 227, 255],
-        ambient: [89, 163, 175],
-        levels: [49, 46, 25],
-        show: true,
-    },
-    Lighting {
-        key: [165, 194, 251],
-        ambient: [66, 70, 123],
-        levels: [42, 35, 55],
-        show: true,
-    },
-];
+use irism_core::spectrum::LIGHT_PRESETS as PRESETS;
 
 /// All edits, including deleting a saved pair, remain inside this copy
 /// until the artist confirms. The document and foreground are not in it.
